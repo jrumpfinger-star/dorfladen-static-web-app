@@ -84,6 +84,12 @@ also **auf dem Weg zum Bildschirm** festgehalten:
 - **F9** Der Knopf „Bild suchen" übergeht den 15-Minuten-Speicher und
   fragt ausdrücklich frisch (`cache: 'no-store'` plus Zeitstempel). Die
   selbsttätige Suche darf weiterhin den Speicher nutzen.
+- **F10** Ein ausdrücklich hochgeladenes Bild wird unter dem eingetragenen
+  Strichcode als Dateiname im SharePoint-Ordner `StrichcodeBilder` gespeichert
+  und beim Speichern der Aktion mit dem Werbebild-Datensatz verknüpft.
+- **F11** Schlägt dieser Upload fehl, wird der Grund verständlich angezeigt.
+  Die Aktion wird nicht gespeichert und bestehende Angebotszeilen werden
+  nicht gelöscht.
 
 ## Testfälle
 
@@ -99,4 +105,15 @@ also **auf dem Weg zum Bildschirm** festgehalten:
 | TC-B08 | Antwort von `/api/werbebilder` | trägt `Cache-Control: no-store` |
 | TC-B09 | Knopf zweimal drücken, Bild dazwischen getauscht | beim zweiten Mal das **neue** Bild |
 | TC-B10 | Knopfabruf | enthält Zeitstempel, umgeht den Speicher |
+| TC-B11 | Artikel aus Vorschlagsliste wählen | bisherige automatische Bildsuche bleibt erhalten |
+| TC-B12 | Bestehende Aktion bearbeiten | vorhandenes SharePoint-Bild wird weiter automatisch geladen; PNG bleibt PNG |
+| TC-B13 | Bild hochladen und Aktion speichern | Upload nutzt den Strichcode; die Angebotszeile erhält die Werbebild-ID |
+| TC-B14 | Bild-Upload schlägt fehl | verständlicher Fehler; keine Angebotszeile wird gespeichert oder gelöscht |
+
+## Status
+
+- [x] F1–F9: Bildsuche, Cache-Verhalten und bestehende Ladewege
+- [x] F10–F11: Upload-Verknüpfung und sichtbares Fehlerverhalten
+- [x] TC-B01–TC-B14: automatisierte Playwright-Abdeckung
+- [ ] Live-Test: tatsächliche SharePoint-Ordner-ID und Berechtigungen prüfen
 

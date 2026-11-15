@@ -639,13 +639,6 @@
 
     refreshToken().then(function(){
       var promises=[];
-      if(editId){
-        var old=aktionen.find(function(a){return a.aktion_id===editId;});
-        if(old){
-          var keep={};items.forEach(function(it){if(it.id)keep[it.id]=true;});
-          old.items.forEach(function(it){if(it.id&&!keep[it.id])promises.push(fetch(API+'/angebote/'+it.id,{method:'DELETE'}));});
-        }
-      }
 
       // Step 1: Upsert werbebilder first to get IDs, then save angebote with relation
       var bildPromises=[];
@@ -657,15 +650,34 @@
           var uploadNr=artNr;
           bildPromises.push(
             fetch(API+'/werbebilder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({dl_artikelnummer:uploadNr,dl_bild_base64:it.bild_data})})
-            .then(function(r){return r.json();})
-            .then(function(j){it._werbebildid=j.id||'';_imgCacheInvalidate(artNr,artNr);})
-            .catch(function(){it._werbebildid='';})
+            .then(function(r){
+              return r.text().then(function(text){
+                var result=null;
+                try{result=JSON.parse(text);}catch(e){}
+                if(!r.ok||!result||result.success!==true||!result.id){
+                  var reason=result&&(result.error||result.details);
+                  throw new Error(reason||('HTTP '+r.status));
+                }
+                it._werbebildid=result.id;
+                _imgCacheInvalidate(artNr,artNr);
+              });
+            })
+            .catch(function(e){
+              throw new Error('Das Bild für "'+it.produkt+'" konnte nicht in StrichcodeBilder gespeichert werden: '+(e&&e.message||'Netzwerkfehler'));
+            })
           );
         } else if(it.dl_werbebildid){
           it._werbebildid=it.dl_werbebildid;
         }
       });
       return Promise.all(bildPromises).then(function(){
+        if(editId){
+          var old=aktionen.find(function(a){return a.aktion_id===editId;});
+          if(old){
+            var keep={};items.forEach(function(it){if(it.id)keep[it.id]=true;});
+            old.items.forEach(function(it){if(it.id&&!keep[it.id])promises.push(fetch(API+'/angebote/'+it.id,{method:'DELETE'}));});
+          }
+        }
         // Step 2: Save angebote with werbebild relation
         items.forEach(function(it,idx){
           var body={
@@ -701,7 +713,11 @@
       toast(editId?'Aktion aktualisiert':'Aktion erstellt');
       cmsCloseModal();
       loadAngebote();
-    }).catch(function(e){toast(_cmsErr(e),'error');console.error('[CMS] Save error:',e);})
+    }).catch(function(e){
+      var msg=e&&e.message||'';
+      toast(msg.indexOf('Das Bild für "')===0?msg:_cmsErr(e),'error');
+      console.error('[CMS] Save error:',e);
+    })
       .then(function(){btnDone(saveBtn);});
   };
 
