@@ -109,3 +109,13 @@ dort Bilder, zeigt der Kiosk einen Hinweis. Abweichende Unterverzeichnisse über
 Typisch: falscher `ftp_basis` (Verzeichnis nicht gefunden), falsches Passwort (Anmeldung abgelehnt),
 Waage aus (Verbindung abgelehnt). Läuft die Brücke ohne Fehler, aber im Kiosk steht „offline“, prüfen,
 ob der Rechner Internet hat.
+
+Erscheint beim Autostart `UnicodeDecodeError` mit `cp1252`, ist das EXE-Paket veraltet.
+Die aktuelle Brücke liest Windows-Prozessausgaben in OEM-Codierung, damit Umlaute aus
+`schtasks` nicht zum Ausgabefehler führen. Eine Aufgabe kann trotz dieser alten
+Fehlermeldung bereits angelegt sein: in der Aufgabenplanung unter
+**Ansicht → Ausgeblendete Aufgaben einblenden** nach **Waage-Bruecke** suchen.
+Vor dem Aktualisieren die laufende Aufgabe beenden, die Programmdateien samt
+`_internal` ersetzen und `config.json` sowie `sync_stand.json` behalten. Anschließend
+`Waage-Bruecke.exe --autostart-anlegen` als Administrator ausführen; das aktualisiert
+die Aufgabe und startet den Abgleich sofort.

@@ -359,6 +359,16 @@ def main():
     pruefe("TC-F24-01  Rechnername und Standardwerte sind gueltig", abgelehnt(ftp_host="waage-pc") is None and abgelehnt() is None)
 
     # Autostart (F14, F30): beim Hochfahren als SYSTEM, versteckt, Neustart bei Fehler
+    if os.name == "nt":
+        code, text = wb._ausfuehren([
+            sys.executable, "-c",
+            "import sys; "
+            "sys.stdout.buffer.write('Erfolg f\\u00fcr Autostart\\n'.encode('oem')); "
+            "sys.stderr.buffer.write('Fehler f\\u00fcr Autostart\\n'.encode('oem')); "
+            "sys.exit(7)"
+        ])
+        pruefe("TC-F14-03  Windows-OEM-Umlaute aus stdout/stderr bleiben mit Fehlercode erhalten",
+               code == 7 and text == "Erfolg f\u00fcr Autostart\nFehler f\u00fcr Autostart", (code, text))
     befehle = []
     ok = wb.installieren(eingabe=lambda _p: "", ausgabe=lambda m: None, ist_admin=True,
                          ausfuehren=lambda b: (befehle.append(" ".join(b)), (0, ""))[1])
@@ -377,17 +387,14 @@ def main():
     pruefe("TC-F30-01  keine Anmeldung noetig: kein LogonTrigger", "LogonTrigger" not in xml)
     pruefe("TC-F30-01  kein LogonType (ServiceAccount lehnt die Aufgabenplanung ab)", "LogonType" not in xml)
     if os.name == "nt":   # die Aufgabenplanung prueft das Schema vor den Rechten: "Zugriff verweigert" ist hier gut
-        import subprocess
         with tempfile.TemporaryDirectory() as tmp:
             xml_pfad = os.path.join(tmp, "aufgabe.xml")
             with open(xml_pfad, "w", encoding="utf-16") as f:
                 f.write(wb.aufgaben_xml("C:\\Waage-Test\\a.exe", "", "C:\\Waage-Test"))
-            r = subprocess.run(["schtasks", "/Create", "/F", "/TN", "Waage-Bruecke-XMLTest", "/XML", xml_pfad],
-                               capture_output=True, text=True)
-            subprocess.run(["schtasks", "/Delete", "/F", "/TN", "Waage-Bruecke-XMLTest"], capture_output=True, text=True)
+            code, text = wb._ausfuehren(["schtasks", "/Create", "/F", "/TN", "Waage-Bruecke-XMLTest", "/XML", xml_pfad])
+            wb._ausfuehren(["schtasks", "/Delete", "/F", "/TN", "Waage-Bruecke-XMLTest"])
         pruefe("TC-F30-01  Aufgabenplanung akzeptiert das XML (Schema)",
-               r.returncode == 0 or "Access is denied" in r.stdout + r.stderr or "Zugriff" in r.stdout + r.stderr,
-               r.stdout + r.stderr)
+               code == 0 or "Access is denied" in text or "Zugriff" in text, text)
     import xml.etree.ElementTree as ET
     ET.fromstring(xml.split("?>", 1)[1])
     pruefe("TC-F30-01  XML ist wohlgeformt", True)

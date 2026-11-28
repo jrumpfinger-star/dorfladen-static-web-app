@@ -186,7 +186,9 @@ AUFGABE = "Waage-Bruecke"
 
 def _ausfuehren(befehl):
     import subprocess
-    r = subprocess.run(befehl, capture_output=True, text=True)
+    # Windows-Konsolenprogramme wie schtasks liefern OEM- statt ANSI-Ausgabe.
+    r = subprocess.run(befehl, capture_output=True, text=True,
+                       encoding="oem" if os.name == "nt" else None)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 

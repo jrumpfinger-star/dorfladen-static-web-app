@@ -205,7 +205,7 @@ Bilder in genau dieser Reihenfolge mit Positionsnummer.
 - **TC-F13-03** „Verbindung testen“ meldet Erfolg bzw. „Keine Antwort“; Assistent `--einrichten` schreibt `config.json` und fragt bei Fehleingabe nach.
 - **TC-F14-01** Installation legt Autostart (ONLOGON, LIMITED) und Firewall-Regel (LocalSubnet, Bruecken-Port) an.
 - **TC-F14-02** Bei „Nein“ wird nichts am System verändert.
-- **TC-F14-03** Schlägt ein Schritt fehl (z. B. kein Administrator), erscheint eine verständliche Meldung statt Abbruch.
+- **TC-F14-03** Schlägt ein Schritt fehl (z. B. kein Administrator), erscheint eine verständliche Meldung statt Abbruch. Windows-OEM-Ausgaben mit Umlauten werden in stdout und stderr korrekt gelesen; Rückgabecode und Meldung bleiben erhalten, ohne UnicodeDecodeError oder Verschlucken der Prozessausgabe.
 - **TC-F15-01…05** Fehlt `default`, ist die Liste leer statt Fehler; Upload legt genau `default` an, nie darüberliegende Ordner; Bilder direkt in `fullscreen`/`permanent` werden im Kiosk mit Vorrang-Hinweis gemeldet; Live- und Vorschau-Herkunft sind immer erlaubt, fremde nicht.
 - **TC-F16-01** Antwortet unter der Adresse nicht die Brücke (z. B. HTTP 504 eines Proxys), meldet der Kiosk (Laden und „Verbindung testen“) klar „antwortet nicht die Waage-Brücke“ samt Statuscode. *(abgelöst durch F25)*
 - **TC-F17-01** API: Upload eines JPEG liefert `success`, Datei liegt im Ordner der Art; Liste zeigt es sortiert.
