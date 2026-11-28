@@ -362,3 +362,16 @@ bestehen auf Mobile, iPad mini, Desktop und Ladentablet (28 Testläufe, ein
 Worker); JavaScript-Syntax und `git diff --check` bestehen.
 Erweiterte Abnahme: TC-F76-06 besteht zusätzlich für Angebotsseite, CMS und
 Kiosk auf allen vier Pflichtansichten (zwölf gezielte Testläufe, ein Worker).
+
+## F77: Kalenderwoche im vorbelegten Angebotstitel
+
+| Aufgabe | Abhängigkeit | Testvertrag |
+| --- | --- | --- |
+| GF152 Neue Angebotstitel um ISO-Kalenderwoche und Wochenjahr ergänzen und Anwenderdokumentation aktualisieren | F77-Spec/Plan | TC-F77-01..03 |
+| GF153 Vorbelegung, Jahresgrenzen, eigene Titel und Kopierregression mit einem Worker auf vier Pflichtansichten prüfen | GF152 | TC-F77-01..03, TC-F57-01 |
+
+Lokale Abnahme GF152/GF153: TC-F77-01..03 und TC-F57-01 bestehen auf
+Mobile, iPad mini, Desktop und Ladentablet (36 Testläufe, ein Worker).
+Sonder- und Getränkeaktionen sind auf Angebotsseite, im CMS und Kiosk
+geprüft; KW 53, ISO-Wochenjahr am Jahreswechsel, Speicherung und eigene
+Titel bleiben korrekt. JavaScript-Syntax und `git diff --check` bestehen.

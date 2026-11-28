@@ -25,7 +25,12 @@ Wochenvorlagen werden erst beim Öffnen einer einzelnen Aktion geladen.
 ### Angebote erfassen
 
 1. Direkt **+ Sonderaktion** oder **+ Getränkeaktion** wählen.
-2. Titel und Gültigkeitszeitraum eintragen.
+2. Titel und Gültigkeitszeitraum prüfen. Neue Aktionen sind zum Beispiel mit
+   **Sonderangebote KW 49/2026** oder **Getränkeangebote KW 49/2026** vorbelegt.
+   Kalenderwoche und Wochenjahr beziehen sich auf den vorbelegten
+   Gültigkeitsbeginn (kommender Montag), nicht auf den Erfassungstag.
+   Der Titel ist frei änderbar; spätere Datumseingaben ändern ihn nicht
+   automatisch. Bestehende Angebote und Duplikate behalten ihre Titel.
 3. Artikel direkt in den nummerierten Zeilen erfassen. Im Produktfeld nach
    Name, Artikelnummer oder EAN suchen und den Treffer übernehmen. Der
    reguläre Stamm-VK bleibt vom separat einzugebenden Angebotspreis getrennt.

@@ -148,7 +148,11 @@ window.CMSAngebote = (function () {
         draft.valid_from = d.toISOString().slice(0, 10); d.setUTCDate(d.getUTCDate() + 5);
         draft.valid_to = d.toISOString().slice(0, 10);
         if (!initial) {
-          draft.title = drinks ? 'Getränkeangebote' : 'Sonderangebote';
+          var weekDate = new Date(draft.valid_from + 'T12:00:00Z');
+          weekDate.setUTCDate(weekDate.getUTCDate() + 4 - (weekDate.getUTCDay() || 7));
+          var weekYear = weekDate.getUTCFullYear(), yearStart = new Date(Date.UTC(weekYear, 0, 1, 12));
+          var week = Math.ceil(((weekDate - yearStart) / 86400000 + 1) / 7);
+          draft.title = (drinks ? 'Getränkeangebote' : 'Sonderangebote') + ' KW ' + week + '/' + weekYear;
           draft.layout.density = 6;
           if (!drinks) await M.adoptWeekly(draft);
           M.rememberDesign(draft);

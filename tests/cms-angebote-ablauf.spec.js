@@ -1634,6 +1634,73 @@ async function openSurface(page, path) {
 }
 
 for (const [surface, path] of SURFACES) {
+  for (const kind of ['weekly', 'drinks']) {
+    test(`TC-F77-01/03: Kalenderwoche vorbelegt, gespeichert und eigener Titel erhalten (${surface}, ${kind})`, { tag: '@layout' }, async ({ page }) => {
+      const state = await setup(page);
+      await page.clock.setSystemTime(new Date('2026-11-28T12:00:00Z'));
+      await openSurface(page, path);
+      let dlg = await create(page, kind);
+      const title = (kind === 'drinks' ? 'Getränkeangebote' : 'Sonderangebote') + ' KW 49/2026';
+      await expect(dlg.locator('[data-meta=valid_from]')).toHaveValue('2026-11-30');
+      await expect(dlg.locator('[data-meta=valid_to]')).toHaveValue('2026-12-05');
+      await expect(dlg.locator('[data-meta=title]')).toHaveValue(title);
+      const titleBox = await dlg.locator('[data-meta=title]').boundingBox();
+      expect(titleBox.x).toBeGreaterThanOrEqual(0);
+      expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(page.viewportSize().width);
+      const row = dlg.locator('.cms-ang-row').first();
+      await focusRow(row);
+      if (kind === 'drinks') await fillDrink(row, 1);
+      else {
+        await row.locator('[data-f=produkt]').fill('Wochenartikel');
+        await row.locator('[data-f=preis]').fill('1,99');
+      }
+      await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expect(page.locator('.an-cms-workspace')).toBeVisible();
+      expect(state.writes.at(-1).title).toBe(title);
+      await page.locator('#an-overview').click();
+      await allWeeks(page);
+      await page.locator('[data-edit]').click();
+      dlg = page.locator('.an-cms-capture');
+      await showMeta(dlg);
+      await expect(dlg.locator('[data-meta=title]')).toHaveValue(title);
+      await dlg.locator('[data-meta=title]').fill('Meine Weihnachtsangebote');
+      await dlg.locator('[data-meta=valid_from]').fill('2026-12-07');
+      await dlg.locator('[data-meta=valid_to]').fill('2026-12-12');
+      await expect(dlg.locator('[data-meta=title]')).toHaveValue('Meine Weihnachtsangebote');
+      await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expect(page.locator('.an-cms-workspace')).toBeVisible();
+      expect(state.writes.at(-1).title).toBe('Meine Weihnachtsangebote');
+      await page.locator('#an-overview').click();
+      await allWeeks(page);
+      await page.locator('[data-edit]').click();
+      await showMeta(dlg);
+      await expect(dlg.locator('[data-meta=title]')).toHaveValue('Meine Weihnachtsangebote');
+      expect(state.errors).toEqual([]);
+    });
+  }
+}
+
+for (const kind of ['weekly', 'drinks']) {
+  test(`TC-F77-02: Kalenderwoche verwendet an Jahresgrenzen das ISO-Wochenjahr (${kind})`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    for (const [today, from, week] of [
+      ['2020-12-27', '2020-12-28', '53/2020'],
+      ['2020-12-31', '2021-01-04', '1/2021'],
+      ['2024-12-29', '2024-12-30', '1/2025']
+    ]) {
+      await page.clock.setSystemTime(new Date(today + 'T12:00:00Z'));
+      await page.goto(BASE + '/angebote.html');
+      const dlg = await create(page, kind);
+      await expect(dlg.locator('[data-meta=valid_from]')).toHaveValue(from);
+      await expect(dlg.locator('[data-meta=title]')).toHaveValue(
+        (kind === 'drinks' ? 'Getränkeangebote' : 'Sonderangebote') + ' KW ' + week);
+    }
+    expect(state.writes).toHaveLength(0);
+    expect(state.errors).toEqual([]);
+  });
+}
+
+for (const [surface, path] of SURFACES) {
   test(`TC-F45-01/02: alle Aktionsvorschauen rechts und ohne Schreibvorgang (${surface})`, { tag: '@layout' }, async ({ page }) => {
     const state = await setup(page);
     await openSurface(page, path);

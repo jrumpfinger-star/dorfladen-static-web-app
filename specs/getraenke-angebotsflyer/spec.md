@@ -2305,3 +2305,28 @@ Touchzielgrößen oder Beschriftungen der Hauptaktionen zu reduzieren.
   Feature-Daten werden nicht verändert.
 - TC-F76-05: Die Artikeldetails der Angebotskarte sind standardmäßig
   geschlossen und lassen sich per Maus, Touch und Tastatur auf- und zuklappen.
+
+## F77: Kalenderwoche im vorbelegten Angebotstitel
+
+Beim Erfassen einer neuen Sonder- oder Getränkeaktion enthält der Titel
+standardmäßig die ISO-Kalenderwoche samt ISO-Wochenjahr des vorbelegten
+Datums „Gültig von“: `Sonderangebote KW 49/2026` beziehungsweise
+`Getränkeangebote KW 49/2026`. Die bisherige Vorbelegung des Zeitraums
+(kommender Montag bis Samstag) bleibt unverändert.
+
+Der Titel bleibt frei editierbar. Die Vorbelegung erfolgt ausschließlich
+beim Erstellen; Datumseingaben ändern den Titel nicht automatisch.
+Gespeicherte Aktionen und Duplikate behalten ihre bisherigen Titel.
+Es gibt keine Migration vorhandener Angebote. Das Verhalten gilt auf
+Angebotsseite, im CMS und Kiosk.
+
+### Testfälle
+
+- TC-F77-01: Neue Sonder- und Getränkeaktionen zeigen die Kalenderwoche
+  des kommenden Montags im Titel. Speichern und erneutes Bearbeiten auf
+  Angebotsseite, im CMS und Kiosk erhalten den Titel.
+- TC-F77-02: An Jahresgrenzen stimmen ISO-Kalenderwoche und Wochenjahr,
+  einschließlich KW 53 und Dezemberdaten in KW 1 des Folgejahres.
+- TC-F77-03: Ein selbst eingegebener Titel bleibt nach Datumseingaben,
+  Speichern und erneutem Bearbeiten erhalten. Duplikate behalten ihren
+  bisherigen Kopientitel (Regression TC-F57-01).

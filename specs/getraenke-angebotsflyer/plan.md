@@ -1175,3 +1175,20 @@ Funktionsmapping: Alle bestehenden Objektfelder und Handler bleiben
 dieselben Nodes. Übernehmen/Abbrechen bleiben Transaktionen; Android-Zurück
 nutzt weiter die bestehende verschachtelte Dialogerkennung. Nur die modale
 Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
+
+## F77: Kalenderwoche im vorbelegten Angebotstitel
+
+1. In `static-site/js/cms-angebote.js` ausschließlich den Titel neuer
+   Aktionen ohne initialen Kopierentwurf ergänzen. Nach der bestehenden
+   Zeitraumvorbelegung aus „Gültig von“ ISO-Woche und Wochenjahr mit
+   UTC-Donnerstagsberechnung bestimmen, wie in `kiosk-getraenke.js`.
+   Die dortige Funktion ist an dessen Modul gebunden; keine neue globale
+   Abhängigkeit zwischen den Kiosk-Modulen einführen.
+2. Titelbearbeitung, Datumseingaben, Laden, Duplizieren und API-Speicherung
+   unverändert lassen; kein automatisches Umschreiben oder Datenmigration.
+3. In `tests/cms-angebote-ablauf.spec.js` beide Aktionsarten auf allen drei
+   Oberflächen, Jahresgrenzen, Speicherung und eigene Titel abnehmen.
+   Bestehenden Kopierfall TC-F57-01 als Regression mitprüfen.
+4. Anwenderdokumentation um Beispiele und das maßgebliche Datum ergänzen.
+   Alle vier Pflichtansichten mit einem Worker prüfen. Kein Deployment
+   ohne gesonderten Auftrag.
