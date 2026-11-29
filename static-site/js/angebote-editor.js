@@ -353,7 +353,9 @@
       await cmsHost.capture(null, kind); return;
     }
     var response = await M.request('/api/angebote-verwaltung?view=design'); design = response.design;
-    record = null; data = M.blank(kind, design[kind], { large: design.scale_large, small: design.scale_small }); M.applyTemplate(data);
+    record = null; data = M.blank(kind, design[kind], { large: design.scale_large, small: design.scale_small });
+    if (kind === 'drinks' && design.drinks_single) M.inheritTargetStyle(data.layout, 'single', design.drinks_single);
+    M.applyTemplate(data);
     if (kind === 'weekly') await M.adoptWeekly(data);
     M.rememberDesign(data);
     dirty = true; undo = []; redo = []; step = 'articles'; page = 0; selected = ''; designTarget = 'card'; designItemId = '';
@@ -2079,6 +2081,8 @@
           var layout = data.layout;
           if (b.id === 'an-defaults') {
             var result = await M.request('/api/angebote-verwaltung?view=design'); layout = result.design[data.kind];
+            if (data.kind === 'drinks' && designTarget === 'single' && result.design.drinks_single)
+              layout = result.design.drinks_single;
             if (M.isScaleTarget(designTarget)) layout = result.design[designTarget === 'scale_small' ? 'scale_small' : 'scale_large'] || layout;
           }
           edit(function () {

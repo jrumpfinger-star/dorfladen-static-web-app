@@ -64,7 +64,7 @@ test('TC-F1-01: Reiter Waage groß und Waage klein stehen in der Leiste und öff
   await expect(nav.locator('[data-id=sec-waage-large]')).toHaveText('Waage groß');
   await expect(nav.locator('[data-id=sec-waage-small]')).toHaveText('Waage klein');
   const order = await nav.locator('.cfg-section-btn').evaluateAll((nodes) => nodes.map((node) => node.dataset.id));
-  expect(order).toEqual(['sec-plakat', 'sec-flyer', 'sec-drinks', 'sec-waage-large', 'sec-waage-small', 'sec-shared']);
+  expect(order).toEqual(['sec-plakat', 'sec-flyer', 'sec-drinks', 'sec-drinks-single', 'sec-waage-large', 'sec-waage-small', 'sec-shared']);
   const large = await open(page, 'sec-waage-large', '#an-design-root-waage-large');
   expect((await previewSize(large)).w / (await previewSize(large)).h).toBeCloseTo(800 / 462, 2);
   await expect(large.locator('.an-density-choice')).toHaveCount(0);
@@ -73,6 +73,65 @@ test('TC-F1-01: Reiter Waage groß und Waage klein stehen in der Leiste und öff
   const geometry = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }));
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.width);
   expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F80-01/02: eigener Getränke-Einzelflyer-Standard startet A4, bleibt schreibfrei und isoliert', async ({ page }) => {
+  const state = await offlineCms(page);
+  const nav = page.locator('#cms-cfg-plakat .cfg-section-nav');
+  await expect(nav.locator('[data-id=sec-drinks-single]')).toHaveText('Getränke-Einzelflyer');
+  const root = await open(page, 'sec-drinks-single', '#an-design-root-drinks-single');
+  const canvas = root.locator('[data-design-preview] canvas').first();
+  await expect(canvas).toHaveAttribute('width', '800');
+  await expect(canvas).toHaveAttribute('height', '1130');
+  await expect(root.locator('[data-design-mode]')).toHaveCount(0);
+  const geometry = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }));
+  expect(geometry.scroll).toBeLessThanOrEqual(geometry.width);
+  await expect(root.locator('[data-design-save]')).toBeVisible();
+  expect(state.design.drinks_single).toBeUndefined();
+  expect(state.writes).toEqual([]);
+
+  const originalDrinks = structuredClone(state.design.drinks);
+  const before = await canvas.evaluate((node) => node.toDataURL());
+  await root.locator('input[data-style=background]').evaluate((input) => {
+    input.value = '#112233';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect.poll(() => canvas.evaluate((node) => node.toDataURL())).not.toBe(before);
+  const toolsTab = root.locator('[data-designer-tab="5"]');
+  if (await toolsTab.isVisible()) await toolsTab.click();
+  else await root.getByRole('combobox', { name: 'Gestaltungswerkzeuge', exact: true }).selectOption('5');
+  const elements = root.locator('[data-preview-element]');
+  await expect(elements.locator('option[value="single:0:description:0"]')).toHaveCount(1);
+  await elements.selectOption('single:0:description:0');
+  await root.locator('[data-preview-nudge="2,0"]').click();
+  await expect(root.locator('[data-design-history=undo]')).toBeEnabled();
+  await root.locator('[data-design-history=undo]').click();
+  await expect(root.locator('[data-design-history=redo]')).toBeEnabled();
+  await root.locator('[data-design-history=redo]').click();
+  await root.locator('[data-design-save]').click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.design.drinks.background).toBe(originalDrinks.background);
+  expect(state.design.drinks_single.background).toBe('#112233');
+  expect(state.design.drinks_single.adjustments['single:0:description:0'].dx).toBe(2);
+
+  const presetTab = root.locator('[data-designer-tab="4"]');
+  if (await presetTab.isVisible()) await presetTab.click();
+  else await root.getByRole('combobox', { name: 'Gestaltungswerkzeuge', exact: true }).selectOption('4');
+  await root.locator('[data-preset-name]').fill('Sommer');
+  await root.locator('[data-preset-add]').click();
+  await root.locator('[data-design-save]').click();
+  await expect.poll(() => state.writes.length).toBe(2);
+  expect(state.design.drinks.background).toBe(originalDrinks.background);
+  expect(state.design.drinks_single.background).toBe('#112233');
+  expect(state.design.presets).toBeUndefined();
+  expect(state.design.drinks_single_presets.map((entry) => entry.name)).toEqual(['Sommer']);
+
+  await page.reload();
+  const reopened = await open(page, 'sec-drinks-single', '#an-design-root-drinks-single');
+  await expect(reopened.locator('input[data-style=background]')).toHaveValue('#112233');
+  await expect(reopened.locator('[data-preset-select] option')).toHaveCount(2);
   expect(state.errors).toEqual([]);
 });
 
@@ -126,6 +185,43 @@ test('TC-F4-01: neue Aktionen übernehmen den Standard, bestehende Gestaltung bl
   expect(plain.layout.target_styles).toBeUndefined();
   const legacy = M.blank('drinks', standards.drinks, { large: undefined, small: undefined });
   expect(legacy.layout.target_styles).toBeUndefined();
+});
+
+test('TC-F80-02/03/05: Getränkestandard vererbt Stil, Anpassungen und alle Einzelflyerfelder nur auf single', () => {
+  const M = model(), standard = M.clone(defaults().drinks);
+  standard.background = '#112233';
+  standard.adjustments = {
+    'single:0:description:0': { dx: 12, dy: 8, scale: 1.1, rotation: 0 },
+    'card:0:name:0': { dx: 2, dy: 0, scale: 1, rotation: 0 },
+  };
+  const fresh = M.blank('drinks', defaults().drinks);
+  fresh.layout.adjustments = {
+    'single:0:name:0': { dx: 4, dy: 0, scale: 1, rotation: 0 },
+    'card:0:name:0': { dx: 6, dy: 0, scale: 1, rotation: 0 },
+  };
+  expect(M.inheritTargetStyle(fresh.layout, 'single', standard)).toBe(true);
+  expect(fresh.layout.target_styles.single.background).toBe('#112233');
+  expect(fresh.layout.adjustments).toEqual({
+    'card:0:name:0': { dx: 6, dy: 0, scale: 1, rotation: 0 },
+    'single:0:description:0': { dx: 12, dy: 8, scale: 1.1, rotation: 0 },
+  });
+  const item = M.item();
+  Object.assign(item, { name: 'Testgetränk', price_cents: 999, packaging: 'Mehrweg', deposit_cents: 310,
+    units: 20, volume_ml: 500, description: '' });
+  fresh.items.push(item);
+  M.applyTemplate(fresh);
+  const single = fresh.layout.targets.single[0].elements.map((entry) => entry.type);
+  for (const field of ['pack', 'deposit', 'base', 'old_price', 'discount', 'description']) expect(single).toContain(field);
+  expect(fresh.layout.pages[0].background).not.toBe('#112233');
+  expect(fresh.layout.target_styles.card).toBeUndefined();
+  expect(fresh.layout.target_styles.scale).toBeUndefined();
+  for (const template of ['modern-magazine', 'modern-mag-xl', 'half-red', 'tag-red', 'price-image']) {
+    const candidate = M.blank('drinks', defaults().drinks);
+    candidate.layout.template = template;
+    candidate.items.push(Object.assign(M.item(), { name: 'Beispiel', price_cents: 999, description: '' }));
+    M.applyTemplate(candidate);
+    expect(candidate.layout.targets.single[0].elements.map((entry) => entry.type), template).toContain('description');
+  }
 });
 
 test('TC-F2-01: Waage klein hat eine eigene 800×280-Gestaltung mit lesbaren Elementen', () => {

@@ -2396,3 +2396,61 @@ nicht gelesen werden können, bleibt das Bild in Originalgröße erhalten.
 - TC-F79-04: Zuschneiden verändert weder gespeicherte Bilddaten noch
   Bildzuordnung, eigene Bildelemente, Rotation, Position, Skalierung oder
   Ghost-/Duplikatkopien.
+
+## F80: Getränke-Einzelflyer eigenständig gestalten
+
+Unter „Plakate & Flyer“ gibt es einen eigenen Designer „Getränke-Einzelflyer“.
+Er verwendet den bestehenden Getränke-Einzelflyer als Ausgangspunkt und
+zeigt eine echte A4-Vorschau. Das Verhalten und die gespeicherten Werte der
+bestehenden Designer „Getränkeflyer“ und „Einzelflyer“ bleiben erhalten.
+
+Neben Bild, Artikelname und Angebotspreis lassen sich die Getränkedetails als
+eigene Elemente auswählen, positionieren, skalieren und formatieren:
+Gebindeangabe aus Anzahl, Füllmenge und Gebindeart; Gesamtpfand bzw.
+Pfandfreiheit; Grundpreis je Liter; Stattpreis; Ersparnismarker und
+Artikel-Zusatztext. Werte stammen ausschließlich aus den vorhandenen
+Artikeldaten; der Designer führt keine neuen Artikel- oder Preisfelder ein.
+Leere optionale Werte bleiben leer. Der Musterartikel zeigt die Elemente,
+damit sie auch dann bearbeitet werden können, wenn ein aktueller Artikel
+keinen Zusatztext oder Stattpreis besitzt.
+
+Der Einzelflyer-Standard ist unabhängig vom allgemeinen Getränkestandard,
+Sammelflyer, Homepage/Kiosk, Waagenmotiven und Sonderangebots-Einzelflyer.
+Wenn noch kein eigener Standard existiert, zeigt der Designer das bisherige
+wirksame Getränke-Einzelflyer-Design, ohne beim Öffnen Daten anzulegen oder
+zu verändern. Speichern/Verwerfen, direkte Eigenschaften, Vorschau, Undo/Redo
+und Versionskonflikte folgen den bestehenden Angebotsdesign-Verträgen.
+Eigene Vorlagen des Designers werden ebenfalls getrennt von anderen
+Designbereichen gespeichert.
+
+Neue Getränkeaktionen übernehmen einen gespeicherten Einzelflyer-Standard
+nur für das Ziel „Einzelflyer“. Die übrigen Ziele erben weiterhin den
+allgemeinen Getränkestandard. Bestehende Aktionen ändern sich nicht
+automatisch. Eine ausdrücklich ausgelöste Standardübernahme wirkt nur auf
+das ausgewählte Einzelflyerziel und wird erst mit dem Speichern der Aktion
+dauerhaft. Vorschau, PNG und Druck verwenden dieselbe Gestaltung.
+
+- TC-F80-01: Eigener CMS-Menüpunkt öffnet die native A4-Getränkevorschau.
+  Ohne gespeicherten Einzelstandard entspricht sie der bisherigen
+  Getränke-Einzelflyer-Ausgabe und der Lesezugriff löst keinen Schreibzugriff
+  aus. Die alten Menübereiche öffnen weiterhin ihre bisherigen Designer.
+- TC-F80-02: Mustergetränk erlaubt Auswahl, Positionierung, Skalierung und
+  Textformatierung von Gebinde, Pfand, Grundpreis, Stattpreis, Rabatt und
+  Zusatztext. Live-Vorschau, Undo/Redo, Speichern und erneutes Öffnen stimmen
+  überein; andere Designer, Presets und Standards bleiben unverändert.
+- TC-F80-03: Leere und vorhandene optionale Artikeldaten werden korrekt
+  dargestellt. Gebinde, Pfand/Pfandfreiheit und Grundpreis entsprechen den
+  vorhandenen Artikeldaten; der Designer erfindet keine Werte. Ein zuvor
+  leeres Zusatztextfeld kann im Muster geprüft und unabhängig vom Wert
+  positioniert werden.
+- TC-F80-04: API-Roundtrip bewahrt `drinks_single` samt nur zugehörigen
+  eigenen Vorlagen. Ältere Clients, die optionale Schlüssel nicht mitsenden,
+  dürfen vorhandene Einzelstandards nicht löschen. Ungültige Layouts werden
+  zurückgewiesen, konkurrierende Versionen melden den bestehenden Konflikt.
+- TC-F80-05: Eine neue Getränkeaktion verwendet den Einzelstandard nur in
+  `single`; Sammelflyer, Karte und Waage behalten den allgemeinen Standard.
+  Vorhandene Aktionen bleiben vor und nach erneutem Laden unverändert, bis
+  ein expliziter Import für `single` gespeichert wird.
+- TC-F80-06: PNG und Druckvorschau entsprechen der echten Einzelflyer-
+  Bearbeitung. Werkzeugbedienung und Vorschau passen auf Mobile, iPad mini,
+  Desktop und Ladentablet ohne Überlauf oder verdeckte Bedienelemente.

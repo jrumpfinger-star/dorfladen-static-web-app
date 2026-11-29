@@ -1242,3 +1242,86 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
    gezielten UI-/Rendererfälle auf vier Pflichtansichten abnehmen.
 5. Diese Spec/Plan/Tasks und `docs/getraenke-angebotsflyer.md` gemeinsam
    aktualisieren. Bilddaten bleiben lokal und unverändert.
+
+## F80: Getränke-Einzelflyer-Designer
+
+### Entscheidungen und Bestandsvertrag
+
+- Eigener Unterbereich unter CMS → Design → Plakate & Flyer. Der bestehende
+  Getränkeflyer-Designer und der Sonderangebots-Einzelflyer bleiben unverändert.
+- `design.drinks_single` ist ein optionaler Angebotsdesign-Standard. Fehlt er,
+  wird ausschließlich im Client ein Klon von `design.drinks` als effektiver
+  bisheriger Einzelflyer-Standard angezeigt. Öffnen erzeugt keinen API-Write.
+- `design.drinks_single_presets` hält eigene benannte Einzelvorlagen getrennt
+  von der bisherigen `design.presets`-Liste. Beide Schlüssel sind optional.
+  Die API erhält vorhandene Werte, wenn ein älterer Client sie beim Speichern
+  nicht mitsendet; Konkurrenz bleibt über die bestehende Gesamtversion ein
+  expliziter 409-Konflikt.
+- Die eigene Vorlage speichert Stil und `single:`-Feinabstimmungen für den
+  vorhandenen generischen Zielrenderer. Artikel-/Positionsdaten kommen nie in
+  das gespeicherte Designstandardobjekt.
+- Neue Getränkeaktionen starten mit `design.drinks` wie bisher; der optionale
+  Einzelflyerstandard wird anschließend ausschließlich als Zielstil und
+  `single:`-Anpassungen auf `layout.targets.single` angewendet. Andere Ziele
+  bleiben vom globalen Getränkestandard abgeleitet.
+- Die bestehende explizite Aktion „Designstandards übernehmen“ wählt bei
+  Getränken und Ziel `single` den neuen Standard, sonst den bisherigen
+  Standard. Nur der bestehende Zielreset und Aktionsspeicher schreiben.
+- `AngeboteDesign` und der bestehende `targetTemplate`-Renderer bleiben die
+  einzige UI-/Ausgabeimplementierung. Keine Kopie des Plakatdesigners und
+  kein neuer Renderer.
+
+### Umsetzung
+
+1. `api/shared/angebote.py`: optionale `drinks_single`-Layoutvalidierung
+   mit `_layout`, leeren Artikelzielen und Template-Modus ergänzen.
+   `drinks_single_presets` nach dem vorhandenen Presetvertrag validieren.
+   Beim Lesen fehlerhafte neue Schlüssel klar ablehnen; beim Schreiben beide
+   Schlüssel erhalten, wenn ein älterer Client sie auslässt.
+2. `cms-klassisch.html` um Menüpunkt und Designer-Root ergänzen; danach
+   `cms.html` und `cms-neu.html` mit `tools/build-cms-neu.js` generieren.
+   `cms.js` verwendet denselben Authentifizierungs-/Mountpfad sowie einen
+   optionalen `flyer=drinks-single`-Direkteinstieg.
+3. `AngeboteDesign.mount()` mit `drinks_single` und A4-`single`-Modus
+   erweitern. Ein fehlender Einzelstandard wird zur Anzeige aus `drinks`
+   geklont, aber `stored` bleibt false, bis ausdrücklich gespeichert wird.
+   Eigene Presets verwenden `drinks_single_presets`.
+4. Das echte Einzelmotiv des Mustergetränks mit belegten vorhandenen
+   Artikeldaten erzeugen. Falls erforderlich die vorhandene native
+   `targetTemplate`-Funktion so ergänzen, dass `description` auch ohne
+   Beispieldaten editierbar und sowohl in Magazin- als auch Standardstil
+   verfügbar ist. `pack`, `deposit`, `base`, `old_price`, `discount`, `name`,
+   `image` und `price` sind echte Canvas-Elemente, keine Overlay-Mockups.
+5. Modell/Erfassung: Zielstil und nur die Schlüssel mit Präfix `single:`
+   aus dem Einzelstandard übernehmen. Beim expliziten Übernehmen bestehende
+   Anpassungen des Einzelziels ersetzen, andere Ziele und deren Historie
+   beibehalten. Die übrigen Artikeldaten, Bilder und Preise nicht kopieren.
+6. API, Aktionseditor, CMS-Menü, Vorschau/PNG/Drucktests und
+   `docs/getraenke-angebotsflyer.md` aktualisieren.
+
+### Dateiänderungskarte
+
+| Bereich | Datei(en) |
+| --- | --- |
+| Spezifikation / Architektur / Arbeitspakete | `specs/getraenke-angebotsflyer/spec.md`, `plan.md`, `tasks.md` |
+| Standard-/Preset-API | `api/shared/angebote.py`, `tests/test_angebote.py` |
+| Designer/Motivvorschau/Presetbereich | `static-site/js/angebote-design.js`, `tests/angebote-paletten.spec.js` |
+| native Zielfelder/Rendering/Standardübernahme | `static-site/js/angebote-modell.js`, `static-site/js/cms-angebote.js`, `static-site/js/angebote-editor.js` |
+| CMS-Einstieg und generierte Fassung | `static-site/cms-klassisch.html`, `static-site/cms.js`, generiert `static-site/cms.html`, `static-site/cms-neu.html` |
+| Aktions-/Renderroundtrip | `tests/cms-angebote-ablauf.spec.js`, `tests/angebote-flyer.spec.js` |
+| Bedienhilfe | `docs/getraenke-angebotsflyer.md` |
+
+### Verifikation und Abgrenzung
+
+API-Tests prüfen optionale Rückwärtskompatibilität, Invalid-Input und Version-
+konflikte. Playwright prüft Menü/Auth, keine Writes beim Öffnen, visuelle
+Fallbackparität, ausgewählte Elementgriffe und Eigenschaften, isolierte
+Preset-/Standard-Roundtrips sowie explizite Zielübernahme in einer neuen und
+bereits gespeicherten Getränkeaktion. Ausgabe-Canvas wird gegen PNG und
+Druckpfad abgeglichen. Die relevanten UI-Verträge laufen auf Mobile, iPad
+mini, Desktop und Ladentablet. CMS-Funktionsabgleich, Generator-Idempotenz,
+JavaScript-Syntax und `git diff --check` sind Gate.
+
+Nur Feature-Branch, kein Commit/Push oder Deployment ohne gesonderten Auftrag.
+Vorhandene Bildrandänderungen sind nicht Bestandteil von F80 und werden weder
+in diesen Worktree übernommen noch dadurch verändert.

@@ -2027,7 +2027,7 @@
       }
       right.hidden=secId!=='sec-shared';
     }
-    ['sec-plakat','sec-flyer','sec-shared','sec-drinks','sec-waage-large','sec-waage-small'].forEach(function(s){
+    ['sec-plakat','sec-flyer','sec-shared','sec-drinks','sec-drinks-single','sec-waage-large','sec-waage-small'].forEach(function(s){
       var panel=document.getElementById('cfg-'+s);
       if(panel)panel.style.display=s===secId?'':'none';
     });
@@ -2038,7 +2038,7 @@
       btn.style.borderBottomColor=active?'var(--c-m-pri)':'transparent';
       btn.style.color=active?'var(--c-m-pri)':'#6b7280';
     });
-    var designerMounts={'sec-drinks':['an-design-root','drinks','Getränkeflyer'],'sec-waage-large':['an-design-root-waage-large','scale_large','Waage-groß'],'sec-waage-small':['an-design-root-waage-small','scale_small','Waage-klein']};
+    var designerMounts={'sec-drinks':['an-design-root','drinks','Getränkeflyer'],'sec-drinks-single':['an-design-root-drinks-single','drinks_single','Getränke-Einzelflyer'],'sec-waage-large':['an-design-root-waage-large','scale_large','Waage-groß'],'sec-waage-small':['an-design-root-waage-small','scale_small','Waage-klein']};
     var designerMount=designerMounts[secId];
     var legacy=document.getElementById('cfg-offer-legacy');
     var legacySave=document.getElementById('cfg-offer-legacy-save');
