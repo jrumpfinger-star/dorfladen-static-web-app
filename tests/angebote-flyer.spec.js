@@ -4279,3 +4279,112 @@ test('TC-F58a: Ersparnis-Marker-Form erreicht die Plakat-Vorschau; Speichern-Kno
   await form.getByRole('button', { name: 'Herz' }).click();
   await expect.poll(hash, { timeout: 15000 }).not.toBe(vor);
 });
+
+test('TC-F79-01..04: Produktbilder richten sich am sichtbaren Inhalt aus und fallen sicher zurück', async ({ page }) => {
+  const state = await setup(page);
+  const result = await page.evaluate(async () => {
+    const W = window.WochenangeboteRenderer;
+    const renderer = W.create({ cfgGet: () => W.CFG_DEFAULTS,
+      flyerArtOverrideGet: () => null, plakatArtOverrideGet: () => null });
+    const config = (values) => Object.assign({}, W.CFG_DEFAULTS, values);
+    async function renderSource(background, shape, cfg) {
+      const source = document.createElement('canvas');
+      source.width = 120; source.height = 100;
+      const sourceContext = source.getContext('2d');
+      if (background) {
+        sourceContext.fillStyle = background;
+        sourceContext.fillRect(0, 0, source.width, source.height);
+      }
+      if (shape) {
+        sourceContext.fillStyle = shape.color;
+        sourceContext.fillRect(shape.x, shape.y, shape.w, shape.h);
+      }
+      const saved = source.toDataURL('image/png');
+      const image = new Image();
+      image.src = saved;
+      await image.decode();
+      const output = renderer._freistellCanvas(image, cfg, true);
+      const data = output.getContext('2d').getImageData(0, 0, output.width, output.height).data;
+      let left = output.width, top = output.height, right = 0, bottom = 0;
+      for (let y = 0; y < output.height; y++) {
+        for (let x = 0; x < output.width; x++) {
+          if (data[(y * output.width + x) * 4 + 3] === 0) continue;
+          left = Math.min(left, x); top = Math.min(top, y);
+          right = Math.max(right, x + 1); bottom = Math.max(bottom, y + 1);
+        }
+      }
+      return { width: output.width, height: output.height, bounds: { left, top, right, bottom },
+        sourceUnchanged: source.toDataURL('image/png') === saved, saved };
+    }
+
+    const transparent = await renderSource(null, { color: '#b42318', x: 30, y: 20, w: 60, h: 60 },
+      config({ imgFreistellen: true }));
+    const nearWhite = await renderSource('#f7f7f7', { color: '#b42318', x: 25, y: 15, w: 70, h: 70 },
+      config({ imgFreistellen: false }));
+    const whiteProduct = await renderSource(null, { color: '#ffffff', x: 30, y: 20, w: 60, h: 60 },
+      config({ imgFreistellen: true }));
+    const edgeToEdge = await renderSource(null, { color: '#b42318', x: 0, y: 0, w: 120, h: 100 },
+      config({ imgFreistellen: false }));
+    const blank = await renderSource('#ffffff', null, config({ imgFreistellen: false }));
+    const empty = await renderSource(null, null, config({ imgFreistellen: false }));
+
+    const source = document.createElement('canvas');
+    source.width = 120; source.height = 100;
+    source.getContext('2d').fillStyle = '#b42318';
+    source.getContext('2d').fillRect(30, 20, 60, 60);
+    const image = new Image();
+    image.src = source.toDataURL('image/png');
+    await image.decode();
+    const originalGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    let unreadable;
+    try {
+      CanvasRenderingContext2D.prototype.getImageData = function () { throw new DOMException('unreadable', 'SecurityError'); };
+      unreadable = renderer._freistellCanvas(image, config({ imgFreistellen: false }), true);
+    } finally {
+      CanvasRenderingContext2D.prototype.getImageData = originalGetImageData;
+    }
+    const customElement = renderer._freistellCanvas(image, config({ imgFreistellen: false }));
+
+    const encoded = source.toDataURL('image/png');
+    const variants = [];
+    for (const template of ['classic-red', 'modern-magazine']) {
+      const cfg = config({ imgFreistellen: false, flyer_showTexture: false, plakat_showTexture: false,
+        flyerTemplate: template, plakatTemplate: template });
+      const activeRenderer = W.create({ cfgGet: () => cfg, flyerArtOverrideGet: () => null,
+        plakatArtOverrideGet: () => null, logo: '/Logo-sm-64.png' });
+      const item = { key: 'F79', produkt: 'Testprodukt', preis: 2.99, statt_preis: 3.99, bild_data: encoded };
+      const action = { von: '2026-11-16', bis: '2026-11-22', items: [item] };
+      const flyer = await activeRenderer.generateEinzelflyer(item, action, cfg,
+        { scale: 0.3, returnCanvas: true });
+      const poster = await new Promise((resolve) => activeRenderer.drawAngebotPlakat(
+        action, [item], [image], resolve, cfg, { scale: 0.3, returnCanvas: true }));
+      variants.push({ template, flyerRatio: flyer._elMeta.find((entry) => entry.id === 'img').w /
+        flyer._elMeta.find((entry) => entry.id === 'img').h,
+      posterRatio: poster._elMeta.find((entry) => entry.id === 'img').w /
+        poster._elMeta.find((entry) => entry.id === 'img').h });
+    }
+    return { transparent, nearWhite, whiteProduct, edgeToEdge, blank, empty,
+      unreadable: { width: unreadable.width, height: unreadable.height },
+      customElement: { width: customElement.width, height: customElement.height }, variants };
+  });
+
+  expect(result.transparent.width).toBe(62);
+  expect(result.transparent.height).toBe(62);
+  expect(result.nearWhite.width).toBe(72);
+  expect(result.nearWhite.height).toBe(72);
+  expect(result.whiteProduct.width).toBe(62);
+  expect(result.whiteProduct.height).toBe(62);
+  expect(result.whiteProduct.bounds).toEqual({ left: 1, top: 1, right: 61, bottom: 61 });
+  expect(result.edgeToEdge).toMatchObject({ width: 120, height: 100 });
+  expect(result.blank).toMatchObject({ width: 120, height: 100 });
+  expect(result.empty).toMatchObject({ width: 120, height: 100 });
+  expect(result.unreadable).toEqual({ width: 120, height: 100 });
+  expect(result.customElement).toEqual({ width: 120, height: 100 });
+  expect([result.transparent, result.nearWhite, result.whiteProduct, result.edgeToEdge, result.blank, result.empty]
+    .every((entry) => entry.sourceUnchanged)).toBe(true);
+  for (const variant of result.variants) {
+    expect(variant.flyerRatio).toBeCloseTo(1, 5);
+    expect(variant.posterRatio).toBeCloseTo(1, 5);
+  }
+  expect(state.errors).toEqual([]);
+});

@@ -419,3 +419,25 @@ sowie die F78-Verträge auf den vier Pflichtansichten, mit einem
 ansichtsunabhängigen Renderer-/Exportvertrag. Geprüft wurde das isolierte
 Release-Paket ohne die separate Bildrand-Erkennung. CMS-Funktionsabgleich,
 JavaScript-Syntax und `git diff --check` bestehen.
+
+## F79: Sichtbaren Produktbildinhalt rendern
+
+| Aufgabe | Abhängigkeit | Testvertrag |
+| --- | --- | --- |
+| GF157 Anforderungen und Bildrand-/Transparenz-Grenzfälle spezifizieren; unveränderlichen Renderbereich von Upload und eigenen Bildelementen abgrenzen | F79-Spec | TC-F79-01..04 |
+| GF158 Verlässliche randverbundene Inhaltsgrenzen im gemeinsamen Wochenrenderer berechnen; Quellrechteck, Zentrierung und Größenberechnung verbinden | GF157 | TC-F79-01..04 |
+| GF159 Regression vor der Änderung reproduzieren, Preview-/Exportgeometrie und Rückfälle auf vier Pflichtansichten testen; Anwenderhilfe aktualisieren | GF158 | TC-F79-01..04 |
+
+Vor der Implementierung reproduzieren TC-F79-01/02 den Bildrandfehler mit
+synthetischen PNGs. Mindestens eine Vorlage/Ansicht prüft ohne Korrektur,
+dass der am Rand verbliebene Hintergrund das Quellrechteck unverändert lässt.
+Nach GF158/GF159 müssen Original- und Magazinvorlage sowie Plakat und
+Einzelflyer auf allen vier Pflichtansichten bestehen. Dazu kommen
+Fallback-/Sicherheitsfälle, Vorschau-/Exportparität, Quell- und Override-
+Unverändertheit sowie Syntax-/Diff-Prüfung. Keine Bildranddaten werden
+hochgeladen oder gespeichert.
+
+TC-F79-01..04 bestehen auf Mobile, iPad mini, Desktop und Hochformat-Tablet.
+Die bestehenden Bilddrehungs-, Skalierungs-, Positionierungs- und
+Schattenregressionen bestehen ebenfalls. JavaScript-Syntax und
+`git diff --check` sind sauber.

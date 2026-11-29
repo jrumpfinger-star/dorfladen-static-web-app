@@ -218,6 +218,13 @@ Die automatische Live-Vorschau unter **Design → Einzelflyer** lädt das
 Produktbild über die Artikelnummer nach, genau wie die separat geöffnete
 Vorschau. Dafür muss ein Produktbild zur Artikelnummer hinterlegt sein.
 
+In Wochenangebots-Plakaten und Einzelflyern wird transparenter oder nahezu
+weißer, mit dem Bildrand verbundener Leerraum für die Darstellung
+ausgeschnitten. Das ändert nur die gerenderte Ansicht: Das gespeicherte Bild
+bleibt unverändert. Frei platzierte Bildelemente und Logos werden nicht
+zugeschnitten; bei leeren Bildern oder nicht lesbaren Pixeldaten bleibt das
+Originalmaß erhalten.
+
 ### Einheitliche Kacheln im Designstandard-Designer
 
 **HP-Sonderangebote** nutzt ebenfalls die gemeinsame Arbeitsfläche mit

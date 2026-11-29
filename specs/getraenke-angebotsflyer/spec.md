@@ -2366,3 +2366,33 @@ automatisches Speichern und keine Übertragung zur physischen Waage.
 - TC-F78-04: Die API erhält gültige Breiten in Standard- und
   Aktionssnapshots und lehnt ungültige Breiten in Standards und
   Artikelanpassungen verständlich ab.
+
+## F79: Produktbilder am sichtbaren Inhalt ausrichten
+
+Bei Produktbildern in den bestehenden Wochenangebots-Plakat- und
+Einzelflyer-Vorlagen bestimmt der sichtbare Bildinhalt die Skalierung und
+Zentrierung, nicht ein transparenter oder nahezu weißer Rand. Erkannt werden
+nur Hintergrundpixel, die mit dem äußeren Bildrand verbunden sind. Bei
+transparentem Rand bleiben deckend weiße Produktteile erhalten; bei Bildern
+ohne transparenten Außenrand darf nahezu weißer Rand entfernt werden.
+
+Das Zuschneiden ist ausschließlich eine unveränderliche Renderansicht:
+Originalbild, Upload, Artikeldaten, Ghost-/Duplikatbilder und frei platzierte
+eigene Bildelemente werden nicht verändert. Logo und Layout bleiben
+unberührt. Rotation, Skalierung, Positionierung, Seitenverhältnis,
+Qualitätsmeldung und Ausgabe verwenden weiter denselben sichtbaren
+Bildbereich. Wenn kein verlässlicher Inhalt erkannt oder die Pixeldaten
+nicht gelesen werden können, bleibt das Bild in Originalgröße erhalten.
+
+- TC-F79-01: Transparente Ränder werden in den Original- und
+  Magazinvorlagen für Plakat und Einzelflyer erkannt; Quellrechteck,
+  sichtbare Zentrierung und Seitenverhältnis stimmen.
+- TC-F79-02: Nahezu weiße, am Rand verbundene Ränder werden ohne
+  transparente Außenkante entfernt. Ein deckend weißes Motiv auf
+  transparentem Hintergrund bleibt erhalten.
+- TC-F79-03: Bilder ohne Rand, vollständig leere/weiße Bilder und unlesbare
+  Pixeldaten lösen keinen Null-/Kleinstausschnitt aus; das Originalmaß bleibt
+  als sichere Rückfallebene bestehen.
+- TC-F79-04: Zuschneiden verändert weder gespeicherte Bilddaten noch
+  Bildzuordnung, eigene Bildelemente, Rotation, Position, Skalierung oder
+  Ghost-/Duplikatkopien.

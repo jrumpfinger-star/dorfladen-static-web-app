@@ -1217,3 +1217,28 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
    API-Roundtrip und Grenzen in `test_angebote.py` ergänzen.
    Anwenderhilfe aktualisieren; gezielte Tests mit einem Worker auf vier
    Pflichtansichten, kein Gesamt- oder Produktivtest.
+
+## F79: Sichtbaren Produktbildinhalt rendern
+
+1. `wochenangebote-renderer.js`: Nur für die bestehenden Produktbilder vor
+   Skalierung, Positionierung und Rotationsmetadaten die Bildfläche prüfen.
+   Eine auf höchstens 300 Pixel verkleinerte Analyse findet per
+   Rand-Flutfüllung nur verbundene transparente oder nahezu weiße
+   Hintergrundbereiche. Bei Transparenz am Außenrand gilt ausschließlich
+   Alpha als Hintergrund, damit deckend weiße Motive erhalten bleiben.
+2. Den ermittelten Ausschnitt mit einem kleinen Sicherheitsrand aus dem
+   unveränderten Quellbild rendern. Ist kein Inhalt sicher erkennbar oder
+   schlägt die Pixeldatenanalyse wegen Canvas-Sicherheit fehl, Originalmaße
+   verwenden und den Analysefehler protokollieren. Kein geändertes Upload-,
+   Speicher- oder Artikeldatenformat.
+3. Gemeinsamen Pfad `_freistellCanvas` nur für Produktbilder erweitern;
+   bestehende frei platzierte eigene Bildelemente, Logos und andere Ebenen
+   behalten ihre bisherigen Maße und Verhaltensweisen. Alle Kopien,
+   Skalierungen, Rotationen und Vorschau-/Exportwege nutzen denselben Crop.
+4. In `tests/angebote-flyer.spec.js` transparente, nahezu weiße, weiße
+   Produkte auf Transparenz, randfüllende und inhaltsleere Quellen direkt
+   durch Plakat und Einzelflyer in Original- und Magazinvorlage zeichnen.
+   Quellrechteck, Bildgeometrie und unveränderte Bildzuordnung prüfen; die
+   gezielten UI-/Rendererfälle auf vier Pflichtansichten abnehmen.
+5. Diese Spec/Plan/Tasks und `docs/getraenke-angebotsflyer.md` gemeinsam
+   aktualisieren. Bilddaten bleiben lokal und unverändert.

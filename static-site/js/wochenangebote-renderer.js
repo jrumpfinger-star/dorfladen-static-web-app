@@ -430,10 +430,68 @@ window.WochenangeboteRenderer = (function () {
     drawTagShapePath(ctx,square?side:w,square?side:h,cfg.tagShape,cfg.tagRadius);ctx.fill();ctx.stroke();ctx.restore();
   }
 
-  function _freistellCanvas(imgEl, cfg){
-    var ofc=document.createElement('canvas');ofc.width=imgEl.width;ofc.height=imgEl.height;
-    var ox=ofc.getContext('2d');ox.drawImage(imgEl,0,0);
-    if(cfg.imgFreistellen){
+  function _freistellCanvas(imgEl, cfg, cropToContent){
+    var sx=0,sy=0,sw=imgEl.width,sh=imgEl.height,transparentEdge=false;
+    if(cropToContent&&imgEl.width>0&&imgEl.height>0){
+      var scale=Math.min(1,300/imgEl.width,300/imgEl.height);
+      var aw=Math.max(1,Math.round(imgEl.width*scale)),ah=Math.max(1,Math.round(imgEl.height*scale));
+      var ad=null;
+      try{
+        var ac=document.createElement('canvas');ac.width=aw;ac.height=ah;
+        var ax=ac.getContext('2d');ax.drawImage(imgEl,0,0,aw,ah);
+        ad=ax.getImageData(0,0,aw,ah).data;
+      }catch(e){console.warn('[WochenangeboteRenderer] Bildrandanalyse fehlgeschlagen; Originalmaße bleiben erhalten.',e);}
+      if(ad){
+        var total=aw*ah;
+        function pixelIsTransparent(index){return ad[index*4+3]<255;}
+        for(var ex=0;ex<aw&&!transparentEdge;ex++){
+          transparentEdge=pixelIsTransparent(ex)||pixelIsTransparent((ah-1)*aw+ex);
+        }
+        for(var ey=0;ey<ah&&!transparentEdge;ey++){
+          transparentEdge=pixelIsTransparent(ey*aw)||pixelIsTransparent(ey*aw+aw-1);
+        }
+        var threshold=typeof cfg.imgThreshold==='number'?cfg.imgThreshold:230;
+        function isBackground(index){
+          var offset=index*4,alpha=ad[offset+3];
+          if(transparentEdge)return alpha<255;
+          if(!alpha)return false;
+          var r=ad[offset],g=ad[offset+1],b=ad[offset+2];
+          return Math.min(r,g,b)>threshold&&Math.max(r,g,b)-Math.min(r,g,b)<=30;
+        }
+        var visited=new Uint8Array(total),queue=new Uint32Array(total),head=0,tail=0;
+        function addBackground(index){
+          if(!visited[index]&&isBackground(index)){visited[index]=1;queue[tail++]=index;}
+        }
+        for(var edgeX=0;edgeX<aw;edgeX++){addBackground(edgeX);addBackground((ah-1)*aw+edgeX);}
+        for(var edgeY=0;edgeY<ah;edgeY++){addBackground(edgeY*aw);addBackground(edgeY*aw+aw-1);}
+        while(head<tail){
+          var current=queue[head++],x=current%aw,y=(current/aw)|0;
+          if(x>0)addBackground(current-1);
+          if(x+1<aw)addBackground(current+1);
+          if(y>0)addBackground(current-aw);
+          if(y+1<ah)addBackground(current+aw);
+        }
+        var minX=aw,minY=ah,maxX=-1,maxY=-1;
+        for(var i=0;i<total;i++){
+          if(!visited[i]&&ad[i*4+3]>0){
+            var px=i%aw,py=(i/aw)|0;
+            if(px<minX)minX=px;if(px>maxX)maxX=px;
+            if(py<minY)minY=py;if(py>maxY)maxY=py;
+          }
+        }
+        if(maxX>=minX&&maxY>=minY){
+          var pad=1;
+          sx=Math.max(0,Math.floor(minX*imgEl.width/aw)-pad);
+          sy=Math.max(0,Math.floor(minY*imgEl.height/ah)-pad);
+          var right=Math.min(imgEl.width,Math.ceil((maxX+1)*imgEl.width/aw)+pad);
+          var bottom=Math.min(imgEl.height,Math.ceil((maxY+1)*imgEl.height/ah)+pad);
+          sw=right-sx;sh=bottom-sy;
+        }
+      }
+    }
+    var ofc=document.createElement('canvas');ofc.width=sw;ofc.height=sh;
+    var ox=ofc.getContext('2d');ox.drawImage(imgEl,sx,sy,sw,sh,0,0,sw,sh);
+    if(cfg.imgFreistellen&&!transparentEdge){
       try{var id=ox.getImageData(0,0,ofc.width,ofc.height),d=id.data;
       var thr=cfg.imgThreshold,fade=30;
       for(var pi=0;pi<d.length;pi+=4){var mn=Math.min(d[pi],d[pi+1],d[pi+2]);if(mn>thr)d[pi+3]=0;else if(mn>thr-fade)d[pi+3]=Math.round(255*(thr-mn)/fade);}
@@ -812,7 +870,7 @@ window.WochenangeboteRenderer = (function () {
           mgImgPromise=new Promise(function(resImg){
             var img=new Image();
             img.onload=function(){
-              var ofc=_freistellCanvas(img,cfg);
+              var ofc=_freistellCanvas(img,cfg,true);
               var fImgSc=(cfg.imgScale||100)/100*((artOv.imgScale||100)/100);
               var maxIW=cardMW-40, maxIH=imgZoneH-20;
               var scI=Math.min(maxIW/ofc.width,maxIH/ofc.height,cfg.imgMaxScale||3)*fImgSc;
@@ -1021,23 +1079,22 @@ window.WochenangeboteRenderer = (function () {
         imgPromise=new Promise(function(resImg){
           var img=new Image();
           img.onload=function(){
+            var ofc=_freistellCanvas(img,cfg,true);
             var imgSc=(cfg.imgScale||100)/100*((artOv.imgScale||100)/100);
             var targetImgW=cardW*imgWidthFrac*imgSc;
-            var scale=targetImgW/img.width;
+            var scale=targetImgW/ofc.width;
             // Clamp height so image stays in image area
-            if(img.height*scale>imgAreaH*0.92){scale=imgAreaH*0.92/img.height;}
+            if(ofc.height*scale>imgAreaH*0.92){scale=imgAreaH*0.92/ofc.height;}
             scale=Math.min(scale,cfg.imgMaxScale);
-            var iw=img.width*scale,ih=img.height*scale;
+            var iw=ofc.width*scale,ih=ofc.height*scale;
             // Anchor: bottom-left corner of image + per-article offset
             var imgLeft=cardX+imgAncX+(artOv.imgDx||0);
             var imgBot=imgAreaBot-imgAncY+(artOv.imgDy||0);
-            // Freistellen: weissen Hintergrund entfernen (soft-edge feathering)
-            var ofc=_freistellCanvas(img,cfg);
             // Clip to card so image does not overflow
             ctx.save();rrect(cardX,cardY,cardW,cardH,theme.cardRadius);ctx.clip();
             var rotRad=(cfg.imgRotation+(artOv.imgRot||0))*Math.PI/180;
             var cx=imgLeft+iw/2, cy=imgBot-ih/2;
-            var aspectRatio=img.width/img.height;
+            var aspectRatio=ofc.width/ofc.height;
             // ── Ghost: auto (flat images) or manual ──
             var gm=artOv.ghostMode||'auto';
             var _ghostActive=false;
@@ -1324,7 +1381,7 @@ window.WochenangeboteRenderer = (function () {
         var pOv=Object.assign({},plakatArtOverrideDefault(),cfg.plakat_inline,plakatArtOverrideGet(it));
         console.log('[drawAngebotPlakat] card',ci,it.produkt,'pOv.customImg:',pOv.customImg?'YES ('+pOv.customImg.length+' chars)':'NO','keys:',Object.keys(pOv).join(','));
         if(img){
-          var ofc=_freistellCanvas(img,cfg);
+          var ofc=_freistellCanvas(img,cfg,true);
           var fImgSc2=(cfg.imgScale||100)/100*((pOv.imgScale||100)/100);
           var maxIW=mgCellW-cardPadI*2, maxIH=imgAreaH-10;
           var scI=Math.min(maxIW/ofc.width,maxIH/ofc.height,cfg.imgMaxScale||3)*fImgSc2;
@@ -1543,15 +1600,14 @@ window.WochenangeboteRenderer = (function () {
       ctx.fillStyle=tplGradFill(ctx,theme,'imgBg',cx,imgAreaTop,cellW,imgAreaH+cardPad);ctx.fillRect(cx,imgAreaTop,cellW,imgAreaH+cardPad);ctx.restore();
       // Per-card overrides
       if(img){
+        var ofc=_freistellCanvas(img,cfg,true);
         var pImgSc=(cfg.imgScale||100)/100*((pOv.imgScale||100)/100);
         var maxImgW=cellW*0.52,maxImgH=imgAreaH*0.88;
-        var scale=Math.min(maxImgW/img.width,maxImgH/img.height,cfg.imgMaxScale)*pImgSc;
-        var iw=img.width*scale,ih=img.height*scale;
+        var scale=Math.min(maxImgW/ofc.width,maxImgH/ofc.height,cfg.imgMaxScale)*pImgSc;
+        var iw=ofc.width*scale,ih=ofc.height*scale;
         var imgCX=cx+cardPad+maxImgW*0.45+(pOv.imgDx||0);
         var imgCY=imgAreaTop+imgAreaH*0.5+(pOv.imgDy||0);
         c._elMeta.push({id:'img',itemKey:item.key,label:'Produktbild',x:imgCX-iw/2,y:imgCY-ih/2,w:iw,h:ih,ovKey:'img'});
-        // Freistellen: weissen Hintergrund entfernen
-        var ofc=_freistellCanvas(img,cfg);
         // Clip auf Karte, drehen, zeichnen
         var pRotRad=cfg.imgRotation*Math.PI/180*0.85+(pOv.imgRot||0)*Math.PI/180;
         // Ghost overlay
