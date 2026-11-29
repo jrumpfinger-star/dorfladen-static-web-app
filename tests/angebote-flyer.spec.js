@@ -2305,9 +2305,9 @@ test('TC-F8-02/F6-05: Preview exportiert, versendet und löscht aber nichts', as
   await page.locator('[data-cms-scale]').click();
   await expect(page.locator('#wb-ueb-start')).toBeDisabled();
   await expect(page.locator('#wb-ueb')).toContainText('Echter Versand und Löschen sind gesperrt');
-  await expect(page.locator('#wb-ueb a[download]')).toHaveCount(1);
+  await expect(page.locator('#wb-ueb a[download]')).toHaveCount(2);
   const downloadPromise = page.waitForEvent('download');
-  await page.locator('#wb-ueb a[download]').click();
+  await page.locator('#wb-ueb a[download]').first().click();
   const download = await downloadPromise;
   const stream = await download.createReadStream(), chunks = [];
   for await (const chunk of stream) chunks.push(chunk);
@@ -2333,9 +2333,9 @@ test('TC-F6-02/F6-05: Ersatz nur eigener Aktion, Upload vor Löschen und tatsäc
   await expect(page.locator('#wb-ueb')).toContainText('wartet auf Bestätigung');
   await expect(page.locator('#wb-ueb')).toContainText('Brücke offline');
   const mutations = state.log.filter((r) => r.path === '/api/waage-werbebilder' && r.method !== 'GET');
-  expect(mutations.map((r) => r.method)).toEqual(['POST', 'DELETE']);
+  expect(mutations.map((r) => r.method)).toEqual(['POST', 'POST', 'DELETE']);
   expect(mutations[0].dimensions).toEqual({ w: 1600, h: 924 });
-  expect(mutations[1].params.name).toBe(old);
+  expect(mutations[2].params.name).toBe(old);
   expect(state.scale.dauer.some((b) => b.name === other)).toBe(true);
   state.bridge.online = true;
   state.bridge.ist = state.scale.dauer.map((b) => b.name);

@@ -1404,7 +1404,7 @@
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
       + '<button type="button" data-cms-download>Als PNG speichern</button><button type="button" data-cms-singles>Weitere Artikel …</button>'
       + '<button type="button" data-cms-print-all hidden title="Druckt jeden Einzelflyer auf einer eigenen A4-Seite">Alle Einzelflyer drucken</button>'
-      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Einzelartikel im Wechsel auf die Waage">⚖ Waage</button></div>'
+      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button></div>'
       /* „Mehr" enthält nur die Freigabe des alten Aufgaben-Editors; in der CMS-/Kiosk-Vorschau gäbe es ein leeres Aufklappfeld. */
       + (!cmsAction ? '<details class="an-output-more"><summary>Mehr</summary><div class="an-output-actions">'
         + '<button type="button" data-output-publish>Für Homepage veröffentlichen</button></div></details>' : '')
@@ -1881,26 +1881,29 @@
   async function scale() {
     await M.preflight(data);
     if (dirty || !record) await save();
-    var mode = 'single';
     await (async function () {
         var draft = M.clone(data), actionHash = await M.hash(record.id, 12), revision = await M.hash(M.uid(), 12);
         var prefix = '21_' + config.scale_scope + '_' + actionHash + '_';
         window.KWerbebilder.uebertragen({
-          titel: 'Angebot „' + draft.title + '“ · ' + (mode === 'single' ? 'Einzelartikel' : 'gesamter Flyer'),
+          titel: 'Angebot „' + draft.title + '“ · Plakat und Einzelartikel',
           art: 'dauer', praefix: prefix, nurAktion: true, nurVorschau: !config.scale_enabled, verwaltetesAngebot: true,
           hinweisDauer: 'Gültig ' + M.date(draft.valid_from) + ' – ' + M.date(draft.valid_to) + '. Abgelaufene Bilder werden beim nächsten Online-Abgleich deaktiviert.',
           erzeuge: async function (art, progress, cancelled, dimensions) {
-            var canvases = await M.scaleImages(draft, mode, dimensions), result = [];
+            var posters = await M.scaleImages(draft, 'full', dimensions), singles = await M.scaleImages(draft, 'single', dimensions), result = [];
             var scaleTargets = draft.layout.targets && draft.layout.targets.scale && draft.layout.targets.scale.length ? draft.layout.targets.scale : null;
-            var titles = mode === 'single' ? (scaleTargets ? scaleTargets.map(function (entry) { return entry.item_id; }) : draft.items.map(function (entry) { return entry.id; })) : [];
-            for (var n = 0; n < canvases.length; n++) {
+            var itemIds = scaleTargets ? scaleTargets.map(function (entry) { return entry.item_id; }) : draft.items.map(function (entry) { return entry.id; });
+            var images = posters.map(function (canvas, n) { return { canvas: canvas, titel: posters.length > 1 ? 'Plakat – Seite ' + (n + 1) : 'Plakat' }; })
+              .concat(singles.map(function (canvas, n) {
+                var article = draft.items.find(function (entry) { return entry.id === itemIds[n]; });
+                return { canvas: canvas, titel: article ? article.name : 'Bild ' + (n + 1) };
+              }));
+            for (var n = 0; n < images.length; n++) {
               if (cancelled()) return [];
-              progress(n + 1, canvases.length);
-              var blob = await new Promise(function (resolve) { canvases[n].toBlob(resolve, 'image/jpeg', .94); });
+              progress(n + 1, images.length);
+              var blob = await new Promise(function (resolve) { images[n].canvas.toBlob(resolve, 'image/jpeg', .94); });
               if (!blob) throw M.problem('Das Waagenbild konnte nicht erstellt werden.');
-              var article = draft.items.find(function (entry) { return entry.id === titles[n]; });
               result.push({ name: prefix + revision + '_' + draft.valid_from.replace(/-/g, '') + '_' + draft.valid_to.replace(/-/g, '') + '_' + String(n + 1).padStart(2, '0') + '.jpg', blob: blob, an: true,
-                titel: article ? article.name : mode === 'full' ? 'Flyer-Seite ' + (n + 1) : 'Bild ' + (n + 1) });
+                titel: images[n].titel });
             }
             return result;
           }
