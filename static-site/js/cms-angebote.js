@@ -142,6 +142,8 @@ window.CMSAngebote = (function () {
           catch (error) { if (useDrinks) throw error; console.error('[Angebote] Waagen-Standards nicht geladen', error); }
           var waage = standards ? { large: standards.scale_large, small: standards.scale_small } : null;
           if (useDrinks || waage) draft = M.blank(kind, useDrinks ? standards.drinks : undefined, waage);
+          if (drinks && standards && standards.drinks_single)
+            M.inheritTargetStyle(draft.layout, 'single', standards.drinks_single);
         }
         var d = new Date(M.today() + 'T12:00:00Z'), day = d.getUTCDay();
         d.setUTCDate(d.getUTCDate() + (day === 0 ? 1 : 8 - day));

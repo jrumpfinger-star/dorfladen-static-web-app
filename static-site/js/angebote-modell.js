@@ -511,9 +511,18 @@ window.AngeboteModel = (function () {
   function inheritTargetStyle(layout, target, standard) {
     if (!layout || !standard || !['card', 'single', 'scale', 'scale_small'].includes(target)) return false;
     var source = standard.layout || standard;
+    if (source.cms && !isScaleTarget(target) && !layout.cms) return false;
     var style = designSnapshot(source, target);
+    var adjustments = Object.assign({}, layout.adjustments || {});
+    Object.keys(adjustments).forEach(function (key) {
+      if (key.indexOf(target + ':') === 0) delete adjustments[key];
+    });
+    Object.keys(source.adjustments || {}).forEach(function (key) {
+      if (key.indexOf(target + ':') === 0) adjustments[key] = clone(source.adjustments[key]);
+    });
+    if (Object.keys(adjustments).length) layout.adjustments = adjustments;
+    else delete layout.adjustments;
     if (source.cms && !isScaleTarget(target)) {
-      if (!layout.cms) return false;
       var cms = clone(cmsFor({ layout: source }, target));
       delete cms.targets;
       layout.cms.targets = Object.assign({}, layout.cms.targets || {});
@@ -596,7 +605,7 @@ window.AngeboteModel = (function () {
         add('name', 464, 150, 296, 150, Math.min(l.name_size + 18, 46), { bold: true });
         if (data.kind === 'drinks') {
           add('pack', 464, 312, 296, 70, l.details_size + 8);
-          if (item.description) add('description', 464, 400, 296, 330, 22);
+          if (item.description || data.kind === 'drinks') add('description', 464, 400, 296, 330, 22);
         } else add('description', 464, 312, 296, 418, 24);
         add('shape', 40, 770, 720, 130, 20, { fill: l.price_background, shape: shape });
         add('price', 60, 782, 440, 106, Math.min(l.price_size + 28, 100), { bold: true, fill: ink });
@@ -659,6 +668,7 @@ window.AngeboteModel = (function () {
         add('image', 40, 220, 470, 560, 20, { image_scale: l.image_scale, rotation: l.image_rotation });
         tag({ x: 470, y: 400, w: 270, h: 150, pad: 14, padV: 24, oldHeight: 50, oldSize: 28 }, Math.min(l.price_size + 28, 86));
         if (data.kind === 'drinks') {
+          add('description', 44, 784, 706, 28, 18);
           add('deposit', 44, 820, 706, 44, 24);
           add('base', 44, 872, 706, 44, 24);
         }
@@ -710,7 +720,7 @@ window.AngeboteModel = (function () {
       add('logo', 520, 44, 230, 80, 20);
       if (style.magazine) {
         add('name', 44, 142, 706, 90, Math.min(l.name_size + 18, 60), { bold: true, align: 'center' });
-        if (item.description) add('description', 44, 238, 706, 44, 22, { align: 'center' });
+        if (item.description || data.kind === 'drinks') add('description', 44, 238, 706, 44, 22, { align: 'center' });
         add('image', 44, 292, 706, style.xl ? 440 : 370, 20, { image_scale: l.image_scale, rotation: l.image_rotation });
         if (data.kind === 'drinks') add('pack', 44, style.xl ? 744 : 674, 706, 34, l.details_size + 8);
         price(52, style.xl ? 790 : 730, 460, 90, Math.min(l.price_size + 28, 100));
@@ -721,7 +731,7 @@ window.AngeboteModel = (function () {
         if (data.kind === 'drinks') add('pack', 330, 306, 420, 60, l.details_size + 8);
         price(330, 376, 420, 132, Math.min(l.price_size + 28, 100));
         add('old_price', 330, 526, 420, 42, 22);
-        if (item.description) add('description', 44, 600, 706, 110, 22);
+        if (item.description || data.kind === 'drinks') add('description', 44, 600, 706, 110, 22);
       }
       if (data.kind === 'drinks') {
         add('deposit', 44, 900, 706, 52, 24);
@@ -737,7 +747,7 @@ window.AngeboteModel = (function () {
       if (data.kind === 'drinks') add('pack', 286, 142, 486, 38, 23);
       price(286, 188, 330, 88, 70);
       add('old_price', 632, 210, 140, 42, 20);
-      if (item.description) add('description', 286, 290, 486, 32, 20);
+      if (item.description || data.kind === 'drinks') add('description', 286, 290, 486, 32, 20);
       if (data.kind === 'drinks') {
         add('deposit', 286, 328, 486, 34, 20);
         add('base', 286, 366, 486, 34, 20);

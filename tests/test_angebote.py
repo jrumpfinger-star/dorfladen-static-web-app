@@ -350,6 +350,40 @@ class AngeboteTests(unittest.TestCase):
         bad["scale_small"]["background"] = "rot"
         self.error(400, service.save_design, bad["version"], bad)
 
+    def test_TC_F80_04_drinks_single_standard_and_presets_are_optional_and_compatible(self):
+        service = AngeboteService(MemoryStore())
+        raw = service.design()
+        self.assertNotIn("drinks_single", raw)
+        self.assertNotIn("drinks_single_presets", raw)
+        raw["drinks_single"] = copy.deepcopy(raw["drinks"])
+        raw["drinks_single"]["background"] = "#112233"
+        raw["drinks_single_presets"] = [{
+            "name": "Sommer",
+            "layout": copy.deepcopy(raw["drinks"]),
+        }]
+        saved = service.save_design(raw["version"], raw)
+        self.assertEqual(service.design()["drinks_single"]["background"], "#112233")
+        self.assertEqual(service.design()["drinks_single_presets"][0]["name"], "Sommer")
+
+        older_client = copy.deepcopy(saved)
+        del older_client["drinks_single"], older_client["drinks_single_presets"]
+        kept = service.save_design(saved["version"], older_client)
+        self.assertEqual(kept["drinks_single"]["background"], "#112233")
+        self.assertEqual(kept["drinks_single_presets"][0]["name"], "Sommer")
+
+        invalid = copy.deepcopy(kept)
+        invalid["drinks_single"]["template"] = "unbekannt"
+        self.error(400, service.save_design, invalid["version"], invalid)
+        invalid = copy.deepcopy(kept)
+        invalid["drinks_single_presets"] = [{"name": " ", "layout": copy.deepcopy(raw["drinks"])}]
+        self.error(400, service.save_design, invalid["version"], invalid)
+        self.error(409, service.save_design, saved["version"], saved)
+
+        stored, etag = service.store.get("design/defaults.json")
+        stored["drinks_single_presets"] = {}
+        service.store.replace("design/defaults.json", stored, etag)
+        self.error(503, service.design)
+
     def test_TC_WD_F4_small_waage_target_is_optional_on_actions(self):
         data = draft()
         data["layout"]["target_styles"] = {"scale_small": {"background": "#112233"}}

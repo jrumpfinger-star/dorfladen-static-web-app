@@ -554,13 +554,15 @@ window.AngeboteDesign = (function () {
     if (out) out.textContent = target.value + (out.dataset.unit || '');
     return true;
   }
-  function sample(layout, kind, products, count) {
+  function sample(layout, kind, products, count, includeDescription) {
     var d = M.blank(kind, layout); d.title = kind === 'drinks' ? 'Getränkeangebote · Designvorschau' : 'Wochenangebote · Designvorschau';
     for (var n = 0; n < (count || layout.density); n++) {
       var it = M.item(); Object.assign(it, { name: (kind === 'drinks' ? 'Getränk' : 'Artikel') + ' – Beispiel ' + (n + 1),
-        price_cents: 1249, old_price_cents: 1499, units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 });
+        price_cents: 1249, old_price_cents: 1499, units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310,
+        description: includeDescription ? 'Beispiel-Zusatztext' : '' });
       if (products && products.length) {
         var id = it.id; Object.assign(it, M.clone(products[n % products.length])); it.id = id; it.layout_key = '';
+        if (includeDescription && !it.description) it.description = 'Beispiel-Zusatztext';
       }
       d.items.push(it);
     }
@@ -1992,11 +1994,13 @@ window.AngeboteDesign = (function () {
       contextProvider: context && context.read, loadStandard: context && context.loadStandard });
     changes.bind(actions, root);
   }
-  var scaleLabels = { drinks: 'Getränkeflyer', scale_large: 'Waage groß', scale_small: 'Waage klein' };
+  var scaleLabels = { drinks: 'Getränkeflyer', drinks_single: 'Getränke-Einzelflyer', scale_large: 'Waage groß', scale_small: 'Waage klein' };
   async function mount(root, options) {
     if (!root || root.dataset.mounted) return;
     root.dataset.mounted = 'true'; root.classList.add('an-design');
-    var kind = options && options.kind || 'drinks', isScale = kind !== 'drinks', areaLabel = scaleLabels[kind];
+    var kind = options && options.kind || 'drinks', isSingle = kind === 'drinks_single';
+    var isScale = kind === 'scale_large' || kind === 'scale_small', areaLabel = scaleLabels[kind];
+    var presetKey = isSingle ? 'drinks_single_presets' : 'presets', designTarget = isSingle ? 'single' : 'sheet';
     var scaleTarget = kind === 'scale_small' ? 'scale_small' : 'scale';
     root.innerHTML = '<p role="status">Die ' + areaLabel + '-Einstellungen werden geladen …</p>';
     try {
@@ -2004,6 +2008,11 @@ window.AngeboteDesign = (function () {
       var stored = !!design[kind];
       if (!stored) design[kind] = M.clone(design.drinks);
       var savedStandard = M.clone(design[kind]), loadedPreset = '';
+      function presets() { return design[presetKey] || []; }
+      function initializeArea() {
+        stored = !!design[kind];
+        if (!stored) design[kind] = M.clone(design.drinks);
+      }
       var products = [], productsMessage = 'Produktbilder werden geladen …', productsLoading = false, productsFailed = false;
       var changes = history(function () {
         var value = M.clone(design); delete value.version; return value;
@@ -2013,13 +2022,13 @@ window.AngeboteDesign = (function () {
         root.querySelector('[data-design-status]').textContent = 'Geändert · noch nicht gespeichert';
       });
       function renderPresets() {
-        var select = root.querySelector('[data-preset-select]'), presets = design.presets || [];
-        select.innerHTML = '<option value="">Eigene Vorlage wählen</option>' + presets.map(function (preset, index) {
+        var select = root.querySelector('[data-preset-select]'), entries = presets();
+        select.innerHTML = '<option value="">Eigene Vorlage wählen</option>' + entries.map(function (preset, index) {
           return '<option value="' + index + '">' + M.esc(preset.name) + '</option>';
         }).join('');
       }
       function layoutContext() {
-        var current = design[kind], state = M.designProvenanceState(current, 'sheet');
+        var current = design[kind], state = M.designProvenanceState(current, designTarget);
         var family = M.styleFamilies.find(function (entry) { return entry[0] === M.familyOf(current.template); });
         var layout = family ? family[1] : current.template;
         if (M.familyOf(current.template) === 'magazine') layout += current.template === 'modern-mag-xl' ? ' · Großbild' : ' · Standard';
@@ -2028,27 +2037,29 @@ window.AngeboteDesign = (function () {
           name: state.known ? state.name : '',
           source: state.known ? '' : 'Gespeicherte Gestaltung · Vorlage unbekannt',
           changed: state.known ? state.changed
-            : JSON.stringify(M.designSnapshot(current, 'sheet')) !== JSON.stringify(M.designSnapshot(savedStandard, 'sheet')) };
+            : JSON.stringify(M.designSnapshot(current, designTarget)) !== JSON.stringify(M.designSnapshot(savedStandard, designTarget)) };
       }
       // Mit geladener Vorlage speichert „Speichern" nur diese Vorlage; der Standard für neue Getränkeaktionen bleibt unverändert.
       async function persist(how) {
         synchronizeTiles(design[kind]);
         var working = M.clone(design[kind]), payload = M.clone(design), presetIndex = -1;
         if (how === 'preset') {
-          presetIndex = (design.presets || []).findIndex(function (entry) { return entry.name === loadedPreset; });
+          presetIndex = presets().findIndex(function (entry) { return entry.name === loadedPreset; });
           if (presetIndex < 0) { loadedPreset = ''; how = 'standard'; }
         }
         if (how === 'preset') {
-          M.setDesignProvenance(working, 'sheet', loadedPreset);
-          var presetLayout = M.clone(working); presetLayout.pages = []; presetLayout.targets = { card: [], single: [], scale: [] };
-          payload.presets[presetIndex] = { name: loadedPreset, layout: presetLayout };
+          M.setDesignProvenance(working, designTarget, loadedPreset);
+          var presetLayout = M.clone(working); presetLayout.pages = []; presetLayout.targets = { card: [], single: [], scale: [], scale_small: [] };
+          payload[presetKey][presetIndex] = { name: loadedPreset, layout: presetLayout };
           if (stored) payload[kind] = M.clone(savedStandard); else delete payload[kind];
         }
         if (isScale) {
           // Zwei Waagen-Reiter teilen sich ein Dokument: aktuellen Stand holen, nur die eigene Art und die Vorlagen ersetzen.
           var latest = (await M.request('/api/angebote-verwaltung?view=design')).design;
           var merged = M.clone(latest);
-          if (payload.presets) merged.presets = payload.presets;
+          ['presets', 'drinks_single_presets'].forEach(function (key) {
+            if (Object.prototype.hasOwnProperty.call(payload, key)) merged[key] = payload[key];
+          });
           if (payload[kind]) merged[kind] = payload[kind];
           payload = merged;
         }
@@ -2063,16 +2074,16 @@ window.AngeboteDesign = (function () {
       }
       async function loadAreaStandard() {
         var latest = await M.request('/api/angebote-verwaltung?view=design');
-        var standard = latest.design && latest.design[kind];
+        var standard = latest.design && (latest.design[kind] || (isSingle ? latest.design.drinks : null));
         if (!standard || !standard.template) throw M.problem('Der gespeicherte Standard für ' + areaLabel + ' ist nicht verfügbar.');
         M.templateStyle(standard.template);
-        var changed = JSON.stringify(M.designSnapshot(design[kind], 'sheet')) !== JSON.stringify(M.designSnapshot(standard, 'sheet'));
+        var changed = JSON.stringify(M.designSnapshot(design[kind], designTarget)) !== JSON.stringify(M.designSnapshot(standard, designTarget));
         if (changed && !(await M.dialog('Standard-Gestaltung laden?',
           'Die ungespeicherte Gestaltung (' + areaLabel + ') wird durch den aktuell gespeicherten Standard für neue Aktionen ersetzt. Andere Bereiche, Vorlagen und bestehende Aktionen bleiben unverändert.',
           'Standard-Gestaltung laden'))) return;
-        var presets = design.presets;
+        var existingPresets = design[presetKey];
         design[kind] = M.clone(standard); loadedPreset = '';
-        if (presets) design.presets = presets;
+        if (existingPresets) design[presetKey] = existingPresets;
         design.version = latest.design.version;
         refreshFields(); await preview(); changes.record();
       }
@@ -2139,17 +2150,20 @@ window.AngeboteDesign = (function () {
         surface = null;
         var noteText = isScale
           ? 'Speichern ersetzt den Startstandard für das Waagenmotiv ' + areaLabel.replace('Waage ', '') + ' neuer Wochen- und Getränkeaktionen. Bestehende Aktionen und bereits übertragene Bilder bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel „' + (kind === 'scale_small' ? 'Waage klein' : 'Waage') + '“ wählen → „Designstandards übernehmen“, dann speichern.'
-          : 'Speichern ersetzt den bisherigen Startstandard für neue Getränkeaktionen – nicht die eingebauten Vorlagen. Bestehende Flyer und veröffentlichte Angebote bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel wählen → „Designstandards übernehmen“, dann speichern und veröffentlichen.';
+          : isSingle
+            ? 'Dieser Standard gilt nur für den A4-Einzelflyer neuer Getränkeaktionen. Sammelflyer, Kacheln, Waagenmotive und bestehende Aktionen bleiben unverändert. Bei bestehenden Aktionen wird er erst nach ausdrücklichem Übernehmen für das Ausgabeziel „Einzelflyer“ wirksam.'
+            : 'Speichern ersetzt den bisherigen Startstandard für neue Getränkeaktionen – nicht die eingebauten Vorlagen. Bestehende Flyer und veröffentlichte Angebote bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel wählen → „Designstandards übernehmen“, dann speichern und veröffentlichen.';
         var sizeText = kind === 'scale_small' ? '800 × 280' : '800 × 462';
         root.innerHTML = '<div class="an-note">' + M.esc(noteText) + '</div>'
           + '<div class="an-design-layout"><section class="an-card"><h2>' + areaLabel + '-Design</h2>'
           + (isScale ? '<p>Standard für das Waagenmotiv (' + sizeText + ' px) neuer Wochen- und Getränkeaktionen.</p>'
-            : '<p>Standards für Getränkeangebote. Wochenangebote verwenden die gespeicherten Originalvorlagen aus dem <a href="/cms.html?tab=cfg">CMS-Wochenangebotsdesign</a>.</p>')
+            : isSingle ? '<p>Eigener A4-Standard mit unabhängigen Einstellungen für Gebinde, Pfand, Literpreis, Stattpreis, Rabatt und Zusatztext. Die bisherige Gestaltung wird zunächst ohne Speichern übernommen.</p>'
+              : '<p>Standards für Getränkeangebote. Wochenangebote verwenden die gespeicherten Originalvorlagen aus dem <a href="/cms.html?tab=cfg">CMS-Wochenangebotsdesign</a>.</p>')
           + '<div data-design-fields>' + controls(design[kind]) + '</div>'
           + '<div class="an-actions"><button type="button" class="an-primary" data-design-save>Designstandards speichern</button>'
           + '<button type="button" data-design-discard>Änderungen verwerfen</button>'
           + '<button type="button" data-design-reset>Vorlage auf Original zurücksetzen</button>'
-          + (isScale ? '' : '<button type="button" data-design-copy>Bisherige Flyer-Farben übernehmen</button>') + '</div>'
+          + (isScale || isSingle ? '' : '<button type="button" data-design-copy>Bisherige Flyer-Farben übernehmen</button>') + '</div>'
           + '<fieldset class="an-choice-group"><legend>Eigene Designvorlagen</legend>'
           + '<p class="an-muted">Anlegen und Löschen werden erst mit „Designstandards speichern“ dauerhaft übernommen.</p>'
           + '<label class="an-field"><span>Vorlagenname</span><input data-preset-name maxlength="80"></label>'
@@ -2159,10 +2173,11 @@ window.AngeboteDesign = (function () {
           + '<button type="button" data-preset-delete>Vorlage löschen</button></div></fieldset>'
           + '<p data-design-status role="status"></p></section>'
           + '<section class="an-preview"><div class="an-preview-head"><h2>Live-Vorschau · Musterartikel</h2>'
-          + '</div>' + (isScale ? '' : previewTabs(mode, 'data-design-mode'))
+          + '</div>' + (isScale || isSingle ? '' : previewTabs(mode, 'data-design-mode'))
           + '<p data-design-products class="an-muted" role="status"></p><button type="button" data-design-products-retry hidden>Produktbilder erneut laden</button>'
           + '<p class="an-note">' + (isScale ? 'Die Vorschau zeigt das Waagenmotiv im echten Format (' + sizeText + ' px) mit einem Musterartikel. Änderungen gelten für alle Artikel neuer Aktionen.'
-            : 'Nur die erste Kachel ist als Musterkachel bearbeitbar. Ihre Änderungen gelten automatisch für alle Kacheln dieser Ausgabe. Titel und Logo gelten für die ganze Seite.') + '</p>'
+            : isSingle ? 'Die A4-Vorschau verwendet den echten Getränke-Einzelflyer-Renderer. Beispiel-Zusatztext dient nur dazu, das leere Textfeld gestalten zu können; er wird nicht in Aktionen übernommen.'
+              : 'Nur die erste Kachel ist als Musterkachel bearbeitbar. Ihre Änderungen gelten automatisch für alle Kacheln dieser Ausgabe. Titel und Logo gelten für die ganze Seite.') + '</p>'
           + '<div data-design-preview></div></section></div>';
         renderPresets();
         captureFields(root, kind);
@@ -2184,10 +2199,10 @@ window.AngeboteDesign = (function () {
       }
       async function preview() {
         synchronizeTiles(design[kind]);
-        var current = ++ticket, data = sample(design[kind], 'drinks', products, isScale ? 1 : 0), host = root.querySelector('[data-design-preview]');
+        var current = ++ticket, data = sample(design[kind], 'drinks', products, isScale || isSingle ? 1 : 0, isSingle), host = root.querySelector('[data-design-preview]');
         await previewChoices(root, design[kind], 'drinks');
         if (current !== ticket) return;
-        var target = isScale ? scaleTarget : mode === 'paper' ? 'sheet' : mode === 'cards' ? 'card' : 'scale';
+        var target = isScale ? scaleTarget : isSingle ? 'single' : mode === 'paper' ? 'sheet' : mode === 'cards' ? 'card' : 'scale';
         var source = target === 'sheet' ? data.layout.pages[0] : data.layout.targets[target][0];
         var rendered = target === 'sheet' ? await M.render(data, 0, 1) : await M.renderTarget(data, target, data.items[0].id, 1);
         if (current !== ticket) return;
@@ -2256,6 +2271,7 @@ window.AngeboteDesign = (function () {
           if (!(await M.dialog('Änderungen verwerfen?', 'Ungespeicherte Gestaltung und Änderungen an eigenen Vorlagen werden verworfen.', 'Änderungen verwerfen'))) return;
           try {
             design = (await M.request('/api/angebote-verwaltung?view=design')).design;
+            initializeArea();
             savedStandard = M.clone(design[kind]);
             html(); changes.reset(); root.querySelector('[data-design-status]').textContent = 'Gespeicherter Stand wiederhergestellt';
           } catch (error) { await M.error(error); }
@@ -2264,15 +2280,15 @@ window.AngeboteDesign = (function () {
         if (e.target.closest('[data-preset-add]')) {
           var name = root.querySelector('[data-preset-name]').value.trim();
           if (!name) { await M.dialog('Vorlagenname fehlt', 'Bitte einen Namen für die eigene Designvorlage eingeben.'); return; }
-          var presets = design.presets || [], index = presets.findIndex(function (preset) { return preset.name === name; });
+          var entries = presets(), index = entries.findIndex(function (preset) { return preset.name === name; });
           if (index >= 0 && !(await M.dialog('Vorlage ersetzen?', 'Die eigene Vorlage „' + name + '“ wird durch die aktuelle Gestaltung ersetzt.', 'Vorlage ersetzen'))) return;
-          if (index < 0 && presets.length >= 99) { await M.dialog('Vorlagenliste ist voll', 'Bitte zuerst eine nicht mehr benötigte eigene Vorlage löschen.'); return; }
+          if (index < 0 && entries.length >= 99) { await M.dialog('Vorlagenliste ist voll', 'Bitte zuerst eine nicht mehr benötigte eigene Vorlage löschen.'); return; }
           synchronizeTiles(design[kind]);
-          var layout = M.clone(design[kind]); layout.pages = []; layout.targets = { card: [], single: [], scale: [] };
+          var layout = M.clone(design[kind]); layout.pages = []; layout.targets = { card: [], single: [], scale: [], scale_small: [] };
           var preset = { name: name, layout: layout };
-          if (index >= 0) presets[index] = preset; else presets.push(preset);
-          design.presets = presets; renderPresets();
-          M.setDesignProvenance(design[kind], 'sheet', name); loadedPreset = name; refreshDesignContext(root);
+          if (index >= 0) entries[index] = preset; else entries.push(preset);
+          design[presetKey] = entries; renderPresets();
+          M.setDesignProvenance(design[kind], designTarget, name); loadedPreset = name; refreshDesignContext(root);
           changes.record();
           root.querySelector('[data-design-status]').textContent = 'Vorlage angelegt · bitte Designstandards speichern';
           return;
@@ -2280,13 +2296,13 @@ window.AngeboteDesign = (function () {
         if (e.target.closest('[data-preset-load],[data-preset-delete]')) {
           var selected = root.querySelector('[data-preset-select]').value;
           if (selected === '') { await M.dialog('Vorlage auswählen', 'Bitte zuerst eine eigene Designvorlage auswählen.'); return; }
-          var entry = design.presets[Number(selected)];
+          var entries = presets(), entry = entries[Number(selected)];
           if (e.target.closest('[data-preset-delete]')) {
             if (!(await M.dialog('Vorlage löschen?', 'Die eigene Vorlage „' + entry.name + '“ wird aus der Liste entfernt.', 'Vorlage löschen'))) return;
-            design.presets.splice(Number(selected), 1); renderPresets();
+            entries.splice(Number(selected), 1); design[presetKey] = entries; renderPresets();
           } else {
             design[kind] = M.clone(entry.layout);
-            M.setDesignProvenance(design[kind], 'sheet', entry.name);
+            M.setDesignProvenance(design[kind], designTarget, entry.name);
             loadedPreset = entry.name;
             refreshFields();
             preview().catch(M.error);
@@ -2333,7 +2349,7 @@ window.AngeboteDesign = (function () {
     } catch (e) {
       delete root.dataset.mounted;
       root.innerHTML = '<p class="an-status an-error" role="alert">Die Designstandards konnten nicht geladen werden.</p><button type="button">Erneut versuchen</button>';
-      root.querySelector('button').onclick = function () { mount(root); };
+      root.querySelector('button').onclick = function () { mount(root, { kind: kind }); };
       await M.error(e);
     }
   }

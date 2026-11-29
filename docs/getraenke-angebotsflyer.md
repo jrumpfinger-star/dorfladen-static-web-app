@@ -142,8 +142,21 @@ eingestellt:
 | Plakat | Ausgangsgestaltung neuer Sonderaktions-Sammelflyer und ihrer CMS-Kacheln |
 | Einzelflyer | Einzelausgabe der CMS-Sonderaktion |
 | Getränkeflyer | Ausgangsgestaltung neuer Getränkeaktionen |
+| Getränke-Einzelflyer | Eigener A4-Ausgabestandard für neue Getränkeaktionen |
 | HP-Sonderangebote | Eigene Homepage-Darstellung, nicht die Aktionsflyer-Vorlage |
 | Wochenplan Web / Druck | Jeweils eigener gespeicherter Bereichsstandard |
+
+Unter **Design → Plakate & Flyer → Getränke-Einzelflyer** lassen sich
+Gebinde, Pfand, Literpreis, Stattpreis, Rabatt und Zusatztext unabhängig
+positionieren und formatieren. Beim ersten Öffnen dient der bisherige
+Getränke-Einzelflyer als Vorschau; das Öffnen speichert nichts. Der neue
+Standard und seine eigenen Vorlagen sind getrennt vom allgemeinen
+Getränkeflyer-Standard. Ein Beispiel-Zusatztext in der Designer-Vorschau
+macht ein sonst leeres Textfeld bearbeitbar, wird aber nicht in Angebote
+übernommen. Neue Getränkeaktionen verwenden den Standard nur im Ziel
+**Einzelflyer**. Bereits angelegte Aktionen ändern sich erst, wenn der
+Standard dort ausdrücklich für dieses Ziel übernommen und die Aktion
+gespeichert wird.
 
 Bestehende Aktionen behalten ihre gespeicherte Gestaltung. **Bereichsstandard
 laden** liest den aktuell gespeicherten Stand des gewählten Bereichs bzw.

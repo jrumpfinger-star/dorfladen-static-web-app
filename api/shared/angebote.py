@@ -645,7 +645,9 @@ class AngeboteService:
         stored, _ = self.store.get("design/defaults.json")
         if stored is not None:
             if (not isinstance(stored, dict) or type(stored.get("version")) is not int
-                    or any(not isinstance(stored.get(k), dict) for k in ("weekly", "drinks"))):
+                    or any(not isinstance(stored.get(k), dict) for k in ("weekly", "drinks"))
+                    or ("drinks_single" in stored and not isinstance(stored["drinks_single"], dict))
+                    or ("drinks_single_presets" in stored and not isinstance(stored["drinks_single_presets"], list))):
                 logging.error("[angebote] Ungültige gespeicherte Designstandards")
                 raise AngeboteFehler(503, "Die gespeicherten Designstandards konnten nicht gelesen werden.")
             return stored
@@ -669,14 +671,20 @@ class AngeboteService:
                 design[kind] = _layout(raw.get(kind, (stored or {}).get(kind)), [])
                 design[kind]["pages"] = []
                 design[kind]["mode"] = "template"
+        if "drinks_single" in raw or (stored and "drinks_single" in stored):
+            design["drinks_single"] = _layout(raw.get("drinks_single", (stored or {}).get("drinks_single")), [])
+            design["drinks_single"]["pages"] = []
+            design["drinks_single"]["mode"] = "template"
         if "design_provenance" in raw or (stored and "design_provenance" in stored):
             provenance = raw.get("design_provenance", (stored or {}).get("design_provenance", {}))
             design["design_provenance"] = _design_provenance(provenance, ("homepage",))
-        if "presets" in raw or (stored and "presets" in stored):
-            presets = raw.get("presets", stored.get("presets", []) if stored else [])
+        for key in ("presets", "drinks_single_presets"):
+            if key not in raw and not (stored and key in stored):
+                continue
+            presets = raw.get(key, stored.get(key, []) if stored else [])
             if not isinstance(presets, list) or len(presets) > MAX_ITEMS:
                 raise AngeboteFehler(400, "Bitte die eigenen Designvorlagen prüfen.")
-            design["presets"] = []
+            design[key] = []
             for preset in presets:
                 if not isinstance(preset, dict) or set(preset) != {"name", "layout"}:
                     raise AngeboteFehler(400, "Bitte die eigene Designvorlage prüfen.")
@@ -686,7 +694,7 @@ class AngeboteService:
                 layout = _layout(preset["layout"], [])
                 if layout["pages"] or any(layout["targets"].values()):
                     raise AngeboteFehler(400, "Designvorlagen dürfen keine Artikeldaten enthalten.")
-                design["presets"].append({"name": name, "layout": layout})
+                design[key].append({"name": name, "layout": layout})
         if stored is None:
             self.store.create("design/defaults.json", design)
         else:

@@ -941,6 +941,69 @@ test('TC-F65-01: Neue Getraenkeaktion uebernimmt die Herkunft des gespeicherten 
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F80-05: neue Getränkeaktion übernimmt den getrennten Standard nur für den Einzelflyer', async ({ page }) => {
+  const state = await setup(page);
+  state.featureArchive = true;
+  await page.goto(BASE + '/angebote.html');
+  const standards = await page.evaluate(() => {
+    const M = window.AngeboteModel, drinks = M.blank('drinks').layout, single = M.clone(drinks);
+    single.background = '#112233';
+    return { drinks, drinks_single: single };
+  });
+  let singleStandard = structuredClone(standards.drinks_single);
+  await page.route('**/api/angebote-verwaltung?view=design', (route) =>
+    route.fulfill({ json: { success: true, design: { version: 0, ...standards, drinks_single: singleStandard } } }));
+  const dlg = await create(page, 'drinks');
+  await fillDrink(dlg.locator('.cms-ang-row').first(), 1);
+  await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.an-cms-workspace')).toBeVisible();
+  await expect.poll(() => state.writes.length).toBe(1);
+  const saved = state.writes[0].layout;
+  expect(saved.background).toBe(standards.drinks.background);
+  expect(saved.target_styles.single.background).toBe('#112233');
+  expect(saved.target_styles.card).toBeUndefined();
+  expect(saved.target_styles.scale).toBeUndefined();
+  const singleElements = saved.targets.single[0].elements.map((entry) => entry.type);
+  for (const field of ['pack', 'deposit', 'base', 'old_price', 'discount', 'description']) expect(singleElements).toContain(field);
+
+  singleStandard = structuredClone(singleStandard);
+  singleStandard.background = '#445566';
+  await page.locator('#an-overview').click();
+  await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await setTarget(page, 'single');
+  const root = page.locator('#an-root');
+  await expect(root.locator('#an-style-controls [data-style=background]')).toHaveValue('#112233');
+  expect(state.writes).toHaveLength(1);
+  await showTab(page, 'Vorlage');
+  await root.locator('#an-defaults').click();
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Vorlage anwenden', exact: true }).click();
+  await expect(root.locator('#an-style-controls [data-style=background]')).toHaveValue('#445566');
+  expect(state.writes).toHaveLength(1);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].layout.target_styles.single.background).toBe('#445566');
+  expect(state.writes[1].layout.target_styles.card).toBeUndefined();
+  expect(state.writes[1].layout.background).toBe(standards.drinks.background);
+  await selectArea(root, 'output');
+  await root.locator('[data-output-target]').selectOption('single');
+  await page.evaluate(() => { window.__printed = false; });
+  await root.locator('[data-cms-print]').click();
+  await expect.poll(() => page.evaluate(() => window.__printed)).toBe(true);
+  const printed = page.locator('#an-print img');
+  await expect(printed).toHaveCount(1);
+  expect(await printed.evaluate((image) => [image.naturalWidth, image.naturalHeight])).toEqual([1600, 2260]);
+  const printData = await printed.getAttribute('src');
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  const downloadWait = page.waitForEvent('download');
+  await root.locator('[data-cms-download]').click();
+  const download = await downloadWait, stream = await download.createReadStream(), chunks = [];
+  for await (const chunk of stream) chunks.push(chunk);
+  expect(Buffer.concat(chunks).toString('base64')).toBe(printData.split(',')[1]);
+  expect(state.errors).toEqual([]);
+});
+
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 test('TC-F66-04: Exakter Name und exakter Code stehen vor den ersten zwoelf Teiltreffern', async ({ page }) => {
   await setup(page);

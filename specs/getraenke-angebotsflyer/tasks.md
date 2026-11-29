@@ -441,3 +441,16 @@ TC-F79-01..04 bestehen auf Mobile, iPad mini, Desktop und Hochformat-Tablet.
 Die bestehenden Bilddrehungs-, Skalierungs-, Positionierungs- und
 Schattenregressionen bestehen ebenfalls. JavaScript-Syntax und
 `git diff --check` sind sauber.
+
+## F80: Getränke-Einzelflyer eigenständig gestalten
+
+| Aufgabe | Abhängigkeit | Testvertrag |
+| --- | --- | --- |
+| GF160 CMS-Einstieg, A4-Vorschau und optionale getrennte Standards/Preset-API definieren; F80-Traceability sichern | F80-Spec/Plan | TC-F80-01, TC-F80-04 |
+| GF161 `drinks_single`/`drinks_single_presets` rückwärtskompatibel validieren, erhalten und mit Versionskonflikten prüfen | GF160 | TC-F80-04 |
+| GF162 Getränke-Einzelflyerdesigner mit bisherigem Aussehen als Schreib-freiem Fallback und echten Feldelementen integrieren | GF160, GF161 | TC-F80-01..03 |
+| GF163 Neuanlage und ausdrückliche bestehende Aktionsübernahme nur auf das Ziel `single` begrenzen | GF161, GF162 | TC-F80-05 |
+| GF164 Render-/Exportparität, Roundtrip, CMS-Generator und vier Ansichten abnehmen; Bedienhilfe ergänzen | GF162, GF163 | TC-F80-01..06 |
+
+F80 wird auf dem isolierten Featurebranch implementiert. Die separate Arbeit
+an Produktbildrändern bleibt außerhalb dieses SDD-Umfangs.
