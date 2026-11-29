@@ -933,6 +933,92 @@ test('TC-F60/63: compact reference controls, readable colour labels and price-di
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F78-01: Textfeldgriff aendert die Breite; Zahl, Historie und Standard bleiben erhalten', async ({ page }) => {
+  const state = await offlineCms(page);
+  let root = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');
+  const view = root.locator('.an-workspace-choices select');
+  const setView = async mode => {
+    if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
+    await view.selectOption(mode);
+  };
+  await setView('split');
+  await tool(root, 'Werkzeuge', 5);
+  await root.locator('[data-preview-element]').selectOption('name');
+  if (page.viewportSize().width < 600) await setView('picture');
+  const canvas = root.locator('[data-cfg-inline=plakat] canvas');
+  const meta = () => canvas.evaluate(node => node._elMeta.find(entry => entry.ovKey === 'name'));
+  const before = await meta(), pixels = await canvas.evaluate(node => node.toDataURL());
+  const handle = root.getByRole('button', { name: 'Textfeldbreite ziehen', exact: true });
+  await handle.click({ trial: true });
+  let dragGeometry;
+  await expect.poll(async () => {
+    dragGeometry = await root.evaluate(section => {
+      const handle = section.querySelector('[data-preview-resize=name]');
+      if (!handle || !handle.getBoundingClientRect().width) return null;
+      return { box: handle.getBoundingClientRect().toJSON(), stage: handle.closest('.an-stage').getBoundingClientRect().toJSON() };
+    });
+    return dragGeometry;
+  }).not.toBeNull();
+  const { box, stage } = dragGeometry;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const travel = before.w * stage.width / 794 * .35;
+  if (test.info().project.use.hasTouch) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 5; step++) await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: x - travel * step / 5, y }],
+    });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x - travel, y, { steps: 5 }); await page.mouse.up();
+  }
+  await expect.poll(async () => (await meta()).w).toBeLessThan(before.w * .8);
+  await expect.poll(async () => (await meta()).h).toBeGreaterThan(before.h);
+  await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+  if (page.viewportSize().width < 600) await setView('inputs');
+  await tool(root, 'Werkzeuge', 5);
+  const input = root.getByRole('spinbutton', { name: 'Textfeldbreite (%)', exact: true });
+  await expect(input).toBeVisible();
+  await input.fill('140'); await input.dispatchEvent('change');
+  await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.4, 3);
+  await root.locator('[data-design-history=undo]').click();
+  await expect.poll(async () => (await meta()).w).toBeLessThan(before.w * .8);
+  await root.locator('[data-design-history=redo]').click();
+  await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.4, 3);
+  await root.locator('[data-preview-transform=right]').click();
+  await expect.poll(() => canvas.evaluate(node =>
+    node._offerElements.find(entry => entry.ovKey === 'name').rotation)).toBe(15);
+  if (page.viewportSize().width < 600) await setView('picture');
+  await handle.click({ trial: true });
+  const rotatedBox = await handle.boundingBox();
+  const rotatedStage = await root.locator('[data-cfg-inline=plakat] .an-stage').boundingBox();
+  const rx = rotatedBox.x + rotatedBox.width / 2, ry = rotatedBox.y + rotatedBox.height / 2;
+  const distance = before.w * 1.4 * rotatedStage.width / 794 * .1, angle = Math.PI / 12;
+  await page.mouse.move(rx, ry); await page.mouse.down();
+  await page.mouse.move(rx + distance * Math.cos(angle), ry + distance * Math.sin(angle), { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.54, 1);
+  if (page.viewportSize().width < 600) await setView('inputs');
+  await root.locator('[data-design-history=undo]').click();
+  await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.4, 3);
+  expect(state.writes).toEqual([]);
+  await root.locator('button:visible', { hasText: 'Als Standard speichern' }).click();
+  await expect.poll(() => state.config.design_config?.plakat_inline?.nameWidth).toBeCloseTo(140, 4);
+  expect(state.config.design_config.plakat_nameSize).toBe(0);
+  expect(state.config.design_config.plakat_nameWeight).toBe('900');
+  await page.reload();
+  root = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');
+  await tool(root, 'Werkzeuge', 5);
+  await root.locator('[data-preview-element]').selectOption('name');
+  await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.4, 3);
+  await tool(root, 'Werkzeuge', 5);
+  await expect(root.getByRole('spinbutton', { name: 'Textfeldbreite (%)', exact: true })).toHaveValue('140');
+  await page.screenshot({ path: test.info().outputPath('textfeldbreite-plakat.png') });
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F66-14: Schriftstaerke von Bezeichnung und Zusatztext ist getrennt einstellbar, wird gespeichert und veraendert das Bild', async ({ page }, testInfo) => {
   const state = await offlineCms(page);
   const root = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');

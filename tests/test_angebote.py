@@ -153,6 +153,32 @@ class AngeboteTests(unittest.TestCase):
                 data["layout"]["cms"]["config"]["plakat_inline"] = invalid
                 self.error(400, normalize, data)
 
+    def test_TC_F78_04_text_width_survives_snapshot_and_rejects_invalid_values(self):
+        data = draft("weekly")
+        config = {"plakatTemplate": "classic-red", "flyerTemplate": "modern-mag-xl",
+                  "plakat_inline": {"nameWidth": 150}, "flyer_inline": {"nameWidth": 75}}
+        key = "_".join(data["items"][0]["name"].lower().split())
+        cms = {"config": config, "plakat_article_overrides": {key: {"nameWidth": 120}},
+               "flyer_article_overrides": {key: {"nameWidth": 60}}}
+        data["layout"]["cms"] = cms
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        self.assertEqual(self.service.public()[0]["data"]["layout"]["cms"], cms)
+        self.assertEqual(self.service.duplicate(head["id"])["draft"]["layout"]["cms"], cms)
+        for kind in ("plakat", "flyer"):
+            for width in (20, 200):
+                valid = copy.deepcopy(data)
+                valid["layout"]["cms"]["config"][kind + "_inline"]["nameWidth"] = width
+                self.assertEqual(normalize(valid)["layout"]["cms"]["config"][kind + "_inline"]["nameWidth"], width)
+            for invalid in (0, 19, 201, True, "100", None, float("inf")):
+                with self.subTest(kind=kind, invalid=invalid):
+                    broken = copy.deepcopy(data)
+                    broken["layout"]["cms"]["config"][kind + "_inline"]["nameWidth"] = invalid
+                    self.error(400, normalize, broken)
+                    broken = copy.deepcopy(data)
+                    broken["layout"]["cms"][kind + "_article_overrides"][key]["nameWidth"] = invalid
+                    self.error(400, normalize, broken)
+
     def test_TC_F66_font_weights_survive_snapshot_and_reject_invalid_values(self):
         data = draft("weekly")
         config = {"plakatTemplate": "classic-red", "flyerTemplate": "modern-mag-xl",

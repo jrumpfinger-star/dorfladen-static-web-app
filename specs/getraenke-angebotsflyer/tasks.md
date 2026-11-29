@@ -375,3 +375,30 @@ Mobile, iPad mini, Desktop und Ladentablet (36 Testläufe, ein Worker).
 Sonder- und Getränkeaktionen sind auf Angebotsseite, im CMS und Kiosk
 geprüft; KW 53, ISO-Wochenjahr am Jahreswechsel, Speicherung und eigene
 Titel bleiben korrekt. JavaScript-Syntax und `git diff --check` bestehen.
+
+## F78: Textfeldbreite unabhängig von der Schriftgröße
+
+| Aufgabe | Abhängigkeit | Testvertrag |
+| --- | --- | --- |
+| GF154 Begrenzte Textbreite im Originalrenderer und API-Snapshot ergänzen; Namensanpassungen vor dem Einzelflyer-Zeichnen auflösen | F78-Spec/Plan | TC-F78-02, TC-F78-04 |
+| GF155 Textbreiten-Griff und numerische Eingabe mit vorhandener Historie, Artikel-/Zieltrennung und Reset verbinden; Anwenderhilfe aktualisieren | GF154 | TC-F78-01, TC-F78-03 |
+| GF156 Regression vor der Korrektur reproduzieren und gezielte UI-/API-Verträge einschließlich Speicherrücklauf auf vier Ansichten abnehmen | GF154, GF155 | TC-F78-01..04 |
+
+GF154–GF156 sind lokal abgeschlossen. TC-F78-02 scheiterte vor der
+Korrektur an der unveränderten Textbreite (294 statt 147). Danach bestehen
+alle neun F78-Playwright-Läufe: je zwei UI-Verträge auf Mobile, iPad mini,
+Desktop und Ladentablet sowie ein ansichtsunabhängiger Renderer-/Exportvertrag.
+Der Telefon-Griff wird in der unterstützten Motivansicht bedient; das
+Ladentablet verwendet echte Touch-Ereignisse. Gedrehte Bedienung,
+numerische Breite, Undo/Redo, Speichern/Neuladen und Reset sind geprüft.
+
+Zusätzlich bestehen sieben gezielte Desktop-Regressionsfälle für
+Bild-/Preisgriffe, Namensformatierung, Vorlagenvererbung und Bereichswechsel
+sowie alle 55 Tests in `test_angebote.py`, einschließlich der Grenzen und
+Speicherrückläufe für Textbreiten. CMS-Funktionsabgleich, JavaScript-Syntax
+und `git diff --check` bestehen. Kein Commit, Push oder Deployment.
+
+```text
+node tools\test-lauf.js schnell --alle-ansichten angebote-flyer.spec.js angebote-paletten.spec.js cms-angebote-ablauf.spec.js --grep=TC-F78 --workers=1 --reporter=line
+python -m unittest discover -s tests -p test_angebote.py
+```

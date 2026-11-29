@@ -649,8 +649,7 @@
       var currentItem = data.items.find(function (item) { return item.id === itemId; });
       var key = currentItem && M.weeklyKey(currentItem);
       var group = designTarget === 'sheet' || designTarget === 'card' ? 'plakat_article_overrides' : 'flyer_article_overrides';
-      var renderer = window.WochenangeboteRenderer.create({});
-      var values = key && M.cmsFor(data, designTarget)[group][key] || (group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault());
+      var values = key && M.cmsFor(data, designTarget)[group][key] || M.weeklyDefaults(group, data, designTarget);
       host.innerHTML = '<div class="an-weekly-tools"></div><div id="an-cms-article"></div><details open><summary>Exakte CMS-Artikelpositionen</summary>'
         + (currentItem ? '<label class="an-field"><span>Artikelpositionen bearbeiten</span><select id="an-cms-item">'
           + data.items.map(function (item) { return '<option value="' + item.id + '"' + (item.id === itemId ? ' selected' : '') + '>' + M.esc(item.name || 'Neuer Artikel') + '</option>'; }).join('') + '</select></label>'
@@ -667,7 +666,7 @@
           if (entry.itemId) designItemId = entry.itemId;
           syncArticleNavigation();
           var item = data.items.find(function (item) { return item.id === designItemId; });
-          var defaults = group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault();
+          var defaults = M.weeklyDefaults(group, data, designTarget);
           var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
           host.querySelectorAll('[data-cms-override]').forEach(function (field) {
             field.dataset.cmsItem = designItemId;
@@ -688,11 +687,12 @@
           run(async function () {
             if (scope === 'all' && !(await M.dialog('Alle Anpassungen zurücksetzen?', 'Position, Größe, Drehung, Ghost, Duplikate, Kopien und das eigene Bild dieses Artikels werden zurückgesetzt. Andere Artikel bleiben unverändert.', 'Zurücksetzen'))) return;
             checkpoint();
-            var ov = M.weeklyOverride(data, entry.itemId, entry.group, designTarget), defaults = M.weeklyDefaults(entry.group), overrides = M.cmsFor(data, designTarget, true)[entry.group], key = Object.keys(overrides).find(function (k) { return overrides[k] === ov; });
+            var ov = M.weeklyOverride(data, entry.itemId, entry.group, designTarget), defaults = M.weeklyDefaults(entry.group, data, designTarget), overrides = M.cmsFor(data, designTarget, true)[entry.group], key = Object.keys(overrides).find(function (k) { return overrides[k] === ov; });
             if (scope === 'all') overrides[key] = defaults;
             else {
               var fields = M.weeklyFields(ov, entry);
-              if (fields) ['dx', 'dy', 'scale', 'rot'].forEach(function (name) {
+              if (fields) ['dx', 'dy', 'scale', 'rot', 'width'].forEach(function (name) {
+                if (!fields[name]) return;
                 fields.obj[fields[name]] = entry.ovKey === 'copy' ? (name === 'scale' ? 100 : 0) : (defaults[fields[name]] != null ? defaults[fields[name]] : (name === 'scale' ? 100 : 0));
               });
             }

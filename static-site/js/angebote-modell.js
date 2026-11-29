@@ -906,15 +906,18 @@ window.AngeboteModel = (function () {
   function weeklyOverride(data, itemId, group, target) {
     var item = data.items.find(function (it) { return it.id === itemId; });
     if (!item) throw problem('Dieser Artikel ist nicht mehr vorhanden. Bitte die Vorschau erneut öffnen.');
-    var key = weeklyKey(item), overrides = cmsFor(data, target || 'sheet', true)[group], renderer = window.WochenangeboteRenderer.create({});
-    var defaults = group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault();
+    var key = weeklyKey(item), overrides = cmsFor(data, target || 'sheet', true)[group];
+    var defaults = weeklyDefaults(group, data, target);
     overrides[key] = Object.assign(defaults, overrides[key] || {});
     if (!Array.isArray(overrides[key].copies)) overrides[key].copies = [];
     return overrides[key];
   }
-  function weeklyDefaults(group) {
+  // Artikel ohne eigene Anpassung behalten die Positionen aus der Vorlage.
+  function weeklyDefaults(group, data, target) {
     var renderer = window.WochenangeboteRenderer.create({});
-    return group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault();
+    var defaults = group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault();
+    var config = data && data.layout.cms ? cmsFor(data, target || 'sheet').config : null;
+    return Object.assign(defaults, clone(config && config[(group === 'plakat_article_overrides' ? 'plakat' : 'flyer') + '_inline'] || {}));
   }
   function weeklyNewCopy(type, count) {
     var spread = (count || 0) * 30;
@@ -928,7 +931,8 @@ window.AngeboteModel = (function () {
       var copy = override.copies[entry.copyIdx];
       return copy ? { obj: copy, dx: 'dx', dy: 'dy', scale: 'scale', rot: 'rot' } : null;
     }
-    return { obj: override, dx: prefix + 'Dx', dy: prefix + 'Dy', scale: prefix + 'Scale', rot: prefix + 'Rot' };
+    return { obj: override, dx: prefix + 'Dx', dy: prefix + 'Dy', scale: prefix + 'Scale', rot: prefix + 'Rot',
+      width: prefix === 'name' ? 'nameWidth' : null };
   }
   async function weeklyCompress(file) {
     var url = await new Promise(function (resolve, reject) {
@@ -950,8 +954,7 @@ window.AngeboteModel = (function () {
   function changeWeekly(data, element, delta, target) {
     var item = data.items.find(function (it) { return it.id === element.itemId; });
     var key = weeklyKey(item), overrides = cmsFor(data, target || 'sheet', true)[element.group];
-    var renderer = window.WochenangeboteRenderer.create({});
-    var defaults = element.group === 'plakat_article_overrides' ? renderer.plakatArtOverrideDefault() : renderer.flyerArtOverrideDefault();
+    var defaults = weeklyDefaults(element.group, data, target);
     var value = Object.assign(defaults, overrides[key] || {}), prefix = element.ovKey;
     if (prefix === 'copy') { value.copies = clone(value.copies || []); value = value.copies[element.copyIdx]; prefix = ''; }
     if (!value) throw problem('Dieses Vorschau-Element ist nicht mehr vorhanden. Bitte die Vorschau erneut öffnen.');

@@ -144,7 +144,8 @@ def _cms_design(raw, items):
                   "imgScale": (20, 200), "priceScale": (20, 200),
                   "imgRot": (-180, 180), "priceRot": (-180, 180),
                   "nameDx": (-1000, 1000), "nameDy": (-1500, 1500),
-                  "nameScale": (20, 200), "nameRot": (-180, 180)}
+                  "nameScale": (20, 200), "nameRot": (-180, 180),
+                  "nameWidth": (20, 200)}
         if not isinstance(inline, dict) or set(inline) - limits.keys():
             raise AngeboteFehler(400, "Bitte die direkten Standardanpassungen prüfen.")
         if raw["config"].get(f"{kind}_nameFont", "Arial") not in FONTS:
@@ -202,6 +203,9 @@ def _cms_design(raw, items):
         result[key] = {key: value for key, value in result[key].items() if key in known}
         if any(not isinstance(value, dict) for value in result[key].values()):
             raise AngeboteFehler(400, "Bitte die Artikelpositionen der Wochenvorlage prüfen.")
+        for value in result[key].values():
+            if "nameWidth" in value:
+                _number(value["nameWidth"], "die Textfeldbreite", 20, 200)
     return result
 
 

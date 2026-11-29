@@ -2366,6 +2366,7 @@
           values[prefix+'Dx']=Math.max(-1000,Math.min(1000,(values[prefix+'Dx']||0)+(delta.dx||0)));
           values[prefix+'Dy']=Math.max(-1500,Math.min(1500,(values[prefix+'Dy']||0)+(delta.dy||0)));
           values[prefix+'Scale']=Math.max(20,Math.min(200,(values[prefix+'Scale']||100)*(delta.scale||1)));
+          if(prefix==='name')values.nameWidth=Math.max(20,Math.min(200,(values.nameWidth||100)*(delta.width||1)));
           values[prefix+'Rot']=(((values[prefix+'Rot']||0)+(delta.rotation||0)*element.rotationSign+540)%360)-180;
           var sample=_cfgSampleOv[target];
           if(sample&&sample.ov&&sample.item){
@@ -2373,6 +2374,7 @@
             ov[prefix+'Dx']=Math.max(-1000,Math.min(1000,(ov[prefix+'Dx']||0)+(delta.dx||0)));
             ov[prefix+'Dy']=Math.max(-1500,Math.min(1500,(ov[prefix+'Dy']||0)+(delta.dy||0)));
             ov[prefix+'Scale']=Math.max(20,Math.min(200,(ov[prefix+'Scale']||100)*(delta.scale||1)));
+            if(prefix==='name')ov.nameWidth=Math.max(20,Math.min(200,(ov.nameWidth||100)*(delta.width||1)));
             ov[prefix+'Rot']=(((ov[prefix+'Rot']||0)+(delta.rotation||0)*element.rotationSign+540)%360)-180;
             var store=target==='plakat'?plakatArtOverridesGetAll():flyerArtOverridesGetAll();
             var key=_flyerArtKey(sample.item);

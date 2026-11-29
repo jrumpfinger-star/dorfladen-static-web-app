@@ -2330,3 +2330,39 @@ Angebotsseite, im CMS und Kiosk.
 - TC-F77-03: Ein selbst eingegebener Titel bleibt nach Datumseingaben,
   Speichern und erneutem Bearbeiten erhalten. Duplikate behalten ihren
   bisherigen Kopientitel (Regression TC-F57-01).
+
+## F78: Textfeldbreite unabhängig von der Schriftgröße
+
+Die gemeinsame Gruppe aus Bezeichnung und Zusatztext erhält in den
+Original- und Magazinvorlagen für Plakat, CMS-Kachel und Einzelflyer eine
+einstellbare Breite. Ziehen am vorhandenen Größen-Griff verändert bei
+dieser Textgruppe nur die Breite; Bezeichnung und Zusatztext umbrechen neu,
+ohne Schriftgröße, Schriftstärke oder Schriftart zu verändern. Auch bei
+gedrehten Textgruppen zählt die Bewegung entlang ihrer eigenen Breite.
+Die Höhe ergibt sich weiterhin automatisch aus den Textzeilen.
+
+Die Elementwerkzeuge bieten zusätzlich eine numerische Textfeldbreite von
+20 bis 200 Prozent der Vorlagenbreite. Ohne gespeicherten Breitenwert gilt
+100 Prozent; bestehende Gestaltung bleibt unverändert. Plus und Minus
+skalieren weiterhin die gesamte Gruppe. Bild- und Preisgriffe bleiben
+proportionale Größen-Griffe.
+
+Im Standarddesigner gilt die Breite für die Musterkachel und alle Kacheln
+des Bereichs, im Aktionseditor nur für den ausgewählten Artikel und das
+aktuelle Ausgabeziel. Historie, Zurücksetzen, explizites Speichern,
+Neuladen und Export erhalten die Breite. Keine Datenmigration, kein
+automatisches Speichern und keine Übertragung zur physischen Waage.
+
+- TC-F78-01: Maus-/Touch-Ziehen verbreitert und verschmälert die echte
+  Textgruppe im Plakatstandard; tatsächlicher Umbruch und Höhe ändern sich,
+  die Schrift bleibt gleich. Numerische Eingabe, Undo/Redo und
+  Speichern/Neuladen funktionieren auf allen vier Pflichtansichten.
+- TC-F78-02: Original- und Magazinrenderer berücksichtigen Breite,
+  Verschiebung und Skalierung im Plakat und Einzelflyer. Vorschau und
+  Export stimmen überein; ohne Breitenwert bleibt die bisherige Geometrie.
+- TC-F78-03: Eine Aktionsanpassung bleibt beim gewählten Artikel und Ziel,
+  wird gespeichert und lässt sich zurücksetzen. Standardwerte werden
+  übernommen; Bild-/Preisgrößen und andere Artikeldaten bleiben erhalten.
+- TC-F78-04: Die API erhält gültige Breiten in Standard- und
+  Aktionssnapshots und lehnt ungültige Breiten in Standards und
+  Artikelanpassungen verständlich ab.

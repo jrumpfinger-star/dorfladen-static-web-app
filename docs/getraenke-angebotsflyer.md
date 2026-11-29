@@ -88,6 +88,15 @@ oder Angebotsseite. Auf dem Handy priorisiert **Nur Eingaben** die Bearbeitung;
 Die Motivansicht erlaubt weiterhin direkte Auswahl, Verschieben, Drehen
 und Skalieren; kleine Symbole haben separate ausreichend große Trefferflächen.
 
+Bei **Bezeichnung und Zusatztext** verändert der Griff **↘** in den
+Plakat-, CMS-Kachel- und Einzelflyervorlagen die **Textfeldbreite**, nicht
+die Schriftgröße. Schmalere Felder erzeugen mehr Zeilen; die Höhe passt
+sich automatisch an. Unter den Elementwerkzeugen lässt sich die
+**Textfeldbreite (%)** auch als Zahl einstellen (20–200 %, 100 % = Vorlage).
+**+ / −** skalieren weiterhin die gesamte Textgruppe. Die Breite wird erst
+mit **Speichern** übernommen; im Standarddesigner gilt sie für den Bereich,
+in der Aktion nur für den ausgewählten Artikel und das Ausgabeziel.
+
 **Artikel / Bilder**, **Gestaltung** und **Ausgabe** verwenden denselben
 Entwurf samt ungespeicherten Bildern und Historie. Desktop zeigt Hauptschritte,
 das Handy eine kompakte Bereichsauswahl. Ein Bereichswechsel speichert nicht.

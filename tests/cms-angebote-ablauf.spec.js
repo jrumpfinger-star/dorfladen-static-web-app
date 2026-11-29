@@ -3346,3 +3346,42 @@ test('TC-F75-04: Ausstehende Live-Vorschau nach Abbrechen und Schliessen erzeugt
   await expect(page.getByRole('heading', { name: 'Das hat leider nicht geklappt', exact: true })).toHaveCount(0);
   expect(state.writes).toHaveLength(writes); expect(state.errors).toEqual([]);
 });
+test('TC-F78-03: Textbreite bleibt beim Artikel und Ausgabeziel, mit Speicherruecklauf und Reset', async ({ page }) => {
+  const state = await setup(page);
+  await page.route('**/api/cms-config', route => route.fulfill({ json: { success: true, data: {
+    feature_flags: { kiosk_werbebilder: true },
+    design_config: { plakat_inline: { nameWidth: 125 }, flyer_inline: { nameWidth: 90 } },
+  } } }));
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2);
+  await setTarget(page, 'sheet'); await showTab(page, 'Element'); await openSheet(page);
+  await pickElement(page, 'weekly', /Bezeichnung/);
+  const input = page.locator('.an-weekly-tools [data-preview-width]');
+  await expect(input).toHaveValue('125');
+  const initial = structuredClone(state.writes[0]);
+  const firstKey = initial.items[0].layout_key || initial.items[0].name.toLowerCase().replace(/\s+/g, '_');
+  const secondKey = initial.items[1].layout_key || initial.items[1].name.toLowerCase().replace(/\s+/g, '_');
+  await input.fill('60'); await input.dispatchEvent('change');
+  await expect.poll(() => page.locator('#an-stage-canvas').evaluate(canvas =>
+    canvas._weeklyElements.find(entry => entry.ovKey === 'name').widthPercent)).toBe(60);
+  await saveDesign(page);
+  const saved = state.writes.at(-1);
+  expect(saved.items).toEqual(initial.items);
+  expect(saved.layout.cms.plakat_article_overrides[firstKey].nameWidth).toBe(60);
+  expect(saved.layout.cms.plakat_article_overrides[secondKey]).toEqual(initial.layout.cms.plakat_article_overrides[secondKey]);
+  expect(saved.layout.cms.targets.card.config.plakat_inline.nameWidth).toBe(125);
+  expect(saved.layout.cms.targets.single.config.flyer_inline.nameWidth).toBe(90);
+  await page.locator('#an-overview').click();
+  await page.goto(BASE + '/angebote.html'); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page); await setTarget(page, 'sheet'); await showTab(page, 'Element'); await openSheet(page);
+  await pickElement(page, 'weekly', /Bezeichnung/);
+  await expect(input).toHaveValue('60');
+  await page.locator('.an-weekly-tools [data-x-reset=element]').click();
+  await expect(input).toHaveValue('125');
+  await setTarget(page, 'single'); await showTab(page, 'Element'); await openSheet(page);
+  await pickElement(page, 'weekly', /Bezeichnung/);
+  await expect(input).toHaveValue('90');
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});

@@ -1192,3 +1192,28 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
 4. Anwenderdokumentation um Beispiele und das maßgebliche Datum ergänzen.
    Alle vier Pflichtansichten mit einem Worker prüfen. Kein Deployment
    ohne gesonderten Auftrag.
+
+## F78: Textfeldbreite unabhängig von der Schriftgröße
+
+1. `wochenangebote-renderer.js`: optionales `nameWidth` (20–200 Prozent,
+   Standard 100) vor dem Zeilenumbruch im gemeinsamen `drawNameGroup`
+   anwenden. Trefferfläche und automatische Höhe aus derselben Geometrie
+   ableiten. Im klassischen Einzelflyer die Artikelanpassung bereits vor
+   dem Zeichnen des Namens auflösen; bisher erfolgt das erst danach.
+2. `angebote-vorschau-editor.js`: Textgruppen am Größen-Griff horizontal
+   entlang ihrer lokalen Drehung verbreitern statt proportional skalieren.
+   Numerische Breite bei ausgewählter Textgruppe ergänzen; bestehende
+   Skalierknöpfe und Nicht-Text-Griffe unverändert lassen.
+3. `cms.js` und `angebote-modell.js`: Breitenänderung in vorhandenen
+   `*_inline`-/Artikelanpassungen speichern. Bestehende Bereichstrennung,
+   Historie und Vorlagevererbung nutzen. `angebote-editor.js` setzt auch
+   die Breite beim Elementreset auf den aktuellen Vorlagenwert zurück.
+4. `api/shared/angebote.py`: ausschließlich den neuen begrenzten
+   Standardanpassungswert erlauben und denselben Wertebereich bei
+   Artikelanpassungen prüfen. Kein neues Datenformat oder Endpunkt.
+5. In vorhandenen Playwright-Dateien den echten Griff, Textpixel,
+   Zeilenumbruch, gedrehte Bedienung, numerische Eingabe,
+   Historie/Speicherrücklauf und Artikel-/Zieltrennung prüfen.
+   API-Roundtrip und Grenzen in `test_angebote.py` ergänzen.
+   Anwenderhilfe aktualisieren; gezielte Tests mit einem Worker auf vier
+   Pflichtansichten, kein Gesamt- oder Produktivtest.

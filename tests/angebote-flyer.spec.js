@@ -3483,6 +3483,68 @@ test('TC-F47-01 TC-F48-01/02 TC-F49-01/02: native Waage, gruppierter Zusatz und 
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F78-02/03: Textbreite bricht Original- und Magazintexte ohne Schriftvergroesserung um', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await setup(page);
+  const results = await page.evaluate(async () => {
+    const M = window.AngeboteModel, R = window.WochenangeboteRenderer;
+    const data = M.blank('weekly'), item = Object.assign(M.item(), {
+      name: 'Regionaler Apfelsaft naturtrüb aus Oberornau', description: 'Direkt vom Obstbauern', price_cents: 249,
+    });
+    data.items.push(item); await M.adoptWeekly(data);
+    const logoImage = await M.image('logo'), logoCanvas = document.createElement('canvas');
+    logoCanvas.width = logoImage.width; logoCanvas.height = logoImage.height;
+    logoCanvas.getContext('2d').drawImage(logoImage, 0, 0);
+    const original = { key: M.weeklyKey(item), produkt: item.name, details: item.description, preis: 2.49 };
+    const action = { von: data.valid_from, bis: data.valid_to, items: [original] }, results = [];
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    let lines = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (text && item.name.includes(text)) lines.push({ text, font: this.font, scale: Math.hypot(this.getTransform().a, this.getTransform().b) });
+      return fillText.call(this, text, ...args);
+    };
+    try {
+      for (const template of ['classic-red', 'modern-magazine']) for (const target of ['sheet', 'single']) {
+        const kind = target === 'single' ? 'flyer' : 'plakat', group = kind + '_article_overrides';
+        const cfg = { ...data.layout.cms.config, plakatTemplate: template, flyerTemplate: template,
+          plakat_showTexture: false, flyer_showTexture: false, plakat_inline: {}, flyer_inline: {} };
+        let override = {};
+        const renderer = R.create({ logo: logoCanvas.toDataURL(), cfgGet: () => cfg,
+          flyerArtOverrideGet: () => override, plakatArtOverrideGet: () => override });
+        const draw = async (values) => {
+          override = values; lines = [];
+          const canvas = target === 'single' ? await renderer.generateEinzelflyer(original, action, cfg)
+            : await new Promise(resolve => renderer.drawAngebotPlakat(action, [original], [null], resolve, cfg, { returnCanvas: true }));
+          return { box: canvas._elMeta.find(entry => entry.ovKey === 'name'), lines: structuredClone(lines), pixels: canvas.toDataURL() };
+        };
+        const base = await draw({}), explicit = await draw({ nameWidth: 100 });
+        const narrow = await draw({ nameWidth: 50 }), wide = await draw({ nameWidth: 150 });
+        const shifted = await draw({ nameWidth: 50, nameDx: 12, nameDy: 8, nameScale: 110 });
+        const adaptedData = M.clone(data);
+        adaptedData.layout.cms.config = cfg;
+        M.cmsFor(adaptedData, target, true)[group][M.weeklyKey(item)] = { nameWidth: 50 };
+        const adapted = target === 'single' ? await M.renderTarget(adaptedData, target, item.id, 1) : await M.render(adaptedData, 0, 1);
+        results.push({ template, target, base, narrow, wide, shifted,
+          legacySame: base.pixels === explicit.pixels, exportSame: adapted.canvas.toDataURL() === narrow.pixels });
+      }
+    } finally { CanvasRenderingContext2D.prototype.fillText = fillText; }
+    return results;
+  });
+  for (const result of results) {
+    const { base, narrow, wide, shifted } = result;
+    expect(narrow.box.w, result.template + '/' + result.target).toBeCloseTo(base.box.w / 2, 4);
+    expect(wide.box.w).toBeCloseTo(base.box.w * 1.5, 4);
+    expect(narrow.lines.length).toBeGreaterThan(base.lines.length);
+    expect(narrow.box.h).toBeGreaterThan(base.box.h);
+    expect(wide.lines.length).toBeLessThanOrEqual(base.lines.length);
+    expect(narrow.lines.map(line => line.font)).toEqual(Array(narrow.lines.length).fill(base.lines[0].font));
+    expect(narrow.lines.every(line => Math.abs(line.scale - base.lines[0].scale) < .001)).toBe(true);
+    expect(shifted.box.w).toBeCloseTo(narrow.box.w * 1.1, 4);
+    expect(shifted.box.x).toBeCloseTo(narrow.box.x + 12 - narrow.box.w * .05, 4);
+    expect(result.legacySame).toBe(true); expect(result.exportSame, result.template + '/' + result.target).toBe(true);
+  }
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F44-03: Inline-Standards verändern Originalausgaben und werden identisch in CMS-Snapshots übernommen', { tag: '@ohne-layout' }, async ({ page }) => {
   const state = await setup(page), imageId = uid(); state.images.set(imageId, PHOTO);
   state.cmsDesign.design_config = { plakat_showTexture: false, flyer_showTexture: false,

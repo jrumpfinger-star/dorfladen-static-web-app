@@ -337,6 +337,8 @@ window.WochenangeboteRenderer = (function () {
   }
   function drawNameGroup(ctx,item,cfg,x,y,w,fontSize,detailSize,override,metadata){
     var ov=override||{},size=cfg.nameSize||fontSize,font='"'+(cfg.nameFont||'Arial')+'"',step=size*1.2;
+    var widthPercent=ov.nameWidth||100;
+    w*=widthPercent/100;
     var nameWeight=fontWeightOf(cfg.nameWeight,'900'),detailsWeight=fontWeightOf(cfg.detailsWeight,'600');
     ctx.save();ctx.font=nameWeight+' '+size+'px '+font;
     var names=wrapTextCMS(ctx,item.produkt||'Produkt',w);
@@ -352,7 +354,7 @@ window.WochenangeboteRenderer = (function () {
     details.forEach(function(line,index){ctx.fillText(line,0,names.length*step+4+detailSize+index*detailSize*1.2);});
     ctx.restore();
     metadata.push({id:'name',itemKey:item.key,label:'Bezeichnung und Zusatztext',ovKey:'name',
-      x:x+dx+w*(1-scale)/2,y:top+dy+h*(1-scale)/2,w:w*scale,h:h*scale});
+      x:x+dx+w*(1-scale)/2,y:top+dy+h*(1-scale)/2,w:w*scale,h:h*scale,widthPercent:widthPercent});
     return y+h;
   }
   function drawTagShapePath(ctx,w,h,shape,radius){
@@ -441,11 +443,11 @@ window.WochenangeboteRenderer = (function () {
   }
 
   function flyerArtOverrideDefault(){
-    return {imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,priceScale:100,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'auto',ghostDx:150,ghostDy:-120,ghostAlpha:0.45,ghostScale:100,ghostRot:0,dupDx:-150,dupDy:100,dupOn:false,dupScale:100,dupRot:0,copies:[],customImg:null,customImgDx:0,customImgDy:0,customImgScale:100,customImgAlpha:100,customImgRot:0};
+    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,priceScale:100,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'auto',ghostDx:150,ghostDy:-120,ghostAlpha:0.45,ghostScale:100,ghostRot:0,dupDx:-150,dupDy:100,dupOn:false,dupScale:100,dupRot:0,copies:[],customImg:null,customImgDx:0,customImgDy:0,customImgScale:100,customImgAlpha:100,customImgRot:0};
   }
 
   function plakatArtOverrideDefault(){
-    return {imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'off',ghostDx:80,ghostDy:-60,ghostAlpha:0.50,ghostScale:100,ghostRot:0,dupOn:false,dupDx:-70,dupDy:50,dupScale:100,dupRot:0,copies:[]};
+    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'off',ghostDx:80,ghostDy:-60,ghostAlpha:0.50,ghostScale:100,ghostRot:0,dupOn:false,dupDx:-70,dupDy:50,dupScale:100,dupRot:0,copies:[]};
   }
 
   function drawExtraCopies(ctx,copies,ofc,imgX,imgY,iw,ih,baseRotRad,clipFn){
@@ -991,6 +993,7 @@ window.WochenangeboteRenderer = (function () {
       if(cfg.showLeaf) drawLeaf(cardX+cardW-60,cardY+36,36);
       // ── Produktname + Details auf Karte ──
       var pad=36;
+      var artOv=Object.assign({},flyerArtOverrideDefault(),cfg.flyer_inline,flyerArtOverrideGet(item));
       var textY=cardY+pad+28;
       textY=drawNameGroup(ctx,item,cfg,cardX+pad,textY,cardW-pad*2-40,48,28,artOv,_elMeta);
       // ── Bild + Preisschild: Bild zuerst (volle Fläche), dann Tag darüber ──
@@ -1003,7 +1006,6 @@ window.WochenangeboteRenderer = (function () {
       ctx.save();rrect(cardX,imgAreaTop,cardW,imgAreaH+pad,theme.cardRadius);ctx.clip();
       ctx.fillStyle=tplGradFill(ctx,theme,'imgBg',cardX,imgAreaTop,cardW,imgAreaH+pad);ctx.fillRect(cardX,imgAreaTop,cardW,imgAreaH+pad);ctx.restore();
       // ── Anchor-based layout: image bottom-left, price block top-right ──
-      var artOv=Object.assign({},flyerArtOverrideDefault(),cfg.flyer_inline,flyerArtOverrideGet(item));
       var imgAncX=cfg.imgAnchorX||10, imgAncY=cfg.imgAnchorY||10;
       var priceAncX=cfg.priceAnchorX||10, priceAncY=cfg.priceAnchorY||10;
       var imgAreaBot=imgAreaTop+imgAreaH;
