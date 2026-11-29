@@ -2316,6 +2316,21 @@ test('TC-F8-02/F6-05: Preview exportiert, versendet und löscht aber nichts', as
   expect(state.log.filter((r) => r.path === '/api/waage-werbebilder' && r.method !== 'GET')).toEqual([]);
 });
 
+test('TC-F6-06: Neue Waagenbilder sind einzeln abwaehlbar, nur gewaehlte werden hochgeladen', async ({ page }) => {
+  const state = await setup(page, { send: true });
+  await editSeed(page, state);
+  await page.getByRole('button', { name: '3 · Ausgeben' }).click();
+  await page.locator('[data-cms-scale]').click();
+  await expect(page.locator('#wb-ueb-start')).toBeEnabled({ timeout: 15000 });
+  const boxes = page.locator('#wb-ueb input[data-ueb="an"]');
+  await expect(boxes).toHaveCount(2);
+  await boxes.first().uncheck();
+  await page.locator('#wb-ueb-start').click();
+  await expect(page.locator('#wb-ueb')).toContainText('Im Cloudspeicher bereitgestellt');
+  expect(state.log.filter((r) => r.path === '/api/waage-werbebilder' && r.method === 'POST')).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F6-02/F6-05: Ersatz nur eigener Aktion, Upload vor Löschen und tatsächliche Bestätigung', async ({ page }) => {
   const state = await setup(page, { send: true }), head = await editSeed(page, state);
   const prefix = '21_' + state.config.scale_scope + '_' + hash(head.id, 12) + '_';
