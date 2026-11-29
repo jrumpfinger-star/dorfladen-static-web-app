@@ -817,11 +817,11 @@ def _offer_runtime_config(req):
     forwarded_host = (req.headers.get("X-Forwarded-Host")
                       or req.headers.get("Host") or "")
     host = forwarded_host.split(",")[0].strip().lower().split(":")[0]
-    # Die Standardadresse der Produktion nutzt dieselbe Umgebung und denselben Namensraum;
-    # Preview-Adressen (kind-pebble-...-<PR>.westeurope...) bleiben gesperrt.
-    allowed_hosts = {"www.dorfladen-oberornau.de", "dorfladen-oberornau.de",
-                     "kind-pebble-072605b03.7.azurestaticapps.net"}
-    production_host = host in allowed_hosts
+    # Jede Produktionsadresse (auch die SWA-Standardadresse) nutzt dieselbe Umgebung;
+    # nur Preview-Adressen (...-<PR>.westeurope...) und lokale Hosts bleiben gesperrt.
+    production_host = bool(host) and not (
+        re.search(r"-\d+\.[a-z0-9-]+\.\d+\.azurestaticapps\.net$", host)
+        or host in {"localhost", "127.0.0.1", "[::1]"})
     enabled = (production_host and
                os.environ.get("ANGEBOTE_WAAGE_SEND_ENABLED", "").lower() == "true")
     runtime.update({

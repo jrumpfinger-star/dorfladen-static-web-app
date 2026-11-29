@@ -577,6 +577,7 @@ class DataverseActionsTests(unittest.TestCase):
             "kind-pebble-072605b03.7.azurestaticapps.net": True,
             "kind-pebble-072605b03-6.westeurope.7.azurestaticapps.net": False,
             "localhost:7071": False,
+            "kind-pebble-072605b03.azurestaticapps.net": True,
         }
         for host, expected in hosts.items():
             with self.subTest(host=host), patch.dict(os.environ, {
