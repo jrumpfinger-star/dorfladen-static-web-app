@@ -194,7 +194,7 @@ async function editSeed(page, state, options) {
 }
 
 async function saveDraft(page) {
-  await page.getByRole('button', { name: 'Entwurf speichern', exact: true }).click();
+  await page.locator('#an-save:visible,[data-motiv-save]:visible').first().click();
   await expect(page.locator('#an-root')).toHaveAttribute('aria-busy', 'false');
   await expect(page.locator('#an-state')).toContainText('Entwurf gespeichert');
 }
@@ -2969,7 +2969,7 @@ test('TC-F57-01: Designvorgaben erreichen die Live-Vorschau (Marker-Typ, Footer-
   await expect.poll(hash, { timeout: 15000 }).not.toBe(beforeFooter);
 });
 
-test('TC-F43-01/02/03 TC-F46-01/02/04: bildreine Vorschau, mindestens halbe Feldfläche und Splitter in allen Designern', { tag: '@layout' }, async ({ page }) => {
+test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindestens halbe Vorschauflaeche und Splitter in allen Designern', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page, { legacyArticleNumber: 'LEGACY-IMAGE' });
   await seed(page, state, { count: 8, publish: true });
   await cms(page);
@@ -2991,8 +2991,8 @@ test('TC-F43-01/02/03 TC-F46-01/02/04: bildreine Vorschau, mindestens halbe Feld
       });
       console.log('DBG-GEO ' + kind + ' ' + JSON.stringify(geo));
     }
-    expect(await root.locator('.an-designer-body').evaluate((node) => node.clientHeight / node.parentElement.clientHeight)).toBeGreaterThanOrEqual(.5);
     await workspaceView(root, 'split');
+    await expectHalfPreview(root);
     const preview = root.locator('.an-designer-preview'), body = root.locator('.an-designer-body');
     await expect(preview.locator(kind === 'homepage' ? '#hpang-preview .an-hp-card' : 'canvas:visible').first()).toBeVisible();
     await expect(preview.locator('h2,.an-note,select,.an-direct-tools,.an-designer-save,[data-action]')).toHaveCount(0);
@@ -3010,14 +3010,14 @@ test('TC-F43-01/02/03 TC-F46-01/02/04: bildreine Vorschau, mindestens halbe Feld
     });
     const { p, s, a } = geometry;
     if (await root.locator('.an-split').evaluate(node => node.classList.contains('an-split-mobile'))) expect(s.bottom).toBeLessThanOrEqual(p.y + 1);
-    else { expect(s.right).toBeLessThanOrEqual(p.x + 1); expect(s.width).toBeGreaterThanOrEqual(p.width - 1); }
+    else { expect(s.right).toBeLessThanOrEqual(p.x + 1); expect(p.width).toBeGreaterThanOrEqual(s.width); }
     expect(a.right <= p.x || a.y >= p.bottom || a.bottom <= p.y).toBe(true);
     expect(p.bottom).toBeLessThanOrEqual(page.viewportSize().height + 1);
     const splitter = root.getByRole('separator');
     if (await splitter.isVisible()) {
       await splitter.focus(); await splitter.press('End');
       const half = await preview.boundingBox(), tools = await root.locator('.an-designer-settings').boundingBox();
-      expect(tools.width).toBeGreaterThanOrEqual(half.width - 1);
+      expect(half.width).toBeGreaterThanOrEqual(tools.width);
       await splitter.press('Home'); await splitter.press('ArrowRight');
     }
     await expect(root.locator('.an-designer-save button').first()).toBeInViewport();
@@ -3495,6 +3495,146 @@ test('TC-F47-01 TC-F48-01/02 TC-F49-01/02: native Waage, gruppierter Zusatz und 
   expect(result).toMatchObject({ independent: true, legacyReplaced: true,
     native: { w: 800, h: 462, metadata: false, equal: true } });
   expect(result.variants).toBe(result.presets);
+  expect(state.errors).toEqual([]);
+});
+
+async function selectActionTarget(root, target) {
+  if (await root.locator('[data-sheet-cycle]:visible[aria-expanded=false]').count()) await root.locator('[data-sheet-cycle]').click();
+  await root.locator('[data-layout-target=' + target + ']').click();
+  if (await root.locator('[data-sheet-close]:visible').count()) await root.locator('[data-sheet-close]').click();
+}
+
+async function expectHalfPreview(root) {
+  await expect.poll(() => root.locator('.an-split[data-workspace-view=split]').evaluate(workspace => {
+    const picture = workspace.querySelector(':scope>.an-split-picture'), box = picture.getBoundingClientRect();
+    if (!workspace.classList.contains('an-split-mobile')) {
+      return (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) / workspace.clientWidth;
+    }
+    let bottom = Math.min(box.bottom, innerHeight);
+    workspace.querySelectorAll(':scope>.an-cms-side,:scope>.an-motiv-dock').forEach(panel => {
+      const overlay = panel.getBoundingClientRect();
+      if (panel.checkVisibility() && (getComputedStyle(panel).position === 'absolute' || panel.matches('.an-motiv-dock'))) {
+        if (overlay.bottom > box.top && overlay.top < box.bottom) bottom = Math.min(bottom, overlay.top);
+      }
+    });
+    return (bottom - Math.max(box.top, 0)) / innerHeight;
+  })).toBeGreaterThanOrEqual(.5);
+}
+
+test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengig', async ({ page }) => {
+  const state = await setup(page);
+  const head = await editSeed(page, state);
+  await stepTab(page, 'design');
+  const root = page.locator('#an-root');
+  await selectActionTarget(root, 'single');
+  const panel = root.locator('#an-stage .an-preview-selection');
+  await panel.locator('summary').click();
+  const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
+    ['image', 'name', 'price'].map(type => canvas._offerElements.find(e => e.type === type).id));
+  const snapshot = () => root.locator('#an-stage-canvas').evaluate((canvas, ids) =>
+    canvas._offerElements.filter(e => ids.includes(e.id)).map(e => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h })), ids);
+  const before = await snapshot();
+  for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  await panel.locator('[data-preview-align=left]').click();
+  await expect.poll(async () => {
+    const boxes = await snapshot(); return Math.max(...boxes.map(e => e.x)) - Math.min(...boxes.map(e => e.x));
+  }).toBeLessThan(.02);
+  const aligned = await snapshot();
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(before);
+  await root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(aligned);
+  await saveDraft(page);
+  expect(state.actions.get(head.id).draft.layout.targets.card).toEqual(head.draft.layout.targets.card);
+  const saved = state.actions.get(head.id).draft.layout.targets.single[0].elements;
+  for (const box of aligned) expect(saved.find(e => e.id === box.id).x).toBeCloseTo(box.x, 3);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-03 TC-F82-01: Original-CMS-Angebot richtet Elemente mit Historie und Zieltrennung aus', async ({ page }) => {
+  const state = await setup(page);
+  const head = await seed(page, state, { kind: 'weekly' });
+  const imageId = uid(); state.images.set(imageId, PHOTO); head.draft.items[0].image_id = imageId;
+  head.draft = await page.evaluate(async data => {
+    const M = window.AngeboteModel;
+    await M.adoptWeekly(data); M.weeklyOverride(data, data.items[0].id, 'plakat_article_overrides', 'card');
+    M.cmsFor(data, 'single', true); return data;
+  }, head.draft);
+  await page.reload();
+  await page.locator('[data-open="' + head.id + '"]').click();
+  await stepTab(page, 'design');
+  const root = page.locator('#an-root');
+  await selectActionTarget(root, 'single');
+  await expectHalfPreview(root);
+  const surface = root.locator('.an-weekly-picture');
+  const panel = surface.locator('.an-preview-selection');
+  await panel.locator('summary').click();
+  const canvas = surface.locator('.an-stage>canvas');
+  const ids = await canvas.evaluate(canvas => ['img', 'name', 'price'].map(type =>
+    canvas._offerElements.find(e => e.ovKey === type).id));
+  const snapshot = () => canvas.evaluate((canvas, ids) => canvas._offerElements
+    .filter(e => ids.includes(e.id)).map(e => {
+      const angle = e.rotation * Math.PI / 180;
+      const w = Math.abs(Math.cos(angle)) * e.w + Math.abs(Math.sin(angle)) * e.h;
+      const h = Math.abs(Math.sin(angle)) * e.w + Math.abs(Math.cos(angle)) * e.h;
+      return { id: e.id, x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h };
+    }), ids);
+  const before = await snapshot();
+  for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
+  await panel.locator('[data-preview-align=left]').click();
+  await expect.poll(async () => {
+    const boxes = await snapshot(); return Math.max(...boxes.map(e => e.x)) - Math.min(...boxes.map(e => e.x));
+  }).toBeLessThan(.02);
+  const aligned = await snapshot();
+  for (let i = 0; i < aligned.length; i++) {
+    expect(aligned[i].w).toBe(before[i].w); expect(aligned[i].h).toBe(before[i].h);
+  }
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(before);
+  await root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(aligned);
+  await saveDraft(page);
+  const saved = state.actions.get(head.id).draft;
+  expect(saved.layout.cms.targets.card).toEqual(head.draft.layout.cms.targets.card);
+  expect(saved.layout.cms.targets.single).not.toEqual(head.draft.layout.cms.targets.single);
+  await page.reload();
+  await page.locator('[data-open="' + head.id + '"]').click();
+  await stepTab(page, 'design');
+  await selectActionTarget(root, 'single');
+  await expect.poll(snapshot).toEqual(aligned);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F82-01: Getraenkeangebot behaelt eine grosse Vorschau mit Plakat-Dock', async ({ page }) => {
+  const state = await setup(page);
+  await editSeed(page, state);
+  await stepTab(page, 'design');
+  const root = page.locator('#an-root');
+  await selectActionTarget(root, 'single');
+  await expectHalfPreview(root);
+  const phone = await root.evaluate(node => node.classList.contains('an-phone-design'));
+  if (phone) {
+    await expect(root.locator('.an-motiv-dock')).toBeVisible();
+    await expect(root.locator('[data-motiv-save]')).toBeVisible();
+    await root.locator('[data-sheet-cycle]').click();
+    await expectHalfPreview(root);
+    await root.locator('[data-sheet-cycle]').click();
+    await expectHalfPreview(root);
+    await root.locator('[data-sheet-close]').click();
+    const canvas = root.locator('#an-stage-canvas');
+    const snapshot = () => canvas.evaluate(canvas => canvas._offerElements
+      .map(e => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation })));
+    const before = await snapshot();
+    await root.locator('[data-dock-kind=transform][data-dock-key=larger]').click();
+    await expect.poll(snapshot).not.toEqual(before);
+    await root.locator('[data-motiv-history=undo]').click();
+    await expect.poll(snapshot).toEqual(before);
+  }
+  await expectHalfPreview(root);
+  await expect(root.locator('#an-overview')).toBeVisible();
+  expect(state.log.filter(entry => entry.method !== 'GET' &&
+    (entry.path.startsWith('/api/angebote-verwaltung') || entry.path === '/api/cms-config'))).toEqual([]);
   expect(state.errors).toEqual([]);
 });
 

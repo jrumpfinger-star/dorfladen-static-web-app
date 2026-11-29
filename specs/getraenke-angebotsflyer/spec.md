@@ -2331,6 +2331,34 @@ Angebotsseite, im CMS und Kiosk.
   Speichern und erneutem Bearbeiten erhalten. Duplikate behalten ihren
   bisherigen Kopientitel (Regression TC-F57-01).
 
+## F81: Mehrfachauswahl und Ausrichten im Getraenkedesigner
+
+Getraenkeflyer und Getraenke-Einzelflyer bieten Mehrfachauswahl.
+Die gleiche Bedienung steht in der Gestaltung geoeffneter Angebote zur
+Verfuegung, sowohl bei Original-CMS-Vorlagen als auch freien Elementen.
+Ausrichten veraendert ausschliesslich den aktuellen Entwurf und das
+gewaehlte Ausgabeziel, nie die Standardvorlage oder andere Aktionen.
+TC-F81-03 prueft Ausrichten, Undo und Speichern im Aktionseditor.
+
+Die Mehrfachauswahl erfolgt per
+Strg-/Umschalt-Klick und per beschrifteten Checkboxen auch auf Touchgeraeten.
+Ein normaler Elementklick waehlt wieder genau dieses Element.
+Ab zwei ausgewaehlten Elementen sind Links, horizontal mittig, Rechts,
+Oben, vertikal mittig und Unten verfuegbar. Bezug sind die aeusseren
+sichtbaren Grenzen der Auswahl, auch bei gedrehten Elementen.
+Ab drei Elementen ist horizontales/vertikales Verteilen mit gleichen
+Abstaenden zwischen den Elementkanten moeglich; die beiden aeusseren
+Elemente bleiben an ihrer Position. Alle Operationen aendern nur Positionen,
+nicht Groesse, Schrift oder Inhalt. Pro Operation entsteht ein Undo-Schritt.
+Die Positionen bleiben nach ausdruecklichem Speichern/Neuladen erhalten.
+Keine automatische Speicherung oder Aenderung bestehender Angebote.
+
+- TC-F81-01: Mehrfachauswahl mit Maus und Touch-Checkboxen; normale
+  Einzelauswahl und gesperrte Aktionen bei zu wenigen Elementen.
+- TC-F81-02: Sechs Ausrichtungen und beide Verteilungen ergeben die
+  verlangten Kanten/Mitten/Abstaende, einschliesslich gedrehter Elemente.
+  Undo/Redo, unveraenderte Groessen und Speicherruecklauf bestehen.
+
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
 Die gemeinsame Gruppe aus Bezeichnung und Zusatztext erhält in den
@@ -2366,6 +2394,22 @@ automatisches Speichern und keine Übertragung zur physischen Waage.
 - TC-F78-04: Die API erhält gültige Breiten in Standard- und
   Aktionssnapshots und lehnt ungültige Breiten in Standards und
   Artikelanpassungen verständlich ab.
+- TC-F78-05: Im Getraenkeflyer- und Getraenke-Einzelflyerstandard veraendert
+  der Griff die Elementbreite unabhaengig von der Hoehe und Schriftgroesse.
+  Dies gilt auch fuer Produktbildflaeche, Preis und weitere Elemente.
+  Produktbilder bleiben innerhalb der Bildflaeche unverzerrt eingepasst.
+  Ein numerisches Feld erlaubt 20 bis 200 Prozent; Plus/Minus skalieren
+  weiterhin proportional. Ohne Breitenwert bleibt die Gestaltung unveraendert.
+  Die Aenderungen sind sichtbar,
+  per Undo/Redo umkehrbar und nach explizitem Speichern/Neuladen erhalten.
+- TC-F78-06: Bei ausgewaehltem Element ist auch in der reinen Motivansicht
+  ein Eigenschaftenknopf erreichbar. Er oeffnet die vorhandenen Schrift-,
+  Bild- oder Preisschildeinstellungen. Schriftart und Groesse veraendern
+  die Vorschau; Abbrechen verwirft, Uebernehmen und Speichern erhalten sie.
+- TC-F78-07: Anklicken eines Textelements im Getraenkeflyer- oder
+  Getraenke-Einzelflyerstandard zeigt automatisch die Schrifteinstellungen
+  unter Feinabstimmung. Bild-/Preiselemente zeigen die Elementwerkzeuge
+  wie im Plakatdesigner. Der Wechsel aendert oder speichert keine Daten.
 
 ## F79: Produktbilder am sichtbaren Inhalt ausrichten
 
@@ -2454,3 +2498,40 @@ dauerhaft. Vorschau, PNG und Druck verwenden dieselbe Gestaltung.
 - TC-F80-06: PNG und Druckvorschau entsprechen der echten Einzelflyer-
   Bearbeitung. Werkzeugbedienung und Vorschau passen auf Mobile, iPad mini,
   Desktop und Ladentablet ohne Überlauf oder verdeckte Bedienelemente.
+
+## F82: Vorschau bleibt mindestens zur Haelfte sichtbar
+
+In der geteilten Gestaltung von Angeboten und Standardvorlagen bekommt die
+Vorschau immer mindestens die Haelfte der sichtbaren Arbeitsflaeche.
+Bei gestapelter Telefonansicht ist die Vorschauflaeche mindestens halb so
+hoch wie das sichtbare Browserfenster; bei seitlicher Teilung mindestens
+halb so breit wie der Workspace. Werkzeugwechsel und Elementauswahl
+duerfen die Vorschau nicht zusammendruecken oder unter den Bildschirm schieben.
+Werkzeuge, Kontext und Zielauswahl scrollen unabhaengig vom Motiv.
+Speichern, Historie und Rueckweg bleiben erreichbar.
+Vorbild ist die vorhandene Plakatgestaltung: auch der eigenstaendige
+Angebotseditor verwendet am Telefon deren Motiv-Dock, einklappbares
+Eigenschaften-Blatt und feste Hauptleiste statt des grossen oberen
+Werkzeugblocks. Bei eingeklapptem Blatt bleibt die Vorschau dominant.
+
+Die bisherigen 60/40- beziehungsweise 66/34-Aufteilungen und die
+Mindestbreite und Mindestfeldhoehe von 50 Prozent fuer Werkzeuge aus
+F43/F46/F55/F67 werden hierdurch
+ersetzt. Die Trennlinie darf die Vorschau vergroessern, aber nicht unter
+50 Prozent verkleinern. Einpassen nutzt die groessere Vorschauflaeche;
+dies ist keine Mindest-Zoomstufe von 50 Prozent. Explizite Ansichten
+Nur Eingaben/Nur Motiv sowie geoeffnete Eigenschaftsdialoge behalten ihre
+beabsichtigte Funktion. Daten, Vorlagen, Ausgaben und gespeicherter Zoom
+werden nicht automatisch veraendert.
+
+- TC-F82-01: Getraenke- und Original-CMS-Angebot zeigen in der geteilten
+  Gestaltung eine mindestens halbhohe/halbbreite, voll sichtbare Vorschau.
+  Wechsel der Werkzeuge und Scrollen der Eingaben veraendern ihre Flaeche
+  nicht. Speichern und Zurueck bleiben erreichbar, keine Schreibvorgaenge.
+  Am Telefon sind das wiederverwendete Plakat-Dock und Eigenschaften-Blatt
+  bedienbar; eine Dock-Aktion nutzt die vorhandene Historie.
+- TC-F82-02: Beide Getraenkestandards behalten die gleiche Mindestflaeche
+  beim Wechsel zwischen Stil, Schrift und Elementwerkzeugen, mit separat
+  scrollenden Eingaben und ohne Seitenueberlauf.
+- TC-F82-03: Tastaturbedienung der seitlichen Trennlinie vergroessert die
+  Vorschau; der Gegenanschlag wahrt die 50-Prozent-Grenze.

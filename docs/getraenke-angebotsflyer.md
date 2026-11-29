@@ -93,6 +93,42 @@ Plakat-, CMS-Kachel- und Einzelflyervorlagen die **Textfeldbreite**, nicht
 die Schriftgröße. Schmalere Felder erzeugen mehr Zeilen; die Höhe passt
 sich automatisch an. Unter den Elementwerkzeugen lässt sich die
 **Textfeldbreite (%)** auch als Zahl einstellen (20–200 %, 100 % = Vorlage).
+Im Getraenkeflyer- und Getraenke-Einzelflyerstandard aendert der Griff die
+**Elementbreite**, ohne die Hoehe oder Schriftgroesse mitzuaendern.
+Unter den Werkzeugen steht dazu **Elementbreite (%)** (20–200 %).
+Produktbilder bleiben unverzerrt in ihre Bildflaeche eingepasst.
+Der Knopf **Eigenschaften** am ausgewaehlten Motiv oeffnet die vorhandenen
+Schrift-, Bild- oder Preiseinstellungen auch in der reinen Motivansicht.
+Schriftart und Schriftgroessen lassen sich dort aendern und uebernehmen;
+**Abbrechen** verwirft diese Aenderungen.
+Ein Klick auf ein Textelement zeigt automatisch **Feinabstimmung** mit
+den Schrifteinstellungen; bei Bild oder Preis erscheinen **Werkzeuge**.
+Unter **Auswählen und ausrichten** lassen sich mehrere Elemente ankreuzen
+und links, mittig, rechts, oben oder unten aneinander ausrichten. Am Rechner
+geht Mehrfachauswahl auch mit Strg-/Umschalt-Klick. Ab drei Elementen ist
+gleichmaessiges Verteilen horizontal und vertikal moeglich. Der Bezug ist
+die gemeinsame Auswahlflaeche; Groessen und Schrift bleiben unveraendert.
+Jede Ausrichtung ist mit Undo rueckgaengig zu machen und wird erst mit
+**Speichern** dauerhaft uebernommen.
+Die gleiche Auswahl und Ausrichtung ist in **Gestaltung** eines Angebots
+verfuegbar. Dort gilt sie nur fuer den aktuellen Entwurf und das gewaehlte
+Ausgabeziel; Standardvorlagen und andere Angebote werden nicht veraendert.
+
+Die geteilte Gestaltung reserviert mindestens die halbe sichtbare
+Arbeitsflaeche fuer die Vorschau. Auf dem Telefon ist sie mindestens
+halb so hoch wie das Browserfenster, neben den Werkzeugen mindestens
+halb so breit wie der Workspace. Die Trennlinie kann die Vorschau
+vergroessern, aber nicht unter diese Grenze verkleinern.
+Der Angebotseditor verwendet am Telefon das gleiche Motiv-Dock und
+einklappbare Eigenschaften-Blatt wie die Plakatgestaltung. Verschieben,
+Groesse und Drehen sind direkt am Motiv erreichbar; Historie und
+Speichern bleiben in der unteren Hauptleiste. Auch ein aufgeklapptes
+Blatt darf die Vorschau nicht unter die Mindestflaeche verdecken.
+Werkzeuge und Kontext scrollen separat. **Einpassen** nutzt die
+verfuegbare Vorschauflaeche; 50 Prozent bezeichnet den Platz, nicht
+eine erzwungene Zoomstufe. Bewusst gewaehltes **Nur Eingaben** beziehungsweise
+**Nur Motiv** bleibt moeglich.
+
 **+ / −** skalieren weiterhin die gesamte Textgruppe. Die Breite wird erst
 mit **Speichern** übernommen; im Standarddesigner gilt sie für den Bereich,
 in der Aktion nur für den ausgewählten Artikel und das Ausgabeziel.

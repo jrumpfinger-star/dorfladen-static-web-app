@@ -1195,6 +1195,43 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
+F81: Der gemeinsame Vorschaueditor erhaelt eine optionale Mehrfachauswahl,
+aktiviert nur im Getraenkedesigner. Checkboxen und Ausrichten stehen auch
+in der Motivansicht bereit. Gedrehte Rahmen werden als achsenparallele
+sichtbare Grenzen berechnet. Bestehende change/begin/end-Callbacks und
+Vorlagenanpassungen erhalten Positionen und transaktionale Historie.
+Keine neue API oder neues Speicherformat erforderlich.
+Aktionseditor: gemeinsame Auswahlleiste und Geometrieberechnung auch an
+die freie Gestaltung anschliessen; Original-CMS-Surface aktivieren.
+Vorhandene Entwurfs-Historie und Elementpositionen fuer TC-F81-03 verwenden.
+
+F82: Der gemeinsame Split beginnt bei gleicher Aufteilung und begrenzt
+die Werkzeugbreite auf die Haelfte abzüglich Trennlinie. Mobile Split-Regeln
+reservieren mindestens 50dvh fuer die Vorschau, ohne den Workspace zu
+vergroessern. Der eigenstaendige Aktionseditor fasst Titel und Rueckweg in
+einer Leiste zusammen und verlegt Kontext, Zielauswahl und Navigation in
+die vorhandene scrollende Werkzeugflaeche. Historie und Speichern bleiben
+ausserhalb des Scrollers. Keine Aenderung an Renderern, Daten oder Exporten.
+Am Telefon verwendet der eigenstaendige Aktionseditor die bestehende
+`phoneMotifBar` mit Dock, Eigenschaften-Blatt und Hauptleiste des
+Plakat-/CMS-Editors; deren Aktionen bleiben an den vorhandenen Controls
+angebunden. Ein Resize-Observer wechselt beim Bereichs-/Groessenwechsel
+zwischen diesem Rahmen und dem bisherigen seitlichen Editor.
+
+Dateien: `angebote-design.js` (Split-Grenzen), `angebote-editor.js`
+(Arbeitsrahmen), `angebote.css` (mobile Aufteilung), bestehende
+Playwright-Dateien (F82-Geometrie und direkt betroffene Split-Vertraege),
+Anwenderhilfe. Abnahme auf allen vier Pflichtansichten, mit exakten
+Halbflaechen-Grenzen statt allein sichtbaren Zoomknopfen.
+
+Nachpruefung TC-F78-05: Getraenkedesigner und A4-Einzelflyer durch denselben
+Vorschaueditor pruefen. Vorlagenanpassungen fuer Textbreite durch Modell und
+API als optionalen Faktor `width` (0.2 bis 2) erhalten. Alle Elemente erhalten
+eine unabhaengige Rahmenbreite, Bildinhalt bleibt unverzerrt. Echte Griffbewegungen,
+Vorschaugeometrie, Historie und Speicherruecklauf in angebote-paletten.spec.js.
+TC-F78-06: Eigenschaftenknopf im Motiv mit dem bestehenden transaktionalen
+Objektdialog verbinden; keine zweite Implementierung der Schrifteinstellungen.
+
 1. `wochenangebote-renderer.js`: optionales `nameWidth` (20–200 Prozent,
    Standard 100) vor dem Zeilenumbruch im gemeinsamen `drawNameGroup`
    anwenden. Trefferfläche und automatische Höhe aus derselben Geometrie

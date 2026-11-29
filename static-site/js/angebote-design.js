@@ -941,7 +941,7 @@ window.AngeboteDesign = (function () {
   function split(root, left, right) {
     if (root._splitView) return root._splitView;
     root.classList.add('an-split'); left.classList.add('an-split-tools'); right.classList.add('an-split-picture');
-    var handle = document.createElement('div'), ratio = .6, dragging = false, explicitView = false;
+    var handle = document.createElement('div'), ratio = .5, dragging = false, explicitView = false;
     var viewbar = document.createElement('div');
     viewbar.className = 'an-workspace-view';
     viewbar.innerHTML = '<span class="an-workspace-context"></span><select aria-label="Arbeitsansicht">'
@@ -991,7 +991,7 @@ window.AngeboteDesign = (function () {
       else if (view.parentElement !== viewbar) { viewPopup.hidePopover(); viewbar.appendChild(view); }
       handle.hidden = mobile || view.value !== 'split';
       if (mobile || !width) return;
-      var minimum = (width - 12) / 2, maximum = Math.max(minimum, width - 262);
+      var maximum = width / 2 - 12, minimum = Math.min(262, maximum);
       var tools = Math.max(minimum, Math.min(maximum, (width - 12) * ratio));
       root.style.setProperty('--an-tools-width', tools + 'px');
       handle.setAttribute('aria-valuemin', Math.round(minimum));
@@ -1011,7 +1011,7 @@ window.AngeboteDesign = (function () {
     handle.onkeydown = function (event) {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      ratio = event.key === 'Home' ? .5 : event.key === 'End' ? 1
+      ratio = event.key === 'Home' ? 0 : event.key === 'End' ? .5
         : (Number(handle.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? 20 : -20)) / (root.clientWidth - 12);
       resize();
     };
@@ -2209,7 +2209,17 @@ window.AngeboteDesign = (function () {
         if (!surface) {
           surface = window.AngeboteVorschauEditor.mount(host, {
             toolsHost: root.querySelector('.an-designer-direct'),
+            multiSelect: !isScale,
             begin: changes.begin, end: changes.end,
+            select: function (element) {
+              var text = ['name', 'description', 'pack', 'deposit', 'base', 'title', 'brand', 'period', 'footer', 'text'].includes(element.type);
+              root._designerUi.select(text ? 2 : root.querySelectorAll('[data-designer-tab]').length - 1);
+            },
+            properties: function (element) {
+              var group = ['image', 'logo'].includes(element.type) ? 'image'
+                : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+              root.querySelector('[data-object-properties="' + group + '"]').click();
+            },
             change: function (element, delta) {
               if (delta.dx) delta.dx /= element.unitScale;
               if (delta.dy) delta.dy /= element.unitScale;
@@ -2232,7 +2242,10 @@ window.AngeboteDesign = (function () {
         surface.update(canvas, source.elements.filter(function (element) {
           return !element.hidden && (!element.item_id || element.item_id === data.items[0].id);
         }).map(function (element) {
-          return { id: M.adjustmentKey(data, target, element, source.elements), type: element.type, label: elementLabels[element.type] + (element.item_id ? ' · ' + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1) : ''),
+          var key = M.adjustmentKey(data, target, element, source.elements);
+          var adjustment = (design[kind].adjustments || {})[key];
+          return { id: key, type: element.type, resizeWidth: true, widthPercent: ((adjustment && adjustment.width) || 1) * 100,
+            label: elementLabels[element.type] + (element.item_id ? ' · ' + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1) : ''),
             x: element.x * ratio + offsetX, y: element.y * ratio + offsetY, w: element.w * ratio, h: element.h * ratio, rotation: element.rotation, unitScale: ratio };
         }), width, height);
       }

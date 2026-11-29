@@ -933,6 +933,251 @@ test('TC-F60/63: compact reference controls, readable colour labels and price-di
   expect(state.errors).toEqual([]);
 });
 
+for (const [section, selector] of [
+  ['sec-drinks', '#an-design-root'],
+  ['sec-drinks-single', '#an-design-root-drinks-single'],
+]) {
+  test('TC-F78-05: Text- und Bildgriff erhalten Groessen im ' + section, async ({ page }) => {
+    const state = await offlineCms(page);
+    let root = await area(page, 'cfg-plakat', section, selector);
+    const view = () => root.locator('.an-workspace-choices select');
+    async function setView(mode) {
+      if (!(await view().isVisible())) await root.locator('[data-workspace-views]').click();
+      await view().selectOption(mode);
+    }
+    await setView('split');
+    await tool(root, 'Werkzeuge', 5);
+    const picker = root.locator('[data-preview-element]');
+    const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
+    const imageId = await picker.locator('option').evaluateAll(options => options.find(o => /:image:/.test(o.value)).value);
+    async function geometry(id) {
+      return root.locator('[data-preview-select]').evaluateAll((nodes, id) => {
+        const node = nodes.find(n => n.dataset.previewSelect === id);
+        return { w: parseFloat(node.style.width), h: parseFloat(node.style.height) };
+      }, id);
+    }
+    async function drag(id) {
+      await tool(root, 'Werkzeuge', 5);
+      await picker.selectOption(id);
+      if (page.viewportSize().width < 600) await setView('picture');
+      const handle = root.locator('[data-preview-resize]');
+      await handle.click({ trial: true });
+      const box = await handle.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 - 45, box.y + box.height / 2, { steps: 5 });
+      await page.mouse.up();
+      if (page.viewportSize().width < 600) await setView('inputs');
+    }
+    const nameBefore = await geometry(nameId), imageBefore = await geometry(imageId);
+    await drag(nameId);
+    await expect.poll(async () => (await geometry(nameId)).w).toBeLessThan(nameBefore.w * .95);
+    const nameAfter = await geometry(nameId);
+    expect(nameAfter.h).toBeCloseTo(nameBefore.h, 3);
+    await drag(imageId);
+    await expect.poll(async () => (await geometry(imageId)).w).toBeLessThan(imageBefore.w * .95);
+    const imageAfter = await geometry(imageId);
+    expect(imageAfter.h).toBeCloseTo(imageBefore.h, 3);
+    await root.locator('[data-design-history=undo]').click();
+    await expect.poll(async () => (await geometry(imageId)).w).toBeCloseTo(imageBefore.w, 3);
+    await root.locator('[data-design-history=redo]').click();
+    await expect.poll(async () => (await geometry(imageId)).w).toBeCloseTo(imageAfter.w, 3);
+    const priceId = await picker.locator('option').evaluateAll(options => options.find(o => /:price:/.test(o.value)).value);
+    const priceBefore = await geometry(priceId);
+    await picker.selectOption(priceId);
+    const widthInput = root.getByRole('spinbutton', { name: 'Elementbreite (%)', exact: true });
+    await widthInput.fill('80'); await widthInput.dispatchEvent('change');
+    await expect.poll(async () => (await geometry(priceId)).w).toBeCloseTo(priceBefore.w * .8, 3);
+    expect((await geometry(priceId)).h).toBeCloseTo(priceBefore.h, 3);
+    await root.locator('[data-design-save]').click();
+    await expect.poll(() => state.writes.length).toBeGreaterThan(0);
+    await page.reload();
+    root = await area(page, 'cfg-plakat', section, selector);
+    await expect.poll(async () => (await geometry(nameId)).w).toBeCloseTo(nameAfter.w, 3);
+    await expect.poll(async () => (await geometry(imageId)).w).toBeCloseTo(imageAfter.w, 3);
+    expect(state.errors).toEqual([]);
+  });
+
+  test('TC-F78-06: Schrifteinstellungen aus der Motivansicht im ' + section, async ({ page }) => {
+    const state = await offlineCms(page);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    await tool(root, 'Werkzeuge', 5);
+    const picker = root.locator('[data-preview-element]');
+    const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
+    await picker.selectOption(nameId);
+    const view = root.locator('.an-workspace-choices select');
+    if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
+    await view.selectOption('picture');
+    const canvas = root.locator('[data-design-preview] .an-stage>canvas');
+    const pixels = await canvas.evaluate(node => node.toDataURL());
+    const properties = root.getByRole('button', { name: 'Eigenschaften des ausgewählten Elements', exact: true });
+    await properties.click();
+    let dialog = root.getByRole('dialog', { name: 'Schrift einstellen', exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.locator('[data-style=font]').selectOption('Georgia');
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).toBe(pixels);
+    await properties.click();
+    dialog = root.getByRole('dialog', { name: 'Schrift einstellen', exact: true });
+    await dialog.locator('[data-style=font]').selectOption('Georgia');
+    await dialog.locator('[data-style=name_size]').fill('40');
+    await dialog.locator('[data-style=name_size]').dispatchEvent('change');
+    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+    const inputs = root.locator('.an-workspace-choices select');
+    if (!(await inputs.isVisible())) await root.locator('[data-workspace-views]').click();
+    await inputs.selectOption('inputs');
+    await root.locator('[data-design-save]').click();
+    const kind = section === 'sec-drinks' ? 'drinks' : 'drinks_single';
+    await expect.poll(() => state.design[kind].font).toBe('Georgia');
+    expect(state.design[kind].name_size).toBe(40);
+    expect(state.errors).toEqual([]);
+  });
+
+  test('TC-F81-01/02: Mehrfachauswahl, Ausrichten, Verteilen und Historie im ' + section, async ({ page }) => {
+    const state = await offlineCms(page);
+    let root = await area(page, 'cfg-plakat', section, selector);
+    await tool(root, 'Werkzeuge', 5);
+    const picker = root.locator('[data-preview-element]');
+    const ids = await picker.locator('option').evaluateAll(options =>
+      ['name', 'image', 'price'].map(type => options.find(o => o.value.includes(':' + type + ':')).value));
+    await picker.selectOption(ids[0]);
+    await tool(root, 'Werkzeuge', 5);
+    await root.locator('[data-preview-transform=right]').click();
+    const view = root.locator('.an-workspace-choices select');
+    if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
+    await view.selectOption('split');
+    const panel = root.locator('.an-preview-selection');
+    await panel.locator('summary').click();
+    await expect(panel.locator('[data-preview-align=left]')).toBeDisabled();
+    for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
+    await panel.locator('summary').click();
+    await root.locator('[data-zoom-in]').click();
+    await root.locator('[data-zoom-in]').click();
+    const hit = id => root.locator('[data-preview-select="' + id + '"]');
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+      await hit(ids[2]).scrollIntoViewIfNeeded();
+      const box = await hit(ids[2]).boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    } else await hit(ids[2]).click();
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(1);
+    await hit(ids[1]).click();
+    await hit(ids[0]).click({ modifiers: ['Shift'] });
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
+    await hit(ids[2]).click({ modifiers: ['Control'] });
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
+    await hit(ids[2]).click({ modifiers: ['Control'] });
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
+    await panel.locator('summary').click();
+    await panel.locator('input[data-preview-check="' + ids[2] + '"]').check();
+    async function boxes() {
+      return root.locator('[data-design-preview] .an-stage>canvas').evaluate((canvas, ids) => ids.map(id => {
+        const e = canvas._offerElements.find(e => e.id === id), angle = e.rotation * Math.PI / 180;
+        const w = Math.abs(Math.cos(angle)) * e.w + Math.abs(Math.sin(angle)) * e.h;
+        const h = Math.abs(Math.sin(angle)) * e.w + Math.abs(Math.cos(angle)) * e.h;
+        return { id, x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h };
+      }), ids);
+    }
+    const before = await boxes();
+    for (const action of ['left', 'center', 'right', 'top', 'middle', 'bottom', 'distribute-x', 'distribute-y']) {
+      await panel.locator('[data-preview-align=' + action + ']').click();
+      await expect.poll(async () => {
+        const current = await boxes();
+        const horizontal = ['left', 'center', 'right', 'distribute-x'].includes(action);
+        const axis = horizontal ? 'x' : 'y', size = horizontal ? 'w' : 'h';
+        if (action.startsWith('distribute')) {
+          current.sort((a, b) => a[axis] - b[axis]);
+          const gaps = current.slice(1).map((box, i) => box[axis] - current[i][axis] - current[i][size]);
+          return Math.abs(gaps[0] - gaps[1]);
+        }
+        const values = current.map(box => box[axis] + (['center', 'middle'].includes(action) ? box[size] / 2 : ['right', 'bottom'].includes(action) ? box[size] : 0));
+        return Math.max(...values) - Math.min(...values);
+      }).toBeLessThan(.02);
+      const aligned = await boxes();
+      for (let i = 0; i < ids.length; i++) {
+        expect(aligned[i].w).toBeCloseTo(before[i].w, 3);
+        expect(aligned[i].h).toBeCloseTo(before[i].h, 3);
+      }
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(boxes).toEqual(before);
+      await root.locator('[data-design-history=redo]').click();
+      await expect.poll(boxes).toEqual(aligned);
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(boxes).toEqual(before);
+    }
+    await panel.locator('[data-preview-align=left]').click();
+    await expect.poll(async () => {
+      const current = await boxes(); return Math.max(...current.map(e => e.x)) - Math.min(...current.map(e => e.x));
+    }).toBeLessThan(.02);
+    const saved = await boxes();
+    if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
+    await view.selectOption('inputs');
+    await root.locator('[data-design-save]').click();
+    await expect.poll(() => state.writes.length).toBeGreaterThan(0);
+    await page.reload();
+    root = await area(page, 'cfg-plakat', section, selector);
+    await expect.poll(boxes).toEqual(saved);
+    expect(state.errors).toEqual([]);
+  });
+
+  test('TC-F82-02/03: Vorschau bekommt mindestens die halbe Arbeitsflaeche im ' + section, async ({ page }) => {
+    const state = await offlineCms(page);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    const workspace = root.locator('.an-designer-workspace');
+    const fraction = () => workspace.evaluate(node => {
+      const box = node.querySelector(':scope>.an-split-picture').getBoundingClientRect();
+      return node.classList.contains('an-split-mobile')
+        ? (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) / innerHeight
+        : (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) / node.clientWidth;
+    });
+    for (const [name, index] of [['Stil', 0], ['Feinabstimmung', 2], ['Werkzeuge', 5]]) {
+      await tool(root, name, index);
+      await expect.poll(fraction).toBeGreaterThanOrEqual(.5);
+      const before = await workspace.locator(':scope>.an-split-picture').boundingBox();
+      await root.locator('.an-designer-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
+      expect(await workspace.locator(':scope>.an-split-picture').boundingBox()).toEqual(before);
+    }
+    const separator = workspace.getByRole('separator');
+    if (await separator.isVisible()) {
+      await separator.press('End');
+      const before = await fraction();
+      await separator.press('Home');
+      await expect.poll(fraction).toBeGreaterThan(before);
+      await separator.press('End');
+      await expect.poll(fraction).toBeGreaterThanOrEqual(.5);
+    }
+    expect(state.writes).toEqual([]);
+    expect(state.errors).toEqual([]);
+  });
+
+  test('TC-F78-07: Auswahl in der Vorschau zeigt passende Formatierungswerkzeuge im ' + section, async ({ page }) => {
+    const state = await offlineCms(page);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    const view = root.locator('.an-workspace-choices select');
+    if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
+    await view.selectOption('split');
+    await root.locator('[data-zoom-in]').click();
+    await root.locator('[data-zoom-in]').click();
+    await tool(root, 'Stil', 0);
+    const canvas = root.locator('[data-design-preview] .an-stage>canvas');
+    const ids = await canvas.evaluate(canvas => ['name', 'image', 'price'].map(type =>
+      canvas._offerElements.find(entry => entry.type === type).id));
+    for (let index = 0; index < ids.length; index++) {
+      await root.locator('[data-preview-select="' + ids[index] + '"]').click();
+      await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText(index === 0 ? 'Feinabstimmung' : 'Werkzeuge');
+      if (index === 0) {
+        await expect(root.locator('[data-style=font]')).toBeVisible();
+        await expect(root.locator('[data-style=name_size]')).toBeVisible();
+      }
+      else await expect(root.locator('[data-preview-transform=larger]')).toBeVisible();
+    }
+    expect(state.writes).toEqual([]);
+    expect(state.errors).toEqual([]);
+  });
+}
+
 test('TC-F78-01: Textfeldgriff aendert die Breite; Zahl, Historie und Standard bleiben erhalten', async ({ page }) => {
   const state = await offlineCms(page);
   let root = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');

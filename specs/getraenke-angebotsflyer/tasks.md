@@ -378,6 +378,25 @@ Titel bleiben korrekt. JavaScript-Syntax und `git diff --check` bestehen.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
+F81:
+1. Optionale Auswahlmenge und Touch-Checkboxen im Vorschaueditor
+   integrieren (TC-F81-01).
+2. Sechs Ausrichtungen und zwei Verteilungen mit gedrehten Grenzen
+   ueber vorhandene Position/Historie anwenden (TC-F81-02).
+3. Getraenkestandards aktivieren; Geometrie, Undo/Redo und Roundtrip
+   pruefen und Anwenderhilfe aktualisieren (TC-F81-01/02).
+4. Gemeinsame Bedienung im Aktionseditor mit Entwurfs-/Zieltrennung
+   integrieren und pruefen (TC-F81-03).
+
+Nachpruefung TC-F78-05:
+1. Fehler mit Text- und Bildgriff in beiden Getraenkestandards reproduzieren.
+2. Gemeinsamen Anpassungsweg korrigieren und Breitenwert validiert erhalten.
+3. Griff, Historie und Speichern/Neuladen auf vier Ansichten pruefen.
+4. TC-F78-06: Eigenschaften aus der Motivansicht erreichbar machen und
+   Schriftart, Groesse, Abbruch und Uebernahme pruefen.
+5. TC-F78-07: Elementauswahl zeigt wie im Plakat automatisch Schrift-
+   beziehungsweise Elementwerkzeuge; ohne Schreibvorgaenge pruefen.
+
 | Aufgabe | Abhängigkeit | Testvertrag |
 | --- | --- | --- |
 | GF154 Begrenzte Textbreite im Originalrenderer und API-Snapshot ergänzen; Namensanpassungen vor dem Einzelflyer-Zeichnen auflösen | F78-Spec/Plan | TC-F78-02, TC-F78-04 |
@@ -454,3 +473,32 @@ Schattenregressionen bestehen ebenfalls. JavaScript-Syntax und
 
 F80 wird auf dem isolierten Featurebranch implementiert. Die separate Arbeit
 an Produktbildrändern bleibt außerhalb dieses SDD-Umfangs.
+
+## F82: Mindestens halbe sichtbare Vorschauflaeche
+
+| Aufgabe | Abhaengigkeit | Testvertrag |
+| --- | --- | --- |
+| GF165 Screenshot-Aufteilung reproduzieren und Mindestflaeche an echten Vorschau-/Viewportgrenzen pruefen | F82-Spec/Plan | TC-F82-01..03 |
+| GF166 Gemeinsame Split-Grenzen und mobile Zeilen korrigieren; Aktionskontext in separat scrollende Werkzeuge integrieren | GF165 | TC-F82-01..03 |
+| GF167 Alle vier Ansichten, Werkzeugwechsel, Rueckweg, Historie und vorhandene F78/F81-Vertraege abnehmen; Hilfe aktualisieren | GF166 | TC-F82-01..03, TC-F78-05..07, TC-F81-01..03 |
+
+GF165-GF167 sowie die erweiterten F78-/F81-Aufgaben sind lokal abgeschlossen.
+Die Vorhermessung reproduzierte beim Getraenkestandard etwa 35 Prozent
+sichtbare Vorschauhoehe; beim Einzelflyer lag die Vorschau teilweise
+ausserhalb des Fensters. Der Aktionseditor verwendet jetzt das vorhandene
+Plakat-Motiv-Dock statt einer zweiten Werkzeugimplementierung.
+
+Abschliessende lokale Abnahme: 85 Playwright-Tests bestehen auf Mobile,
+iPad mini, Desktop und Hochformat-Touch-Tablet. Geprueft sind die echte
+sichtbare Halbflaeche inklusive offener Telefonblaetter, Splittergrenzen,
+Breiten-/Schriftwerkzeuge, Mehrfachauswahl, Ausrichten/Verteilen, Undo/Redo,
+Speicherruecklauf und Ausgabezieltrennung. Die Plakat-Dock-, Touch- und
+Blattregressionen TC-F71-01, TC-F72-01 und TC-F73-01 bestehen ebenfalls.
+Die Getraenkestandard-Screenshots wurden auf allen vier Ansichten geprueft.
+Alle 89 Python-Angebotstests, JavaScript-Syntax und `git diff --check`
+bestehen. Es wurde nicht committed, gepusht oder deployed.
+
+```text
+node tools\test-lauf.js schnell angebote-paletten.spec.js angebote-flyer.spec.js cms-angebote-ablauf.spec.js "--grep=TC-F78|TC-F81|TC-F82|TC-F71-01|TC-F72-01|TC-F73-01" --alle-ansichten --workers=2 --reporter=line
+python -m unittest discover -s tests -p "test_angebote*.py"
+```

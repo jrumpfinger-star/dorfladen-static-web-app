@@ -496,13 +496,17 @@ def _layout(raw, items):
     for key, value in adjustments.items():
         if (not isinstance(key, str)
                 or not re.fullmatch(r"(sheet|card|single|scale_small|scale):(page|[0-5]):[a-z_]+:\d{1,3}", key)
-                or not isinstance(value, dict) or set(value) != {"dx", "dy", "scale", "rotation"}):
+                or not isinstance(value, dict)
+                or set(value) - {"dx", "dy", "scale", "rotation", "width"}
+                or not {"dx", "dy", "scale", "rotation"}.issubset(value)):
             raise AngeboteFehler(400, "Bitte die Vorlagenanpassungen prüfen.")
         normalized_adjustments[key] = {
             field: _number(value[field], "die Vorlagenanpassungen", low, high)
             for field, low, high in (("dx", -1000, 1000), ("dy", -1500, 1500),
                                      ("scale", .2, 3), ("rotation", -180, 180))
         }
+        if "width" in value:
+            normalized_adjustments[key]["width"] = _number(value["width"], "die Elementbreite", .2, 2)
     cms = {"cms": _cms_design(raw["cms"], items)} if "cms" in raw else {}
     decoration = {"decoration": _decoration(raw["decoration"])} if "decoration" in raw else {}
     origin = {"design_origin": _design_origin(raw["design_origin"])} if "design_origin" in raw else {}

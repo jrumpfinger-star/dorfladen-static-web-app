@@ -9,6 +9,7 @@
   var previewMode = 'paper';
   var overviewFilter = 'all';
   var weeklySurface = null;
+  var actionSelection = null, actionSelectedIds = new Set();
   var taskFrame = null;
   var objectTransaction = null;
   var liveControl = null, liveValue = '', liveApplying = false;
@@ -198,7 +199,7 @@
     if (!(await discard())) return;
     dropLayer('editor');
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
     data = null; record = null; dirty = false; paint++;
     root.innerHTML = header('Angebote. Gemeinsam gestalten.') + '<p role="status">Die Angebote werden geladen …</p>';
     var result = await M.request('/api/angebote-verwaltung');
@@ -663,6 +664,12 @@
       if (!picture) { picture = document.createElement('div'); picture.className = 'an-weekly-picture an-weekly-surface'; $('an-stage').after(picture); }
       picture.hidden = false;
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
+        multiSelect: true,
+        properties: function (entry) {
+          var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
+          var button = root.querySelector('[data-object-properties="' + group + '"]');
+          if (button) button.click();
+        },
         toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
         select: function (entry) {
           if (entry.itemId) designItemId = entry.itemId;
@@ -758,15 +765,64 @@
   }
   function overlay() {
     var host = $('an-hit-layer'); if (!host) return;
-    if (weeklyTarget() || outputMode()) { host.replaceChildren(); return; }
+    if (weeklyTarget() || outputMode()) {
+      if (actionSelection) { actionSelection.destroy(); actionSelection = null; }
+      var properties = $('an-canvas-properties'); if (properties) properties.hidden = true;
+      host.replaceChildren(); return;
+    }
     var size = activeSize();
     var visible = M.groupedElements(data, elements(), controlLayout());
+    actionSelectedIds.forEach(function (id) { if (!visible.some(function (e) { return e.id === id; })) actionSelectedIds.delete(id); });
+    if (actionSelection && !actionSelection.element.isConnected) { actionSelection.destroy(); actionSelection = null; }
+    if (!actionSelection) {
+      actionSelection = window.AngeboteVorschauEditor.mountSelection($('an-stage'), {
+        choose: function (id, checked) {
+          if (busy || outputMode()) return;
+          if (checked) { actionSelectedIds.add(id); selected = id; }
+          else { actionSelectedIds.delete(id); if (selected === id) selected = Array.from(actionSelectedIds)[0] || ''; }
+          renderInspector(); overlay();
+        },
+        align: function (action) {
+          if (busy || outputMode()) return;
+          var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
+            return actionSelectedIds.has(e.id) && !e.hidden;
+          }), action);
+          if (!moves.length) return;
+          edit(function () {
+            moves.forEach(function (move) {
+              var element = elements().find(function (e) { return e.id === move.entry.id; });
+              element.x += move.dx; element.y += move.dy;
+            });
+          }, true);
+        }
+      });
+    }
+    if (visible.some(function (e) { return e.id === selected && !e.hidden; })) actionSelectedIds.add(selected);
+    actionSelection.update(visible.filter(function (e) { return !e.hidden; }).map(function (e) {
+      return { id: e.id, label: roleNames[e.type] };
+    }), actionSelectedIds);
     host.innerHTML = visible.filter(function (e) { return !e.hidden; }).map(function (e) {
-      return '<button type="button" data-select="' + e.id + '" data-preview-item="' + M.esc(e.item_id || '') + '" class="' + (selected === e.id ? 'an-selected' : '') + '" aria-label="Element auswählen: ' + roleNames[e.type]
+      return '<button type="button" data-select="' + e.id + '" data-preview-item="' + M.esc(e.item_id || '') + '" class="' + (actionSelectedIds.has(e.id) ? 'an-selected' : '') + '" aria-label="Element auswählen: ' + roleNames[e.type]
         + '" style="left:' + e.x / size.w * 100 + '%;top:' + e.y / size.h * 100 + '%;width:' + e.w / size.w * 100 + '%;height:' + e.h / size.h * 100
         + '%;transform:rotate(' + e.rotation + 'deg)"></button>';
     }).join('');
     var current = visible.find(function (element) { return element.id === selected; });
+    var propertiesButton = $('an-canvas-properties');
+    if (!propertiesButton) {
+      propertiesButton = document.createElement('button'); propertiesButton.type = 'button';
+      propertiesButton.id = 'an-canvas-properties'; propertiesButton.className = 'an-preview-properties';
+      propertiesButton.textContent = 'Eigenschaften';
+      propertiesButton.setAttribute('aria-label', 'Eigenschaften des ausgewählten Elements');
+      propertiesButton.onclick = function () {
+        var element = selection(); if (!element) return;
+        var group = element.type === 'image' || element.type === 'logo' ? 'image'
+          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+        var button = root.querySelector('[data-object-properties="' + group + '"]');
+        if (button) button.click();
+      };
+      $('an-stage').appendChild(propertiesButton);
+    }
+    propertiesButton.hidden = !current;
     if (current && !current.hidden) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
       var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h);
@@ -891,6 +947,7 @@
     root.querySelector('.an-layout').classList.toggle('an-article-layout', value === 'articles');
     ['articles', 'design', 'output'].forEach(function (s) { $('an-step-' + s).hidden = value !== s; });
     root.querySelectorAll('[data-step]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.step === value)); });
+    if (taskFrame && taskFrame.resize) taskFrame.resize();
     renderInspector();
     preview().catch(M.error);
   }
@@ -1009,7 +1066,7 @@
   function cmsCleanup() {
     if (cmsObserver) { cmsObserver.disconnect(); cmsObserver = null; }
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
     cmsPanel = null; cmsTabbar = null;     cmsNarrow = null; phoneSheetOpen = false; phoneSheetRest = 'peek';
   }
   async function closeCmsPreview(returnToOverview) {
@@ -1035,6 +1092,12 @@
     var title = document.createElement('h2'), help = document.createElement('span');
     title.textContent = 'Bearbeiten'; help.className = 'an-designer-help'; title.appendChild(help); left.prepend(title);
     var toolbar = root.querySelector('.an-toolbar'), actions = toolbar.querySelector('.an-actions');
+    if (!cmsAction) {
+      toolbar.prepend(root.querySelector('.an-head'));
+      var overview = $('an-overview');
+      overview.setAttribute('aria-label', overview.textContent);
+      overview.innerHTML = '<svg class="an-phone-back" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>' + M.esc(overview.textContent) + '</span>';
+    }
     var full = D.fullscreen(root, toolbar);
     toolbar.appendChild($('an-overview')); left.appendChild(actions);
     var context = document.createElement('section'); context.className = 'an-design-context';
@@ -1044,7 +1107,8 @@
     var standard = $('an-defaults'); standard.setAttribute('aria-label', 'Standard-Gestaltung laden');
     standard.innerHTML = '<span class="an-standard-full">Standard-Gestaltung laden</span><span class="an-standard-short" aria-hidden="true">Standard<br>laden</span>';
     standard.title = 'Zurück zur gespeicherten Standard-Gestaltung dieses Bereichs'; standard.dataset.designLoadStandard = ''; context.appendChild(standard);
-    toolbar.after(context);
+    if (cmsAction) toolbar.after(context);
+    else left.querySelector('.an-task-fields').prepend(context);
     actions.appendChild($('an-stage-info'));
     D.compactActions(actions); D.compactHelp(root, help); D.expandGroups(root);
     actions.classList.add('an-action-footer');
@@ -1077,11 +1141,12 @@
   }
   function editorWorkspace() {
     var layout = root.querySelector('.an-layout'), left = root.querySelector('.an-work-panel'), picture = $('an-preview');
+    layout.classList.add('an-cms-workspace'); left.classList.add('an-cms-side');
     var steps = left.querySelector('.an-steps'), fields = document.createElement('div');
     fields.className = 'an-task-fields';
     ['articles', 'design', 'output'].forEach(function (name) { fields.appendChild($('an-step-' + name)); });
     left.appendChild(fields); steps.classList.add('an-task-tabs');
-    var targetTabs = picture.querySelector('.an-target-tabs'); layout.before(targetTabs);
+    var targetTabs = picture.querySelector('.an-target-tabs'); fields.prepend(targetTabs);
     var designFields = $('an-step-design'), tools = document.createElement('div'), styles = document.createElement('div'), view = document.createElement('div');
     tools.dataset.editorPanel = 'element'; styles.dataset.editorPanel = 'design'; view.dataset.editorPanel = 'view';
     tools.append($('an-design-item-wrap'), $('an-inspector'));
@@ -1089,14 +1154,36 @@
     view.append(picture.querySelector('.an-preview-head'), $('an-page-tools'), $('an-stage-help'));
     var tabs = document.createElement('nav'); tabs.className = 'an-task-tabs'; tabs.setAttribute('aria-label', 'Gestaltungswerkzeuge');
     tabs.innerHTML = '<button type="button" data-editor-panel-tab="element">Element</button><button type="button" data-editor-panel-tab="design">Vorlage</button><button type="button" data-editor-panel-tab="view">Ansicht</button>';
+    var activePanel = 'element';
     function select(name) {
-      [tools, styles, view].forEach(function (panel) { panel.hidden = panel.dataset.editorPanel !== name; });
+      activePanel = name;
+      [tools, styles, view].forEach(function (panel) {
+        panel.hidden = root.classList.contains('an-phone-design') ? panel === view : panel.dataset.editorPanel !== name;
+      });
       tabs.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.editorPanelTab === name)); });
     }
     tabs.onclick = function (event) { var button = event.target.closest('button'); if (button) select(button.dataset.editorPanelTab); };
     designFields.prepend(tabs, tools, styles, view); select('element');
     finishTaskFrame(layout, left, picture, view);
     createOutputControls(picture);
+    phoneMotifBar(layout, left);
+    function resize() {
+      var phone = innerWidth < 600 && root.clientWidth < 600 && step === 'design';
+      root.classList.toggle('an-cms-phone', phone);
+      root.classList.toggle('an-phone-design', phone);
+      layout.classList.toggle('an-cms-weekly', phone && weeklyTarget());
+      layout.dataset.anTab = phone ? 'phone' : outputMode() ? 'output' : 'element';
+      var bar = layout.querySelector('.an-motiv-bar');
+      bar.hidden = !phone;
+      if (!phone) bar._motivSetOpen(false);
+      select(activePanel);
+      layout._splitView.resize(); syncDock();
+    }
+    var observer = new ResizeObserver(resize); observer.observe(root);
+    var destroy = taskFrame.destroy;
+    taskFrame.resize = resize;
+    taskFrame.destroy = function () { observer.disconnect(); destroy(); };
+    resize();
   }
   function cmsPreviewTools() {
     root.classList.add('an-cms-preview');
@@ -1206,7 +1293,8 @@
     var source = dockElementSource();
     var selection = source && source.value && source.selectedOptions[0] ? source.selectedOptions[0].textContent : '';
     var target = root.querySelector('[data-action-target]');
-    var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : '';
+    var targetButton = root.querySelector('[data-layout-target][aria-pressed=true]');
+    var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : targetButton ? targetButton.textContent : '';
     var phoneTarget = root.querySelector('[data-phone-target]');
     if (phoneTarget) phoneTarget.textContent = ziel;
     head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
@@ -1347,6 +1435,7 @@
     /* Das Blatt überlagert die Vorschau: es liegt über der Hauptleiste, die Vorschau behält ihre Größe. */
     function applySheetOffset() {
       sideColumn.style.bottom = bar.hidden ? '0px' : bar.offsetHeight + 'px';
+      workspace.style.setProperty('--an-motiv-bar-height', (bar.hidden ? 0 : bar.offsetHeight) + 'px');
     }
     if (window.ResizeObserver) new ResizeObserver(applySheetOffset).observe(bar);
     function applyRest() {
@@ -1994,7 +2083,14 @@
       }
       if (b.dataset.step) setStep(b.dataset.step);
       if (outputMode()) return;
-      if (b.dataset.select) { selected = b.dataset.select; syncSelectedArticle(); renderInspector(); overlay(); syncDock(); }
+      if (b.dataset.select) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+          if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
+          else actionSelectedIds.add(b.dataset.select);
+          selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
+        } else { selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+      }
       if (b.dataset.remove) {
         var removedIndex = data.items.findIndex(function (item) { return item.id === b.dataset.remove; });
         var remaining = data.items.filter(function (it) { return it.id !== b.dataset.remove; });
@@ -2231,7 +2327,10 @@
         });
       }
       if (target.id === 'an-design-item') { selectArticle(target.value); return; }
-      if (target.id === 'an-select-element') { selected = target.value; syncSelectedArticle(); renderInspector(); overlay(); syncDock(); }
+      if (target.id === 'an-select-element') {
+        selected = target.value; actionSelectedIds.clear(); if (selected) actionSelectedIds.add(selected);
+        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+      }
       if (target.dataset.elementProp && selection()) {
         var e = selection();
         edit(function () { e[target.dataset.elementProp] = target.type === 'checkbox' ? target.checked : target.type === 'number' || target.type === 'range' ? Number(target.value) : target.value; }, true);
@@ -2267,11 +2366,13 @@
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
       var hit = resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
+      if (!(resize || rotate || grab) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       /* Touch: Antippen wählt (root.onclick), Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
       if (event.pointerType === 'touch' && !(resize || rotate || grab)) return;
       event.preventDefault();
       selected = resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
+      actionSelectedIds.clear(); actionSelectedIds.add(selected);
       syncSelectedArticle(); renderInspector();
       var e = selection(), size = activeSize(), rect = $('an-stage').getBoundingClientRect(), startX = event.clientX, startY = event.clientY, x = e.x, y = e.y, w = e.w, h = e.h, moved = false;
       var surface = window.AngeboteVorschauEditor;
