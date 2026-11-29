@@ -2395,7 +2395,9 @@ automatisches Speichern und keine Übertragung zur physischen Waage.
   Aktionssnapshots und lehnt ungültige Breiten in Standards und
   Artikelanpassungen verständlich ab.
 - TC-F78-05: Im Getraenkeflyer- und Getraenke-Einzelflyerstandard veraendert
-  der Griff die Elementbreite unabhaengig von der Hoehe und Schriftgroesse.
+  der Griff die Elementbreite unabhaengig von der Schriftgroesse und zieht
+  diagonal auch die Elementhoehe (optionaler Faktor `height`, 20 bis 200 %,
+  eigenes Feld "Elementhoehe (%)"; ohne Wert unveraendert).
   Dies gilt auch fuer Produktbildflaeche, Preis und weitere Elemente.
   Produktbilder bleiben innerhalb der Bildflaeche unverzerrt eingepasst.
   Ein numerisches Feld erlaubt 20 bis 200 Prozent; Plus/Minus skalieren

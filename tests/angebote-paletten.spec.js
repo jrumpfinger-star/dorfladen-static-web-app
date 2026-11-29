@@ -989,6 +989,13 @@ for (const [section, selector] of [
     await widthInput.fill('80'); await widthInput.dispatchEvent('change');
     await expect.poll(async () => (await geometry(priceId)).w).toBeCloseTo(priceBefore.w * .8, 3);
     expect((await geometry(priceId)).h).toBeCloseTo(priceBefore.h, 3);
+    const heightInput = root.getByRole('spinbutton', { name: 'Elementhöhe (%)', exact: true });
+    const canvasHash = () => root.locator('[data-design-preview] canvas').first().evaluate(c => c.toDataURL().length + ':' + c.toDataURL().slice(-200));
+    const hashBefore = await canvasHash();
+    await heightInput.fill('70'); await heightInput.dispatchEvent('change');
+    await expect.poll(async () => (await geometry(priceId)).h).toBeCloseTo(priceBefore.h * .7, 3);
+    await expect.poll(canvasHash).not.toBe(hashBefore);
+    expect((await geometry(priceId)).w).toBeCloseTo(priceBefore.w * .8, 3);
     await root.locator('[data-design-save]').click();
     await expect.poll(() => state.writes.length).toBeGreaterThan(0);
     await page.reload();

@@ -96,7 +96,9 @@ window.AngeboteVorschauEditor = (function () {
       + '<button type="button" data-preview-nudge="0,2" aria-label="Vorschauelement nach unten">↓</button>'
       + '<button type="button" data-preview-nudge="2,0" aria-label="Vorschauelement nach rechts">→</button></span></div>'
       + '<label class="an-field" data-preview-text-width hidden><span>Textfeldbreite (%)</span>'
-      + '<input type="number" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label></div>'
+      + '<input type="number" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label>'
+      + '<label class="an-field" data-preview-element-height hidden><span>Elementhöhe (%)</span>'
+      + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label></div>'
       + '<div class="an-stage" tabindex="0" aria-label="Direkt bearbeitbare Vorschau"><div class="an-hit-layer"></div></div>'
       + '<p class="an-muted">Element antippen · ziehen = verschieben · ↘ = Größe (Text: Breite) · Pfeiltasten = verschieben</p>';
     var extrasHost = null;
@@ -125,7 +127,7 @@ window.AngeboteVorschauEditor = (function () {
     }
     var stage = host.querySelector('.an-stage'), layer = host.querySelector('.an-hit-layer');
     var select = tools.querySelector('select'), entries = [], chosen = '', width = 1, height = 1, endDrag = null;
-    var textWidth = tools.querySelector('[data-preview-width]');
+    var textWidth = tools.querySelector('[data-preview-width]'), elementHeight = tools.querySelector('[data-preview-height]');
     var selectedIds = new Set(), selectionPanel = null;
     if (options.multiSelect) {
       selectionPanel = mountSelection(stage, {
@@ -180,8 +182,8 @@ window.AngeboteVorschauEditor = (function () {
         var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'an-resize-handle';
         handle.dataset.previewResize = chosen; handle.textContent = '↘'; handle.setAttribute('aria-label', 'Vorschauelementgröße ziehen');
         if (selected.ovKey === 'name' || selected.resizeWidth) {
-          handle.setAttribute('aria-label', selected.resizeWidth ? 'Elementbreite ziehen' : 'Textfeldbreite ziehen');
-          handle.title = selected.resizeWidth ? 'Ziehen zum Ändern der Elementbreite' : 'Ziehen zum Ändern der Textfeldbreite';
+          handle.setAttribute('aria-label', selected.resizeWidth ? 'Elementgröße ziehen' : 'Textfeldbreite ziehen');
+          handle.title = selected.resizeWidth ? 'Ziehen zum Ändern von Breite und Höhe' : 'Ziehen zum Ändern der Textfeldbreite';
         }
         handle.style.left = 'clamp(var(--an-handle-edge,22px),' + points.resize.x + '%,calc(100% - var(--an-handle-edge,22px)))';
         handle.style.top = 'clamp(var(--an-handle-edge,22px),' + points.resize.y + '%,calc(100% - var(--an-handle-edge,22px)))'; layer.appendChild(handle);
@@ -203,6 +205,9 @@ window.AngeboteVorschauEditor = (function () {
       textWidth.setAttribute('aria-label', widthLabel);
       textWidth.closest('label').hidden = !isText; textWidth.disabled = !isText;
       if (isText) textWidth.value = Math.round(selected.widthPercent || 100);
+      var hasHeight = !!selected && !!selected.resizeWidth;
+      elementHeight.closest('label').hidden = !hasHeight; elementHeight.disabled = !hasHeight;
+      if (hasHeight) elementHeight.value = Math.round(selected.heightPercent || 100);
       tools.querySelectorAll('[data-preview-transform],[data-preview-nudge]').forEach(function (button) { button.disabled = !selected; });
       if (typeof refreshExtras === 'function') refreshExtras();
     }
@@ -215,6 +220,13 @@ window.AngeboteVorschauEditor = (function () {
       if (!entry || !(entry.ovKey === 'name' || entry.resizeWidth) || !textWidth.reportValidity()) return;
       if (options.begin) options.begin();
       change({ width: Number(textWidth.value) / (entry.widthPercent || 100) });
+      if (options.end) options.end();
+    };
+    elementHeight.onchange = function () {
+      var entry = current();
+      if (!entry || !entry.resizeWidth || !elementHeight.reportValidity()) return;
+      if (options.begin) options.begin();
+      change({ height: Number(elementHeight.value) / (entry.heightPercent || 100) });
       if (options.end) options.end();
     };
     function ghostOff(entry) { return entry.group === 'plakat_article_overrides' ? 'off' : 'auto'; }
@@ -373,10 +385,17 @@ window.AngeboteVorschauEditor = (function () {
           if (entry.ovKey === 'name' || entry.resizeWidth) {
             var angleRad = (entry.rotation || 0) * Math.PI / 180;
             var localDx = dx * Math.cos(angleRad) + dy * Math.sin(angleRad);
+            var localDy = dy * Math.cos(angleRad) - dx * Math.sin(angleRad);
             var previousWidth = entry.widthPercent || 100;
             var nextWidth = Math.max(20, Math.min(200, previousWidth * (1 + localDx / entry.w)));
-            var widthFactor = nextWidth / previousWidth;
-            change({ width: widthFactor }); entry.w *= widthFactor; entry.widthPercent = nextWidth;
+            var widthFactor = nextWidth / previousWidth, delta = { width: widthFactor };
+            if (entry.resizeWidth) {
+              var previousHeight = entry.heightPercent || 100;
+              var nextHeight = Math.max(20, Math.min(200, previousHeight * (1 + localDy / entry.h)));
+              delta.height = nextHeight / previousHeight;
+              entry.h *= delta.height; entry.heightPercent = nextHeight;
+            }
+            change(delta); entry.w *= widthFactor; entry.widthPercent = nextWidth;
           } else {
             var factor = Math.max(.5, Math.min(2, 1 + (dx / entry.w + dy / entry.h) / 2));
             change({ scale: factor }); entry.w *= factor; entry.h *= factor;

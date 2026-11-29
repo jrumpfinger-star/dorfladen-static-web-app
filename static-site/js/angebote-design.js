@@ -2244,7 +2244,7 @@ window.AngeboteDesign = (function () {
         }).map(function (element) {
           var key = M.adjustmentKey(data, target, element, source.elements);
           var adjustment = (design[kind].adjustments || {})[key];
-          return { id: key, type: element.type, resizeWidth: true, widthPercent: ((adjustment && adjustment.width) || 1) * 100,
+          return { id: key, type: element.type, resizeWidth: true, widthPercent: ((adjustment && adjustment.width) || 1) * 100, heightPercent: ((adjustment && adjustment.height) || 1) * 100,
             label: elementLabels[element.type] + (element.item_id ? ' · ' + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1) : ''),
             x: element.x * ratio + offsetX, y: element.y * ratio + offsetY, w: element.w * ratio, h: element.h * ratio, rotation: element.rotation, unitScale: ratio };
         }), width, height);

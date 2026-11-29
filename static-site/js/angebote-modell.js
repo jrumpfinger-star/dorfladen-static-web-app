@@ -824,6 +824,7 @@ window.AngeboteModel = (function () {
     value.dy = Math.max(-1500, Math.min(1500, value.dy + (delta.dy || 0)));
     value.scale = Math.max(.2, Math.min(3, value.scale * (delta.scale || 1)));
     if (delta.width != null) value.width = Math.max(.2, Math.min(2, (value.width || 1) * delta.width));
+    if (delta.height != null) value.height = Math.max(.2, Math.min(2, (value.height || 1) * delta.height));
     value.rotation = ((value.rotation + (delta.rotation || 0) + 540) % 360) - 180;
     layout.adjustments[key] = value;
   }
@@ -850,6 +851,14 @@ window.AngeboteModel = (function () {
         var availableW = Math.min(cos > .0001 ? (width - sin * element.h) / cos : Infinity,
           sin > .0001 ? (height - cos * element.h) / sin : Infinity);
         element.w = Math.max(8, Math.min(availableW, element.w * value.width));
+      }
+      if (value.height != null) {
+        var availableH = Math.min(cos > .0001 ? (height - sin * element.w) / cos : Infinity,
+          sin > .0001 ? (width - cos * element.w) / sin : Infinity);
+        var heightBefore = element.h;
+        element.h = Math.max(8, Math.min(availableH, element.h * value.height));
+        // Oben ausgerichteter Text zeigt eine Höhenänderung nur über die Schriftgröße
+        if (!isImage && ['logo', 'shape'].indexOf(element.type) < 0) factor *= element.h / heightBefore;
       }
       var halfW = (cos * element.w + sin * element.h) / 2, halfH = (sin * element.w + cos * element.h) / 2;
       var centerX = element.x + oldW / 2 + value.dx, centerY = element.y + oldH / 2 + value.dy;

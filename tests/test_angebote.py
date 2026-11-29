@@ -251,6 +251,23 @@ class AngeboteTests(unittest.TestCase):
             data["layout"][field] = value
             self.error(400, normalize, data)
 
+    def test_TC_F78_05_element_height_survives_and_rejects_invalid_values(self):
+        for height in (.2, 1.5, 2):
+            data = draft()
+            data["layout"]["adjustments"] = {
+                "sheet:0:name:0": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "width": .8, "height": height},
+            }
+            head = self.service.create(data)
+            self.service.publish(head["id"], head["version"])
+            self.assertEqual(self.service.public()[-1]["data"]["layout"]["adjustments"],
+                             data["layout"]["adjustments"])
+        for height in (.19, 2.01, True, "tall"):
+            data = draft()
+            data["layout"]["adjustments"] = {
+                "sheet:0:image:0": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "height": height},
+            }
+            self.error(400, normalize, data)
+
     def test_TC_F78_05_element_width_survives_and_rejects_invalid_values(self):
         for width in (.2, .8, 2):
             data = draft()
