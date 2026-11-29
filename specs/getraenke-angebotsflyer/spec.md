@@ -2575,3 +2575,26 @@ F52/F60/F66/F75. Schrift- und Bildfenster bleiben unveraendert.
 - TC-F83-04: Sonder-/Getraenkeaktionsgestaltung bietet den gleichen Bereich
   fuer Sammel- und Einzelflyer ohne Abdunklung; Kontext und Rueckweg bleiben
   bedienbar, vorhandene Schrift-/Bildtransaktionen bleiben erhalten.
+
+## F84: Verbindliche Hinweise auf jeder Druckausgabe
+
+Jede gerenderte Sonder-/Getraenkeausgabe (Sammelflyer, Einzelflyer,
+Angebotskarte und Waagenformat) enthaelt dauerhaft:
+"Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht."
+Der Hinweis gilt fuer alle Vorlagen und gespeicherte freie Gestaltungen.
+Er kann nicht durch fehlende, versteckte oder verschobene Fusszeilenelemente
+entfallen. Die bisherige Ausnahme fuer klassische Sonderangebotsplakate
+wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
+
+- Der Hinweis steht in einem festen unteren Bereich, wird zuletzt gezeichnet
+  und bleibt auch nach Kartenbeschnitt, eigenen Bildern und beim Export erhalten.
+- Text passt vollstaendig in die Ausgabe; mindestens 9 logische Pixel
+  Schriftgroesse und Kontrast 4,5:1. Farbwuensche bleiben erhalten, sofern
+  sie lesbar sind. Native Sammelflyer behalten ihre Seitenzahl.
+- Kein neues Bedienfeld, keine automatische Aenderung gespeicherter Daten.
+- TC-F84-01: Alle nativen Vorlagen und Ausgabeziele enthalten den vollstaendigen
+  Hinweis genau einmal, auch ohne oder mit versteckter/verschobener Fusszeile.
+- TC-F84-02: Alle CMS-Vorlagen in Plakat, Einzelflyer und beschnittener
+  Angebotskarte behalten beide Hinweise; Original und Adapter bleiben gleich.
+- TC-F84-03: Textbreite, Zeichenhoehe und Kontrast passen auch im kleinen
+  Format, bei unlesbaren Wunschfarben, Skalierung und PNG-Export.

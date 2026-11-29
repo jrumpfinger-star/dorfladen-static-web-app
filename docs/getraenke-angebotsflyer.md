@@ -388,6 +388,14 @@ Getränke behalten ihre Getränkevorlagen mit Gebinde, Inhalt, Pfand und Literpr
 - **Download**, **Drucken / PDF**, **Teilen** und **Auf die Waage** verwenden
   dieselben Artikeldaten. Die Sammelflyer-Ausgabe enthält alle Seiten.
 
+Alle gedruckten Motive enthalten immer **„Preise inkl. MwSt., zzgl. angegebenem
+Pfand. Nur solange der Vorrat reicht.“**: Sammel- und Einzelflyer,
+Angebotskarten sowie Waagenformate, unabhängig von Vorlage und gespeichertem
+Layout. Der feste Hinweis bleibt auch nach Kartenbeschnitt und im
+Download/Druck erhalten; versteckte oder verschobene Fußzeilen können ihn
+nicht entfernen. Unlesbare Fußzeilenfarben werden für diesen Hinweis durch
+eine kontrastreiche Schriftfarbe ersetzt. Sammelflyer behalten ihre Seitenzahl.
+
 ### Kompakte Homepage-Angebote
 
 Die Homepage verwendet kompakte HTML-Karten, nicht die vollständigen

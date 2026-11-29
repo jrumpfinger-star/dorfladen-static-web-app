@@ -535,3 +535,24 @@ python -m unittest discover -s tests -p "test_angebote*.py"
 GF171 folgt erst nach dieser erfolgreichen lokalen Abnahme. Die Veroeffentlichung
 wird ueber den vorhandenen Main-Workflow und anschliessende Live-Version- und
 Assetpruefung kontrolliert; der Abschlussnachweis wird in der Agentensitzung gefuehrt.
+
+## F84: Druckhinweise
+
+| Aufgabe | Voraussetzung | Testfaelle |
+| --- | --- | --- |
+| GF172 Gemeinsame lesbare Fusszeile in allen Renderpfaden herstellen | F84-Spec/Plan | TC-F84-01..03 |
+| GF173 Vorlagen, Altlayouts, Kartenbeschnitt, PNG und Originalgleichheit pruefen; Hilfe aktualisieren | GF172 | TC-F84-01..03, TC-F14-01..02 |
+
+GF172/GF173 lokal abgeschlossen: 24 Playwright-Pruefungen auf Mobile,
+iPad mini, Desktop und Hochformat-Touch-Tablet. Je Ansicht werden beide
+Angebotsarten mit allen 17 nativen Vorlagen und fuenf Ausgabezielen sowie
+alle neun CMS-Vorlagen inklusive Kartenbeschnitt geprueft. Zeichenaufrufe
+belegen den einmaligen vollstaendigen Hinweis, Schriftgroesse, Textgrenzen
+und Kontrast. Die Datumszeile bleibt ausserhalb des Hinweises, auch im
+kleinen Waagenformat. PNG-Ruecklauf, echte A4-PDFs, acht JPEG-Exportformate
+und Original-/Adapter-Pixelgleichheit bestehen. JavaScript-Syntax und
+`git diff --check` sind sauber. Noch nicht committed oder deployed.
+
+```text
+node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01..02|TC-F6-01|TC-F3-01" --alle-ansichten --workers=2 --reporter=line
+```

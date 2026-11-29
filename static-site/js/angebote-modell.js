@@ -764,6 +764,8 @@ window.AngeboteModel = (function () {
       elements.forEach(function (element) {
         element.y = Math.round(element.y * squeeze); element.h = Math.max(1, Math.round(element.h * squeeze));
         if (element.font_size) element.font_size = Math.max(12, Math.round(element.font_size * squeeze));
+        // Datum oberhalb der festen 14-Pixel-Druckfusszeile halten.
+        if (element.type === 'period') element.y = Math.min(element.y, size.h - 16 - element.h);
       });
     }
     adjustElements(data, target, elements, size.w, size.h);
@@ -1209,6 +1211,7 @@ window.AngeboteModel = (function () {
         message: (typeNames[element.type] || 'Element') + ': ' + message });
     }
     for (var element of groupedElements(data, elements, layout)) {
+      if (element.type === 'footer') continue;
       var priceBackground = element.type === 'shape' && priceShape(elements, element);
       var pricePart = priceBackground || element.type === 'old_price';
       if (element.hidden && !(layout.price_preset && pricePart && !priceImage(layout))) continue;
@@ -1356,6 +1359,10 @@ window.AngeboteModel = (function () {
       var inset = decoration.border_width / 2;
       ctx.strokeRect(inset, inset, width - decoration.border_width, height - decoration.border_width); ctx.restore();
     }
+    window.WochenangeboteRenderer.drawOfferNotice(ctx, width, height, {
+      color: decoration.vorrat_color || decoration.footer_color || layout.text_color,
+      pageText: style ? '' : 'Seite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length
+    });
     return { canvas: canvas, errors: errors, issues: issues };
   }
   async function render(data, pageNumber, scale) {
@@ -1386,6 +1393,7 @@ window.AngeboteModel = (function () {
         });
       }
       output._weeklyWidth = size.w; output._weeklyHeight = size.h;
+      window.WochenangeboteRenderer.drawOfferNotice(ctx, size.w, size.h);
       return { canvas: output, errors: [] };
     }
     return renderElements(data, selected.elements, size.w, size.h, selected.background || data.layout.background, scale, 0, light, styleFor(data.layout, target));

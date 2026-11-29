@@ -1388,3 +1388,19 @@ in diesen Worktree übernommen noch dadurch verändert.
 
 Deployment ist durch den aktuellen Nutzerauftrag freigegeben, aber erst
 nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
+
+## F84: Gemeinsame verbindliche Druckfusszeile
+
+1. `wochenangebote-renderer.js`: ein gemeinsamer Zeichenhelfer mit festem Text,
+   formatabhaengiger Hoehe, Breitenanpassung und lesbarem Kontrast. Alte
+   bedingte Footertexte ersetzen; Aufruf erst nach Bildern und Rahmen,
+   vor Canvas-/Blob-Rueckgabe in beiden CMS-Renderpfaden.
+2. `angebote-modell.js`: normale Footerobjekte nicht doppelt zeichnen;
+   verbindlichen Hinweis nach allen Elementen und Rahmen rendern, auch
+   in alten freien Layouts. Beim CMS-Kartenbeschnitt erneut auf der
+   finalen Karte zeichnen. Keine Migration oder neue gespeicherte Felder.
+3. `angebote-flyer.spec.js`: native Vorlagen-/Zielmatrix, gespeicherte
+   Layouts und CMS-Originale/Adapter pruefen. Zeichenaufrufe und echte
+   PNG-Pixel/Abmessungen pruefen; Farbkontrast und vollstaendige Textbox.
+4. Bedienhilfe aktualisieren; vier Ansichten und direkt betroffene
+   Renderer-/Originalgleichheitsregression ausfuehren.

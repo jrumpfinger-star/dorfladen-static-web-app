@@ -12,6 +12,143 @@ const ORIGINAL_TEMPLATES = [
   'modern-magazine', 'modern-mag-fresh', 'modern-mag-bold', 'modern-mag-xl',
 ];
 
+async function captureNotice(page) {
+  await page.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    window.noticeCalls = new WeakMap();
+    window.periodBottom = new WeakMap();
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      if (String(text).startsWith('Gültig ')) {
+        const box = this.measureText(text), matrix = this.getTransform();
+        window.periodBottom.set(this.canvas, (y + box.actualBoundingBoxDescent) * matrix.d + matrix.f);
+      }
+      if (String(text).startsWith('Preise inkl. MwSt.')) {
+        const box = this.measureText(text), matrix = this.getTransform();
+        const pixel = this.getImageData(0, this.canvas.height - 1, 1, 1).data;
+        const color = this.fillStyle.slice(1).match(/../g).map(v => parseInt(v, 16));
+        const luminance = rgb => rgb.slice(0, 3).map(v => {
+          v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+        const bg = luminance(Array.from(pixel)), ink = luminance(color);
+        const calls = window.noticeCalls.get(this.canvas) || [];
+        calls.push({ text, fontSize: Number(this.font.match(/([\d.]+)px/)[1]), alpha: this.globalAlpha,
+          left: (x - box.width / 2) * matrix.a, right: (x + box.width / 2) * matrix.a,
+          top: (y - box.actualBoundingBoxAscent) * matrix.d,
+          bottom: (y + box.actualBoundingBoxDescent) * matrix.d,
+          contrast: (Math.max(bg, ink) + .05) / (Math.min(bg, ink) + .05) });
+        window.noticeCalls.set(this.canvas, calls);
+      }
+      return original.call(this, text, x, y, ...rest);
+    };
+  });
+}
+
+function checkNotices(rows) {
+  for (const row of rows) {
+    expect(row.calls, row.name).toHaveLength(1);
+    const call = row.calls[0];
+    expect(call.text, row.name).toBe('Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.');
+    expect(call.fontSize, row.name).toBeGreaterThanOrEqual(9);
+    expect(call.alpha, row.name).toBe(1);
+    expect(call.left, row.name).toBeGreaterThanOrEqual(0);
+    expect(call.right, row.name).toBeLessThanOrEqual(row.width);
+    expect(call.top, row.name).toBeGreaterThanOrEqual(0);
+    expect(call.bottom, row.name).toBeLessThanOrEqual(row.height);
+    expect(call.contrast, row.name).toBeGreaterThanOrEqual(4.5);
+    if (row.periodBottom !== undefined) expect(row.periodBottom, row.name + ': date does not overlap notice').toBeLessThanOrEqual(call.top);
+  }
+}
+
+test('TC-F84-01: Druckhinweise bleiben in allen nativen Vorlagen und Altlayouts erhalten', async ({ page }) => {
+  await setup(page);
+  await captureNotice(page);
+  const rows = await page.evaluate(async () => {
+    const M = window.AngeboteModel, rows = [];
+    for (const kind of ['drinks', 'weekly']) for (const [template] of M.templateOptions) {
+      const data = M.blank(kind); data.layout.template = template;
+      const item = Object.assign(M.item(), { name: 'Testartikel', price_cents: 249,
+        units: 6, volume_ml: 500, deposit_free: true });
+      data.items = [item]; M.applyTemplate(data);
+      const footer = data.layout.pages[0].elements.find(e => e.type === 'footer');
+      footer.hidden = true; footer.y = 9000;
+      data.layout.mode = 'free';
+      for (const target of ['sheet', 'card', 'single', 'scale', 'scale_small']) {
+        if (target !== 'sheet') data.layout.targets[target][0].elements.push(M.el('footer', 0, 9000, 200, 20));
+        const { canvas } = target === 'sheet' ? await M.render(data, 0, .3)
+          : await M.renderTarget(data, target, item.id, .3);
+        rows.push({ name: kind + '/' + template + '/' + target, width: canvas.width,
+          height: canvas.height, calls: window.noticeCalls.get(canvas) || [], periodBottom: window.periodBottom.get(canvas) });
+      }
+    }
+    return rows;
+  });
+  checkNotices(rows);
+});
+
+test('TC-F84-02: CMS-Originale und beschnittene Angebotskarten enthalten beide Druckhinweise', async ({ page }) => {
+  await setup(page);
+  await captureNotice(page);
+  const rows = await page.evaluate(async templates => {
+    const M = window.AngeboteModel, R = window.WochenangeboteRenderer, rows = [];
+    const data = M.blank('weekly');
+    data.items = [Object.assign(M.item(), { name: 'Testartikel', price_cents: 249 })];
+    await M.adoptWeekly(data);
+    for (const template of templates) {
+      const cfg = data.layout.cms.config;
+      cfg.plakatTemplate = template; cfg.flyerTemplate = template;
+      cfg.plakat_showTexture = false; cfg.flyer_showTexture = false;
+      const renderer = R.create({ cfgGet: () => cfg, logo: '/Logo-sm-64.png',
+        flyerArtOverrideGet: () => null, plakatArtOverrideGet: () => null });
+      const item = { produkt: 'Testartikel', preis: 2.49 }, action = { items: [item] };
+      const canvases = [
+        await renderer.generateEinzelflyer(item, action, cfg, { scale: .3 }),
+        await new Promise(resolve => renderer.drawAngebotPlakat(action, [item], [null], resolve, cfg, { scale: .3, returnCanvas: true })),
+        (await M.renderTarget(data, 'card', data.items[0].id, .3)).canvas
+      ];
+      canvases.forEach((canvas, index) => rows.push({ name: template + '/' + index,
+        width: canvas.width, height: canvas.height, calls: window.noticeCalls.get(canvas) || [] }));
+    }
+    return rows;
+  }, ORIGINAL_TEMPLATES);
+  checkNotices(rows);
+});
+
+test('TC-F84-03: Pflichttext passt mit lesbarem Kontrast in das skalierte PNG', async ({ page }) => {
+  await setup(page);
+  await captureNotice(page);
+  const result = await page.evaluate(async () => {
+    const rows = [];
+    let pngEqual = false;
+    for (const [width, height, background, color, scale] of [
+      [420, 480, '#ffffff', '#ffffff', 1], [800, 280, '#000000', '#000000', 2],
+      [794, 1123, '#00ff88', '#00ff88', 1]
+    ]) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale; canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ff0000'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.rotate(.4); ctx.globalAlpha = .02;
+      ctx.globalCompositeOperation = 'destination-out';
+      window.WochenangeboteRenderer.drawOfferNotice(ctx, width, height, { background, color });
+      rows.push({ name: width + '/' + scale, width: canvas.width, height: canvas.height,
+        calls: window.noticeCalls.get(canvas) || [] });
+      if (height === 280) {
+        const image = new Image();
+        await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; image.src = canvas.toDataURL('image/png'); });
+        const decoded = document.createElement('canvas'); decoded.width = image.width; decoded.height = image.height;
+        const copy = decoded.getContext('2d'); copy.drawImage(image, 0, 0);
+        const y = canvas.height - 28;
+        const before = ctx.getImageData(0, y, canvas.width, 28).data;
+        const after = copy.getImageData(0, y, canvas.width, 28).data;
+        pngEqual = before.every((v, i) => v === after[i]);
+      }
+    }
+    return { rows, pngEqual };
+  });
+  checkNotices(result.rows);
+  expect(result.pngEqual).toBe(true);
+});
+
 function jpegSize(buf) {
   for (let i = 2; i < buf.length;) {
     if (buf[i] !== 255) { i++; continue; }

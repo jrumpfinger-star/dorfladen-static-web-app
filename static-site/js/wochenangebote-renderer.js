@@ -1,5 +1,36 @@
 window.WochenangeboteRenderer = (function () {
   'use strict';
+  function drawOfferNotice(ctx, width, height, options) {
+    options = options || {};
+    var text = 'Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.';
+    var background = options.background || '#ffffff', color = options.color || '#24362d';
+    function luminance(hex) {
+      var value = hex.replace(/^#/, '');
+      if (value.length === 3) value = value.replace(/./g, '$&$&');
+      if (!/^[0-9a-f]{6}$/i.test(value)) throw new Error('Die Farbe der Druckfusszeile ist ungueltig.');
+      var rgb = [0, 2, 4].map(function (offset) {
+        var channel = parseInt(value.slice(offset, offset + 2), 16) / 255;
+        return channel <= .04045 ? channel / 12.92 : Math.pow((channel + .055) / 1.055, 2.4);
+      });
+      return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+    }
+    var bg = luminance(background), ink = luminance(color);
+    if ((Math.max(bg, ink) + .05) / (Math.min(bg, ink) + .05) < 4.5) color = bg > .179 ? '#000000' : '#ffffff';
+    var pageText = options.pageText || '', band = pageText ? 40 : height <= 300 ? 14 : height <= 600 ? 20 : 32;
+    var margin = 12, fontSize = height <= 300 ? 10 : 13;
+    ctx.save();
+    ctx.setTransform(ctx.canvas.width / width, 0, 0, ctx.canvas.height / height, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.font = fontSize + 'px Arial, sans-serif';
+    fontSize = Math.min(fontSize, fontSize * (width - margin * 2) / ctx.measureText(text).width);
+    if (fontSize < 9) throw new Error('Die Druckausgabe ist fuer die erforderlichen Hinweise zu schmal.');
+    ctx.font = fontSize + 'px Arial, sans-serif';
+    ctx.fillStyle = background; ctx.fillRect(0, height - band, width, band);
+    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, width / 2, height - band / 2 - (pageText ? 8 : 0));
+    if (pageText) ctx.fillText(pageText, width / 2, height - band / 2 + 8);
+    ctx.restore();
+  }
   var priceFontPromise;
   function loadPriceFont() {
     if (!priceFontPromise) {
@@ -803,6 +834,7 @@ window.WochenangeboteRenderer = (function () {
           ctx.save();ctx.strokeStyle=theme.borderColor||'#000';ctx.lineWidth=bw;
           ctx.strokeRect(bw/2,bw/2,W-bw,H-bw);ctx.restore();
         }
+        drawOfferNotice(ctx,W,H,{background:isMagLayout?theme.footerColor:theme.bgColor,color:theme.vorratColor});
       }
       var artOv=Object.assign({},flyerArtOverrideDefault(),cfg.flyer_inline,flyerArtOverrideGet(item));
       var isMagLayout=theme.tpl==='modern-magazine'||theme.tpl==='modern-mag-fresh'||theme.tpl==='modern-mag-bold'||theme.tpl==='modern-mag-xl';
@@ -1007,12 +1039,6 @@ window.WochenangeboteRenderer = (function () {
             ctx.textAlign='left';
             _elMeta.push({id:'oldprice',label:'Stattpreis',x:oldXF-uvpW*oldScF,y:oldYF-24*oldScF,w:uvpW*oldScF,h:28*oldScF,ovKey:'old_price'});
           }
-
-          // Footer
-          ctx.fillStyle=theme.footerColor||theme.headerAccent||'#8aad7e';ctx.fillRect(0,H-36,W,36);
-          ctx.fillStyle=theme.vorratColor||'#ffffff';ctx.textAlign='center';ctx.font='600 14px Arial, sans-serif';
-          ctx.fillText('*Solange Vorrat reicht \u00b7 \u00c4nderungen vorbehalten',W/2,H-24);
-          ctx.textAlign='left';
 
           ctx.restore();
           return mgLogoP.then(function(){return logoLoaded;});
@@ -1242,10 +1268,6 @@ window.WochenangeboteRenderer = (function () {
           });
         }else{ciPromise=Promise.resolve();}
         return ciPromise.then(function(){
-        // Footer
-        ctx.fillStyle=theme.vorratColor||'#888888';ctx.globalAlpha=1.0;ctx.font='600 14px Arial, sans-serif';ctx.textAlign='center';
-        ctx.fillText('*Solange Vorrat reicht',W/2,H-24);
-        ctx.textAlign='left';
         return logoLoaded;
         });
       }).then(function(){drawFlyerBorder();c._elMeta=_elMeta;resolve(c);});
@@ -1517,13 +1539,10 @@ window.WochenangeboteRenderer = (function () {
         }
       }
 
-      // Footer
-      ctx.fillStyle=theme.footerColor||theme.headerAccent||'#8aad7e';ctx.fillRect(0,H-36,W,36);
-      ctx.fillStyle=theme.vorratColor||'#ffffff';ctx.textAlign='center';ctx.font='600 14px Arial, sans-serif';
-      ctx.fillText('*Solange Vorrat reicht \u00b7 \u00c4nderungen vorbehalten',W/2,H-24);
-      ctx.textAlign='left';
-
-      Promise.all([logoP].concat(_ciPromises)).then(function(){if(opts&&opts.returnCanvas)callback(c);else c.toBlob(function(blob){callback(blob);},'image/png');});
+      Promise.all([logoP].concat(_ciPromises)).then(function(){
+        drawOfferNotice(ctx,W,H,{background:theme.footerColor,color:theme.vorratColor});
+        if(opts&&opts.returnCanvas)callback(c);else c.toBlob(function(blob){callback(blob);},'image/png');
+      });
       return;
     }
     // ── Papier-Hintergrund (warm beige) ──
@@ -1743,9 +1762,10 @@ window.WochenangeboteRenderer = (function () {
       ctx.fillStyle=cfg.leafColor;ctx.fillText('\uD83D\uDECD',cx+cellW-cardPad+4,cy+cellH-cardPad+2);ctx.restore();}
       ctx.textAlign='left';
     });
-    // Footer removed per user request
-    ctx.textAlign='left';
-    Promise.all([logoLoaded].concat(_clCiPromises)).then(function(){if(opts&&opts.returnCanvas)callback(c);else c.toBlob(function(blob){callback(blob);},'image/png');});
+    Promise.all([logoLoaded].concat(_clCiPromises)).then(function(){
+      drawOfferNotice(ctx,W,H,{background:theme.bgColor,color:theme.vorratColor});
+      if(opts&&opts.returnCanvas)callback(c);else c.toBlob(function(blob){callback(blob);},'image/png');
+    });
   }
 
     return {
@@ -1779,6 +1799,7 @@ window.WochenangeboteRenderer = (function () {
   }
   return {
     create:create,
+    drawOfferNotice:drawOfferNotice,
     drawPriceImage:drawPriceImage,
     loadPriceFont:loadPriceFont,
     TAG_PRESETS:TAG_PRESETS,
