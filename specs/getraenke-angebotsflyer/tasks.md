@@ -502,3 +502,36 @@ bestehen. Es wurde nicht committed, gepusht oder deployed.
 node tools\test-lauf.js schnell angebote-paletten.spec.js angebote-flyer.spec.js cms-angebote-ablauf.spec.js "--grep=TC-F78|TC-F81|TC-F82|TC-F71-01|TC-F72-01|TC-F73-01" --alle-ansichten --workers=2 --reporter=line
 python -m unittest discover -s tests -p "test_angebote*.py"
 ```
+
+## F83: Einheitliche Preisschildgestaltung
+
+| Aufgabe | Voraussetzung | Testfaelle |
+| --- | --- | --- |
+| GF168 Gemeinsamen Inline-Bereich und eindeutigen Feldbesitz herstellen; Preis-Modal durch Navigation ersetzen | F83-Spec/Plan | TC-F83-01, TC-F83-04 |
+| GF169 Farbaliassynchronisierung und native Stattpreiswirkung reparieren; kontextabhaengige Felder | GF168 | TC-F83-02 |
+| GF170 UI-/Pixel-/Historie-/Speicherruecklauf auf vier Ansichten abnehmen, Hilfe und Mockup liefern | GF168, GF169 | TC-F83-01..04 |
+| GF171 Gepruefte Aenderungen committen/deployen und Live-Version/Assets verifizieren | GF170 | Deployment-Smoke |
+
+GF168-GF170 sind lokal abgeschlossen. Die abschliessende Abnahme besteht mit
+70 Playwright-Tests auf Mobile, iPad mini, Desktop und Hochformat-Touch-Tablet
+sowie 90 Python-Angebotstests. TC-F83-01..04 pruefen den einzelnen Inline-Bereich,
+sichtbare Pixelwirkung, Undo/Redo, Speichern/Neuladen und alle Aktionsausgabeziele.
+Die Vorschauflaeche erreicht mindestens 50 Prozent; native Auswahlfelder passen
+ihre Schrift vollstaendig in Hoehe und Breite und haben auf Touchgeraeten
+mindestens 44 Pixel Hoehe. Der Einstieg zeigt die erste bedienbare Einstellung.
+Schrift-/Bilddialoge, Feldbesitz, Vorlagenherkunft und Zieltrennung bleiben erhalten.
+Die reale Vorschau wurde auf allen vier Ansichten kontrolliert; das angeforderte
+statische Mockup liegt ausserhalb des Repositories im Agenten-Arbeitsbereich.
+
+Die abgelaufene Angebots-Testfixture wurde fuer die Vorschauabnahme auf einen
+stabil gueltigen Zeitraum umgestellt. Die Farbbeschriftungspruefung misst
+tatsaechliche Textabschneidung statt einer pauschalen maximalen Zeilenhoehe.
+
+```text
+node tools\test-lauf.js schnell angebote-paletten.spec.js angebote-flyer.spec.js cms-angebote-ablauf.spec.js --grep "TC-F(53|60|66-01|66-10|75-02|83)" --alle-ansichten --workers=2 --reporter=line
+python -m unittest discover -s tests -p "test_angebote*.py"
+```
+
+GF171 folgt erst nach dieser erfolgreichen lokalen Abnahme. Die Veroeffentlichung
+wird ueber den vorhandenen Main-Workflow und anschliessende Live-Version- und
+Assetpruefung kontrolliert; der Abschlussnachweis wird in der Agentensitzung gefuehrt.

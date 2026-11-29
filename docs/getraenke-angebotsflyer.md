@@ -445,6 +445,28 @@ dauerhaft wird dies erst nach separatem Speichern.
 
 ### Herkunft, Zurücksetzen und Übertragen
 
+### Preisschild gestalten, ohne die Vorschau zu verdecken
+
+**Preisschild** öffnet keinen abdunkelnden Dialog mehr. Im Designer liegt
+der gemeinsame Bereich unter **Weitere Gestaltung**; in einer Aktion
+führen die Preisschild-Eigenschaften zum selben Bereich des gewählten
+Ausgabeziels. Die Gesamtvorschau bleibt sichtbar.
+
+Zuerst **Farbvorlage und Form**, danach **Preisfarbe, Schildfläche und
+Preisgröße** wählen. **Stattpreis** enthält Schrift, relative Größe, Farbe
+und Durchstreichung. **Feineinstellungen** enthält Kontur, Rundung,
+Neigung sowie Größe und Position. Unwirksame Felder werden ausgeblendet,
+zum Beispiel Rundung bei einem Stern oder Strichfarbe ohne Durchstreichung.
+Es gibt keine separaten „Einzelnen Preisschildfelder“ und keine zweite
+Preisleistenfarbe, die die Schildfläche übersteuert.
+
+Änderungen erscheinen sofort im Motiv und gelten für alle Preisschilder
+dieses Standards bzw. Ausgabeziels. Einzelne Elemente können weiterhin
+mit den Vorschaugriffen positioniert werden. **Rückgängig/Wiederholen**
+funktioniert wie bei anderen Gestaltungsschritten; dauerhaft wird erst
+mit **Als Standard speichern** bzw. **Speichern** gespeichert.
+Bestehende Aktionen werden durch eine Standardänderung nicht verändert.
+
 Neu angelegte Aktionen merken sich die übernommene Gestaltung begrenzt als
 Herkunft. In den Zusammenfassungen **Schrift**, **Preisschild** und **Bild**
 steht dann „Aus Vorlage“ oder „Individuell angepasst“. Ältere Aktionen zeigen

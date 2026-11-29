@@ -365,6 +365,9 @@ window.AngeboteDesign = (function () {
         var value = def[0] === 'price_preset' ? (M.priceImage(layout) ? 'price-image' : layout.price_preset === 'manual' ? '' : layout.price_preset || '')
           : decorationKey ? Object.assign({}, M.decorationDefaults, layout.decoration)[decorationKey]
           : layout[def[0]] == null ? M.theme[def[0]] : layout[def[0]];
+        if (value == null && def[0] === 'old_price_size') value = 100;
+        if (value == null && def[0] === 'old_price_font') value = layout.font || 'Arial';
+        if (value == null && def[0] === 'old_price_strike') value = 'single';
         var imageColor = ['price_outline_color', 'old_price_color', 'price_strike_color'].indexOf(def[0]) >= 0;
         var html = '<label class="an-field"' + (imageColor ? ' data-price-image-color' : '')
           + '><span' + (def[0] === 'price_background' ? ' data-price-background-label' : '') + '>'
@@ -441,11 +444,13 @@ window.AngeboteDesign = (function () {
     host.querySelectorAll('[data-style]').forEach(function (control) {
       var key = control.dataset.style, decorationKey = key.split('.')[1];
       var value = decorationKey ? Object.assign({}, M.decorationDefaults, layout.decoration)[decorationKey] : layout[key];
+      if (key === 'price_preset' && value === 'manual') value = '';
       if (value == null) return;
       if (control.type === 'radio') control.checked = control.value === String(value);
       else if (control.type === 'checkbox') control.checked = value;
       else control.value = value;
     });
+    refreshPricePanel(host);
     var current = host.querySelector('[data-current-template]'), label = host.querySelector('[data-template-label]');
     if (current) current.dataset.currentTemplate = layout.template;
     if (label) label.textContent = M.templateStyle(layout.template).label;
@@ -538,10 +543,11 @@ window.AngeboteDesign = (function () {
       var preset = window.WochenangeboteRenderer.TAG_PRESETS[target.value];
       if (!preset) return false;
       layout.price_preset = target.value;
-      layout.price_shape = preset.tagShape === 'price-image' ? 'rect' : preset.tagShape;
+      layout.price_shape = preset.tagShape === 'price-image' ? 'rect' : preset.tagShape === 'rounded' ? 'round' : preset.tagShape;
       layout.price_background = target.value === 'price-image' ? '#fff000' : preset.tagColor;
       layout.color = target.value === 'price-image' ? preset.tagColor : '#ffffff';
-      layout.decoration = Object.assign({}, layout.decoration, { price_radius: preset.tagRadius });
+      layout.decoration = Object.assign({}, layout.decoration, { price_radius: preset.tagRadius,
+        price_bar_background: layout.price_background, price_bar_border: layout.price_outline_color });
     } else if (key.indexOf('decoration.') === 0) {
       layout.decoration = Object.assign({}, layout.decoration);
       layout.decoration[key.split('.')[1]] = target.type === 'checkbox' ? target.checked : target.type === 'number' || target.type === 'range' ? Number(target.value) : target.value;
@@ -549,6 +555,11 @@ window.AngeboteDesign = (function () {
       layout[key] = target.type === 'number' || target.type === 'range' || key === 'density' ? Number(target.value) : target.value;
       if (key === 'price_shape') layout.price_preset = 'manual';
       if (key === 'color' && !layout.price_preset) layout.price_preset = 'manual';
+    }
+    var aliases = { price_background: 'price_bar_background', price_outline_color: 'price_bar_border' };
+    if (aliases[key]) {
+      layout.decoration = Object.assign({}, layout.decoration);
+      layout.decoration[aliases[key]] = layout[key];
     }
     var out = target.parentElement && target.parentElement.querySelector('output[data-style-value="' + key + '"]');
     if (out) out.textContent = target.value + (out.dataset.unit || '');
@@ -671,14 +682,14 @@ window.AngeboteDesign = (function () {
         }
         Object.keys(groups).forEach(function (group) {
           var button = document.createElement('button'); button.type = 'button';
-          button.dataset.objectProperties = group; button.setAttribute('aria-haspopup', 'dialog');
+          button.dataset.objectProperties = group;
+          if (group !== 'price') button.setAttribute('aria-haspopup', 'dialog');
           button.setAttribute('aria-label', labels[group] + ': Eigenschaften öffnen');
           button.innerHTML = '<strong>' + labels[group] + '</strong><small></small>';
           button.onclick = function () { open(group, button); }; bar.appendChild(button);
         });
         function refresh() {
           if (active) return;
-          var displayOnly = !!root.dataset.designer;
           Object.keys(groups).forEach(function (group) { groups[group] = []; });
           root.querySelectorAll('input,select,textarea').forEach(function (control) {
             if (control.closest('.an-object-dialog')) return;
@@ -690,9 +701,11 @@ window.AngeboteDesign = (function () {
           });
           Object.keys(groups).forEach(function (group) {
             groups[group].forEach(function (field) {
-              field.hidden = !displayOnly && group === 'price' && groups[group].length > 1;
+              if (!field.dataset.priceAlias) field.hidden = false;
             });
           });
+          pricePanel(root, groups.price, options);
+          root.querySelectorAll('fieldset:empty').forEach(function (section) { section.hidden = true; });
           function visibleWithin(node, boundary) {
             while (node && node !== boundary) {
               if (node.hidden) return false;
@@ -732,19 +745,37 @@ window.AngeboteDesign = (function () {
           }
         }
         function syncValues() {
-          if (!active || !options.values) return;
+          if (!options.values) return;
           var values = options.values();
-          active.querySelectorAll('input,select').forEach(function (control) {
+          (active || root.querySelector('.an-price-panel') || root).querySelectorAll('input,select').forEach(function (control) {
             var key = control.dataset.cmsConfig ? 'cms.' + control.dataset.cmsConfig : control.dataset.style;
             if (!Object.prototype.hasOwnProperty.call(values, key)) {
               if (control.type === 'checkbox') control.checked = false;
-              else if (control.type !== 'radio' && !control.dataset.cmsConfig) control.value = '';
+              else if (control.type !== 'radio' && !control.dataset.cmsConfig) {
+                control.value = key === 'old_price_font' ? values.font || 'Arial' : key === 'old_price_size' ? 100 : key === 'old_price_strike' ? 'single' : '';
+              }
               return;
             }
             if (control.type === 'checkbox') control.checked = values[key]; else control.value = values[key];
           });
+          refreshPricePanel(root);
         }
         function open(group, opener) {
+          if (group === 'price') {
+            refresh();
+            var panel = root.querySelector('.an-price-panel');
+            if (!panel) return;
+            if (root._designerUi) root._designerUi.select(3);
+            if (options.priceReveal) options.priceReveal();
+            var view = root.querySelector('.an-workspace-view select,.an-workspace-choices select');
+            if (view) { view.value = 'split'; view.dispatchEvent(new Event('change')); }
+            requestAnimationFrame(function () {
+              panel.scrollIntoView({ block: 'start' });
+              var first = Array.from(panel.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+              if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); }
+            });
+            return;
+          }
           if (active) return;
           var nodes = groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
           if (!nodes.length) return;
@@ -759,44 +790,13 @@ window.AngeboteDesign = (function () {
             + '<div class="an-object-preview"><figure tabindex="0" aria-label="Vorschauausschnitt, bei Bedarf scrollen"><canvas aria-label="Live-Detailvorschau"></canvas></figure><div><small>Live-Vorschau · noch nicht gespeichert</small><button type="button" data-object-view>Gesamtmotiv</button></div></div>'
             + '<div class="an-object-body"><div class="an-object-grid"></div></div><footer><button type="button" data-object-cancel>Abbrechen</button>'
             + '<button type="submit" class="an-primary">Übernehmen</button></footer></form>';
-          if (group === 'price') {
-            var sections = [
-              ['base', 'Vorlage & Form', '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h4"/>'],
-              ['colors', 'Farben', '<circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="13" cy="7" r="1"/><path d="m7 16 3 2"/>'],
-              ['size', 'Größe & Ausrichtung', '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l5 5M20 20l-5-5"/>']
-            ];
-            dialog.querySelector('.an-object-body').innerHTML = sections.map(function (section) {
-              return '<section class="an-price-section" data-price-section="' + section[0] + '" aria-label="' + section[1] + '">'
-                + '<h3><svg viewBox="0 0 24 24" aria-hidden="true">' + section[2] + '</svg>' + section[1] + '</h3>'
-                + (section[0] === 'colors' ? '<div class="an-price-colors">'
-                  + '<div data-price-colors="price"><h4>Preis & Schild</h4><div class="an-object-grid"></div></div>'
-                  + '<div data-price-colors="old"><h4>Stattpreis</h4><div class="an-object-grid"></div></div></div>'
-                  : '<div class="an-object-grid"></div>') + '</section>';
-            }).join('');
-            var caption = document.createElement('strong'); caption.textContent = 'Dein Preisschild';
-            dialog.querySelector('.an-object-preview>div').prepend(caption);
-          }
           root.querySelectorAll('[role=status],[data-design-status]').forEach(function (node) { statuses.push([node, node.textContent]); });
           if (options.history) options.history.transaction();
           if (options.begin) options.begin();
           nodes.forEach(function (field) {
             var marker = document.createComment('object-field'); field.replaceWith(marker);
             positions.push([marker, field, field.hidden]); field.hidden = false;
-            var container = dialog.querySelector('.an-object-grid');
-            if (group === 'price') {
-              var control = field.querySelector('input,select,textarea');
-              var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
-              var section = control.type === 'color' ? 'colors' : /(?:preset|shape)$/i.test(key) ? 'base' : 'size';
-              var selector = '[data-price-section="' + section + '"] ';
-              if (section === 'colors') {
-                selector += '[data-price-colors="' + (/(?:old|statt|strike|strip)/i.test(key) ? 'old' : 'price') + '"] ';
-                field.querySelectorAll('.an-color-hex').forEach(function (output) { output.remove(); });
-                var hex = document.createElement('output'); hex.className = 'an-object-color-value';
-                hex.setAttribute('aria-hidden', 'true'); field.appendChild(hex);
-              }
-              container = dialog.querySelector(selector + '.an-object-grid');
-            }
-            container.appendChild(field);
+            dialog.querySelector('.an-object-grid').appendChild(field);
           });
           dialog.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
             section.hidden = !section.querySelector('input,select,textarea');
@@ -1321,25 +1321,82 @@ window.AngeboteDesign = (function () {
       });
     });
   }
+  function pricePanel(root, fields, options) {
+    var host = root.dataset.designer ? root.querySelector('[data-designer-panel="3"]') : root.querySelector('#an-style-controls');
+    if (!host || !fields.length) return;
+    var panel = host.querySelector('.an-price-panel');
+    if (!panel) {
+      panel = document.createElement('section'); panel.className = 'an-price-panel';
+      panel.setAttribute('aria-label', 'Preisschildgestaltung');
+      panel.innerHTML = '<h3>Preisschild</h3><p class="an-muted">Gilt für alle Preisschilder dieses '
+        + (root.dataset.designer ? 'Standards' : 'Ausgabeziels') + '. Änderungen erscheinen direkt im Motiv.</p>'
+        + '<div class="an-fields" data-price-fields="base"></div>'
+        + '<details data-price-settings="old"><summary>Stattpreis</summary><div class="an-fields" data-price-fields="old"></div></details>'
+        + '<details data-price-settings="fine"><summary>Feineinstellungen · Kontur, Form und Position</summary><div class="an-fields" data-price-fields="fine"></div></details>';
+      host.prepend(panel);
+      if (options.reset) {
+        var reset = document.createElement('button'); reset.type = 'button'; reset.dataset.priceReset = '';
+        reset.textContent = 'Auf Vorlagenwert zurücksetzen';
+        reset.onclick = function () {
+          if (options.begin) options.begin();
+          options.reset('price');
+          if (options.end) options.end(true);
+          if (root._objectProperties) root._objectProperties.syncValues();
+        };
+        panel.appendChild(reset);
+      }
+      ['input', 'change'].forEach(function (event) {
+        panel.addEventListener(event, function () { queueMicrotask(function () { refreshPricePanel(root); }); });
+      });
+    }
+    var added = false;
+    fields.forEach(function (field) {
+      if (panel.contains(field)) return;
+      added = true;
+      var control = field.querySelector('input,select,textarea'), key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+      var alias = /^(?:decoration\.price_bar_background|decoration\.price_bar_border)$/.test(key);
+      if (alias) { field.dataset.priceAlias = 'true'; field.hidden = true; }
+      var group = /old_price|statt|priceOld|priceStrike|price_strike/i.test(key) ? 'old'
+        : /radius|skew|scale|(?:dx|dy)$|Anchor|outline|border/i.test(key) ? 'fine' : 'base';
+      panel.querySelector('[data-price-fields="' + group + '"]').appendChild(field);
+    });
+    var base = panel.querySelector('[data-price-fields="base"]');
+    function order(field) {
+      var control = field.querySelector('input,select'), key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+      return /preset$/i.test(key) ? 0 : /shape$/i.test(key) ? 1 : control.type === 'color' ? 2 : 3;
+    }
+    if (added) Array.from(base.children).sort(function (a, b) { return order(a) - order(b); }).forEach(function (field) { base.appendChild(field); });
+    var reset = panel.querySelector('[data-price-reset]');
+    if (reset) reset.disabled = !options.canReset();
+    refreshPricePanel(root);
+  }
+  function refreshPricePanel(root) {
+    var panel = root.querySelector('.an-price-panel'); if (!panel) return;
+    function key(control) { return control.dataset.style || control.dataset.cmsConfig || control.id || ''; }
+    var controls = Array.from(panel.querySelectorAll('input,select'));
+    var available = controls.filter(function (control) { return control.closest('label').dataset.objectUnavailable !== 'true'; });
+    var shape = available.find(function (control) { return /(?:price_shape|tagShape)$/i.test(key(control)); });
+    var preset = available.find(function (control) { return /(?:price_preset|tagPreset)$/i.test(key(control)); });
+    var image = preset && preset.value === 'price-image' || shape && shape.value === 'price-image';
+    var strike = controls.find(function (control) { return /old_price_strike$/i.test(key(control)); });
+    controls.forEach(function (control) {
+      var field = control.closest('label'), id = key(control);
+      var hidden = !!field.dataset.priceAlias || field.dataset.objectUnavailable === 'true';
+      if (/radius$/i.test(id)) hidden = hidden || image || !!shape && !['rect', 'round', 'rounded'].includes(shape.value);
+      if (/price_strike_color|priceStrikeColor/i.test(id)) hidden = hidden || !!strike && strike.value === 'none';
+      field.hidden = hidden;
+    });
+    panel.querySelectorAll('details').forEach(function (details) {
+      details.hidden = !Array.from(details.querySelectorAll('label')).some(function (field) { return !field.hidden; });
+    });
+    refreshColorValues(root);
+  }
   function compactPriceControls(root) {
     var panel = root.querySelector('[data-designer-panel="3"]');
     if (!panel || root.dataset.designer === 'homepage' || /^week-/.test(root.dataset.designer || '')) return;
-    var section = panel.querySelector('.an-global-price');
-    if (!section) {
-      section = document.createElement('section'); section.className = 'an-global-price';
-      section.innerHTML = '<h3>Preisschild</h3><button type="button" class="an-price-dialog-link">Preisschild bearbeiten</button>'
-        + '<details><summary>Einzelne Preisschildfelder</summary><div class="an-global-price-fields"></div></details>';
-      section.querySelector('button').onclick = function (event) { if (root._objectProperties) root._objectProperties.open('price', event.currentTarget); };
-      panel.prepend(section);
-    }
-    panel.querySelectorAll('input,select').forEach(function (control) {
-      if (control.closest('.an-global-price')) return;
-      if (M.propertyGroup(control.dataset.style || control.id || '') !== 'price') return;
-      var field = control.closest('label'); if (field && field.querySelectorAll('input,select').length === 1) section.querySelector('.an-global-price-fields').appendChild(field);
-    });
     var fine = root.querySelector('[data-designer-panel="2"]'), colors = root.querySelector('[data-designer-panel="1"]');
     panel.querySelectorAll('input,select').forEach(function (control) {
-      if (control.closest('.an-global-price')) return;
+      if (control.closest('.an-price-panel') || M.propertyGroup(control.dataset.style || control.id || '') === 'price') return;
       var field = control.closest('label'); if (!field || field.querySelectorAll('input,select').length !== 1) return;
       if (control.type === 'color') {
         var extra = colors.querySelector('.an-legacy-colors');

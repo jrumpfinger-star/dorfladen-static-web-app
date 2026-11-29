@@ -1287,7 +1287,8 @@ test('TC-F60-03/TC-F62-02: Aktionsreiter zeigen nur ihren Inhalt und behalten Zi
   await expect(page.locator('[data-cms-scale]')).toBeVisible();
   await expect(page.locator('[data-action-target]')).toHaveValue('card');
   await showTab(page, 'Ansicht');
-  await expect(page.locator('#an-inspector')).toBeHidden();
+  if (await workspace.getAttribute('data-an-tab') === 'phone') await expect(page.locator('#an-inspector')).toBeVisible();
+  else await expect(page.locator('#an-inspector')).toBeHidden();
   await expect(page.locator('[data-cms-download]')).toBeHidden();
   await showTab(page, 'Element');
   await expect(page.locator('#an-inspector')).toBeVisible();
@@ -1327,10 +1328,11 @@ test('TC-F66-08: Ausgabe ist ein direkter Knopf und laesst den Flyer gross sicht
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F66-10: Preisschild ist in jeder Aktionsgestaltung erreichbar und oeffnet seinen Dialog', async ({ page }) => {
+test('TC-F66-10 TC-F83-04: Preisschild ist in jeder Aktionsgestaltung ohne Modal erreichbar', async ({ page }) => {
   const state = await setup(page);
   await page.goto(BASE + '/angebote.html');
   for (const kind of ['weekly', 'drinks']) {
+    await page.goto(BASE + '/angebote.html');
     await openPreview(page, kind, 2);
     const root = page.locator('#an-root');
     for (const target of ['sheet', 'single']) {
@@ -1342,14 +1344,14 @@ test('TC-F66-10: Preisschild ist in jeder Aktionsgestaltung erreichbar und oeffn
         if (!(await entry.count())) continue;
         await expect(entry, kind + '/' + target + '/' + tab).toBeEnabled();
         await entry.click();
-        const dialog = root.locator('.an-object-dialog');
-        await expect(dialog).toBeVisible();
-        await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).first().click();
+        await expect(root.locator('.an-price-panel')).toBeVisible();
+        await expect(root.locator('.an-price-panel [data-cms-config$="_tagPreset"]:visible,.an-price-panel [data-style=price_preset]:visible')).toHaveCount(1);
+        await expect(root.locator('dialog[open]')).toHaveCount(0);
         reachable = true;
       }
       expect(reachable, kind + '/' + target).toBe(true);
     }
-    await root.getByRole('button', { name: /Schließen|Artikel \/ Bilder/ }).first().click();
+    await root.locator('#an-overview').click();
   }
   expect(state.errors).toEqual([]);
 });
@@ -2886,7 +2888,7 @@ test('TC-F73-03b: Objektchips oeffnen durchscheinende Eigenschaften; Android-Zur
     const before = await picture.boundingBox();
     const undo = page.locator('[data-motiv-history=undo]');
     await expect(undo).toBeDisabled();
-    for (const group of ['text', 'price', 'image']) {
+    for (const group of ['text', 'image']) {
       await page.locator('[data-sheet-chip=' + group + ']').click();
       const dialog = page.locator('dialog.an-phone-object[open]');
       await expect(dialog).toBeVisible();
@@ -3261,7 +3263,7 @@ for (const kind of ['drinks', 'weekly']) {
         await page.waitForTimeout(250);
         expect(await picture.evaluate(node => node.scrollTop), group).toBeGreaterThan(20);
         expect(await page.locator('#an-state').textContent()).toBe(status);
-        if (['text', 'price', 'image'].includes(group)) await page.locator('[data-object-cancel]').last().click();
+        if (['text', 'image'].includes(group)) await page.locator('[data-object-cancel]').last().click();
         else if (group !== 'peek') await setSheetRest(page, 'peek');
       }
       expect(state.writes).toHaveLength(writes); expect(state.errors).toEqual([]);
@@ -3285,7 +3287,7 @@ for (const kind of ['drinks', 'weekly']) {
     const pixels = async () => require('node:crypto').createHash('sha256')
       .update(await page.locator('.an-split-picture .an-stage:visible canvas').evaluate(node => node.toDataURL())).digest('hex');
     const writes = state.writes.length, initial = await pixels();
-    for (const group of ['text', 'price', 'image']) {
+    for (const group of ['text', 'image']) {
       await page.locator('[data-sheet-chip=' + group + ']').click();
       const dialog = page.locator('dialog.an-phone-object[open]');
       expect(await dialog.evaluate(node => node.matches(':modal'))).toBe(false);
@@ -3298,7 +3300,6 @@ for (const kind of ['drinks', 'weekly']) {
       await expect.poll(pixels, group + ' muss vor dem Schliessen im Motiv sichtbar sein').not.toBe(initial);
       await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
       if (group === 'text') await page.keyboard.press('Escape');
-      else if (group === 'price') await page.goBack();
       else await dialog.locator('[data-object-cancel]').last().click();
       await expect(dialog).toHaveCount(0);
       expect(await page.locator('[data-motiv-next]').evaluate(node => node.inert)).toBe(false);
@@ -3306,22 +3307,18 @@ for (const kind of ['drinks', 'weekly']) {
       await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
     }
     await page.locator('[data-sheet-chip=price]').click();
-    const dialog = page.locator('dialog.an-phone-object[open]');
-    const preset = dialog.locator('[data-style=price_preset],[data-cms-config$=_tagPreset]');
+    const dialog = page.locator('.an-price-panel');
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('dialog.an-phone-object[open]')).toHaveCount(0);
+    const preset = dialog.locator('[data-style=price_preset]:visible,[data-cms-config$=_tagPreset]:visible');
     await preset.selectOption('classic-red-rect');
     await expect(dialog.locator(kind === 'weekly' ? '[data-cms-config=plakat_priceStripColor]' : '[data-style=price_background]')).toHaveValue('#a51d2d');
     await expect.poll(pixels).not.toBe(initial);
     const changed = await pixels();
-    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
     await expect(page.locator('[data-motiv-history=undo]')).toBeEnabled();
     await page.locator('[data-motiv-history=undo]').click();
     await expect.poll(pixels).toBe(initial);
     await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
-    await page.locator('[data-sheet-chip=price]').click();
-    await page.locator('dialog.an-phone-object[open] [data-object-cancel]').last().focus();
-    await page.keyboard.press('Control+y');
-    await expect.poll(pixels).toBe(initial);
-    await page.locator('dialog.an-phone-object[open] [data-object-cancel]').last().click();
     await page.locator('[data-motiv-history=redo]').click();
     await expect.poll(pixels).toBe(changed);
     expect(state.writes).toHaveLength(writes); expect(state.errors).toEqual([]);
@@ -3335,7 +3332,7 @@ test('TC-F75-03: Letzte Artikelkachel bleibt bei offenen Blaettern sichtbar, and
   const phone = await page.locator('#an-root').evaluate(node => node.classList.contains('an-phone-design'));
   if (!phone) {
     await showTab(page, 'Vorlage');
-    await page.locator('[data-object-properties=price]').click();
+    await page.locator('[data-object-properties=text]').click();
     expect(await page.locator('.an-object-dialog[open]').evaluate(node => node.matches(':modal'))).toBe(true);
     await page.locator('.an-object-dialog [data-object-cancel]').last().click();
     expect(state.errors).toEqual([]);
@@ -3369,8 +3366,7 @@ test('TC-F75-03: Letzte Artikelkachel bleibt bei offenen Blaettern sichtbar, and
     expect(await picture.boundingBox()).toEqual(before);
     expect(await page.locator('.an-zoombar output').textContent()).toBe(zoom);
     await page.screenshot({ path: test.info().outputPath('f75-last-tile-' + group + '.png') });
-    if (group === 'price') await page.locator('[data-object-cancel]').last().click();
-    else await setSheetRest(page, 'peek');
+    await setSheetRest(page, 'peek');
   }
   expect(state.errors).toEqual([]);
 });

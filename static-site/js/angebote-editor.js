@@ -849,7 +849,7 @@
         var key = control.dataset.cmsConfig, owner = /plakat/i.test(key) ? 'plakat' : /flyer/i.test(key) ? 'flyer' : '';
         var field = control.closest('.an-field'), unavailable = !!owner && owner !== group;
         field.dataset.objectUnavailable = String(unavailable);
-        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog'));
+        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog,.an-price-panel'));
       });
       $('an-style-controls').querySelectorAll('[data-side-panel=design]>.an-compact-group').forEach(function (fieldset) {
         fieldset.hidden = !fieldset.querySelector('.an-field:not([hidden])');
@@ -1119,6 +1119,13 @@
     D.objectProperties(root, {
       canvas: function () { return $('an-stage-canvas'); },
       reveal: function () { placeDock(true); },
+      priceReveal: function () {
+        if (cmsPanel && cmsTabbar) { cmsTab = 'design'; cmsTabs(); }
+        var workspace = root.querySelector('.an-cms-workspace');
+        if (workspace) workspace.classList.add('an-g-style');
+        var bar = root.querySelector('.an-motiv-bar');
+        if (bar && bar._motivSetOpen) bar._motivSetOpen(true);
+      },
       item: function () { return selection()?.item_id || designItemId; },
       origin: function (group) { return M.originStatus(data, designTarget, group); },
       canReset: function () { return !!data.layout.design_origin?.targets[designTarget]; },
@@ -2271,7 +2278,7 @@
               cfg[prefix + '_tagShape'] = preset.tagShape; cfg[prefix + '_tagRadius'] = preset.tagRadius;
               cfg[prefix + '_priceStripColor'] = preset.tagShape === 'price-image' ? '#fff000' : preset.tagColor;
               cfg[prefix + '_priceImageColor'] = preset.tagShape === 'price-image' ? preset.tagColor : '#ffffff';
-              if (root.querySelector('.an-object-dialog[open]')) root._objectProperties.syncValues();
+              if (root.querySelector('.an-object-dialog[open],.an-price-panel')) root._objectProperties.syncValues();
               else { $('an-style-controls').innerHTML = D.controls(controlLayout()); D.expandGroups($('an-style-controls')); }
             }
           }

@@ -241,6 +241,13 @@ async function designerTool(root, index) {
   else await root.locator('[data-designer-tab="' + tab + '"]').click();
 }
 
+async function inlinePrice(root) {
+  const panel = root.locator('.an-price-panel');
+  await expect(panel).toBeVisible();
+  for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
+  return panel;
+}
+
 async function workspaceView(root, mode) {
   const select = root.locator('[aria-label=Arbeitsansicht]');
   /* Der Designer wird erst mit dem Layout messbar; ohne Größe läuft die
@@ -973,7 +980,7 @@ test('TC-F34-01: Preisbild auswählen, fünf Farben einstellen und Standards ern
   };
   await designerTool(root, 'tools');
   await root.locator('[data-object-properties=price]').click();
-  const dialog = root.locator('dialog.an-object-dialog[open]');
+  const dialog = await inlinePrice(root);
   await dialog.locator('[data-style=price_preset]').selectOption('price-image');
   await expect(dialog.getByText('Stattpreis-Streifen', { exact: true })).toBeVisible();
   for (const [key, [initial, custom]] of Object.entries(colors)) {
@@ -982,7 +989,6 @@ test('TC-F34-01: Preisbild auswählen, fünf Farben einstellen und Standards ern
     await expect(control).toHaveValue(initial);
     await control.fill(custom); await control.dispatchEvent('change');
   }
-  await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await root.locator('[data-design-save]').click();
   await expect(root.locator('[data-design-status]')).toContainText('Designstandards gespeichert');
   expect(state.design.drinks.price_preset).toBe('price-image');
@@ -2527,7 +2533,7 @@ test('TC-F60-01: Objekteigenschaften restaurieren Feldbesitz und direkte Bildreg
     controls.map((control) => ({ id: control.id, parent: control.closest('label')?.parentElement.className,
       hidden: control.closest('label')?.hidden })).sort((a, b) => a.id.localeCompare(b.id)));
   for (const close of ['Abbrechen', 'Übernehmen', 'Escape']) {
-    await root.locator('[data-object-properties=price]').click();
+    await root.locator('[data-object-properties=text]').click();
     const dialog = page.locator('.an-object-dialog');
     await expect(dialog.locator('input,select').first()).toBeVisible();
     if (close === 'Escape') await dialog.press('Escape');
@@ -2557,7 +2563,7 @@ test('TC-F60-01: Objekteigenschaften restaurieren Feldbesitz und direkte Bildreg
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F60-02: Preisschilddialog gliedert echte Felder und erhält Transaktionen', { tag: '@layout' }, async ({ page }) => {
+test('TC-F60-02 TC-F83-01: Preisschildbereich gliedert echte Felder ohne Modal', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await cms(page); await designTab(page, 'sec-plakat');
   const root = page.locator('[data-designer=plakat]');
@@ -2565,48 +2571,37 @@ test('TC-F60-02: Preisschilddialog gliedert echte Felder und erhält Transaktion
   const ids = await root.locator('[data-object-field=price] input,[data-object-field=price] select')
     .evaluateAll((controls) => controls.map((control) => control.id).sort());
   await root.locator('[data-object-properties=price]').click();
-  const dialog = root.getByRole('dialog', { name: 'Preisschild einstellen', exact: true });
-  await expect(dialog.locator('.an-price-section>h3')).toHaveText(['Vorlage & Form', 'Farben', 'Größe & Ausrichtung']);
+  const dialog = await inlinePrice(root);
+  await expect(root.locator('dialog[open]')).toHaveCount(0);
   expect(await dialog.locator('input,select').evaluateAll((controls) => controls.map((control) => control.id).sort())).toEqual(ids);
-  await expect(dialog.locator('[data-price-section=base] #cfg-plakat-tagShape')).toBeVisible();
+  await expect(dialog.locator('[data-price-fields=base] #cfg-plakat-tagShape')).toBeVisible();
   const color = dialog.locator('#cfg-plakat-priceImageColor'), original = await color.inputValue();
-  await expect(color.locator('..').locator('.an-object-color-value')).toHaveText(original.toUpperCase());
+  await expect(color.locator('..').locator('.an-color-hex')).toHaveText(original.toUpperCase());
   await color.fill('#112233'); await color.dispatchEvent('change'); await page.clock.runFor(500);
-  await expect(color.locator('..').locator('.an-object-color-value')).toHaveText('#112233');
-  await expect(dialog.locator('[data-price-colors=old] #cfg-plakat-priceOldColor')).toBeVisible();
-  await expect(dialog.locator('[data-price-section=size] #cfg-plakat-tagScale')).toBeVisible();
-  await expect(dialog.locator('canvas')).toBeVisible();
-  expect(await dialog.locator('canvas').evaluate((canvas) => canvas.width)).toBeGreaterThan(1);
-  await dialog.locator('.an-object-body').evaluate((body) => { body.scrollTop = 0; });
+  await expect(color.locator('..').locator('.an-color-hex')).toHaveText('#112233');
+  await expect(dialog.locator('[data-price-fields=old] #cfg-plakat-priceOldColor')).toBeVisible();
+  await expect(dialog.locator('[data-price-fields=fine] #cfg-plakat-tagScale')).toBeVisible();
+  await expect(root.locator('.an-designer-preview canvas:visible')).toBeVisible();
   const geometry = await dialog.evaluate((node) => {
-    const body = node.querySelector('.an-object-body'), footer = node.querySelector('footer');
     return { width: node.getBoundingClientRect().width, viewport: innerWidth,
-      overflow: body.scrollWidth - body.clientWidth, bottom: footer.getBoundingClientRect().bottom, height: innerHeight };
+      overflow: node.scrollWidth - node.clientWidth };
   });
   expect(geometry.width).toBeLessThan(geometry.viewport);
   expect(geometry.overflow).toBeLessThanOrEqual(1);
-  expect(geometry.bottom).toBeLessThanOrEqual(geometry.height);
   await page.screenshot({ path: test.info().outputPath('preisschild-strukturiert.png') });
   const originalViewport = page.viewportSize();
   if (originalViewport.width === 375 || await page.evaluate(() => matchMedia('(any-pointer:coarse)').matches)) {
     for (const [width, height] of [[320, 568], [360, 640], [390, 844], [686, 432]]) {
       await page.setViewportSize({ width, height }); await page.clock.runFor(200);
-      expect(await dialog.locator('.an-object-body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1);
-      const footer = await dialog.locator('footer').boundingBox();
-      expect(footer.y + footer.height).toBeLessThanOrEqual(height);
+      expect(await dialog.evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1);
       const minimum = await page.evaluate(() => matchMedia('(any-pointer:coarse),(max-width:599px)').matches ? 44 : 32);
-      expect((await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).boundingBox()).height).toBeGreaterThanOrEqual(minimum);
+      expect((await root.locator('#cfg-plakat-save').boundingBox()).height).toBeGreaterThanOrEqual(minimum);
     }
     await page.setViewportSize(originalViewport);
   }
-  await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await root.locator('[data-design-history=undo]').click(); await page.clock.runFor(500);
   await expect(root.locator('#cfg-plakat-priceImageColor')).toHaveValue(original);
   await root.locator('[data-design-history=redo]').click(); await page.clock.runFor(500);
-  await expect(root.locator('#cfg-plakat-priceImageColor')).toHaveValue('#112233');
-  await root.locator('[data-object-properties=price]').click();
-  await dialog.locator('#cfg-plakat-priceImageColor').fill('#556677');
-  await page.keyboard.press('Escape'); await page.clock.runFor(500);
   await expect(root.locator('#cfg-plakat-priceImageColor')).toHaveValue('#112233');
   await expect(root.locator('.an-object-color-value')).toHaveCount(0);
   expect(state.log.filter((entry) => entry.method !== 'GET' && !entry.read_only_lookup)).toEqual([]);
@@ -3242,7 +3237,11 @@ test('TC-F52-01/02/03: kompakte Eigenschaften sind live, verwerfbar und ein Gest
   expect(state.errors).toEqual([]);
 });
 
-const templatePanel = (page) => page.locator('[data-editor-panel-tab=design]').click();
+const templatePanel = async (page) => {
+  const phone = page.locator('[data-sheet-chip=style]');
+  if (await phone.isVisible()) await phone.click();
+  else await page.locator('[data-editor-panel-tab=design]').click();
+};
 const stepTab = (page, name) => page.locator('.an-steps [data-step=' + name + ']').click();
 const openEditor = async (page, head) => {
   await page.reload();
@@ -3259,26 +3258,27 @@ test('TC-F53-01: Herkunft folgt der Abweichung; Zurücksetzen wirkt nur auf Grup
   await expect(price).toContainText('Aus Vorlage'); await expect(text).toContainText('Aus Vorlage');
   const apply = (name) => page.getByRole('dialog', { name, exact: true }).getByRole('button', { name: 'Übernehmen', exact: true }).click();
   await price.click();
-  await page.getByRole('dialog', { name: 'Preisschild einstellen', exact: true }).locator('[data-style=price_preset]').selectOption('green-rounded');
-  await apply('Preisschild einstellen');
+  await root.locator('.an-price-panel [data-style=price_preset]').selectOption('green-rounded');
   await expect(price).toContainText('Individuell angepasst'); await expect(text).toContainText('Aus Vorlage');
-  await root.locator('[data-layout-target=single]').click();
+  await selectActionTarget(root, 'single'); await templatePanel(page);
   await expect(root.locator('[data-object-properties=price]')).toContainText('Aus Vorlage');
-  await root.locator('[data-layout-target=card]').click();
+  await selectActionTarget(root, 'card'); await templatePanel(page);
   await expect(price).toContainText('Individuell angepasst');
   await text.click();
   await page.getByRole('dialog', { name: 'Schrift einstellen', exact: true }).locator('[data-style=font]').selectOption('Georgia');
   await apply('Schrift einstellen');
   await expect(text).toContainText('Individuell angepasst');
   await price.click();
-  const dialog = page.getByRole('dialog', { name: 'Preisschild einstellen', exact: true });
+  const dialog = root.locator('.an-price-panel');
   await dialog.getByRole('button', { name: 'Auf Vorlagenwert zurücksetzen', exact: true }).click();
   await expect(dialog.locator('[data-style=price_preset]')).not.toHaveValue('green-rounded');
-  await apply('Preisschild einstellen');
+  await expect(dialog.locator('[data-style=old_price_font]')).toHaveValue('Georgia');
+  await expect(dialog.locator('[data-style=old_price_size]')).toHaveValue('100');
+  await expect(dialog.locator('[data-style=old_price_strike]')).toHaveValue('single');
   await expect(price).toContainText('Aus Vorlage');
   await expect(text).toContainText('Individuell angepasst');
   await expect(root.locator('#an-style-controls [data-style=font]')).toHaveValue('Georgia');
-  await root.locator('[data-history=undo]').first().click();
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
   await expect(root.locator('[data-object-properties=price]')).toContainText('Individuell angepasst');
   expect(state.log.filter((entry) => ['POST', 'PUT'].includes(entry.method) && entry.path.startsWith('/api/angebote-verwaltung'))).toEqual([]);
   expect(state.errors).toEqual([]);
@@ -3298,9 +3298,8 @@ test('TC-F53-02: Altbestand ohne Herkunft und geänderte Standards verändern ge
   await stepTab(page, 'design'); await templatePanel(page);
   await expect(root.locator('[data-object-properties=price]')).toContainText('Gespeicherte Gestaltung');
   await root.locator('[data-object-properties=price]').click();
-  const dialog = page.getByRole('dialog', { name: 'Preisschild einstellen', exact: true });
-  await expect(dialog.getByRole('button', { name: 'Keine gespeicherte Vorlagenherkunft', exact: true })).toBeDisabled();
-  await page.keyboard.press('Escape');
+  const dialog = root.locator('.an-price-panel');
+  await expect(dialog.getByRole('button', { name: 'Auf Vorlagenwert zurücksetzen', exact: true })).toBeDisabled();
   await page.locator('#an-overview').click();
   await page.getByRole('button', { name: 'Änderungen verwerfen', exact: true }).click();
   await page.locator('[data-open="' + known.id + '"]').click();
@@ -3308,7 +3307,7 @@ test('TC-F53-02: Altbestand ohne Herkunft und geänderte Standards verändern ge
   await stepTab(page, 'design'); await templatePanel(page);
   await expect(root.locator('[data-object-properties=price]')).toContainText('Aus Vorlage');
   await expect(root.locator('#an-style-controls [data-style=color]')).toHaveValue('#bb421e');
-  const undo = root.locator('[data-history=undo]').first();
+  const undo = root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first();
   await expect(undo).toBeDisabled();
   await page.locator('#an-defaults').click();
   await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
@@ -3318,10 +3317,10 @@ test('TC-F53-02: Altbestand ohne Herkunft und geänderte Standards verändern ge
   await page.getByRole('button', { name: 'Vorlage anwenden', exact: true }).click();
   await expect(root.locator('#an-style-controls [data-style=color]')).toHaveValue('#112233');
   await expect(undo).toBeEnabled();
-  await root.locator('[data-layout-target=single]').click();
+  await selectActionTarget(root, 'single'); await templatePanel(page);
   await expect(root.locator('#an-style-controls [data-style=color]')).toHaveValue('#bb421e');
   await undo.click();
-  await root.locator('[data-layout-target=card]').click();
+  await selectActionTarget(root, 'card'); await templatePanel(page);
   await expect(root.locator('#an-style-controls [data-style=color]')).toHaveValue('#bb421e');
   expect(JSON.stringify([state.actions.get(legacy.id).draft, state.actions.get(known.id).draft])).toBe(before);
   expect(state.log.filter((entry) => entry.method === 'PUT')).toEqual([]);
@@ -3415,6 +3414,7 @@ test('TC-F49-03: Preisschildfarben und Geometrie ändern echte Magazin-Vorschaup
     await page.clock.runFor(500); await expect(canvas).toBeVisible();
     await designerTool(root, 'tools');
     await root.locator('[data-object-properties=price]').click();
+    await inlinePrice(root);
     async function change(key, value, select = false) {
       const field = root.locator('#cfg-' + kind + '-' + key);
       const before = await canvas.evaluate((node) => node.toDataURL());
@@ -3432,7 +3432,6 @@ test('TC-F49-03: Preisschildfarben und Geometrie ändern echte Magazin-Vorschaup
     for (const key of ['priceImageColor', 'priceStripColor', 'priceOutlineColor', 'priceOldColor', 'priceStrikeColor']) await change(key, '#1166aa');
     await change('tagPreset', 'classic-red-rect', true);
     await expect(root.locator('#cfg-' + kind + '-tagShape')).toHaveValue('rect');
-    await root.getByRole('dialog', { name: 'Preisschild einstellen', exact: true }).getByRole('button', { name: 'Übernehmen', exact: true }).click();
     const saved = page.waitForRequest((request) => request.url().includes('/api/cms-config') && request.method() !== 'GET');
     await root.locator('#cfg-plakat-save').click();
     expect((await saved).postDataJSON().wert[kind + '_tagPreset']).toBe('classic-red-rect');
@@ -3814,7 +3813,6 @@ for (const section of ['plakat', 'flyer']) {
     });
     expect(contrast.border).toBeGreaterThanOrEqual(3);
     expect(contrast.text).toBeGreaterThanOrEqual(4.5);
-    await root.getByRole('dialog', { name: 'Preisschild einstellen', exact: true }).getByRole('button', { name: 'Abbrechen', exact: true }).click();
     await noOverflow(page, '#cms-cfg-plakat');
     await page.screenshot({ path: test.info().outputPath('design-' + section + '.png') });
     // Funktion: Vorlagenwechsel, Preisschildform, unveränderte Speicheranfrage
@@ -3845,7 +3843,7 @@ test('TC-F38-04: Rot/Gelb-Preisbild und fünf Farben für Plakat und Einzelflyer
     const root = page.locator('#cfg-sec-' + kind);
     await designerTool(root, 'tools');
     await root.locator('[data-object-properties=price]').click();
-    const dialog = root.locator('dialog.an-object-dialog[open]');
+    const dialog = await inlinePrice(root);
     await dialog.locator('#cfg-' + kind + '-tagPreset').selectOption('price-image');
     await expect(dialog.locator('#cfg-' + kind + '-tagShape')).toHaveValue('price-image');
     for (const [key, value] of Object.entries(colors)) {
@@ -3853,7 +3851,6 @@ test('TC-F38-04: Rot/Gelb-Preisbild und fünf Farben für Plakat und Einzelflyer
       await expect(field).toBeVisible();
       await field.fill(value); await field.dispatchEvent('change');
     }
-    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
     const request = page.waitForRequest((req) => req.url().includes('/api/cms-config')
       && req.method() !== 'GET' && req.postDataJSON().name === 'design_config');
     await page.locator('#cfg-plakat-save').click();

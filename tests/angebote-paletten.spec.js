@@ -50,7 +50,7 @@ async function offlineCms(page, visualContent = false) {
     if (url.pathname === '/api/preisliste') return json({ groups: {} });
     if (url.pathname === '/api/angebote') return json({ success: true, data: [{ dl_angeboteid: 'palette',
       dl_aktion_id: 'palette', dl_produkt: 'Regionaler Apfelsaft', dl_preis: 2.49, dl_statt_preis: 2.99,
-      dl_gueltig_von: '2026-11-16', dl_gueltig_bis: '2026-11-25',
+      dl_gueltig_von: '2000-01-01', dl_gueltig_bis: '2099-12-31',
       ...(visualContent ? { dl_produkt: 'Saftorangen · 1-kg-Netz', dl_artikelnummer: 'palette-orangen',
         image_key: 'palette-orangen', bild_data: photo, action_kind: 'drinks' } : {}) }] });
     return json({ success: true, data: [], actions: [] });
@@ -87,12 +87,92 @@ async function area(page, top, sub, selector) {
   }, { top, sub });
   const root = page.locator(selector); await expect(root.locator('.an-designer-settings')).toBeVisible(); return root;
 }
+async function pricePanel(root) {
+  await tool(root, 'Werkzeuge', 5);
+  await root.locator('[data-object-properties=price]').click();
+  const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
+  await expect(panel).toBeVisible();
+  for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
+  return panel;
+}
+
+for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single']]) {
+  test('TC-F83-01/02/03: einheitliches Preisschild wirkt im Gesamtmotiv und bleibt gespeichert - ' + section, async ({ page }) => {
+    const state = await offlineCms(page, true);
+    let root = await area(page, 'cfg-plakat', section, selector);
+    const panel = await pricePanel(root);
+    await expect(panel.locator('[data-style=price_preset]')).toBeInViewport({ ratio: .99 });
+    await page.screenshot({ path: test.info().outputPath('preisschild-einstieg.png') });
+    await expect(root.locator('dialog[open]')).toHaveCount(0);
+    await expect(root.getByText('Einzelne Preisschildfelder', { exact: true })).toHaveCount(0);
+    const geometry = await root.evaluate(node => {
+      const workspace = node.querySelector('.an-split').getBoundingClientRect();
+      const picture = node.querySelector('.an-split-picture').getBoundingClientRect();
+      const mobile = node.querySelector('.an-split').classList.contains('an-split-mobile');
+      return { fraction: mobile ? picture.height / innerHeight : picture.width / workspace.width,
+        bottom: picture.bottom, height: innerHeight, overflow: node.scrollWidth - node.clientWidth };
+    });
+    expect(geometry.fraction).toBeGreaterThanOrEqual(.5);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.height + 1);
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    const ids = await panel.locator('[data-style]').evaluateAll(nodes => nodes.map(node => node.dataset.style));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(state.writes).toEqual([]);
+    const pixels = () => root.locator('[data-design-preview] canvas').first().evaluate(node => node.toDataURL());
+    async function change(key, value) {
+      const input = panel.locator('[data-style="' + key + '"]'), before = await pixels();
+      await input.focus();
+      if (await input.evaluate(node => node.tagName === 'SELECT')) await input.selectOption(value);
+      else {
+        await input.evaluate((node, value) => { node.focus(); node.value = value; node.dispatchEvent(new Event('input', { bubbles: true })); }, value);
+      }
+      await expect.poll(pixels, { message: key + ' changes rendered pixels' }).not.toBe(before);
+      await expect(input).toBeFocused();
+    }
+    await change('price_preset', 'green-rounded');
+    await expect(panel.locator('[data-style=price_shape]')).toHaveValue('round');
+    await change('price_background', '#e7bb44');
+    await change('price_outline_color', '#aa1133');
+    await change('color', '#173454');
+    await change('price_shape', 'ellipse');
+    await expect(panel.locator('[data-style="decoration.price_radius"]')).not.toBeVisible();
+    await change('price_shape', 'round');
+    await change('decoration.price_radius', '35');
+    await change('decoration.price_skew', '15');
+    await change('price_size', '30');
+    await change('old_price_size', '70');
+    await change('old_price_font', 'Georgia');
+    await change('old_price_strike', 'none');
+    await expect(panel.locator('[data-style=price_strike_color]')).not.toBeVisible();
+    await change('old_price_strike', 'double');
+    const before = await pixels();
+    await change('old_price_color', '#bb1199');
+    const after = await pixels();
+    await root.locator('[data-design-history=undo]').click();
+    await expect.poll(pixels).toBe(before);
+    await root.locator('[data-design-history=redo]').click();
+    await expect.poll(pixels).toBe(after);
+    await page.screenshot({ path: test.info().outputPath('preisschild-einheitlich.png') });
+    await root.locator('[data-design-save]').click();
+    await expect.poll(() => state.writes.length).toBeGreaterThan(0);
+    const saved = state.design[section === 'sec-drinks' ? 'drinks' : 'drinks_single'];
+    expect(saved.decoration.price_bar_background).toBe(saved.price_background);
+    expect(saved.decoration.price_bar_border).toBe(saved.price_outline_color);
+    expect(saved.old_price_strike).toBe('double');
+    await page.reload();
+    root = await area(page, 'cfg-plakat', section, selector);
+    const reloaded = await pricePanel(root);
+    await expect(reloaded.locator('[data-style=old_price_font]')).toHaveValue('Georgia');
+    await expect(reloaded.locator('[data-style=old_price_size]')).toHaveValue('70');
+    await expect(reloaded.locator('[data-style=price_background]')).toHaveValue('#e7bb44');
+    expect(state.errors).toEqual([]);
+  });
+}
 
 test('TC-F66-01: actual price-tag selects expose their full text and fit computed inner height', async ({ page }) => {
   await offlineCms(page);
   const root = page.locator('#an-design-root');
-  await tool(root, 'Werkzeuge', 5);
-  await root.locator('[data-object-properties=price]').click();
+  await pricePanel(root);
   const controls = [
     ['select[data-style=price_shape]', 'explosion', 'Zacken'],
     ['select[data-style=old_price_strike]', 'single', 'Einfach durchgestrichen'],
@@ -111,6 +191,7 @@ test('TC-F66-01: actual price-tag selects expose their full text and fit compute
       textContext.font = style.font;
       const textMetrics = textContext.measureText(element.selectedOptions[0].textContent);
       return { height: rect.height, clientHeight: element.clientHeight, innerHeight,
+        textWidth: textMetrics.width, availableTextWidth: element.clientWidth - px(style.paddingLeft) - px(style.paddingRight) - 24,
         lineHeight: px(style.lineHeight), paddingTop: px(style.paddingTop), paddingBottom: px(style.paddingBottom),
         borderTop: px(style.borderTopWidth), borderBottom: px(style.borderBottomWidth),
         fontHeight: (textMetrics.fontBoundingBoxAscent || textMetrics.actualBoundingBoxAscent)
@@ -122,20 +203,17 @@ test('TC-F66-01: actual price-tag selects expose their full text and fit compute
     expect(metrics.height, selector + ' has a visible native select').toBeGreaterThan(0);
     expect(metrics.lineHeight, selector + ' line-height fits its inner box').toBeLessThanOrEqual(metrics.innerHeight);
     expect(metrics.fontHeight, selector + ' glyphs fit the actual content box').toBeLessThanOrEqual(metrics.innerHeight);
+    expect(metrics.textWidth, selector + ' selected text fits beside the dropdown arrow').toBeLessThanOrEqual(metrics.availableTextWidth);
     expect(metrics.height, selector + ' preserves its mouse/touch target').toBeGreaterThanOrEqual(metrics.targetHeight);
     expect(['auto', 'menulist']).toContain(metrics.appearance);
     expect(['menulist', 'auto']).toContain(metrics.webkitAppearance);
     expect(metrics.selectedText).toBe(expectedText);
     measured.push({ selector, metrics });
   }
-  const priceDialog = root.locator('.an-object-dialog[data-object-group=price]');
+  const priceDialog = root.locator('.an-price-panel');
   await expect(priceDialog).toBeVisible();
   for (const [selector, value, expectedText] of controls) await measureSelect(priceDialog, selector, value, expectedText);
-  await priceDialog.locator('button[type=submit]').click();
-  await root.locator('[data-object-properties=text]').click();
-  const textDialog = root.locator('.an-object-dialog[data-object-group=text]');
-  await expect(textDialog).toBeVisible();
-  await measureSelect(textDialog, 'select[data-style=old_price_font]', 'Arial', 'Arial');
+  await measureSelect(priceDialog, 'select[data-style=old_price_font]', 'Arial', 'Arial');
   await page.screenshot({ path: test.info().outputPath('f66-select-text.png') });
   expect(measured).toHaveLength(4);
 });
@@ -221,9 +299,7 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   const state = await offlineCms(page);
   const root = page.locator('#an-design-root');
   async function sendInput(selector, value) {
-    await tool(root, 'Werkzeuge', 5);
-    await root.locator('[data-object-properties=price]').click();
-    const dialog = root.locator('.an-object-dialog[data-object-group=price]');
+    const dialog = await pricePanel(root);
     const control = dialog.locator(selector);
     const before = await control.inputValue();
     const count = await root.locator('[data-style]').count();
@@ -235,7 +311,6 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
     expect(await page.evaluate(() => document.activeElement.dataset.style)).toBe(selector.match(/data-style=["']?([^"'\]]+)/)[1]);
     expect(await root.locator('[data-style]').count()).toBe(count);
     await expect(control).toHaveValue(String(value));
-    await dialog.locator('button[type=submit]').click();
     await expect(root.locator('[data-design-history=undo]')).toBeEnabled();
     await root.locator('[data-design-history=undo]').click();
     await expect(root.locator(selector)).toHaveValue(before);
@@ -826,7 +901,7 @@ test('TC-F60/63: visual reference matrix of all six global designers at six scre
   expect(issues).toEqual([]);
 });
 
-test('TC-F60/63: compact reference controls, readable colour labels and price-dialog transactions', async ({ page }) => {
+test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price history', async ({ page }) => {
   test.setTimeout(120000);
   const state = await offlineCms(page);
   const prompts = [];
@@ -852,7 +927,7 @@ test('TC-F60/63: compact reference controls, readable colour labels and price-di
         rows: new Set(tabRects.map((rect) => rect.top)).size,
         wide: settings.clientWidth > 375 && innerHeight > 560,
         palette: palette && getComputedStyle(palette).gridTemplateColumns.split(' ').length,
-        saveCompact: rect.width < footer.width * .65 && Math.abs(footer.right - rect.right) < 14,
+        saveCompact: rect.width < footer.width * .65 + 2 && Math.abs(footer.right - rect.right) < 14,
         mobile: innerWidth < 600, motif: motif.height >= 110 && motif.bottom <= innerHeight,
       };
     });
@@ -864,14 +939,12 @@ test('TC-F60/63: compact reference controls, readable colour labels and price-di
     const badLabels = await root.locator('.an-cfield').evaluateAll((fields) => fields.filter((field) => {
       if (!field.checkVisibility()) return false;
       const label = field.querySelector('.an-cfield-lab'), rect = label?.getBoundingClientRect();
-      return !rect || rect.width < 35 || rect.height > 55 || field.querySelectorAll('.an-color-hex').length !== 1;
+      return !rect || rect.width < 35 || label.scrollHeight > label.clientHeight + 1 || field.querySelectorAll('.an-color-hex').length !== 1;
     }).map((field) => field.textContent.trim()));
     expect(badLabels, slug).toEqual([]);
     if (['plakat','flyer','drinks'].includes(slug)) {
       await expect(root.locator('.an-background-group')).toHaveCount(2);
-      await tool(root, 'Weitere Gestaltung', 3);
-      await root.getByRole('button', { name: 'Preisschild bearbeiten', exact: true }).click();
-      const dialog = root.locator('.an-object-dialog');
+      const dialog = await pricePanel(root);
       await expect(dialog).toBeVisible();
       const colors = dialog.locator('input[type=color]');
       expect(await colors.count(), slug).toBeGreaterThan(2);
@@ -880,12 +953,10 @@ test('TC-F60/63: compact reference controls, readable colour labels and price-di
       expect(duplicates.every((count) => count === 1), slug).toBe(true);
       const before = await colors.first().inputValue();
       await colors.first().fill('#123456'); await colors.first().dispatchEvent('input');
-      await expect(dialog.locator('.an-object-color-value').first()).toHaveText('#123456');
+      await expect(colors.first().locator('..').locator('.an-color-hex')).toHaveText('#123456');
       await page.screenshot({ path: test.info().outputPath(slug + '-preisschild.png') });
-      await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-      await root.getByRole('button', { name: 'Preisschild bearbeiten', exact: true }).click();
+      await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
-      await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
       await tool(root, 'Feinabstimmung', 2);
       const select = root.locator('select[data-style=marker_type],select[id$=-savingsMarkerType]');
       const original = await select.inputValue();

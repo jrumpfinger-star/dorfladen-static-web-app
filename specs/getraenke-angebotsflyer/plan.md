@@ -1362,3 +1362,29 @@ JavaScript-Syntax und `git diff --check` sind Gate.
 Nur Feature-Branch, kein Commit/Push oder Deployment ohne gesonderten Auftrag.
 Vorhandene Bildrandänderungen sind nicht Bestandteil von F80 und werden weder
 in diesen Worktree übernommen noch dadurch verändert.
+
+## F83: Preisschild als gemeinsamer Inline-Bereich
+
+1. `angebote-design.js`: vorhandene Feld-Nodes und Handler einmalig in einen
+   gemeinsamen Preisschildbereich bewegen. Standarddesigner verwenden
+   Bereich 3, Aktionseditor den vorhandenen Stilbereich. Eigenschaften-
+   Einstiege navigieren dorthin statt einen Dialog zu erzeugen.
+   Stattpreis-/Feineinstellungen als `details`, kontextabhaengige Sichtbarkeit.
+   Keine neue Datenablage oder Renderer-Kopie.
+2. Farbaenderungen synchronisieren Schildflaeche/Preisleistenflaeche und
+   Kontur/Preisleistenkontur; Legacy-Aliasse bleiben im Modell, nicht als
+   doppelte UI. Presets aktualisieren die abhaengigen Werte.
+3. `angebote-modell.js`: Stattpreis-Schrift/Groesse und Durchstreichstil
+   im nativen Renderer auswerten. Zielstil-Schluessel erhalten diese Werte.
+   Vorhandene Rot/Gelb-Implementierung und CMS-Renderer wiederverwenden.
+4. `angebote-editor.js`: Preisschildeinstieg zeigt Stilgruppe/Telefonblatt;
+   Live-Historie und Reset bleiben explizit. Preset-Synchronisierung darf
+   das aktive Eingabefeld nicht ersetzen.
+5. `angebote.css`: kompakte bestehende Feldlayouts fuer den Inline-Bereich;
+   keine absolute Overlay-Flaeche, Splitvertrag F82 bleibt bestehen.
+6. Vorhandene Dialogtests fuer Preis auf den neuen Vertrag umstellen,
+   echte Pixelwirkung und alle vier Ansichten pruefen, Schrift/Bild-
+   Transaktionen als Regression belassen. Hilfe und statisches Mockup.
+
+Deployment ist durch den aktuellen Nutzerauftrag freigegeben, aber erst
+nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.

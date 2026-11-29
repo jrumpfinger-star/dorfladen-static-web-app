@@ -2537,3 +2537,41 @@ werden nicht automatisch veraendert.
   scrollenden Eingaben und ohne Seitenueberlauf.
 - TC-F82-03: Tastaturbedienung der seitlichen Trennlinie vergroessert die
   Vorschau; der Gegenanschlag wahrt die 50-Prozent-Grenze.
+
+## F83: Einheitliche Preisschildgestaltung mit sichtbarem Gesamtmotiv
+
+Die Preisschildgestaltung von Plakat, Sonderangebots-Einzelflyer,
+Getraenkeflyer, Getraenke-Einzelflyer und Aktionsgestaltung wird in einem
+einzigen Bereich zusammengefasst. Dieser ersetzt fuer Preisschilder die
+abdunkelnden Eigenschaftenfenster und "Einzelne Preisschildfelder" aus
+F52/F60/F66/F75. Schrift- und Bildfenster bleiben unveraendert.
+
+- Form/Vorlage, Preis- und Schildfarbe sowie Preisgroesse sind direkt
+  erreichbar. Stattpreis (Schrift, relative Groesse, Farbe, Durchstreichung)
+  und Feineinstellungen (Kontur, Rundung, Neigung, Skalierung/Position)
+  stehen in beschrifteten, einklappbaren Gruppen.
+- Die Vorgabe gilt fuer alle Preisschilder des aktuellen Standards bzw.
+  Ausgabeziels; es gibt keinen separaten Einzelpreisschild-Modus.
+  Elementgriffe fuer individuelle Position/Geometrie bleiben erhalten.
+- Ein Feld hat einen sichtbaren Bedienort. Legacy-Farbaliasse werden nicht
+  parallel angeboten; vorhandene Werte bleiben beim blossen Oeffnen erhalten.
+  Eine neue Farbeingabe synchronisiert die zusammengehoerigen Werte.
+- Kontextabhaengige Felder (Rundung nur bei rechteckigen/runden Formen,
+  Strichfarbe nur mit Durchstreichung) sind nur bei tatsaechlicher Wirkung
+  sichtbar. Alle sichtbaren Einstellungen wirken live im gerenderten Motiv.
+- Kein Preisschild-Modal, keine Abdunklung, keine zusaetzliche Mini-Vorschau
+  und keine separate Uebernehmen-Schaltflaeche. Rueckgaengig/Wiederholen und
+  explizites Speichern gelten weiterhin. Oeffnen schreibt keine Daten.
+  Mindestens die halbe Vorschauflaeche bleibt in der geteilten Ansicht sichtbar.
+- TC-F83-01: Ein Bereich ohne doppelte Felder/Modal in den vier Standard-
+  Designern; alle vier Ansichten passen, Gesamtmotiv bleibt mindestens halb
+  sichtbar. Eigenschaften-Einstieg fuehrt zum selben Bereich.
+- TC-F83-02: Native Sammel-/Einzelflyer: Vorlage, Schild-/Kontur-/Preisfarbe,
+  Form, Rundung, Neigung, Preisgroesse sowie Stattpreisschrift/-groesse/
+  Durchstreichung veraendern echte Canvas-Pixel; Altfarbwerte werden beim
+  Editieren synchronisiert. Keine Aenderung anderer Ausgabeziele.
+- TC-F83-03: Live-Eingabe ohne Fokusverlust, Undo/Redo und expliziter
+  Speicherruecklauf; Oeffnen allein bleibt ohne Schreibvorgang.
+- TC-F83-04: Sonder-/Getraenkeaktionsgestaltung bietet den gleichen Bereich
+  fuer Sammel- und Einzelflyer ohne Abdunklung; Kontext und Rueckweg bleiben
+  bedienbar, vorhandene Schrift-/Bildtransaktionen bleiben erhalten.

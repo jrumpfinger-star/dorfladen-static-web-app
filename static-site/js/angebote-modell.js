@@ -436,7 +436,8 @@ window.AngeboteModel = (function () {
   var targetSizes = { card: { w: 420, h: 480 }, single: { w: 800, h: 1130 }, scale: { w: 800, h: 462 }, scale_small: { w: 800, h: 280 } };
   function isScaleTarget(target) { return target === 'scale' || target === 'scale_small'; }
   var STYLE_KEYS = ['template', 'color', 'background', 'font', 'title_color', 'text_color', 'card_background', 'price_background',
-    'price_shape', 'price_preset', 'price_outline_color', 'old_price_color', 'price_strike_color', 'decoration',
+    'price_shape', 'price_preset', 'price_outline_color', 'old_price_color', 'price_strike_color',
+    'old_price_size', 'old_price_font', 'old_price_strike', 'decoration',
     'name_size', 'price_size', 'details_size', 'image_rotation', 'image_scale', 'marker_type', 'marker_palette', 'marker_scale'];
   // Wirksamer Stil eines Ausgabeziels: globale Werte, überlagert vom Zielstil (alte Aktionen haben keinen).
   function styleFor(layout, target) {
@@ -1214,7 +1215,11 @@ window.AngeboteModel = (function () {
       if (priceImage(layout) && pricePart) continue;
       if (layout.price_preset && priceBackground) element = Object.assign({}, element, { fill: layout.price_background, shape: layout.price_shape });
       if (layout.price_preset && element.type === 'price') element = Object.assign({}, element, { fill: priceColor(layout) });
-      if (element.type === 'old_price') element = Object.assign({}, element, { fill: layout.old_price_color });
+      if (element.type === 'old_price') {
+        var oldScale = (layout.old_price_size || 100) / 100;
+        element = Object.assign({}, element, { fill: layout.old_price_color, font: layout.old_price_font || element.font,
+          font_size: element.font_size * oldScale, h: element.h * Math.max(1, oldScale) });
+      }
       ctx.save();
       ctx.globalAlpha = element.opacity;
       ctx.translate(element.x + element.w / 2, element.y + element.h / 2);
@@ -1242,7 +1247,8 @@ window.AngeboteModel = (function () {
           var skew = priceBackground ? (decoration.price_skew || 0) / 100 : 0;
           ctx.scale(element.w / (element.w + skew * element.h), 1); ctx.transform(1, 0, -skew, 1, 0, 0);
           var square = ['circle', 'star', 'explosion'].indexOf(element.shape) >= 0, side = Math.min(element.w, element.h);
-          window.WochenangeboteRenderer.create({}).drawTagShapePath(ctx, square ? side : element.w, square ? side : element.h,
+          if (element.shape === 'ellipse') ctx.ellipse(0, 0, element.w / 2, element.h / 2, 0, 0, 2 * Math.PI);
+          else window.WochenangeboteRenderer.create({}).drawTagShapePath(ctx, square ? side : element.w, square ? side : element.h,
             element.shape === 'round' ? 'rounded' : element.shape, decoration.price_radius || 0);
           ctx.restore();
         } else if (element.shape === 'ellipse') ctx.ellipse(element.w / 2, element.h / 2, element.w / 2, element.h / 2, 0, 0, 2 * Math.PI);
@@ -1330,12 +1336,16 @@ window.AngeboteModel = (function () {
           ctx.fillStyle = decoration.details_color || element.fill || layout.text_color;
           details.lines.forEach(function (line, i) { ctx.fillText(line, tx, detailY + i * details.element.font_size * 1.18); });
         }
-        if (element.type === 'old_price') {
+        if (element.type === 'old_price' && layout.old_price_strike !== 'none') {
           ctx.strokeStyle = layout.price_strike_color || ctx.fillStyle; ctx.lineWidth = Math.max(1, fit.size / 16);
           fit.lines.forEach(function (line, i) {
             var lineWidth = ctx.measureText(line).width, left = element.align === 'center' ? (element.w - lineWidth) / 2 : element.align === 'right' ? element.w - lineWidth : 0;
             ctx.beginPath(); ctx.moveTo(left, i * fit.size * 1.18 + fit.size * .5);
             ctx.lineTo(left + lineWidth, i * fit.size * 1.18 + fit.size * .5); ctx.stroke();
+            if (layout.old_price_strike === 'double') {
+              ctx.beginPath(); ctx.moveTo(left, i * fit.size * 1.18 + fit.size * .68);
+              ctx.lineTo(left + lineWidth, i * fit.size * 1.18 + fit.size * .68); ctx.stroke();
+            }
           });
         }
       }
@@ -1395,6 +1405,7 @@ window.AngeboteModel = (function () {
     return 'Gespeichert · ' + (data.valid_from > day ? 'Geplant' : data.valid_to < day ? 'Abgelaufen' : 'Aktiv');
   }
   function propertyGroup(key) {
+    if (/old_price|priceOld|priceStrike|statt/i.test(key)) return 'price';
     if (/(?:name(?:Font|Size|Color|Dx|Dy|Scale|Rot|Weight)|detailsWeight|(?:^|[-_])font$|name_size|details_size|text_color)/i.test(key)) return 'text';
     if (/(?:^color$|price|old_price|tag(?:Preset|Shape|Color|Radius|Skew|Scale|Bg|Text)|stattColor)/i.test(key)) return 'price';
     if (/(?:image_|decoration\.image|img(?:Scale|Rot|Dx|Dy|Width|Height))/i.test(key)) return 'image';
@@ -1411,6 +1422,9 @@ window.AngeboteModel = (function () {
     } else {
       var style = styleFor(data.layout, target);
       Object.keys(theme).forEach(function (key) { if (propertyGroup(key)) result[key] = style[key] == null ? theme[key] : style[key]; });
+      ['old_price_size', 'old_price_font', 'old_price_strike'].forEach(function (key) {
+        if (style[key] != null) result[key] = style[key];
+      });
       var decoration = Object.assign({}, decorationDefaults, style.decoration);
       Object.keys(decoration).forEach(function (key) { if (propertyGroup('decoration.' + key)) result['decoration.' + key] = decoration[key]; });
     }

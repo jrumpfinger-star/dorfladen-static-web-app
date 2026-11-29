@@ -1512,7 +1512,19 @@ body.an-body{margin:0;background:#f7f5ed}
 [data-designer] .an-marker-palettes .an-marker-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
 [data-designer] .an-marker-dot{display:block;flex:none;width:16px;height:16px;border:1px solid #0001;border-radius:50%}
 [data-designer] .an-marker-choices span{min-width:0;hyphens:auto}
-[data-designer] .an-global-price{padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid #d5dfd6}
+.an-price-panel{min-width:0;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--an-line)}
+.an-price-panel>h3{margin:0 0 6px;font-size:15px}
+.an-price-panel>p{margin:0 0 10px}
+.an-price-panel>details{border-top:1px solid var(--an-line);margin-top:10px}
+.an-price-panel>details>summary{min-height:var(--an-button-height,44px);padding:8px 0;cursor:pointer}
+.an-price-panel .an-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px 12px}
+.an-price-panel .an-field,.an-price-panel .an-cfield{min-width:0}
+[data-designer] .an-designer-settings .an-price-panel label.an-field:has(>select):not([hidden]),.an-task-editor .an-price-panel label.an-field:has(>select):not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px}
+.an-price-panel label.an-field>select{width:100%}
+.an-price-panel label[hidden],[data-designer] .an-designer-settings .an-price-panel label[hidden]{display:none!important}
+@media(pointer:coarse),(max-width:559px){[data-designer] .an-designer-settings .an-price-panel label.an-field>select,.an-task-editor.an-cms-preview .an-price-panel select{height:44px;min-height:44px!important}}
+@media(max-width:559px){.an-price-panel>p{display:none}}
+[data-designer] .an-global-price:empty{display:none}
 [data-designer] .an-global-price h3,[data-designer] .an-own-presets h3{margin:0 0 8px;font-size:15px}
 [data-designer] .an-global-price summary{min-height:var(--an-button-height,44px);padding:6px 0;cursor:pointer;font-size:13px}
 [data-designer] .an-global-price-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
