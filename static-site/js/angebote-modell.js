@@ -964,6 +964,7 @@ window.AngeboteModel = (function () {
     value[dxKey] = Math.max(-1000, Math.min(1000, (value[dxKey] || 0) + (delta.dx || 0) / unit));
     value[dyKey] = Math.max(-1500, Math.min(1500, (value[dyKey] || 0) + (delta.dy || 0) / unit));
     value[scaleKey] = Math.max(20, Math.min(200, (value[scaleKey] || 100) * (delta.scale || 1)));
+    if (prefix === 'name') value.nameWidth = Math.max(20, Math.min(200, (value.nameWidth || 100) * (delta.width || 1)));
     value[rotKey] = (((value[rotKey] || 0) + (delta.rotation || 0) * element.rotationSign + 540) % 360) - 180;
     if (prefix) overrides[key] = value;
     else overrides[key].copies[element.copyIdx] = value;

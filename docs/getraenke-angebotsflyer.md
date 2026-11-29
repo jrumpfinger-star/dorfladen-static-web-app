@@ -100,6 +100,8 @@ in der Aktion nur für den ausgewählten Artikel und das Ausgabeziel.
 **Artikel / Bilder**, **Gestaltung** und **Ausgabe** verwenden denselben
 Entwurf samt ungespeicherten Bildern und Historie. Desktop zeigt Hauptschritte,
 das Handy eine kompakte Bereichsauswahl. Ein Bereichswechsel speichert nicht.
+Die Markierung folgt dem geöffneten Bereich, auch beim Zurückwechseln von
+**Gestaltung** zu **Ausgabe**.
 Bei einer gespeicherten Aktion führt **Artikel / Bilder** aus der Gestaltung
 wieder in den geöffneten Artikel-Bearbeitungsdialog zurück, auch im
 eingebetteten CMS und im Kiosk.

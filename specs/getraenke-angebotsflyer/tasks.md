@@ -396,9 +396,26 @@ Zusätzlich bestehen sieben gezielte Desktop-Regressionsfälle für
 Bild-/Preisgriffe, Namensformatierung, Vorlagenvererbung und Bereichswechsel
 sowie alle 55 Tests in `test_angebote.py`, einschließlich der Grenzen und
 Speicherrückläufe für Textbreiten. CMS-Funktionsabgleich, JavaScript-Syntax
-und `git diff --check` bestehen. Kein Commit, Push oder Deployment.
+und `git diff --check` bestehen. Dieser Nachweis bezieht sich auf den
+damaligen lokalen Arbeitsstand.
 
 ```text
 node tools\test-lauf.js schnell --alle-ansichten angebote-flyer.spec.js angebote-paletten.spec.js cms-angebote-ablauf.spec.js --grep=TC-F78 --workers=1 --reporter=line
 python -m unittest discover -s tests -p test_angebote.py
 ```
+
+### Release-Nachprüfung von F74/F78
+
+Im isolierten Produktionsstand v1.8.42 reproduziert TC-F74-02 die falsche
+Markierung beim Wechsel zwischen Ausgabe und Gestaltung. TC-F78-03
+reproduziert eine fehlende Breitenanpassung (125 statt 60), deren Handler
+bei der Release-Trennung nicht mit ausgeliefert wurde.
+Die Bereichsleiste behält jetzt ihre direkte Zuordnung zur Auswahl;
+`changeWeekly` übernimmt wieder die Textbreitenänderung.
+
+Nach beiden Korrekturen bestehen alle 13 gezielten Playwright-Läufe:
+Bereichswechsel einschließlich sichtbarer Markierung und Ausgabewerkzeuge
+sowie die F78-Verträge auf den vier Pflichtansichten, mit einem
+ansichtsunabhängigen Renderer-/Exportvertrag. Geprüft wurde das isolierte
+Release-Paket ohne die separate Bildrand-Erkennung. CMS-Funktionsabgleich,
+JavaScript-Syntax und `git diff --check` bestehen.

@@ -85,7 +85,7 @@ window.CMSAngeboteForm = (function () {
     return card;
   }
   function syncAreaNavigation(select) {
-    var nav = select.previousElementSibling;
+    var nav = select._areaNav || select.previousElementSibling;
     if (!nav || !nav.classList.contains('an-main-steps')) return;
     nav.querySelectorAll('button').forEach(function (button) {
       button.setAttribute('aria-pressed', String(button.dataset.actionArea === select.value));
@@ -100,7 +100,7 @@ window.CMSAngeboteForm = (function () {
       button.textContent = (index + 1) + ' · ' + option.textContent;
       nav.appendChild(button);
     });
-    select.classList.add('an-action-area-select'); select.before(nav);
+    select._areaNav = nav; select.classList.add('an-action-area-select'); select.before(nav);
     nav.onclick = function (event) {
       var button = event.target.closest('button');
       if (!button || select.disabled) return;

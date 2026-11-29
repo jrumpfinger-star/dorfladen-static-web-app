@@ -3385,3 +3385,35 @@ test('TC-F78-03: Textbreite bleibt beim Artikel und Ausgabeziel, mit Speicherrue
   expect(state.writes).toHaveLength(2);
   expect(state.errors).toEqual([]);
 });
+
+test('TC-F74-02: Markierung der Aktionsbereiche folgt Ausgabe und Gestaltung', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2);
+  await page.locator('#an-overview').click();
+  await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  const root = page.locator('#an-root'), nav = root.locator('.an-main-steps');
+  const output = nav.locator('[data-action-area=output]');
+  const design = nav.locator('[data-action-area=design]');
+  const writes = state.writes.length;
+  await expect(output).toHaveAttribute('aria-pressed', 'true');
+  await expect(root.locator('.an-output-bar')).toBeVisible();
+  const activeBackground = await output.evaluate(button => getComputedStyle(button).backgroundColor);
+  await toDesign(page);
+  await expect(design).toHaveAttribute('aria-pressed', 'true');
+  await expect(output).toHaveAttribute('aria-pressed', 'false');
+  await expect(nav.locator('[aria-pressed=true]')).toHaveCount(1);
+  await expect(root.locator('.an-output-bar')).toBeHidden();
+  if (await design.isVisible()) {
+    await expect(design).toHaveCSS('background-color', activeBackground);
+    await expect(output).not.toHaveCSS('background-color', activeBackground);
+  }
+  await selectArea(root, 'output');
+  await expect(output).toHaveAttribute('aria-pressed', 'true');
+  await expect(design).toHaveAttribute('aria-pressed', 'false');
+  await expect(nav.locator('[aria-pressed=true]')).toHaveCount(1);
+  await expect(root.locator('.an-output-bar')).toBeVisible();
+  expect(state.writes).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
