@@ -569,6 +569,22 @@ class DataverseActionsTests(unittest.TestCase):
             self.assertEqual(error.exception.status, 409)
             batch.assert_not_called()
 
+    def test_scale_send_enabled_on_every_production_host_but_not_previews(self):
+        from azure.functions import HttpRequest
+        hosts = {
+            "www.dorfladen-oberornau.de": True,
+            "dorfladen-oberornau.de": True,
+            "kind-pebble-072605b03.7.azurestaticapps.net": True,
+            "kind-pebble-072605b03-6.westeurope.7.azurestaticapps.net": False,
+            "localhost:7071": False,
+        }
+        for host, expected in hosts.items():
+            with self.subTest(host=host), patch.dict(os.environ, {
+                    "ANGEBOTE_NAMESPACE": "production", "ANGEBOTE_WAAGE_SEND_ENABLED": "true"}):
+                request = HttpRequest(method="GET", url="https://" + host + "/api/angebote",
+                                      params={}, headers={"Host": host}, body=b"")
+                self.assertIs(angebote._offer_runtime_config(request)["scale_enabled"], expected)
+
     def test_runtime_config_does_not_require_blob_namespace(self):
         from azure.functions import HttpRequest
         request = HttpRequest(
