@@ -816,6 +816,21 @@ window.AngeboteDesign = (function () {
             dialog.style.maxHeight = Math.max(160, box.height - 100) + 'px';
             if (options.reveal) options.reveal();
           }
+          function dock() {
+            var quelle = root;
+            ['.an-split-picture', '.an-preview'].some(function (selector) {
+              var node = root.querySelector(selector), rect = node && node.getBoundingClientRect();
+              if (rect && rect.width > 0 && rect.height > 0) { quelle = node; return true; }
+              return false;
+            });
+            var box = quelle.getBoundingClientRect();
+            var width = Math.min(430, Math.max(320, box.width * .42));
+            dialog.style.position = 'fixed'; dialog.style.width = width + 'px';
+            dialog.style.top = Math.max(12, box.top) + 'px';
+            dialog.style.maxHeight = 'calc(100dvh - 24px)';
+            dialog.style.left = Math.min(Math.max(12, box.right + 10), Math.max(12, innerWidth - width - 12)) + 'px';
+            if (options.reveal) options.reveal();
+          }
           if (picture) {
             root.querySelectorAll('button,input,select,textarea,summary,a[href],.an-hit-layer').forEach(function (node) {
               if (dialog.contains(node) || picture.contains(node) && !node.classList.contains('an-hit-layer')) return;
@@ -845,7 +860,7 @@ window.AngeboteDesign = (function () {
             if (options.history) options.history.transaction(commit);
             if (options.end) options.end(commit);
             if (!commit) statuses.forEach(function (entry) { if (entry[0].isConnected) entry[0].textContent = entry[1]; });
-            refresh(); (opener.isConnected ? opener : bar.querySelector('[data-object-properties="' + group + '"]'))?.focus();
+            refresh(); (opener && opener.isConnected ? opener : bar.querySelector('[data-object-properties="' + group + '"]'))?.focus();
             if (options.reveal) options.reveal();
           }
           var whole = false;
@@ -863,10 +878,14 @@ window.AngeboteDesign = (function () {
           dialog.querySelectorAll('[data-object-cancel]').forEach(function (button) { button.onclick = function () { close(false); }; });
           dialog.addEventListener('cancel', function (event) { event.preventDefault(); event.stopPropagation(); close(false); });
           dialog.addEventListener('keydown', function (event) {
-            if (phone && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(false); }
+            if (event.key !== 'Escape') return;
+            /* Nicht-modal (Phone-Blatt und Desktop-Dock) feuert Escape kein cancel. */
+            event.preventDefault(); event.stopPropagation(); close(false);
           });
           var timer = setInterval(preview, 150);
-          if (phone) { dialog.show(); position(); } else dialog.showModal();
+          /* Gedockt statt modal: die Vorschau bleibt sichtbar und reagiert live, während
+             die Regler gezogen werden. Am Handy gilt das bisherige Blatt weiter. */
+          if (phone) { dialog.show(); position(); } else { dialog.classList.add('an-object-dock'); dialog.show(); dock(); }
           preview();
         }
   function drawDetail(target, source, group, itemId) {
@@ -1676,7 +1695,8 @@ window.AngeboteDesign = (function () {
       zoombar.innerHTML = '<button type="button" data-zoom-out aria-label="Vorschau verkleinern" title="Verkleinern">&minus;</button>'
         + '<output aria-live="polite" aria-label="Aktuelle Vorschaugröße">100 %</output>'
         + '<button type="button" data-zoom-in aria-label="Vorschau vergrößern" title="Vergrößern">+</button>'
-        + '<button type="button" data-zoom-fit aria-label="Vorschau einpassen" title="Vorschau an die Oberfläche anpassen">Einpassen</button>';
+        + '<button type="button" data-zoom-fit aria-label="Vorschau einpassen" title="Vorschau an die Oberfläche anpassen">Einpassen</button>'
+        + '<button type="button" data-zoom-menu aria-haspopup="menu" aria-label="Werkzeuge zum gewählten Element" title="Ausrichten und Eigenschaften">⋯</button>';
       preview.insertBefore(zoombar, preview.firstElementChild);
       var out = zoombar.querySelector('output');
       var steps = [.25, .5, .75, 1, 1.25, 1.5, 2, 2.5, 3, 4];
@@ -1706,6 +1726,13 @@ window.AngeboteDesign = (function () {
       zoombar.querySelector('[data-zoom-in]').onclick = function () { step(1); };
       zoombar.querySelector('[data-zoom-out]').onclick = function () { step(-1); };
       zoombar.querySelector('[data-zoom-fit]').onclick = function () { zoom.value = 'fit'; zoom.onchange(); };
+      zoombar.querySelector('[data-zoom-menu]').onclick = function () {
+        var stufe = preview.querySelector('.an-stage');
+        if (!stufe || !stufe._previewMenu) return;
+        var box = this.getBoundingClientRect();
+        if (stufe._previewMenu.close && stufe._previewMenu.close()) return;
+        stufe._previewMenu.open(box.left, box.bottom + 6);
+      };
       function size() {
         if (!preview.clientWidth || !preview.clientHeight) return;
         var width = paper.offsetWidth, height = paper.offsetHeight;
@@ -2275,7 +2302,7 @@ window.AngeboteDesign = (function () {
             properties: function (element) {
               var group = ['image', 'logo'].includes(element.type) ? 'image'
                 : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-              root.querySelector('[data-object-properties="' + group + '"]').click();
+              root._objectProperties.open(group);
             },
             change: function (element, delta) {
               if (delta.dx) delta.dx /= element.unitScale;

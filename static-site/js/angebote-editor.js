@@ -11,6 +11,7 @@
   var weeklySurface = null;
   var actionSelection = null, actionSelectedIds = new Set();
   var taskFrame = null;
+  var stageMenu = null, anAspektFest = true;
   var objectTransaction = null;
   var liveControl = null, liveValue = '', liveApplying = false;
   var cmsHost = null, cmsAction = null, cmsReturn = null, cmsDialog = null, cmsPlaceholder = null, cmsScrolled = false;
@@ -665,10 +666,10 @@
       picture.hidden = false;
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
         multiSelect: true,
+        selectionMountTo: root.querySelector('#an-selection-host') || picture,
         properties: function (entry) {
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
-          var button = root.querySelector('[data-object-properties="' + group + '"]');
-          if (button) button.click();
+          if (root._objectProperties) root._objectProperties.open(group);
         },
         toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
         select: function (entry) {
@@ -776,6 +777,7 @@
     if (actionSelection && !actionSelection.element.isConnected) { actionSelection.destroy(); actionSelection = null; }
     if (!actionSelection) {
       actionSelection = window.AngeboteVorschauEditor.mountSelection($('an-stage'), {
+        mountTo: $('an-selection-host') || $('an-inspector'),
         choose: function (id, checked) {
           if (busy || outputMode()) return;
           if (checked) { actionSelectedIds.add(id); selected = id; }
@@ -807,26 +809,10 @@
         + '%;transform:rotate(' + e.rotation + 'deg)"></button>';
     }).join('');
     var current = visible.find(function (element) { return element.id === selected; });
-    var propertiesButton = $('an-canvas-properties');
-    if (!propertiesButton) {
-      propertiesButton = document.createElement('button'); propertiesButton.type = 'button';
-      propertiesButton.id = 'an-canvas-properties'; propertiesButton.className = 'an-preview-properties';
-      propertiesButton.textContent = 'Eigenschaften';
-      propertiesButton.setAttribute('aria-label', 'Eigenschaften des ausgewählten Elements');
-      propertiesButton.onclick = function () {
-        var element = selection(); if (!element) return;
-        var group = element.type === 'image' || element.type === 'logo' ? 'image'
-          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-        var button = root.querySelector('[data-object-properties="' + group + '"]');
-        if (button) button.click();
-      };
-      $('an-stage').appendChild(propertiesButton);
-    }
-    propertiesButton.hidden = !current;
     if (current && !current.hidden) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
       var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h);
-      host.insertAdjacentHTML('beforeend', '<button type="button" class="an-resize-handle" data-resize="' + current.id
+      var griffe = '<button type="button" class="an-resize-handle" data-resize="' + current.id
         + '" aria-label="Elementgröße ziehen" title="Größe ziehen" style="left:clamp(var(--an-handle-edge),'
         + points.resize.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.resize.y + '%,calc(100% - var(--an-handle-edge)))">↘</button>'
         + '<button type="button" class="an-rotate-handle" data-rotate="' + current.id
@@ -834,7 +820,18 @@
         + points.rotate.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.rotate.y + '%,calc(100% - var(--an-handle-edge)))">↻</button>'
         + '<button type="button" class="an-move-handle" data-move="' + current.id
         + '" aria-label="Element verschieben" title="Ziehen zum Verschieben" style="left:clamp(var(--an-handle-edge),'
-        + points.move.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.move.y + '%,calc(100% - var(--an-handle-edge)))">✥</button>');
+        + points.move.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.move.y + '%,calc(100% - var(--an-handle-edge)))">✥</button>';
+      /* Seitliche Griffe: Bilder und Logos lassen sich in der Breite allein ziehen. */
+      if (current.type === 'image' || current.type === 'logo') {
+        var kanten = window.AngeboteVorschauEditor.edgePoints(current, size.w, size.h);
+        griffe += '<button type="button" class="an-side-handle an-side-left" data-wleft="' + current.id
+          + '" aria-label="Breite über den linken Rand ziehen" title="Ziehen: nur die Breite ändern" style="left:clamp(var(--an-handle-edge),'
+          + kanten.left.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.left.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>'
+          + '<button type="button" class="an-side-handle an-side-right" data-wright="' + current.id
+          + '" aria-label="Breite über den rechten Rand ziehen" title="Ziehen: nur die Breite ändern" style="left:clamp(var(--an-handle-edge),'
+          + kanten.right.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.right.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>';
+      }
+      host.insertAdjacentHTML('beforeend', griffe);
     }
   }
   async function preview() {
@@ -1110,6 +1107,73 @@
     if (cmsAction) toolbar.after(context);
     else left.querySelector('.an-task-fields').prepend(context);
     actions.appendChild($('an-stage-info'));
+    /* Auswahl-Panel und Eigenschaften liegen nicht mehr über der Vorschau:
+       das Auswahl-Panel liegt in der Werkzeugspalte, Eigenschaften öffnen über
+       Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
+    var auswahlHost = document.createElement('div'); auswahlHost.className = 'an-selection-host'; auswahlHost.id = 'an-selection-host';
+    var inspectorNode = $('an-inspector'); inspectorNode.after(auswahlHost);
+    var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
+    lock.setAttribute('aria-pressed', 'true'); lock.textContent = '🔗 Seitenverhältnis fest';
+    lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
+    lock.onclick = function () {
+      anAspektFest = !anAspektFest;
+      lock.setAttribute('aria-pressed', String(anAspektFest));
+      lock.textContent = anAspektFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
+    };
+    auswahlHost.appendChild(lock);
+    stageMenu = window.AngeboteVorschauEditor.mountContextMenu($('an-stage'), {
+      label: function () { var e = selection(); return e ? (roleNames[e.type] || e.type) : 'Kein Element gewählt'; },
+      count: function () { return actionSelectedIds.size; },
+      hasSelection: function () { return !!selection(); },
+      align: function (action) {
+        if (busy || outputMode()) return;
+        var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
+          return actionSelectedIds.has(e.id) && !e.hidden;
+        }), action);
+        if (!moves.length) return;
+        edit(function () {
+          moves.forEach(function (move) {
+            var element = elements().find(function (e) { return e.id === move.entry.id; });
+            element.x += move.dx; element.y += move.dy;
+          });
+        }, true);
+      },
+      properties: function () {
+        var element = selection(); if (!element) return;
+        var group = element.type === 'image' || element.type === 'logo' ? 'image'
+          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+        if (root._objectProperties) root._objectProperties.open(group);
+      }
+    });
+    var stufe = $('an-stage');
+    stufe.addEventListener('contextmenu', function (event) {
+      var hit = event.target.closest('[data-select]'); if (!hit || busy) return;
+      event.preventDefault();
+      selected = hit.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
+      syncSelectedArticle(); renderInspector();
+      stageMenu.open(event.clientX, event.clientY);
+    });
+    var druckTimer = null, druckStart = null;
+    stufe.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0) return;
+      var hit = event.target.closest('[data-select]'); if (!hit) return;
+      druckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.select };
+      clearTimeout(druckTimer);
+      druckTimer = setTimeout(function () {
+        selected = druckStart.id; actionSelectedIds.clear(); actionSelectedIds.add(selected);
+        syncSelectedArticle(); renderInspector();
+        stageMenu.open(druckStart.x, druckStart.y);
+        stufe._langdruckMenu = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 500);
+    });
+    ['pointerup', 'pointercancel', 'pointermove'].forEach(function (type) {
+      stufe.addEventListener(type, function (event) {
+        if (!druckTimer) return;
+        if (type === 'pointermove' && Math.hypot(event.clientX - druckStart.x, event.clientY - druckStart.y) < 12) return;
+        clearTimeout(druckTimer); druckTimer = null;
+      }, { passive: true });
+    });
     D.compactActions(actions); D.compactHelp(root, help); D.expandGroups(root);
     actions.classList.add('an-action-footer');
     actions.insertBefore($('an-state'), $('an-save'));
@@ -2091,6 +2155,8 @@
       if (b.dataset.step) setStep(b.dataset.step);
       if (outputMode()) return;
       if (b.dataset.select) {
+        var stufe = $('an-stage');
+        if (stufe && stufe._langdruckMenu) { stufe._langdruckMenu = false; return; }
         if (event.ctrlKey || event.metaKey || event.shiftKey) {
           if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
           else actionSelectedIds.add(b.dataset.select);
@@ -2371,14 +2437,16 @@
     $('an-stage').onpointerdown = function (event) {
       if (outputMode()) return;
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
-      var hit = resize || rotate || grab || event.target.closest('[data-select]');
+      var seite = event.target.closest('[data-wleft],[data-wright]');
+      var seitlich = seite ? (seite.dataset.wleft ? -1 : 1) : 0;
+      var hit = seite || resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
-      if (!(resize || rotate || grab) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      if (!(resize || rotate || grab || seite) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       /* Touch: Antippen wählt (root.onclick), Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
-      if (event.pointerType === 'touch' && !(resize || rotate || grab)) return;
+      if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
       event.preventDefault();
-      selected = resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
+      selected = seite ? hit.dataset.wleft || hit.dataset.wright : resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
       actionSelectedIds.clear(); actionSelectedIds.add(selected);
       syncSelectedArticle(); renderInspector();
       var e = selection(), size = activeSize(), rect = $('an-stage').getBoundingClientRect(), startX = event.clientX, startY = event.clientY, x = e.x, y = e.y, w = e.w, h = e.h, moved = false;
@@ -2393,12 +2461,27 @@
           var turn = surface.pointerAngle(centerX, centerY, ev) + 90;
           var snapped = Math.round(turn / 15) * 15;
           e.rotation = Math.round(surface.normalizeTurn(Math.abs(turn - snapped) < 3 ? snapped : turn) * 10) / 10;
+        } else if (seite) {
+          /* Breite allein: die gegenüberliegende Kante bleibt stehen. */
+          var winkel = e.rotation * Math.PI / 180, laengs = dx * Math.cos(winkel) + dy * Math.sin(winkel);
+          if (seite < 0) {
+            var rechts = x + w;
+            var neuW = Math.max(8, Math.min(rechts, w - laengs));
+            e.w = neuW; e.x = rechts - neuW;
+          } else {
+            e.w = Math.max(8, Math.min(size.w - x, w + laengs));
+          }
         } else if (resize) {
           var angle = e.rotation * Math.PI / 180, along = dx * Math.cos(angle) + dy * Math.sin(angle), across = -dx * Math.sin(angle) + dy * Math.cos(angle);
           if (e.type === 'image' || e.type === 'logo') {
-            var factor = 1 + (Math.abs(along / w) > Math.abs(across / h) ? along / w : across / h);
-            factor = Math.max(8 / w, 8 / h, Math.min(factor, (size.w - x) / w, (size.h - y) / h));
-            e.w = w * factor; e.h = h * factor;
+            if (!anAspektFest) {
+              e.w = Math.max(8, Math.min(size.w - x, w + along));
+              e.h = Math.max(8, Math.min(size.h - y, h + across));
+            } else {
+              var factor = 1 + (Math.abs(along / w) > Math.abs(across / h) ? along / w : across / h);
+              factor = Math.max(8 / w, 8 / h, Math.min(factor, (size.w - x) / w, (size.h - y) / h));
+              e.w = w * factor; e.h = h * factor;
+            }
           } else { e.w = Math.max(8, Math.min(size.w - x, w + along)); e.h = Math.max(8, Math.min(size.h - y, h + across)); }
         } else {
           e.x = Math.max(0, Math.min(size.w - e.w, x + dx));

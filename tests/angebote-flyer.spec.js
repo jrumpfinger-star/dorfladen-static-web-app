@@ -3663,7 +3663,7 @@ test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengi
   await stepTab(page, 'design');
   const root = page.locator('#an-root');
   await selectActionTarget(root, 'single');
-  const panel = root.locator('#an-stage .an-preview-selection');
+  const panel = root.locator('#an-selection-host .an-preview-selection');
   await panel.locator('summary').click();
   const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
     ['image', 'name', 'price'].map(type => canvas._offerElements.find(e => e.type === type).id));
@@ -3704,7 +3704,7 @@ test('TC-F81-03 TC-F82-01: Original-CMS-Angebot richtet Elemente mit Historie un
   await selectActionTarget(root, 'single');
   await expectHalfPreview(root);
   const surface = root.locator('.an-weekly-picture');
-  const panel = surface.locator('.an-preview-selection');
+  const panel = root.locator('#an-selection-host .an-preview-selection');
   await panel.locator('summary').click();
   const canvas = surface.locator('.an-stage>canvas');
   const ids = await canvas.evaluate(canvas => ['img', 'name', 'price'].map(type =>

@@ -3333,7 +3333,11 @@ test('TC-F75-03: Letzte Artikelkachel bleibt bei offenen Blaettern sichtbar, and
   if (!phone) {
     await showTab(page, 'Vorlage');
     await page.locator('[data-object-properties=text]').click();
-    expect(await page.locator('.an-object-dialog[open]').evaluate(node => node.matches(':modal'))).toBe(true);
+    const dlg = page.locator('.an-object-dialog[open]');
+    await expect(dlg).toBeVisible();
+    // Das Blatt ist nicht-modal: die Vorschau bleibt sichtbar und live.
+    expect(await dlg.evaluate(node => node.matches(':modal'))).toBe(false);
+    await expect(page.locator('.an-split-picture')).toBeVisible();
     await page.locator('.an-object-dialog [data-object-cancel]').last().click();
     expect(state.errors).toEqual([]);
     return;

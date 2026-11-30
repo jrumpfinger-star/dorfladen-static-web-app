@@ -59,7 +59,7 @@ window.AngeboteVorschauEditor = (function () {
     panel.onclick = function (event) {
       var button = event.target.closest('[data-preview-align]'); if (button) options.align(button.dataset.previewAlign);
     };
-    stage.appendChild(panel);
+    (options.mountTo || stage).appendChild(panel);
     return { element: panel, update: function (entries, selectedIds) {
       var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.parentElement]; }));
       entries.forEach(function (entry) {
@@ -77,6 +77,76 @@ window.AngeboteVorschauEditor = (function () {
         button.disabled = selectedIds.size < (button.dataset.previewAlign.indexOf('distribute-') === 0 ? 3 : 2);
       });
     }, destroy: function () { panel.remove(); } };
+  }
+  /* Kontextmenü am Element: Rechtsklick (Maus) bzw. Langdruck (Touch) öffnet Ausrichten und
+     Eigenschaften, ohne dass etwas über der Vorschau liegt. „⋯" in der Zoomleiste nutzt
+     denselben Weg. */
+  function mountContextMenu(stage, options) {
+    var menu = document.createElement('div'); menu.className = 'an-context-menu'; menu.hidden = true;
+    menu.setAttribute('role', 'menu');
+    var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
+      ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
+      ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
+    menu.innerHTML = '<h3 data-cm-title>Element</h3>'
+      + '<div role="group" aria-label="Ausrichten">' + actions.map(function (action) {
+        return '<button type="button" role="menuitem" data-cm-align="' + action[0] + '">' + action[1] + '</button>';
+      }).join('') + '</div>'
+      + '<button type="button" role="menuitem" data-cm-props>⚙ Eigenschaften öffnen</button>';
+    stage.appendChild(menu);
+    var zustand = 0;   // 1 = über Verlauf offen, 2 = offen ohne Verlaufseintrag
+    function close(viaBack) {
+      if (!openIst()) return false;
+      menu.hidden = true; zustand = 0;
+      if (!viaBack && history.state && history.state.anMenu) history.back();
+      return true;
+    }
+    function openIst() { return !menu.hidden; }
+    function openAt(x, y) {
+      if (openIst()) close(true);
+      var box = stage.getBoundingClientRect(), width = menu.offsetWidth || 220, height = menu.offsetHeight || 300;
+      menu.style.left = Math.max(4, Math.min(x - box.left, box.width - width - 4)) + 'px';
+      menu.style.top = Math.max(4, Math.min(y - box.top, box.height - height - 4)) + 'px';
+      menu.hidden = false;
+      try { history.pushState({ anMenu: Date.now() }, ''); zustand = 1; } catch (e) { zustand = 2; }
+      menu.querySelector('[data-cm-props]').disabled = !options.hasSelection();
+      menu.querySelectorAll('[data-cm-align]').forEach(function (button) {
+        var braucht = button.dataset.cmAlign.indexOf('distribute-') === 0 ? 3 : 2;
+        button.disabled = options.count() < braucht;
+      });
+      var titel = menu.querySelector('[data-cm-title]');
+      if (titel) titel.textContent = options.label();
+      var erstes = menu.querySelector('button:not([disabled])');
+      if (erstes) erstes.focus({ preventScroll: true });
+    }
+    window.addEventListener('popstate', function () { if (zustand === 1) close(true); });
+    menu.addEventListener('click', function (event) {
+      var button = event.target.closest('button'); if (!button || button.disabled) return;
+      if (button.dataset.cmAlign) { options.align(button.dataset.cmAlign); close(false); }
+      else if (button.hasAttribute('data-cm-props')) {
+        /* Erst das Menü still schließen: der anschließende Verlaufs-Pop würde über den
+           globalen popstate-Handler jeden gerade geöffneten Dialog sofort schließen. */
+        close(true);
+        options.properties();
+      }
+    });
+    menu.addEventListener('keydown', function (event) {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopPropagation(); close(false);
+    });
+    document.addEventListener('pointerdown', function (event) {
+      if (!openIst() || event.target.closest('.an-context-menu')) return;
+      close(false);
+    });
+    stage.addEventListener('scroll', function () { close(false); }, { passive: true });
+    return { open: openAt, close: close, element: menu };
+  }
+  function edgePoints(entry, width, height) {
+    var angle = (entry.rotation || 0) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    var cx = entry.x + entry.w / 2, cy = entry.y + entry.h / 2;
+    return {
+      left: { x: (cx - cos * entry.w / 2) / width * 100, y: (cy - sin * entry.w / 2) / height * 100 },
+      right: { x: (cx + cos * entry.w / 2) / width * 100, y: (cy + sin * entry.w / 2) / height * 100 }
+    };
   }
   function sizeHandles(layer, entry, entries, width) {
     var tile = entry.item_id ? entries.filter(function (candidate) { return candidate.item_id === entry.item_id && !candidate.hidden; }) : [entry];
@@ -98,7 +168,9 @@ window.AngeboteVorschauEditor = (function () {
       + '<label class="an-field" data-preview-text-width hidden><span>Textfeldbreite (%)</span>'
       + '<input type="number" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label>'
       + '<label class="an-field" data-preview-element-height hidden><span>Elementhöhe (%)</span>'
-      + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label></div>'
+      + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label>'
+      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Seitenverhältnis beim Eckgriff fest halten">🔗 Seitenverhältnis fest</button>'
+      + '<small data-preview-lock-hint>Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite</small></div></div>'
       + '<div class="an-stage" tabindex="0" aria-label="Direkt bearbeitbare Vorschau"><div class="an-hit-layer"></div></div>'
       + '<p class="an-muted">Element antippen · ziehen = verschieben · ↘ = Größe (Text: Breite) · Pfeiltasten = verschieben</p>';
     var extrasHost = null;
@@ -128,9 +200,24 @@ window.AngeboteVorschauEditor = (function () {
     var stage = host.querySelector('.an-stage'), layer = host.querySelector('.an-hit-layer');
     var select = tools.querySelector('select'), entries = [], chosen = '', width = 1, height = 1, endDrag = null;
     var textWidth = tools.querySelector('[data-preview-width]'), elementHeight = tools.querySelector('[data-preview-height]');
+    var lockButton = tools.querySelector('[data-preview-lock]');
+    var verhaeltnisFest = false;
+    if (lockButton) {
+      lockButton.onchange = function () { };
+      lockButton.onclick = function () {
+        verhaeltnisFest = !verhaeltnisFest;
+        lockButton.setAttribute('aria-pressed', String(verhaeltnisFest));
+        lockButton.textContent = verhaeltnisFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
+        var hint = tools.querySelector('[data-preview-lock-hint]');
+        if (hint) hint.textContent = verhaeltnisFest
+          ? 'Fest: der Eckgriff skaliert proportional · seitliche Griffe ändern nur die Breite'
+          : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
+      };
+    }
     var selectedIds = new Set(), selectionPanel = null;
     if (options.multiSelect) {
       selectionPanel = mountSelection(stage, {
+        mountTo: options.selectionMountTo || tools,
         choose: function (id, checked) {
           if (checked) { selectedIds.add(id); chosen = id; }
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
@@ -138,6 +225,14 @@ window.AngeboteVorschauEditor = (function () {
         }, align: align
       });
     }
+    var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
+      label: function () { var entry = current(); return entry ? entry.label : 'Kein Element gewählt'; },
+      count: function () { return selectedIds.size; },
+      hasSelection: function () { return !!current(); },
+      align: align,
+      properties: function () { var entry = current(); if (entry && options.properties) options.properties(entry); }
+    }) : null;
+    stage._previewMenu = menue;
     function choose(id, additive) {
       if (additive && options.multiSelect) {
         if (selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
@@ -155,11 +250,8 @@ window.AngeboteVorschauEditor = (function () {
     }
     var properties = null;
     if (options.properties) {
-      properties = document.createElement('button'); properties.type = 'button';
-      properties.className = 'an-preview-properties'; properties.textContent = 'Eigenschaften';
-      properties.setAttribute('aria-label', 'Eigenschaften des ausgewählten Elements');
-      properties.onclick = function () { var entry = current(); if (entry) options.properties(entry); };
-      stage.appendChild(properties);
+      /* Kein schwebender Knopf mehr über der Vorschau: Eigenschaften öffnen über
+         Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
     }
     function current() { return entries.find(function (entry) { return entry.id === chosen; }); }
     function overlay() {
@@ -183,10 +275,24 @@ window.AngeboteVorschauEditor = (function () {
         handle.dataset.previewResize = chosen; handle.textContent = '↘'; handle.setAttribute('aria-label', 'Vorschauelementgröße ziehen');
         if (selected.ovKey === 'name' || selected.resizeWidth) {
           handle.setAttribute('aria-label', selected.resizeWidth ? 'Elementgröße ziehen' : 'Textfeldbreite ziehen');
-          handle.title = selected.resizeWidth ? 'Ziehen zum Ändern von Breite und Höhe' : 'Ziehen zum Ändern der Textfeldbreite';
+          handle.title = verhaeltnisFest ? 'Ziehen zum proportionalen Skalieren'
+            : selected.resizeWidth ? 'Ziehen zum Ändern von Breite und Höhe' : 'Ziehen zum Ändern der Textfeldbreite';
         }
         handle.style.left = 'clamp(var(--an-handle-edge,22px),' + points.resize.x + '%,calc(100% - var(--an-handle-edge,22px)))';
         handle.style.top = 'clamp(var(--an-handle-edge,22px),' + points.resize.y + '%,calc(100% - var(--an-handle-edge,22px)))'; layer.appendChild(handle);
+        /* Seitliche Griffe: Breite allein (nur Elemente, die Breite und Höhe getrennt führen). */
+        if (selected.resizeWidth && !selected.ovKey) {
+          var edges = edgePoints(selected, width, height);
+          [['left', edges.left, 'linke'], ['right', edges.right, 'rechte']].forEach(function (side) {
+            var grip = document.createElement('button'); grip.type = 'button'; grip.className = 'an-side-handle an-side-' + side[0];
+            grip.dataset.previewWidth = side[0]; grip.textContent = '‖';
+            grip.setAttribute('aria-label', 'Breite über den ' + side[2] + ' Rand ziehen');
+            grip.title = 'Ziehen: nur die Breite ändern';
+            grip.style.left = 'clamp(var(--an-handle-edge,22px),' + side[1].x + '%,calc(100% - var(--an-handle-edge,22px)))';
+            grip.style.top = 'clamp(var(--an-handle-edge,22px),' + side[1].y + '%,calc(100% - var(--an-handle-edge,22px)))';
+            layer.appendChild(grip);
+          });
+        }
         var turn = document.createElement('button'); turn.type = 'button'; turn.className = 'an-rotate-handle';
         turn.dataset.previewRotate = chosen; turn.textContent = '↻'; turn.setAttribute('aria-label', 'Vorschauelement frei drehen');
         turn.title = 'Ziehen zum Drehen';
@@ -352,14 +458,42 @@ window.AngeboteVorschauEditor = (function () {
     /* Touch: Antippen wählt (stage.onclick), Ziehen am Element scrollt die Vorschau. Verschieben,
        Größe und Drehen starten nur an den Griffen – so ändert reines Berühren nie etwas. */
     stage.onclick = function (event) {
+      if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
       var hit = event.target.closest('[data-preview-select]');
       if (!hit || !(event.ctrlKey || event.metaKey || event.shiftKey) && hit.dataset.previewSelect === chosen
         && (!options.multiSelect || selectedIds.size === 1)) return;
       choose(hit.dataset.previewSelect, event.ctrlKey || event.metaKey || event.shiftKey); overlay();
       var entry = current(); if (entry && options.select) options.select(entry);
     };
+    /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
+    stage.addEventListener('contextmenu', function (event) {
+      var hit = event.target.closest('[data-preview-select]'); if (!hit || !menue) return;
+      event.preventDefault();
+      if (!selectedIds.has(hit.dataset.previewSelect)) { choose(hit.dataset.previewSelect, false); overlay(); }
+      menue.open(event.clientX, event.clientY);
+    });
+    var langdruck = null, langdruckStart = null;
+    stage.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || !menue) return;
+      var hit = event.target.closest('[data-preview-select]'); if (!hit) return;
+      langdruckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.previewSelect };
+      clearTimeout(langdruck);
+      langdruck = setTimeout(function () {
+        if (!selectedIds.has(langdruckStart.id)) { choose(langdruckStart.id, false); overlay(); }
+        menue.open(langdruckStart.x, langdruckStart.y);
+        stage._langdruckMenu = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 500);
+    });
+    ['pointerup', 'pointercancel', 'pointermove'].forEach(function (type) {
+      stage.addEventListener(type, function (event) {
+        if (!langdruck) return;
+        if (type === 'pointermove' && Math.hypot(event.clientX - langdruckStart.x, event.clientY - langdruckStart.y) < 12) return;
+        clearTimeout(langdruck); langdruck = null;
+      }, { passive: true });
+    });
     stage.onpointerdown = function (event) {
-      var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move]');
+      var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move],[data-preview-width]');
       if (!hit || event.button !== 0) return;
       if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
@@ -368,6 +502,7 @@ window.AngeboteVorschauEditor = (function () {
       if (options.select) options.select(entry);
       stage.focus({ preventScroll: true });
       var lastX = event.clientX, lastY = event.clientY, resizing = !!hit.dataset.previewResize, turning = !!hit.dataset.previewRotate;
+      var sideWidth = hit.dataset.previewWidth === 'left' ? -1 : hit.dataset.previewWidth === 'right' ? 1 : 0;
       var startRect = stage.getBoundingClientRect();
       var centerX = startRect.left + (entry.x + entry.w / 2) / width * startRect.width, centerY = startRect.top + (entry.y + entry.h / 2) / height * startRect.height;
       var lastAngle = pointerAngle(centerX, centerY, event), began = false;
@@ -381,6 +516,16 @@ window.AngeboteVorschauEditor = (function () {
           var angle = pointerAngle(centerX, centerY, ev), turn = normalizeTurn(angle - lastAngle);
           lastAngle = angle; if (!turn) return;
           change({ rotation: turn }); entry.rotation = normalizeTurn((entry.rotation || 0) + turn);
+        } else if (sideWidth) {
+          /* Breite allein: die gegenüberliegende Kante bleibt stehen. */
+          var winkel = (entry.rotation || 0) * Math.PI / 180;
+          var lokal = dx * Math.cos(winkel) + dy * Math.sin(winkel);
+          var vorher = entry.widthPercent || 100;
+          var nachher = Math.max(20, Math.min(200, vorher * (1 + sideWidth * lokal / entry.w)));
+          var faktor = nachher / vorher;
+          var shift = -entry.w * (faktor - 1) * (sideWidth < 0 ? 1 : 0);
+          if (shift) { change({ dx: shift * Math.cos(winkel), dy: shift * Math.sin(winkel) }); entry.x += shift * Math.cos(winkel); entry.y += shift * Math.sin(winkel); }
+          change({ width: faktor }); entry.w *= faktor; entry.widthPercent = nachher;
         } else if (resizing) {
           if (entry.ovKey === 'name' || entry.resizeWidth) {
             var angleRad = (entry.rotation || 0) * Math.PI / 180;
@@ -389,11 +534,14 @@ window.AngeboteVorschauEditor = (function () {
             var previousWidth = entry.widthPercent || 100;
             var nextWidth = Math.max(20, Math.min(200, previousWidth * (1 + localDx / entry.w)));
             var widthFactor = nextWidth / previousWidth, delta = { width: widthFactor };
-            if (entry.resizeWidth) {
+            if (entry.resizeWidth && !verhaeltnisFest) {
               var previousHeight = entry.heightPercent || 100;
               var nextHeight = Math.max(20, Math.min(200, previousHeight * (1 + localDy / entry.h)));
               delta.height = nextHeight / previousHeight;
               entry.h *= delta.height; entry.heightPercent = nextHeight;
+            } else if (entry.resizeWidth && verhaeltnisFest) {
+              delta.height = widthFactor;
+              entry.h *= widthFactor; entry.heightPercent = (entry.heightPercent || 100) * widthFactor;
             }
             change(delta); entry.w *= widthFactor; entry.widthPercent = nextWidth;
           } else {
@@ -435,9 +583,9 @@ window.AngeboteVorschauEditor = (function () {
         entries.forEach(function (entry) { var option = document.createElement('option'); option.value = entry.id; option.textContent = entry.label; select.appendChild(option); });
         overlay();
       },
-      destroy: function () { if (endDrag) endDrag(); }
+      destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); }
     };
   }
-  return { mount: mount, mountSelection: mountSelection, alignmentMoves: alignmentMoves,
-    handlePoints: handlePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
+  return { mount: mount, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves,
+    handlePoints: handlePoints, edgePoints: edgePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
 })();

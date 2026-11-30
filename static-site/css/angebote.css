@@ -1853,10 +1853,36 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-designer-settings .an-designer-direct label.an-field{display:block!important;border:0;background:none;padding:0;margin:0 0 6px}
 .an-designer-settings .an-designer-direct label.an-field>span{display:block!important;flex:none!important;width:auto!important;max-width:none!important;white-space:normal!important;overflow:visible!important;margin-bottom:5px}
 .an-stage>.an-preview-properties{position:absolute;top:8px;right:8px;z-index:5}
+/* Auswahl-Panel und Eigenschaften-Knopf liegen nicht mehr über der Vorschau:
+   das Panel steht in der Werkzeugspalte, Eigenschaften öffnen über Kontextmenü
+   bzw. „⋯" in der Zoomleiste. */
 .an-preview-selection{position:absolute;top:8px;left:8px;z-index:5;max-width:min(320px,65%);max-height:70%;overflow:auto;background:var(--an-bg,#fff);border:1px solid #bdcdc3;border-radius:8px;padding:8px}
 .an-preview-selection summary{cursor:pointer}
 .an-preview-selection label{display:flex;align-items:center;gap:8px;min-height:44px}
 .an-preview-selection input{width:20px;height:20px;flex-shrink:0}
+.an-selection-host .an-preview-selection,
+.an-direct-tools .an-preview-selection{position:static;max-width:none;max-height:none;margin:2px 0 8px}
+/* Kontextmenü am Element (Rechtsklick/Langdruck/„⋯") */
+.an-context-menu{position:absolute;z-index:40;width:250px;background:var(--an-bg,#fff);border:1px solid #bdcdc3;border-radius:10px;
+  box-shadow:0 8px 28px rgba(16,40,28,.24);padding:6px}
+.an-context-menu[hidden]{display:none}
+.an-context-menu h3{margin:2px 8px 6px;font-size:12px;font-weight:600;color:#5c6f63;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-context-menu button{display:flex;width:100%;align-items:center;gap:8px;min-height:44px;border:0;background:transparent;
+  border-radius:6px;padding:4px 10px;text-align:left;font:inherit;font-size:14.5px;cursor:pointer}
+.an-context-menu button:hover:not([disabled]){background:#eef4ef}
+.an-context-menu button[disabled]{opacity:.45;cursor:default}
+.an-context-menu [role=group]{display:flex;flex-direction:column}
+/* Seitliche Griffe: Breite allein */
+.an-hit-layer .an-side-handle,.an-stage .an-side-handle{position:absolute;width:22px;height:22px;border-radius:4px;background:#234c38;
+  color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);font-size:11px;line-height:1;cursor:ew-resize;z-index:6}
+/* Verhältnis-Schloss neben den Elementfeldern */
+.an-aspect-row{display:flex;align-items:center;gap:8px;margin:4px 0 8px}
+.an-aspect-row button{min-height:44px;padding:4px 10px;border:1px solid #bdcdc3;background:#fff;border-radius:8px;font:inherit;font-size:13.5px;cursor:pointer}
+.an-aspect-row button[aria-pressed="true"]{background:#eef4ef;border-color:#234c38;color:#234c38;font-weight:600}
+.an-aspect-row small{color:#5c6f63;font-size:12px}
+/* Gedocktes Eigenschaften-Blatt: die Vorschau bleibt sichtbar und live */
+dialog.an-object-dock{position:fixed;margin:0;z-index:56}
+dialog.an-object-dock::backdrop{background:transparent}
 
 .an-task-editor>.an-toolbar>.an-head{flex:1;min-width:0;margin:0}
 .an-task-editor>.an-toolbar>.an-head small{display:none}

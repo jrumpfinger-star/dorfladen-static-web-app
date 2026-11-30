@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOCKUP · Angebot Gestaltung: Kontextmenü, Eigenschaften-Blatt, freie Bildbreite</title>
+<link rel="stylesheet" href="../static-site/css/dl-design.css">
+<style>
+/* MOCKUP: Gestaltung dieser Ausgabe. Drei Aenderungen gegenueber dem Stand:
+   1) „Auswählen und ausrichten" + „Eigenschaften" sind aus der Vorschau verschwunden:
+      Rechtsklick (Desktop) bzw. Langdruck (Touch) öffnet ein Kontextmenü am Element,
+      ein „⋯" in der Zoomleiste ist der immer sichtbare Anker.
+   2) Der Eigenschaften-Dialog ist ein Blatt: Desktop dockt es RECHTS neben die Vorschau,
+      Handy überlagert es unten die Vorschau (Rastpunkte Peek/Halb/Voll). Alle Regler
+      wirken sofort auf das Gesamtmotiv – die Änderung bleibt sichtbar.
+   3) Bilder lassen sich in der Breite einzeln ziehen: seitliche Griffe + Verhältnis-Schloss.
+   Kein Produktionscode, keine Schreibzugriffe. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.4 system-ui,"Segoe UI",-apple-system,sans-serif;color:var(--ink);background:var(--gr-l);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--gr);outline-offset:2px}
+.mockup-badge{position:fixed;top:8px;left:8px;z-index:99;background:var(--amb-l);color:var(--amb);border:1px solid var(--amb-b);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+
+.buehne{min-height:100dvh;display:flex;gap:24px;align-items:flex-start;justify-content:center;padding:52px 16px 24px;flex-wrap:wrap}
+.app{flex:none;width:1280px;height:800px;background:var(--flaeche);border:1px solid var(--line);border-radius:18px;box-shadow:var(--schatten-2);overflow:hidden;position:relative;display:flex;flex-direction:column}
+@media (max-width:1360px){.app{width:100%;border-radius:0;border:0}}
+@media (max-width:760px){
+  .buehne{padding:52px 0 0}
+  .app{height:calc(100dvh - 52px)}
+  .notiz{display:none}
+}
+.notiz{flex:1;min-width:320px;max-width:520px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);padding:16px;box-shadow:var(--schatten-1)}
+.notiz h1{font-size:20px;font-weight:600}
+.notiz h2{font-size:15px;font-weight:600;margin:14px 0 6px}
+.notiz p,.notiz li{font-size:13.5px}
+.notiz ul{margin:4px 0 0 18px;padding:0}
+.notiz li{margin:3px 0}
+.notiz table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.notiz th,.notiz td{text-align:left;border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:top}
+.notiz th{font-weight:600;color:var(--mut)}
+.zustaende{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.zustaende button,.chip{border:1px solid var(--line);background:var(--karte);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;min-height:36px}
+.zustaende button[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d)}
+.icon-btn{min-width:44px;min-height:44px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--karte);color:var(--ink);font-weight:600;font-size:16px}
+
+/* Kopf */
+.oben{flex:none;display:flex;align-items:center;gap:6px;background:var(--gr-d);color:#fff;padding:6px 8px;min-height:52px}
+.oben .icon-btn{background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff}
+.titel{flex:1;min-width:0}
+.titel strong{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titel small{display:block;font-size:12px;color:#d9eadf}
+.speichern{min-height:44px;border:0;border-radius:var(--r-s);background:#fff;color:var(--gr-d);font-weight:600;padding:6px 14px}
+
+/* Arbeitsbereich: Desktop geteilt (Motiv links, Eigenschaften-Blatt rechts gedockt) */
+.arbeit{flex:1;min-height:0;display:flex;position:relative}
+@media (max-width:900px){.arbeit{flex-direction:column}}
+.motiv-wrap{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.motiv{flex:1;min-height:0;position:relative;background:var(--gr-t);overflow:auto;padding:10px 0}
+.zoombar{position:sticky;top:0;z-index:6;height:0;display:flex;justify-content:flex-end;gap:6px;padding-right:8px;pointer-events:none}
+.zoom-chip{pointer-events:auto;display:flex;gap:2px;align-items:center;background:var(--karte);border:1px solid var(--line);border-radius:999px;padding:2px 6px;box-shadow:var(--schatten-1);height:38px}
+.zoom-chip button{border:0;background:transparent;min-width:34px;min-height:34px;font-size:17px}
+.zoom-chip output{font-size:13px;font-weight:600;min-width:44px;text-align:center}
+.zoom-chip .mehr{font-size:19px;font-weight:700}
+.paper{width:640px;height:462px;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(16,40,28,.15);border-radius:2px;position:relative;transform-origin:top center}
+.p-logo{position:absolute;top:10px;right:14px;font-size:11px;font-weight:700;color:#5a6b60;letter-spacing:.04em}
+.p-name{position:absolute;left:44%;top:90px;right:24px;font-size:26px;font-weight:800;color:#1c3a2b;line-height:1.15}
+.p-preis{position:absolute;left:44%;top:170px;font-size:52px;font-weight:800;color:#c8323e}
+.p-alt{position:absolute;left:62%;top:196px;font-size:20px;color:#7a6a60;text-decoration:line-through}
+.p-gueltig{position:absolute;left:44%;bottom:26px;font-size:13px;color:#4a5a50}
+.el{position:absolute;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.el[aria-selected="true"]{outline:2px solid var(--gr);outline-offset:2px}
+.el-bild{background:#f3efe7;border:1px solid #e5ddd0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.el-bild i{display:block;width:70%;height:60%;border-radius:4px;background:linear-gradient(160deg,#c8323e 0 30%,#f7d449 30% 58%,#3f8a46 58%)}
+.el-text{font-size:18px;font-weight:700;color:#132a1e;white-space:nowrap}
+.el-preis{background:var(--preis-bg,#ffd400);border:2px solid #fff;border-radius:8px;padding:4px 12px;font-weight:800;color:#132a1e;font-size:20px;box-shadow:0 1px 4px rgba(0,0,0,.25);transform:rotate(4deg)}
+
+/* Griffe: Ecke = proportional, seitliche Mitten = Breite allein */
+.griff{position:absolute;width:22px;height:22px;border-radius:4px;background:var(--gr-d);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);z-index:9}
+.griff[hidden]{display:none}
+.griff-ecke{right:-11px;bottom:-11px;cursor:nwse-resize}
+.griff-links{left:-11px;top:50%;margin-top:-11px;cursor:ew-resize}
+.griff-rechts{right:-11px;top:50%;margin-top:-11px;cursor:ew-resize}
+
+/* Kontextmenü: Rechtsklick (Desktop) oder Langdruck (Touch), auch über „⋯" in der Zoomleiste */
+.kontext{position:absolute;z-index:60;width:270px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--schatten-2);padding:6px}
+.kontext h3{font-size:12px;font-weight:600;color:var(--mut);padding:6px 10px 2px}
+.kontext button{display:flex;width:100%;align-items:center;gap:10px;min-height:44px;border:0;background:transparent;border-radius:var(--r-s);padding:4px 10px;text-align:left;font-size:15px}
+.kontext button:hover{background:var(--gr-t)}
+.kontext hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.kontext .gefahr{color:#b3261e}
+
+/* Eigenschaften-Blatt: Desktop rechts gedockt, Handy unten überlagert (Rastpunkte) */
+.blatt{flex:none;width:340px;background:var(--karte);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+@media (max-width:900px){
+  .blatt{position:absolute;left:0;right:0;bottom:0;width:auto;background:rgba(255,255,255,.94);backdrop-filter:blur(3px);border-left:0;border-top:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0;box-shadow:var(--schatten-blatt);height:84px;transition:height .25s ease;z-index:20}
+  .blatt[data-rast="halb"]{height:300px}
+  .blatt[data-rast="voll"]{height:64%}
+  .blatt[data-rast="peek"] .blatt-inhalt{display:none}
+}
+.blatt-kopf{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px;min-height:56px}
+.grip{display:none}
+@media (max-width:900px){.grip{display:block;position:absolute;left:50%;top:5px;width:40px;height:4px;border-radius:2px;background:var(--line);transform:translateX(-50%)}}
+.blatt-kopf .wo{flex:1;min-width:0;display:flex;flex-direction:column;border:0;background:transparent;text-align:left;padding:0;min-height:44px}
+.wo strong{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wo small{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blatt-inhalt{flex:1;min-height:0;overflow:auto;padding:0 12px 14px}
+.gruppe{border:1px solid var(--line);border-radius:var(--r-s);margin:8px 0;background:rgba(255,255,255,.6)}
+.gruppe>summary{list-style:none;min-height:46px;display:flex;align-items:center;gap:8px;padding:6px 12px;font-weight:600;font-size:14.5px;cursor:pointer}
+.gruppe>summary::-webkit-details-marker{display:none}
+.gruppe>summary small{margin-left:auto;font-weight:400;color:var(--mut);font-size:12.5px}
+.gruppe>summary::after{content:"▾";color:var(--mut)}
+.gruppe[open]>summary::after{content:"▴"}
+.gruppe>div{padding:2px 12px 10px}
+.zeile{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line)}
+.zeile:last-child{border-bottom:0}
+.zeile>label,.zeile>span.l{flex:none;width:44%;font-size:14px}
+.zeile>output{flex:none;width:52px;text-align:right;font-size:13px;color:var(--mut)}
+input[type=range]{flex:1;accent-color:var(--gr);min-height:44px;min-width:0}
+input[type=number]{width:88px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--karte);padding:4px 10px}
+.schloss{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+.schloss button{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--karte);border-radius:var(--r-s);font-size:18px}
+.schloss button[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d)}
+/* Handy: Schnell-Chips im Peek */
+.schnell{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}
+@media (min-width:901px){.schnell{display:none}}
+.blatt:not([data-rast="peek"]) .schnell{display:none}
+.schnell .chip{flex:none;min-height:40px;padding:4px 12px;font-size:13px}
+.leere{padding:20px 12px;color:var(--mut);font-size:14px}
+
+/* Hauptleiste (bleibt): Rückgängig, Wiederholen, Artikel n/N, Arbeitsansicht */
+.leiste{flex:none;background:var(--karte);border-top:1px solid var(--line);padding:6px 8px;display:flex;align-items:center;gap:4px;min-height:60px}
+.leiste .icon-btn{min-width:40px;padding:6px 4px}
+.leiste output{font-size:13px;font-weight:600;white-space:nowrap;min-width:34px;text-align:center}
+.toast{position:absolute;left:12px;right:12px;bottom:80px;z-index:70;background:var(--ink);color:var(--karte);border-radius:var(--r-s);padding:10px 12px;font-size:13.5px;box-shadow:var(--schatten-2)}
+.hinweis{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:55;background:var(--ink);color:var(--karte);border-radius:999px;padding:8px 14px;font-size:13px;box-shadow:var(--schatten-2)}
+</style>
+</head>
+<body>
+<div class="mockup-badge">MOCKUP · nicht produktiv · nur lokale Beispieldaten</div>
+
+<div class="buehne">
+  <div class="app" id="app">
+    <div class="oben">
+      <button class="icon-btn" id="zurueck" aria-label="Zurück zur Ausgabe">←</button>
+      <div class="titel"><strong>Mautn. Mark. Holunderbl. 700ml</strong><small>Angebot Gestaltung · Waage 800 × 462</small></div>
+      <button class="speichern">Speichern</button>
+    </div>
+
+    <div class="arbeit">
+      <div class="motiv-wrap">
+        <div class="motiv" id="motiv">
+          <div class="zoombar">
+            <div class="zoom-chip">
+              <button id="zm-" aria-label="Verkleinern">−</button><output id="zm">100 %</output><button id="zm+" aria-label="Vergrößern">+</button>
+              <button id="zm-fit" aria-label="Einpassen" title="Einpassen">⤢</button>
+              <button class="mehr" id="zm-mehr" aria-haspopup="menu" aria-expanded="false" title="Werkzeuge zum gewählten Element">⋯</button>
+            </div>
+          </div>
+          <div class="paper" id="paper">
+            <span class="p-logo">DORFLADEN<br>OBERORNAU</span>
+            <span class="p-gueltig">Gültig 30.11.2026 – 05.12.2026 · Preise inkl. MwSt.</span>
+          </div>
+        </div>
+      </div>
+
+      <section class="blatt" id="blatt" data-rast="halb" aria-label="Eigenschaften">
+        <span class="grip" aria-hidden="true"></span>
+        <div class="blatt-kopf">
+          <button class="wo" id="wo" aria-label="Blatt größer oder kleiner"><strong id="wo-t">Nichts gewählt</strong><small id="wo-s">Antippen wählt · Rechtsklick oder Langdruck öffnet Werkzeuge</small></button>
+          <button class="icon-btn" id="abwaehlen" aria-label="Auswahl aufheben" hidden>✕</button>
+          <button class="icon-btn" id="rast" aria-label="Blatt erweitern" hidden>▲</button>
+        </div>
+        <div class="schnell" id="schnell" hidden></div>
+        <div class="blatt-inhalt" id="inhalt"><p class="leere">Wähle ein Element im Motiv, um seine Eigenschaften zu sehen. Die Regler wirken sofort auf das Motiv.</p></div>
+      </section>
+    </div>
+
+    <div class="leiste" role="toolbar" aria-label="Hauptleiste">
+      <button class="icon-btn" id="undo" aria-label="Rückgängig" disabled>↶</button>
+      <button class="icon-btn" id="redo" aria-label="Wiederholen" disabled>↷</button>
+      <output id="status">1 von 6 · Waage</output>
+    </div>
+
+    <div class="kontext" id="kontext" role="menu" hidden>
+      <h3 id="kontext-titel">Produktbild</h3>
+      <button role="menuitem" data-k="ausrichten-l">⇤ Links ausrichten</button>
+      <button role="menuitem" data-k="ausrichten-m">↔ Mitte</button>
+      <button role="menuitem" data-k="ausrichten-r">⇥ Rechts ausrichten</button>
+      <hr>
+      <button role="menuitem" data-k="eigenschaften">⚙ Eigenschaften öffnen</button>
+      <button role="menuitem" data-k="dup">⧉ Duplizieren</button>
+      <hr>
+      <button role="menuitem" data-k="vorn">↑ Ebene nach vorn</button>
+      <button role="menuitem" data-k="entf" class="gefahr">🗑 Entfernen</button>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <div class="hinweis" id="hinweis" hidden></div>
+  </div>
+
+  <aside class="notiz">
+    <h1>Kontextmenü statt Knöpfe über der Vorschau</h1>
+    <p>Der Vorschau liegt nichts mehr über dem Motiv. „Auswählen und ausrichten" und „Eigenschaften" sind ins Kontextmenü gewandert; „⋯" in der Zoomleiste ist der immer sichtbare Weg.</p>
+    <div class="zustaende" role="group" aria-label="Zustände ansehen">
+      <button data-z="menue" aria-pressed="false">A · Kontextmenü</button>
+      <button data-z="blatt" aria-pressed="true">B · Eigenschaften-Blatt</button>
+      <button data-z="griffe" aria-pressed="false">C · Griffe &amp; Verhältnis</button>
+      <button data-z="handy" aria-pressed="false">D · Handy-Blatt</button>
+    </div>
+
+    <h2>Vorher → Nachher (jede Funktion bleibt)</h2>
+    <table>
+      <tr><th>Bisher</th><th>Neu</th></tr>
+      <tr><td>Knopf <b>Auswählen und ausrichten</b> über dem Motiv (deckt das Bild ab)</td><td>Rechtsklick auf ein Element bzw. Langdruck (Touch) → Menü: Ausrichten, Eigenschaften, Ebene, Duplizieren, Entfernen. „⋯" in der Zoomleiste öffnet dasselbe Menü für das gewählte Element.</td></tr>
+      <tr><td>Knopf <b>Eigenschaften</b> über dem Motiv</td><td>Im Kontextmenü („Eigenschaften öffnen"); das Blatt rechts zeigt dieselben Gruppen (Schrift · Preisschild · Bild).</td></tr>
+      <tr><td><b>Bild einstellen</b> als Dialog über der Vorschau (verdeckt sie, man sieht die Änderung nicht)</td><td><b>Eigenschaften-Blatt</b>: Desktop rechts neben der Vorschau gedockt, Handy unten überlagert mit Rastpunkten Peek/Halb/Voll (F73-Muster). Regler wirken <b>sofort live auf das Gesamtmotiv</b>; die kleine Detailvorschau entfällt ersatzlos.</td></tr>
+      <tr><td>Bilder skalieren nur proportional (Griff an der Ecke)</td><td>Zusätzliche <b>Griffe an den seitlichen Mitten</b> (Breite allein), <b>Verhältnis-Schloss</b> im Blatt: zu ⇒ Ecke skaliert proportional, offen ⇒ Ecke ändert Breite und Höhe getrennt. Bildbreite&nbsp;% bleibt als Feld im Blatt.</td></tr>
+      <tr><td>Regler ohne sofortiges Gesamtmotiv-Feedback</td><td>Alle Regler live: Drehung, Größe, Position, Bildbreite, Bildhintergrund</td></tr>
+      <tr><td>Android-Zurück</td><td>Schließt zuerst Kontextmenü, dann Blatt-Rastpunkt zurück zum Peek – wie die freigegebenen Dialoge</td></tr>
+    </table>
+
+    <h2>Freigabe nötig (je Punkt)</h2>
+    <ul>
+      <li>Die zwei Knöpfe über der Vorschau <b>entfallen</b> (Kontextmenü + „⋯")</li>
+      <li>Der Dialog <b>Bild einstellen</b> wird zum Blatt; die <b>Live-Detailvorschau im Dialog</b> entfällt ersatzlos (Gesamtmotiv ist live)</li>
+      <li>Kontextmenü statt Knöpfe: <b>Langdruck</b> als Touch-Äquivalent (neues Bedienmuster)</li>
+      <li>Seitliche Griffe + Verhältnis-Schloss (neue Griffe)</li>
+    </ul>
+    <p style="margin-top:8px;color:var(--mut)">Trefferflächen ≥ 44 px · Menü und Blatt schließen per Android-Zurück · geprüft bei 375×667, 768×1024, 1280×800, 686×1095.</p>
+  </aside>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var E = {
+    bild: { name: 'Produktbild', x: 3, y: 18, w: 38, h: 64, rot: 0, breite: 100 },
+    preis: { name: 'Preisschild', x: 44, y: 24, w: 20, h: 16, rot: 4 },
+    text: { name: 'Artikeltext', x: 44, y: 7, w: 54, h: 14, rot: 0 }
+  };
+  var ORDNUNG = ['bild', 'preis', 'text'];
+  var st = { sel: null, zoom: 100, rast: 'halb', schloss: true };
+  var hist = [], redo = [];
+  var mq = matchMedia('(max-width:900px)');
+  var HANDY = mq.matches;
+  if (mq.addEventListener) mq.addEventListener('change', function (e) {
+    HANDY = e.matches; st.zoom = HANDY ? 52 : 100; if (!HANDY) st.rast = 'halb'; zeichne();
+  });
+
+  function toast(t) { var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 2200); }
+  function snap() { return JSON.stringify({ E: E, O: ORDNUNG }); }
+  function merk() { hist.push(snap()); redo = []; knoepfe(); }
+  function knoepfe() { $('undo').disabled = !hist.length; $('redo').disabled = !redo.length; }
+
+  function zeichne() {
+    $('paper').style.zoom = st.zoom / 100;
+    $('zm').textContent = Math.round(st.zoom) + ' %';
+    var p = $('paper');
+    ['.el', '.griff'].forEach(function (sel) { p.querySelectorAll(sel).forEach(function (n) { n.remove(); }); });
+    ORDNUNG.forEach(function (key) {
+      var e = E[key], n = document.createElement('div');
+      n.className = 'el el-' + (key === 'bild' ? 'bild' : key === 'preis' ? 'preis' : 'text');
+      n.id = 'el-' + key; n.tabIndex = 0; n.setAttribute('role', 'button');
+      n.setAttribute('aria-label', e.name + (st.sel === key ? ', ausgewählt' : ''));
+      if (st.sel === key) n.setAttribute('aria-selected', 'true'); else n.removeAttribute('aria-selected');
+      n.style.left = e.x + '%'; n.style.top = e.y + '%'; n.style.width = e.w + '%'; n.style.height = e.h + '%';
+      n.style.transform = 'rotate(' + e.rot + 'deg)';
+      if (key === 'text') n.textContent = 'Mautner Marking Holunderblüte 700 ml';
+      if (key === 'preis') n.textContent = '3,09 €';
+      p.appendChild(n);
+      if (st.sel === key) {
+        var ecke = document.createElement('button'); ecke.className = 'griff griff-ecke'; ecke.id = 'g-ecke';
+        ecke.setAttribute('aria-label', 'Größe ändern' + (st.schloss ? ' (Seitenverhältnis fest)' : ' (Breite und Höhe getrennt)'));
+        var links = document.createElement('button'); links.className = 'griff griff-links'; links.id = 'g-links';
+        links.setAttribute('aria-label', 'Breite links ändern');
+        var rechts = document.createElement('button'); rechts.className = 'griff griff-rechts'; rechts.id = 'g-rechts';
+        rechts.setAttribute('aria-label', 'Breite rechts ändern');
+        p.appendChild(ecke); p.appendChild(links); p.appendChild(rechts);
+      }
+    });
+    blatt(); kontextSetzen(st.sel);
+  }
+
+  function blatt() {
+    var inhalt = $('inhalt'), sel = st.sel;
+    $('wo-t').textContent = sel ? E[sel].name : 'Nichts gewählt';
+    $('wo-s').textContent = sel ? 'Regler wirken sofort auf das Motiv' : 'Antippen wählt · Rechtsklick oder Langdruck öffnet Werkzeuge';
+    $('abwaehlen').hidden = !sel;
+    $('rast').hidden = !HANDY || !sel;
+    $('schnell').hidden = !HANDY || !sel;
+    if (HANDY) {
+      $('schnell').innerHTML = ['ausrichten', 'eigenschaften', 'dup', 'entf'].map(function (k) {
+        return '<button class="chip" data-schnell="' + k + '">' + { ausrichten: '⇤ Ausrichten', eigenschaften: '⚙ Eigenschaften', dup: '⧉ Duplizieren', entf: '🗑 Entfernen' }[k] + '</button>';
+      }).join('');
+    }
+    if (!sel) { inhalt.innerHTML = '<p class="leere">Wähle ein Element im Motiv, um seine Eigenschaften zu sehen. Die Regler wirken sofort auf das Motiv.</p>'; return; }
+    var e = E[sel], istBild = sel === 'bild';
+    inhalt.innerHTML =
+      '<details open class="gruppe"><summary>Position &amp; Größe<small id="pg-sum"></small></summary><div>'
+      + zeile('x', 'Position · rechts/links', e.x, -10, 90) + zeile('y', 'Position · unten/oben', e.y, -10, 90)
+      + zeile('gr', 'Größe in Prozent', e.w, 10, 120)
+      + (istBild ? zeile('br', 'Bildbreite in Prozent', e.breite, 20, 200) : '')
+      + zeile('rot', 'Drehung in Grad', e.rot, -180, 180)
+      + '<div class="schloss"><span class="l">Seitenverhältnis</span>'
+      + '<button id="schloss" aria-pressed="' + (st.schloss ? 'true' : 'false') + '" aria-label="Seitenverhältnis ' + (st.schloss ? 'fest' : 'frei') + '">' + (st.schloss ? '🔒' : '🔓') + '</button>'
+      + '<small>' + (st.schloss ? 'fest: Ecke skaliert proportional' : 'frei: Ecke ändert Breite und Höhe getrennt') + '</small></div>'
+      + '<p style="font-size:12.5px;color:var(--mut);margin:4px 0 0">Griffe am Element: Ecke = Größe, seitliche Mitten = Breite allein.</p>'
+      + '</div></details>';
+    ['x', 'y', 'gr', 'br', 'rot'].forEach(bind);
+    var sc = $('schloss');
+    if (sc) sc.onclick = function () { st.schloss = !st.schloss; merk(); zeichne(); };
+  }
+  function zeile(k, label, wert, min, max) {
+    return '<div class="zeile"><label for="f-' + k + '">' + label + '</label><input type="range" id="f-' + k + '" min="' + min + '" max="' + max + '" step="1" value="' + wert + '" data-k="' + k + '"><output id="o-' + k + '">' + wert + (k === 'rot' ? '°' : k === 'gr' || k === 'br' ? ' %' : '') + '</output></div>';
+  }
+  function bind(input) {
+    var el = $('f-' + input); if (!el) return;
+    el.oninput = function () {
+      var e = E[st.sel], v = Number(el.value);
+      if (el.dataset.k === 'x') e.x = v;
+      if (el.dataset.k === 'y') e.y = v;
+      if (el.dataset.k === 'gr') { var hoehe = e.h * v / e.w; e.w = v; if (st.schloss) e.h = hoehe; }
+      if (el.dataset.k === 'br') e.breite = v;
+      if (el.dataset.k === 'rot') e.rot = v;
+      var o = $('o-' + el.dataset.k); if (o) o.textContent = el.value + (el.dataset.k === 'rot' ? '°' : ' %');
+      zeichne();
+    };
+  }
+
+  function kontextSetzen(sel) {
+    $('kontext-titel').textContent = sel ? E[sel].name : 'Kein Element gewählt';
+    document.querySelectorAll('#kontext [role=menuitem]').forEach(function (b) {
+      b.disabled = !sel && !['eigenschaften'].includes(b.dataset.k);
+    });
+  }
+  var druck = null;
+  function kontextAuf(x, y) {
+    var m = $('kontext'); m.hidden = false; history.pushState({ k: 'kontext' }, '');
+    var r = $('app').getBoundingClientRect(), mw = 270, mh = m.offsetHeight || 320;
+    m.style.left = Math.min(Math.max(8, x - r.left), r.width - mw - 8) + 'px';
+    m.style.top = Math.min(Math.max(56, y - r.top), r.height - mh - 8) + 'px';
+    $('zm-mehr').setAttribute('aria-expanded', 'true');
+  }
+  function kontextZu() { if ($('kontext').hidden) return false; $('kontext').hidden = true; $('zm-mehr').setAttribute('aria-expanded', 'false'); return true; }
+  window.addEventListener('popstate', function () { if (!kontextZu()) { if (HANDY && st.rast !== 'peek') { st.rast = 'peek'; zeichne(); } } });
+
+  var langdr = null;
+  $('paper').addEventListener('contextmenu', function (ev) {
+    var el = ev.target.closest('.el'); if (!el) return;
+    ev.preventDefault(); waehle(el.id.slice(3)); kontextAuf(ev.clientX, ev.clientY);
+  });
+  $('paper').addEventListener('pointerdown', function (ev) {
+    var el = ev.target.closest('.el, .griff'); if (!el || ev.button !== 0) return;
+    clearTimeout(langdr);
+    langdr = setTimeout(function () {
+      if (el.classList.contains('griff')) return;
+      waehle(el.id.slice(3));
+      kontextAuf(ev.clientX, ev.clientY);
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, 500);
+  });
+  ['pointerup', 'pointermove', 'pointercancel'].forEach(function (t) {
+    $('paper').addEventListener(t, function () { clearTimeout(langdr); }, { passive: true });
+  });
+  $('zm-mehr').onclick = function () {
+    if (kontextZu()) return;
+    var b = this.getBoundingClientRect();
+    waehle(st.sel || 'bild');
+    kontextAuf(b.right - 280, b.bottom + 6);
+  };
+  document.addEventListener('click', function (ev) {
+    if (!$('kontext').hidden && !ev.target.closest('#kontext,#zm-mehr')) {
+      var offen = kontextZu();
+      if (offen && history.state && history.state.k === 'kontext') history.back();
+    }
+  });
+  $('kontext').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[role=menuitem]'); if (!b || b.disabled) return;
+    var k = b.dataset.k, e = E[st.sel];
+    kontextZu(); if (history.state && history.state.k === 'kontext') history.back();
+    if (k === 'eigenschaften') { if (HANDY && st.rast === 'peek') st.rast = 'halb'; toast('Eigenschaften-Blatt geöffnet – die Regler wirken live'); }
+    else if (k === 'ausrichten-l') { e.x = 3; toast('Links ausgerichtet'); }
+    else if (k === 'ausrichten-m') { e.x = Math.round((100 - e.w) / 2); toast('Mitte'); }
+    else if (k === 'ausrichten-r') { e.x = 100 - e.w - 3; toast('Rechts ausgerichtet'); }
+    else if (k === 'dup') { toast('Dupliziert (im Mockup als Meldung)'); }
+    else if (k === 'vorn') { ORDNUNG.splice(ORDNUNG.indexOf(st.sel), 1); ORDNUNG.push(st.sel); toast('Ebene nach vorn'); }
+    else if (k === 'entf') { e.hid = true; toast('Entfernt (im Mockup als Meldung)'); }
+    merk(); zeichne();
+  });
+  $('schnell').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-schnell]'); if (!b) return;
+    var k = b.dataset.schnell, e = E[st.sel];
+    if (k === 'eigenschaften') { st.rast = 'halb'; }
+    else if (k === 'ausrichten') { e.x = Math.round((100 - e.w) / 2); toast('Mitte'); }
+    else if (k === 'dup') toast('Dupliziert (im Mockup als Meldung)');
+    else if (k === 'entf') toast('Entfernt (im Mockup als Meldung)');
+    merk(); zeichne();
+  });
+
+  function waehle(key) {
+    if (!key || !E[key]) return;
+    st.sel = key; zeichne();
+  }
+  $('paper').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.el'); if (!el) return;
+    waehle(el.id.slice(3));
+  });
+  $('abwaehlen').onclick = function () { st.sel = null; zeichne(); };
+  $('wo').onclick = function () {
+    if (!HANDY) return;
+    var r = { peek: 'halb', halb: 'voll', voll: 'peek' };
+    st.rast = r[st.rast] || 'halb'; zeichne();
+  };
+  $('rast').onclick = function () { $('wo').click(); };
+
+  /* Griffe ziehen: Ecke (proportional oder frei je Schloss), seitliche Mitten (Breite) */
+  var zieh = null;
+  document.addEventListener('pointerdown', function (ev) {
+    var g = ev.target.closest('.griff'); if (!g || !st.sel) return;
+    ev.preventDefault(); zieh = { g: g.id, x: ev.clientX, y: ev.clientY, e: E[st.sel], w: E[st.sel].w, h: E[st.sel].h };
+  }, true);
+  document.addEventListener('pointermove', function (ev) {
+    if (!zieh) return;
+    var e = zieh.e, box = $('paper').getBoundingClientRect(), sk = st.zoom / 100;
+    var dx = (ev.clientX - zieh.x) / (box.width * sk) * 100, dy = (ev.clientY - zieh.y) / (box.height * sk) * 100;
+    if (zieh.g === 'g-ecke') {
+      e.w = Math.max(8, Math.round(zieh.w + dx));
+      if (st.schloss) e.h = Math.max(6, Math.round(zieh.h * e.w / zieh.w));
+      else e.h = Math.max(6, Math.round(zieh.h + dy));
+    }
+    if (zieh.g === 'g-rechts') { e.w = Math.max(8, Math.round(zieh.w + dx)); }
+    if (zieh.g === 'g-links') { var neu = Math.max(8, Math.round(zieh.w - dx)); e.x = Math.round(zieh.e.x + (zieh.w - neu)); e.w = neu; }
+    zeichne();
+  });
+  document.addEventListener('pointerup', function () { if (zieh) { merk(); zieh = null; } });
+
+  /* Zoom */
+  $('zm+').onclick = function () { st.zoom = Math.min(400, st.zoom + 10); $('zm').textContent = st.zoom + ' %'; zeichne(); };
+  $('zm-').onclick = function () { st.zoom = Math.max(30, st.zoom - 10); $('zm').textContent = st.zoom + ' %'; zeichne(); };
+  $('zm-fit').onclick = function () { st.zoom = 100; $('zm').textContent = '100 %'; zeichne(); };
+
+  /* Verlauf */
+  $('undo').onclick = function () { if (!hist.length) return; redo.push(snap()); laden(hist.pop()); knoepfe(); zeichne(); };
+  $('redo').onclick = function () { if (!redo.length) return; hist.push(snap()); laden(redo.pop()); knoepfe(); zeichne(); };
+  function laden(s) { var o = JSON.parse(s); E = o.E; ORDNUNG = o.O; if (!st.sel || !E[st.sel]) st.sel = null; }
+
+  /* Zustände für die Abnahme */
+  document.querySelectorAll('.zustaende button').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('.zustaende button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+      b.setAttribute('aria-pressed', 'true');
+      var z = b.dataset.z;
+      if (z === 'menue') { waehle('bild'); setTimeout(function () { var r = document.getElementById('el-bild').getBoundingClientRect(); kontextAuf(r.left + 60, r.top + 60); }, 60); }
+      if (z === 'blatt') { kontextZu(); waehle('bild'); if (HANDY) st.rast = 'halb'; zeichne(); }
+      if (z === 'griffe') { kontextZu(); waehle('bild'); st.schloss = false; if (HANDY) st.rast = 'halb'; zeichne(); toast('Verhältnis frei: Ecke ändert Breite und Höhe getrennt, seitliche Griffe nur die Breite'); }
+      if (z === 'handy') { kontextZu(); waehle('bild'); st.rast = 'halb'; zeichne(); if (!HANDY) toast('Handy-Ansicht: Fenster unter 900 px schmal ziehen'); }
+    };
+  });
+
+  $('hinweis').hidden = false;
+  $('hinweis').textContent = HANDY ? 'Langdruck auf ein Element öffnet das Werkzeugmenü' : 'Rechtsklick auf ein Element öffnet das Werkzeugmenü · „⋯" in der Zoomleiste';
+  setTimeout(function () { $('hinweis').hidden = true; }, 5000);
+  knoepfe(); if (HANDY) st.zoom = 52; zeichne();
+})();
+</script>
+</body>
+</html>
