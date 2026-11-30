@@ -378,7 +378,7 @@ window.AngeboteDesign = (function () {
             return '<option value="' + M.esc(key) + '"' + (String(value) === key ? ' selected' : '') + '>' + M.esc(label) + '</option>';
           }).join('') + '</select>';
         } else if (def[2] === 'number') {
-          var unit = /%/.test(def[1]) ? ' %' : /Grad/.test(def[1]) ? '\u00b0' : /px|Breite|Radius|Größe/i.test(def[1]) ? ' px' : '';
+          var unit = /%|Prozent/i.test(def[1]) ? ' %' : /Grad/.test(def[1]) ? '\u00b0' : /px|Breite|Radius|Größe/i.test(def[1]) ? ' px' : '';
           html += '<input data-style="' + def[0] + '" type="range" min="' + def[3] + '" max="' + def[4] + '" value="' + M.esc(value) + '" aria-label="' + M.esc(def[1]) + '">'
             + '<output data-style-value="' + def[0] + '" data-unit="' + unit + '">' + M.esc(value) + unit + '</output>';
         } else {
