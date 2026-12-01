@@ -1,0 +1,74 @@
+# Designer: vier Reiter und kompakte Elementwerkzeuge
+
+Freigegebene Grundlage: `mockups/designer-reiter-mockup.html`, inklusive
+aller vorhandenen Getraenkeflyer-Elemente und Preisschild-Vorlage beim Preis.
+Der Nutzer hat Umsetzung und TEST-Deployment auf `dev` beauftragt.
+
+## F1 Navigation und Funktionserhalt
+
+Plakat, Einzelflyer, Getraenkeflyer, Getraenke-Einzelflyer und deren
+Waagenstandards erhalten Look, Vorlagen, Elemente und Ansicht.
+Homepage- und Wochenplan-Konfiguration behalten ihre eigene Navigation.
+Der Aktionseditor unter Angebote verwendet dieselben vier Gestaltungsreiter.
+Seine Artikelpflege bleibt unter Elemente erreichbar, die uebergeordnete
+Ausgabe-/Artikelnavigation bleibt erhalten. Telefon-Motivblatt und dessen
+Ruecknavigation werden nicht ersetzt.
+
+| Vorher | Nachher |
+| --- | --- |
+| Stil, Farbpalette, globale Farben, Hintergruende und Dekoration | Look |
+| Eigene Vorlagen samt Name, Anlegen/Speichern, Laden und Loeschen | Vorlagen |
+| Schrift-, Bild-, Preis-, Stattpreis- und Markerfelder | Elemente; bestehender eigener Eigenschaftenrahmen |
+| Preisschild-Vorlage und Preisschildform | Elemente / Preis, nicht Gesamtvorlagen |
+| Elementauswahl und Ausrichten/Verteilen | Elemente / vorhandene Elementliste |
+| Drehen, Vergroessern/Verkleinern, Verschieben, Breite, Hoehe, Seitenverhaeltnis | Elemente / kompakte Werkzeuggruppe |
+| Vorschauformat, Zoom, Aktualisieren, Auto und Hilfe | Ansicht; direkte Vorschau-Zoomleiste bleibt |
+| Speichern, Verwerfen, Standard, Undo/Redo, Vollbild | bisherige erreichbare Aktionsorte |
+| Dropdown "Element in der Vorschau" | entfaellt zugunsten der freigegebenen Elementliste |
+
+Alle Datenfelder werden als dieselben DOM-Knoten weiterverwendet.
+Keine Farbfelder fachlich zusammenlegen, keine neuen Schreibvorgaenge.
+Objektfelder bleiben ausserhalb ihres aktiven Rahmens in einer internen
+Feldbibliothek; kein zusaetzliches Gesamt-Preisformular unter der Elementliste.
+Vorhandene Vorlagenlisten von Plakat/Einzelflyer einschliesslich Laden/Loeschen
+muessen sichtbar bleiben. Die vorhandene Feldinventur prueft den Erhalt jedes
+Feldschluessels vor/nach dem Aufbau.
+
+TC-DR-F1-01: Exakt vier Reiter, per Maus, Tastatur und mobiler Auswahl bedienbar;
+Feldinventur ohne verlorene Datenfelder, Navigation schreibt keine Daten.
+TC-DR-F1-02: Preisvorlage beim Preis, Gesamtvorlagen mit Laden/Loeschen;
+alle vorhandenen Elementtypen sind ueber die Liste erreichbar.
+
+## F2 Kompakte Bedienung
+
+Kurze Zahlenfelder stehen nebeneinander; Transformationsbuttons wachsen nicht
+ueber die gesamte Spaltenbreite. Breite und Hoehe haben eindeutige Labels.
+Seitenverhaeltnis und erreichbare Hilfe passen in dieselbe kompakte Gruppe.
+Maustasten ab 600 px: 32 px hoch; Telefon/Touch: mindestens 44 px.
+Einzeilige Reiter statt sechs grosser Kacheln in zwei Zeilen. Bei knapper
+Containerbreite ersetzt die vorhandene Werkzeugauswahl die Reiter.
+Die geteilte Arbeitsflaeche startet mit etwa 60 % Eingaben und 40 % Motiv.
+Der Splitter bleibt verstellbar; bei schmalen Designstandards wird dieselbe
+Aufteilung untereinander verwendet, statt der Vorschau pauschal 50 dvh zu geben.
+
+TC-DR-F2-01: 375x667, 768x1024, 1280x800 und 686x1095 ohne Seitenueberlauf,
+ueberlappende Felder oder abgeschnittene Labels. Breite/Hoehe teilen bei
+ausreichend Platz dieselbe Zeile; Buttons halten die Bedienmasse ein.
+
+## F3 Bestehende Bearbeitung
+
+Elementliste und Motivklick oeffnen dieselben vorhandenen Eigenschaften.
+Preis, Stattpreis und Marker behalten ihre eigenen Rahmen. Auswahl und
+Ansichtswechsel aendern weder Werte noch Undo-Stand. Geometriewerkzeuge,
+Mehrfachauswahl und Ausrichten bleiben wirksam.
+
+TC-DR-F3-01: Liste und 250-ms-Motivklick oeffnen passende Eigenschaften;
+erneutes Oeffnen, Wechsel und Schliessen verlieren keine Felder.
+Der aktive Rahmen wird in den sichtbaren Werkzeugbereich gescrollt.
+Undo/Redo und Ausgabezielwechsel behalten einen offenen Rahmen bei und
+aktualisieren dessen Werte; bedingt unpassende Felder bleiben ausgeblendet.
+TC-DR-F3-02: Breite/Hoehe und Transformation veraendern die Vorschau,
+Undo/Redo und expliziter Speicherruecklauf bleiben wirksam.
+TC-DR-F3-03: Sonder- und Getraenkeaktionen behalten Artikelpflege, alle
+Elemente, eigene Vorlagen und Ausgabewechsel; Look und Elemente zeigen nur
+zugeordnete Felder, Preisvorlage beim Preis. Kompakte Rahmen bleiben erreichbar.

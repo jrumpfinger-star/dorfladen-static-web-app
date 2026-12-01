@@ -58,19 +58,28 @@ window.AngeboteVorschauEditor = (function () {
     };
     panel.onclick = function (event) {
       var button = event.target.closest('[data-preview-align]'); if (button) options.align(button.dataset.previewAlign);
+      var properties = event.target.closest('[data-preview-properties-for]');
+      if (properties && options.properties) options.properties(properties.dataset.previewPropertiesFor);
     };
     (options.mountTo || stage).appendChild(panel);
     return { element: panel, update: function (entries, selectedIds) {
-      var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.parentElement]; }));
+      var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.closest('.an-selection-row')]; }));
       entries.forEach(function (entry) {
-        var label = existing.get(entry.id);
-        if (!label) {
-          label = document.createElement('label');
+        var row = existing.get(entry.id);
+        if (!row) {
+          row = document.createElement('div'); row.className = 'an-selection-row';
+          var label = document.createElement('label');
           var input = document.createElement('input'); input.type = 'checkbox'; input.dataset.previewCheck = entry.id;
           label.appendChild(input); label.appendChild(document.createTextNode(entry.label));
+          row.appendChild(label);
+          if (options.properties) {
+            var button = document.createElement('button'); button.type = 'button'; button.dataset.previewPropertiesFor = entry.id;
+            button.textContent = 'Eigenschaften'; button.setAttribute('aria-label', entry.label + ' einstellen');
+            row.appendChild(button);
+          }
         }
-        label.querySelector('input').checked = selectedIds.has(entry.id);
-        list.appendChild(label); existing.delete(entry.id);
+        row.querySelector('input').checked = selectedIds.has(entry.id);
+        list.appendChild(row); existing.delete(entry.id);
       });
       existing.forEach(function (label) { label.remove(); });
       panel.querySelectorAll('[data-preview-align]').forEach(function (button) {
@@ -194,6 +203,14 @@ window.AngeboteVorschauEditor = (function () {
       host.querySelector('.an-direct-tools').appendChild(extrasHost);
     }
     var tools = host.querySelector('.an-direct-tools');
+    var objectNavigation = !!options.toolsHost && !!options.toolsHost.closest('[data-designer-navigation=objects],[data-action-navigation=objects]');
+    if (objectNavigation) {
+      tools.classList.add('an-direct-compact');
+      tools.querySelector('[data-preview-element]').closest('label').hidden = true;
+      var dimensions = document.createElement('div'); dimensions.className = 'an-element-dimensions';
+      var widthField = tools.querySelector('[data-preview-text-width]'), heightField = tools.querySelector('[data-preview-element-height]');
+      widthField.before(dimensions); dimensions.append(widthField, heightField, tools.querySelector('.an-aspect-row'));
+    }
     if (options.toolsHost) {
       options.toolsHost.replaceChildren(tools, host.querySelector(':scope>p'));
     }
@@ -225,15 +242,22 @@ window.AngeboteVorschauEditor = (function () {
       overlayQueued = true;
       requestAnimationFrame(function () { overlayQueued = false; overlay(); });
     }
-    if (options.multiSelect) {
+    if (options.multiSelect || objectNavigation) {
       selectionPanel = mountSelection(stage, {
         mountTo: options.selectionMountTo || tools,
         choose: function (id, checked) {
-          if (checked) { selectedIds.add(id); chosen = id; }
+          if (checked) { if (!options.multiSelect) selectedIds.clear(); selectedIds.add(id); chosen = id; }
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
           overlay();
-        }, align: align
+        }, align: align,
+        properties: objectNavigation && options.properties ? function (id) {
+          choose(id, false); overlay();
+          var entry = current();
+          if (entry && options.select) options.select(entry);
+          if (entry) options.properties(entry);
+        } : null
       });
+      if (objectNavigation) { selectionPanel.element.open = true; tools.prepend(selectionPanel.element); }
     }
     var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
       label: function () { var entry = current(); return entry ? entry.label : 'Kein Element gewählt'; },

@@ -206,10 +206,20 @@ Das ist nicht die ältere separate Funktion zum Speichern von Rücksetzvorgaben.
 Unter **Design → Plakate & Flyer** verwenden **Plakat**, **Einzelflyer** und
 **Getränkeflyer** dieselbe Arbeitsfläche: Einstellungen links, bildreine
 Vorschau rechts; auf dem Handy sind Eingaben und Motiv gezielt umschaltbar.
+Die geteilte Ansicht startet mit etwa 60 % Eingaben und 40 % Motiv.
 Kopfzeile und Reiternavigation scrollen nicht mit. Die Werkzeugreiter
-**Stil**, **Farben**, **Feinabstimmung**, **Weitere Gestaltung**,
-**Eigene Vorlagen** und **Werkzeuge** begrenzen die angezeigten Einstellungen.
-Eigene Designvorlagen haben einen eigenen Reiter. Speichern und
+**Look**, **Vorlagen**, **Elemente** und **Ansicht** ordnen die Einstellungen:
+globale Gestaltung unter Look, eigene Gesamtvorlagen unter Vorlagen,
+Elementauswahl und kompakte Bild-/Textwerkzeuge unter Elemente.
+Auch die Gestaltung einzelner Aktionen unter **Angebote** nutzt diese vier
+Reiter; Artikelpflege und Ausgabe bleiben über die Hauptnavigation erreichbar.
+Die Preisschild-Vorlage gehört zum Objekt Preis, nicht zu Gesamtvorlagen.
+Jedes vorhandene Getränkeflyer-Element ist in „Auswählen und ausrichten“
+erreichbar; „Eigenschaften“ öffnet denselben Rahmen wie ein Motivklick.
+Breite und Höhe stehen bei ausreichendem Platz nebeneinander.
+Vorschauformat, Aktualisieren und Auto stehen unter Ansicht; die Zoomleiste
+bleibt direkt am Motiv. Auf schmalen Werkzeugspalten ersetzt eine Auswahl
+die einzeilige Reiterleiste. Speichern und
 Verwerfen erhalten links einen eigenen, dauerhaft erreichbaren Bereich
 und verdecken die Vorschau nicht. Erklärungstexte sind über **ⓘ** per Maus,
 Tastatur oder Antippen erreichbar; **Escape** schließt die Erklärung.

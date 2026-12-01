@@ -843,9 +843,9 @@ const showTab = async (page, name) => {
     }
     return;
   }
-  const tab = page.locator('.an-cms-tabbar').getByRole('button', { name, exact: true });
-  await tab.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
-  if (await tab.isVisible()) await tab.click();
+  const key = { Element: 'element', Elemente: 'element', Artikel: 'element', Vorlage: 'design',
+    Look: 'design', Vorlagen: 'presets', Marker: 'element', Ansicht: 'view' }[name];
+  await root.locator('[data-cms-tab="' + key + '"]').click();
 };
 /* F73 Motiv zuerst am Telefon: das Eigenschaften-Blatt steht im Peek (nur Kopf); Tests, die Felder darin
    bedienen, ziehen es zuerst auf Halb. */
@@ -1337,19 +1337,13 @@ test('TC-F66-10 TC-F83-04: Preisschild ist in jeder Aktionsgestaltung ohne Modal
     const root = page.locator('#an-root');
     for (const target of ['sheet', 'single']) {
       await setTarget(page, target);
-      let reachable = false;
-      for (const tab of ['Element', 'Artikel', 'Vorlage', 'Marker', 'Ansicht']) {
-        await showTab(page, tab);
-        const entry = root.locator('[data-object-properties=price]:visible').first();
-        if (!(await entry.count())) continue;
-        await expect(entry, kind + '/' + target + '/' + tab).toBeEnabled();
-        await entry.click();
-        await expect(root.locator('.an-price-panel')).toBeVisible();
-        await expect(root.locator('.an-price-panel [data-cms-config$="_tagPreset"]:visible,.an-price-panel [data-style=price_preset]:visible')).toHaveCount(1);
-        await expect(root.locator('dialog[open]')).toHaveCount(0);
-        reachable = true;
-      }
-      expect(reachable, kind + '/' + target).toBe(true);
+      await root.locator('[data-cms-tab=element]').click();
+      const list = root.locator('.an-preview-selection').first();
+      await list.evaluate(node => { node.open = true; });
+      await list.getByRole('button', { name: /Preis(?: · .+)? einstellen$/ }).first().click();
+      await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
+      await expect(root.locator('.an-object-inline [data-cms-config$="_tagPreset"]:visible,.an-object-inline [data-style=price_preset]:visible')).toHaveCount(1);
+      await expect(root.locator('dialog[open]')).toHaveCount(0);
     }
     await root.locator('#an-overview').click();
   }
@@ -1366,12 +1360,14 @@ test('TC-F66-11: Eigene Vorlage laesst sich im Aktionseditor waehlen und ersetzt
   await openPreview(page, 'weekly', 2);
   const root = page.locator('#an-root');
   const picker = root.locator('[data-action-preset]');
+  await showTab(page, 'Vorlagen');
   await expect(picker).toBeVisible();
   await workspaceView(root.locator('.an-cms-workspace'), 'inputs');
   await showTab(page, 'Vorlage');
   const color = root.locator('[data-cms-config=plakat_decoBgColor]');
   const before = await color.inputValue();
   expect(before).not.toBe('#123456');
+  await showTab(page, 'Vorlagen');
   await picker.selectOption({ label: 'Mein Test' });
   await page.getByRole('dialog').last().getByRole('button', { name: 'Vorlage laden', exact: true }).click();
   await expect(color).toHaveValue('#123456');
@@ -1693,6 +1689,50 @@ test('TC-F19-04: Original-Wochenvorschau mit Seitenleiste und frei ziehbarem Dre
 });
 
 const SURFACES = [['angebote', '/angebote.html'], ['kiosk', '/kiosk.html'], ['cms', '/cms.html?tab=ang']];
+for (const kind of ['weekly', 'drinks']) {
+  test('TC-DR-F3-03: Angebote verwendet dieselbe kompakte Gestaltung - ' + kind, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, kind, 1);
+    const root = page.locator('#an-root');
+    const phone = page.viewportSize().width < 640;
+    if (!phone) {
+      await expect(root.locator('[data-cms-tab]:not([hidden])')).toHaveText(['Look', 'Vorlagen', 'Elemente', 'Ansicht']);
+      await root.locator('[data-cms-tab=design]').click();
+      await expect(root.locator('[data-action-fields=look]')).toBeVisible();
+      await expect(root.locator('[data-action-fields=elements]')).toBeHidden();
+      await root.locator('[data-cms-tab=presets]').click();
+      await expect(root.locator('[data-task-panel=presets]')).toBeVisible();
+      await root.locator('[data-cms-tab=element]').click();
+      await expect(root.locator('[data-action-fields=look]')).toBeHidden();
+    } else {
+      await root.locator('[data-sheet-cycle]').click();
+    }
+    const list = root.locator('.an-preview-selection').first();
+    await list.evaluate(node => { node.open = true; });
+    const first = list.locator('[data-preview-properties-for]').first();
+    await expect(first).toBeVisible();
+    await first.click();
+    await expect(root.locator('.an-object-inline')).toBeVisible();
+    await expect(root.locator('.an-price-panel')).toBeHidden();
+    const overflow = await root.locator('.an-object-grid,.an-task-fields,.an-direct-tools,.an-element-dimensions,.an-action-footer').evaluateAll(nodes =>
+      nodes.filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1)
+        .map(node => ({ class: node.className, width: node.clientWidth, content: node.scrollWidth })));
+    expect(overflow).toEqual([]);
+    await expect(root.locator(phone ? '[data-motiv-save]' : '#an-save')).toBeInViewport({ ratio: .99 });
+    await page.screenshot({ path: test.info().outputPath(kind + '-eigenschaften.png') });
+    await root.locator('[data-object-inline-close]').click();
+    const article = root.locator('#an-cms-article details').first();
+    if (!phone && await article.count()) {
+      await expect(article).toBeVisible();
+      await article.evaluate(node => { node.open = true; });
+      await expect(article.locator('[data-cms-article=name]')).toHaveValue(kind === 'weekly' ? 'Original 1' : /.+/);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: test.info().outputPath(kind + '-elemente.png') });
+    expect(state.errors).toEqual([]);
+  });
+}
 async function openSurface(page, path) {
   await page.goto(BASE + path);
   if (path.startsWith('/kiosk')) await page.evaluate(() => window.K.switchTab('angebote'));

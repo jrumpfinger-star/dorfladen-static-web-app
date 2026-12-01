@@ -76,8 +76,15 @@ async function offlineCms(page, visualContent = false) {
 }
 async function tool(root, name, index) {
   const select = root.locator('.an-designer-tool-select');
-  if (await select.isVisible()) await select.selectOption(String(index));
-  else await root.getByRole('tab', { name, exact: true }).click();
+  const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
+  const key = objectNavigation ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][index] : String(index);
+  const caption = objectNavigation ? { look: 'Look', elements: 'Elemente', presets: 'Vorlagen', view: 'Ansicht' }[key] : name;
+  if (await select.isVisible()) await select.selectOption(key);
+  else await root.getByRole('tab', { name: caption, exact: true }).click();
+}
+async function selectEntry(root, id) {
+  const entry = root.locator('[data-preview-check="' + id + '"]');
+  await entry.check();
 }
 async function area(page, top, sub, selector) {
   await page.evaluate(({ top, sub }) => {
@@ -93,10 +100,115 @@ async function pricePanel(root) {
     await ansicht.selectOption('split');
   }
   await tool(root, 'Weitere Gestaltung', 3);
+  if (await root.locator('[data-workspace-panel]').count()) {
+    await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
+    return root.locator('.an-object-inline');
+  }
   const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
   await expect(panel).toBeVisible();
   for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
   return panel;
+}
+
+for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
+  ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
+  ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']]) {
+  test('TC-DR-F1-01/02 F2-01 F3-01: vier kompakte Reiter und vollstaendige Elemente - ' + section, async ({ page }) => {
+    const state = await offlineCms(page, true);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    async function tab(key) {
+      const select = root.locator('.an-designer-tool-select');
+      if (await select.isVisible()) await select.selectOption(key);
+      else await root.locator('[data-designer-key=' + key + ']').click();
+      await expect(root.locator('[data-workspace-panel=' + key + ']')).toBeVisible();
+    }
+    await expect(root.locator('[data-designer-tab]')).toHaveText(['Look', 'Vorlagen', 'Elemente', 'Ansicht']);
+    await tab('view');
+    await expect(root.locator('[data-workspace-panel=view] .an-preview-options')).toBeAttached();
+    await tab('presets');
+    await expect(root.locator('[data-action=cfgPresetSave],[data-preset-add]')).toBeVisible();
+    await tab('elements');
+    const entries = root.locator('[data-preview-properties-for]');
+    await expect(entries.first()).toBeVisible();
+    const ids = await root.locator('[data-preview-element] option').evaluateAll(nodes => nodes.map(n => n.value).filter(Boolean));
+    expect(await entries.evaluateAll(nodes => nodes.map(n => n.dataset.previewPropertiesFor))).toEqual(ids);
+    await expect(root.locator('[data-preview-element]')).toBeHidden();
+    const imageButton = root.getByRole('button', { name: /(?:Produktbild|Bild)(?: · 1)? einstellen/, exact: true }).first();
+    await imageButton.click();
+    await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
+    const transform = root.locator('[data-preview-transform=left]');
+    const transformBox = await transform.boundingBox();
+    expect(transformBox.width).toBeLessThanOrEqual(80);
+    const touch = await page.evaluate(() => matchMedia('(pointer:coarse)').matches || innerWidth < 600);
+    expect(transformBox.height).toBe(touch ? 44 : 32);
+    await root.locator('[data-object-inline-close]').click();
+    const widths = root.locator('input[data-preview-width]');
+    if (await widths.isVisible()) {
+      const height = root.locator('[data-preview-height]');
+      if (await height.isVisible()) {
+        const w = await widths.boundingBox(), h = await height.boundingBox();
+        const toolsWidth = await root.locator('.an-designer-settings').evaluate(node => node.clientWidth);
+        if (toolsWidth >= 350) expect(Math.abs(w.y - h.y)).toBeLessThan(3);
+      }
+    }
+    await page.screenshot({ path: test.info().outputPath(section + '-kompakt.png') });
+    const price = root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first();
+    await price.click();
+    const frame = root.locator('.an-object-inline[data-object-group=price]');
+    await expect(frame).toBeVisible();
+    await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
+    await price.click();
+    await expect(frame).toBeVisible();
+    await expect(frame.locator('.an-object-inline-head')).toBeInViewport({ ratio: .99 });
+    const space = await root.evaluate(node => {
+      const workspace = node.querySelector('.an-split'), picture = workspace.querySelector('.an-split-picture').getBoundingClientRect();
+      const box = workspace.getBoundingClientRect(), mobile = workspace.classList.contains('an-split-mobile');
+      const grid = node.querySelector('.an-object-grid').getBoundingClientRect(), body = node.querySelector('.an-designer-body').getBoundingClientRect();
+      return { share: mobile ? picture.height / box.height : picture.width / box.width,
+        visibleFields: Math.max(0, Math.min(grid.bottom, body.bottom) - Math.max(grid.top, body.top)) };
+    });
+    expect(space.share).toBeGreaterThanOrEqual(.35);
+    expect(space.share).toBeLessThanOrEqual(.45);
+    expect(space.visibleFields).toBeGreaterThanOrEqual(80);
+    const overlaps = await frame.locator('input,select').evaluateAll(nodes => {
+      const controls = nodes.filter(n => n.checkVisibility()).map(n => ({ key: n.dataset.style || n.id, box: n.getBoundingClientRect() }));
+      return controls.flatMap((a, i) => controls.slice(i + 1).filter(b =>
+        Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 1 &&
+        Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1).map(b => [a.key, b.key]));
+    });
+    expect(overlaps).toEqual([]);
+    await root.getByRole('button', { name: /^Stattpreis(?: · 1)? einstellen$/ }).first().click();
+    await expect(root.locator('.an-object-inline[data-object-group=old]')).toBeVisible();
+    await price.click();
+    await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
+    const overflow = await root.locator('.an-object-grid,.an-designer-body,.an-direct-tools,.an-element-dimensions').evaluateAll(nodes =>
+      nodes.filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1)
+        .map(node => ({ class: node.className, width: node.clientWidth, content: node.scrollWidth })));
+    expect(overflow).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath(section + '-preis.png') });
+    await root.locator('[data-object-inline-close]').click();
+    const inventory = await root.evaluate(node => window.AngeboteDesign.fieldInventory(node.matches('[data-designer]') ? node : node.querySelector('[data-designer]')));
+    expect(inventory.missing).toEqual([]);
+    await tab('look');
+    const geometry = await root.evaluate(node => {
+      const tabs = node.querySelector('.an-designer-tabs'), boxes = [...tabs.children].map(n => n.getBoundingClientRect());
+      return { overflow: document.documentElement.scrollWidth - innerWidth, visible: !!tabs.getClientRects().length, tops: boxes.map(b => b.top) };
+    });
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    if (geometry.visible) {
+      expect(new Set(geometry.tops).size).toBe(1);
+      const look = root.locator('[data-designer-key=look]');
+      await look.focus(); await look.press('ArrowRight');
+      await expect(root.locator('[data-designer-key=presets]')).toBeFocused();
+      await root.locator('[data-designer-key=presets]').press('End');
+      await expect(root.locator('[data-workspace-panel=view]')).toBeVisible();
+      await root.locator('[data-designer-key=view]').press('Home');
+      await expect(look).toBeFocused();
+    }
+    await page.screenshot({ path: test.info().outputPath(section + '-navigation.png') });
+    expect(state.writes).toEqual([]);
+    expect(state.errors).toEqual([]);
+  });
 }
 
 for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single']]) {
@@ -115,7 +227,7 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
       return { fraction: mobile ? picture.height / innerHeight : picture.width / workspace.width,
         bottom: picture.bottom, height: innerHeight, overflow: node.scrollWidth - node.clientWidth };
     });
-    expect(geometry.fraction).toBeGreaterThanOrEqual(.5);
+    expect(geometry.fraction).toBeGreaterThanOrEqual(.35);
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.height + 1);
     expect(geometry.overflow).toBeLessThanOrEqual(1);
     const ids = await panel.locator('[data-style]').evaluateAll(nodes => nodes.map(node => node.dataset.style));
@@ -123,6 +235,8 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     expect(state.writes).toEqual([]);
     const pixels = () => root.locator('[data-design-preview] canvas').first().evaluate(node => node.toDataURL());
     async function change(key, value) {
+      const old = /old_price|price_strike/.test(key);
+      await root.getByRole('button', { name: old ? /^Stattpreis(?: · 1)? einstellen$/ : /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
       const input = panel.locator('[data-style="' + key + '"]'), before = await pixels();
       await input.focus();
       if (await input.evaluate(node => node.tagName === 'SELECT')) await input.selectOption(value);
@@ -165,9 +279,10 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     await page.reload();
     root = await area(page, 'cfg-plakat', section, selector);
     const reloaded = await pricePanel(root);
+    await expect(reloaded.locator('[data-style=price_background]')).toHaveValue('#e7bb44');
+    await root.getByRole('button', { name: /^Stattpreis(?: · 1)? einstellen$/ }).first().click();
     await expect(reloaded.locator('[data-style=old_price_font]')).toHaveValue('Georgia');
     await expect(reloaded.locator('[data-style=old_price_size]')).toHaveValue('70');
-    await expect(reloaded.locator('[data-style=price_background]')).toHaveValue('#e7bb44');
     expect(state.errors).toEqual([]);
   });
 }
@@ -767,7 +882,7 @@ test('TC-F44: phone preview handles compensate cumulative scaling without shrink
   for (const kind of ['plakat', 'flyer']) {
     const root = await area(page, 'cfg-plakat', 'sec-' + kind, '#cfg-sec-' + kind);
     await tool(root, 'Werkzeuge', 5);
-    await root.locator('[data-preview-element]').selectOption('img');
+    await selectEntry(root, 'img');
     const canvas = root.locator('.an-designer-preview canvas:visible');
     const before = await canvas.evaluate((node) => node._elMeta.find((entry) => entry.ovKey === 'img').w);
     await root.locator('[data-preview-transform=larger]').click();
@@ -934,7 +1049,8 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
         mobile: innerWidth < 600, motif: motif.height >= 110 && motif.bottom <= innerHeight,
       };
     });
-    if (metrics.wide) expect([metrics.tabs,metrics.columns,metrics.rows], slug).toEqual([true,3,2]);
+    if (metrics.wide) expect([metrics.tabs,metrics.columns,metrics.rows], slug).toEqual(
+      ['plakat', 'flyer', 'drinks'].includes(slug) ? [true,4,1] : [true,3,2]);
     if (metrics.palette) expect(metrics.palette, slug).toBe(2);
     expect(metrics.saveCompact, slug).toBe(true);
     if (metrics.mobile) expect(metrics.motif, slug).toBe(true);
@@ -961,6 +1077,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
       await tool(root, 'Weitere Gestaltung', 3);
+      await root.getByRole('button', { name: /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/ }).first().click();
       const select = root.locator('select[data-style=marker_type],select[id$=-savingsMarkerType]');
       const original = await select.inputValue();
       const picker = root.locator('.an-marker-picker:has([data-marker-choice=badge])');
@@ -1032,7 +1149,7 @@ for (const [section, selector] of [
     }
     async function drag(id) {
       await tool(root, 'Werkzeuge', 5);
-      await picker.selectOption(id);
+      await selectEntry(root, id);
       if (page.viewportSize().width < 600) await setView('picture');
       const handle = root.locator('[data-preview-resize]');
       await handle.click({ trial: true });
@@ -1058,7 +1175,7 @@ for (const [section, selector] of [
     await expect.poll(async () => (await geometry(imageId)).w).toBeCloseTo(imageAfter.w, 3);
     const priceId = await picker.locator('option').evaluateAll(options => options.find(o => /:price:/.test(o.value)).value);
     const priceBefore = await geometry(priceId);
-    await picker.selectOption(priceId);
+    await selectEntry(root, priceId);
     const widthInput = root.getByRole('spinbutton', { name: 'Elementbreite (%)', exact: true });
     await widthInput.fill('80'); await widthInput.dispatchEvent('change');
     await expect.poll(async () => (await geometry(priceId)).w).toBeCloseTo(priceBefore.w * .8, 3);
@@ -1085,7 +1202,7 @@ for (const [section, selector] of [
     await tool(root, 'Werkzeuge', 5);
     const picker = root.locator('[data-preview-element]');
     const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
-    await picker.selectOption(nameId);
+    await selectEntry(root, nameId);
     const view = root.locator('.an-workspace-choices select');
     if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
     await view.selectOption('picture');
@@ -1122,7 +1239,7 @@ for (const [section, selector] of [
     const picker = root.locator('[data-preview-element]');
     const ids = await picker.locator('option').evaluateAll(options =>
       ['name', 'image', 'price'].map(type => options.find(o => o.value.includes(':' + type + ':')).value));
-    await picker.selectOption(ids[0]);
+    await selectEntry(root, ids[0]);
     await tool(root, 'Werkzeuge', 5);
     await root.locator('[data-preview-transform=right]').click();
     const view = root.locator('.an-workspace-choices select');
@@ -1246,10 +1363,7 @@ for (const [section, selector] of [
       canvas._offerElements.find(entry => entry.type === type).id));
     for (let index = 0; index < ids.length; index++) {
       await root.locator('[data-preview-select="' + ids[index] + '"]').click();
-      /* Klick öffnet die Eigenschaften des Elements: Text → Feinabstimmung, Bild → Werkzeuge,
-         Preisschild → eigener Rahmen „Preisschild einstellen“. */
-      await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText(
-        index === 0 ? 'Feinabstimmung' : 'Werkzeuge');
+      await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText('Elemente');
       if (index === 0) {
         await expect(root.locator('[data-style=font]')).toBeVisible();
         await expect(root.locator('[data-style=name_size]')).toBeVisible();
@@ -1272,7 +1386,7 @@ test('TC-F78-01: Textfeldgriff aendert die Breite; Zahl, Historie und Standard b
   };
   await setView('split');
   await tool(root, 'Werkzeuge', 5);
-  await root.locator('[data-preview-element]').selectOption('name');
+  await selectEntry(root, 'name');
   if (page.viewportSize().width < 600) await setView('picture');
   const canvas = root.locator('[data-cfg-inline=plakat] canvas');
   const meta = () => canvas.evaluate(node => node._elMeta.find(entry => entry.ovKey === 'name'));
@@ -1340,7 +1454,7 @@ test('TC-F78-01: Textfeldgriff aendert die Breite; Zahl, Historie und Standard b
   await page.reload();
   root = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');
   await tool(root, 'Werkzeuge', 5);
-  await root.locator('[data-preview-element]').selectOption('name');
+  await selectEntry(root, 'name');
   await expect.poll(async () => (await meta()).w).toBeCloseTo(before.w * 1.4, 3);
   await tool(root, 'Werkzeuge', 5);
   await expect(root.getByRole('spinbutton', { name: 'Textfeldbreite (%)', exact: true })).toHaveValue('140');

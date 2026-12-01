@@ -572,8 +572,8 @@
     cmsNarrow = narrow;
   }
   function cmsTabs() {
-    var tabs = [['element', 'Element'], ['article', 'Artikel'], ['design', 'Vorlage']]
-      .concat(weeklyTarget() ? [['marker', 'Marker']] : []).concat([['view', 'Ansicht'], ['output', 'Ausgabe']]);
+    var tabs = [['design', 'Look'], ['presets', 'Vorlagen'], ['element', 'Elemente'], ['view', 'Ansicht'], ['output', 'Ausgabe']];
+    if (cmsTab === 'article' || cmsTab === 'marker') cmsTab = 'element';
     /* F73: Am Telefon gibt es in der Gestaltung keine Reiter; alle Bereiche stehen gleichzeitig im Blatt. */
     var phone = !!cmsAction && root.classList.contains('an-cms-phone');
     root.classList.toggle('an-phone-design', phone && cmsTab !== 'output');
@@ -583,19 +583,27 @@
     var wanted = tabs.map(function (tab) { return tab[0]; }).join();
     if (cmsTabbar.dataset.tabs !== wanted) {
       cmsTabbar.dataset.tabs = wanted;
-      cmsTabbar.innerHTML = tabs.map(function (tab) { return '<button type="button" data-cms-tab="' + tab[0] + '"' + (tab[0] === 'output' ? ' hidden' : '') + '>' + tab[1] + '</button>'; }).join('');
+      cmsTabbar.innerHTML = tabs.map(function (tab) { return '<button type="button" role="tab" data-cms-tab="' + tab[0] + '"' + (tab[0] === 'output' ? ' hidden' : '') + '>' + tab[1] + '</button>'; }).join('');
     }
-    cmsTabbar.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.cmsTab === cmsTab)); });
+    cmsTabbar.querySelectorAll('button').forEach(function (button) {
+      var active = button.dataset.cmsTab === cmsTab;
+      button.setAttribute('aria-pressed', String(active)); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
+    });
     var workspaceNode = root.querySelector('.an-cms-workspace');
     workspaceNode.dataset.anTab = unified ? 'phone' : cmsTab;
     if (workspaceNode._splitView) workspaceNode._splitView.resize();
     root.querySelectorAll('[data-task-panel]').forEach(function (panel) {
       panel.hidden = unified ? panel.dataset.taskPanel === 'output' : panel.dataset.taskPanel !== cmsTab;
     });
-    $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab === 'view') || cmsTab === 'output';
-    cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'marker';
+    $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab !== 'element') || cmsTab === 'output';
+    cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'element';
+    root.querySelectorAll('[data-action-fields]').forEach(function (panel) {
+      panel.hidden = !unified && (panel.dataset.actionFields === 'look' ? cmsTab !== 'design' : cmsTab !== 'element');
+    });
+    var selectionHost = $('an-selection-host');
+    if (selectionHost) selectionHost.hidden = !unified && cmsTab !== 'element';
     var article = $('an-cms-article');
-    if (article) article.hidden = !unified && cmsTab !== 'article';
+    if (article) article.hidden = !unified && cmsTab !== 'element';
     var markerToggle = root.querySelector('[data-group=marker]');
     if (markerToggle) markerToggle.hidden = !weeklyTarget();
     var outputBar = root.querySelector('.an-output-bar'), itemPicker = $('an-design-item-wrap');
@@ -778,6 +786,13 @@
     if (!actionSelection) {
       actionSelection = window.AngeboteVorschauEditor.mountSelection($('an-stage'), {
         mountTo: $('an-selection-host') || $('an-inspector'),
+        properties: function (id) {
+          selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id);
+          renderInspector(); overlay();
+          var element = selection(); if (!element || !root._objectProperties) return;
+          var group = ['image', 'logo'].includes(element.type) ? 'image' : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+          root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+        },
         choose: function (id, checked) {
           if (busy || outputMode()) return;
           if (checked) { actionSelectedIds.add(id); selected = id; }
@@ -1064,6 +1079,7 @@
     if (cmsObserver) { cmsObserver.disconnect(); cmsObserver = null; }
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
     root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
+    delete root.dataset.actionNavigation;
     cmsPanel = null; cmsTabbar = null;     cmsNarrow = null; phoneSheetOpen = false; phoneSheetRest = 'peek';
   }
   async function closeCmsPreview(returnToOverview) {
@@ -1142,7 +1158,7 @@
         var element = selection(); if (!element) return;
         var group = element.type === 'image' || element.type === 'logo' ? 'image'
           : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-        if (root._objectProperties) root._objectProperties.open(group);
+        if (root._objectProperties) root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
       }
     });
     var stufe = $('an-stage');
@@ -1182,6 +1198,15 @@
     actions.before(issues);
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
+      open: function () {
+        if (cmsPanel && cmsTabbar) {
+          cmsTab = 'element'; cmsTabs();
+          var workspace = root.querySelector('.an-cms-workspace');
+          workspace.classList.add('an-g-style');
+          var bar = root.querySelector('.an-motiv-bar');
+          if (root.classList.contains('an-cms-phone') && bar && bar._motivSetOpen) bar._motivSetOpen(true);
+        }
+      },
       canvas: function () { return $('an-stage-canvas'); },
       reveal: function () { placeDock(true); },
       priceReveal: function () {
@@ -1259,6 +1284,7 @@
   }
   function cmsPreviewTools() {
     root.classList.add('an-cms-preview');
+    root.dataset.actionNavigation = 'objects';
     var title = root.querySelector('.an-head');
     root.querySelector('.an-toolbar').prepend(title);
     $('an-state').textContent = M.savedState(data, dirty);
@@ -1295,6 +1321,15 @@
     cmsPanel.setAttribute('aria-label', 'Vorlage und Gestaltung');
     cmsPanel.appendChild($('an-design-options'));
     cmsTabbar = document.createElement('nav'); cmsTabbar.className = 'an-tabs an-cms-tabbar an-task-tabs'; cmsTabbar.setAttribute('aria-label', 'Gestaltungsbereich');
+    cmsTabbar.setAttribute('role', 'tablist');
+    cmsTabbar.onkeydown = function (event) {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      var tabs = Array.from(cmsTabbar.querySelectorAll('button:not([hidden])')), index = tabs.indexOf(event.target);
+      if (index < 0) return;
+      event.preventDefault();
+      var next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      tabs[next].click(); tabs[next].focus();
+    };
     cmsTabbar.onclick = function (event) {
       var button = event.target.closest('[data-cms-tab]'); if (!button) return;
       cmsTab = button.dataset.cmsTab; renderInspector(); preview().catch(M.error);
@@ -1324,6 +1359,13 @@
     sideColumn.append(context, cmsTabbar, fields);
     if (!weeklyTarget()) $('an-inspector').before(article);
     finishTaskFrame(workspace, sideColumn, canvasColumn, view);
+    var presets = document.createElement('section'); presets.dataset.taskPanel = 'presets';
+    var presetLabel = document.createElement('label'); presetLabel.className = 'an-field';
+    var presetCaption = document.createElement('span'); presetCaption.textContent = 'Eigene Vorlage laden';
+    presetLabel.append(presetCaption, root.querySelector('[data-action-preset]'));
+    presets.appendChild(presetLabel); fields.appendChild(presets);
+    var presetNote = document.createElement('p'); presetNote.className = 'an-muted'; presetNote.dataset.actionPresetNote = '';
+    presets.appendChild(presetNote);
     createOutputControls(canvasColumn);
     phoneMotifBar(workspace, sideColumn);
     workspace.addEventListener('change', function (event) {
@@ -1531,6 +1573,9 @@
     head.querySelector('.an-sheet-tools').onclick = function (event) {
       var chip = event.target.closest('[data-sheet-chip]'); if (!chip) return;
       var key = chip.dataset.sheetChip;
+      if (key === 'marker' && root.dataset.actionNavigation === 'objects') {
+        root._objectProperties.open('price', chip, 'marker'); return;
+      }
       if (key === 'text' || key === 'price' || key === 'image') {
         root._objectProperties.open(key, chip); return;
       }
@@ -1541,6 +1586,9 @@
     };
     sideColumn.addEventListener('click', function (event) {
       var button = event.target.closest('.an-g-toggle'); if (!button) return;
+      if (button.dataset.group === 'marker' && root.dataset.actionNavigation === 'objects') {
+        root._objectProperties.open('price', button, 'marker'); return;
+      }
       var open = !workspace.classList.contains('an-g-' + button.dataset.group);
       setGroup(button.dataset.group, open);
       if (open) requestAnimationFrame(function () { button.scrollIntoView({ block: 'nearest' }); });
@@ -2024,6 +2072,8 @@
     var usable = !!data && !!data.layout.cms && !M.isScaleTarget(designTarget);
     var presetKind = designTarget === 'single' ? 'flyer' : 'plakat', key = usable + ':' + presetKind;
     if (picker.dataset.key === key && presetCache) return;
+    var note = root.querySelector('[data-action-preset-note]');
+    if (note) note.textContent = usable ? '' : 'Eigene Vorlagen für dieses Ausgabeziel werden in den Designstandards verwaltet.';
     picker.hidden = !usable; if (!usable) { picker.dataset.key = key; return; }
     if (!presetCache) { try { var result = await M.request('/api/cms-config'); presetCache = result.data && result.data.design_presets || {}; } catch (error) { presetCache = {}; } }
     var list = presetCache[presetKind] || [];
@@ -2032,6 +2082,7 @@
       return '<option value="' + index + '">' + M.esc(entry.name) + '</option>';
     }).join('');
     picker.hidden = !list.length;
+    if (note) note.textContent = list.length ? '' : 'Noch keine eigenen Vorlagen für dieses Ausgabeziel gespeichert.';
   }
   async function loadOwnPreset(picker) {
     var list = presetCache && presetCache[designTarget === 'single' ? 'flyer' : 'plakat'] || [], entry = list[Number(picker.value)];
@@ -2118,17 +2169,18 @@
         preview().catch(M.error); return;
       }
       if (b.dataset.layoutTarget) {
+        var objectPanel = root.querySelector('.an-object-inline:not([hidden])');
+        var objectGroup = objectPanel && objectPanel.dataset.objectGroup;
+        if (root._objectProperties) root._objectProperties.close(false);
         designTarget = b.dataset.layoutTarget;
         if (!data.items.some(function (item) { return item.id === designItemId; })) designItemId = data.items[0] ? data.items[0].id : '';
-        if (root.querySelector('.an-object-dialog[open],.an-object-inline:not([hidden])')) {
-          root.querySelectorAll('[data-cms-config]').forEach(function (control) {
-            var value = cfg[control.dataset.cmsConfig];
-            if (value != null) control.value = value;
-          });
-        } else {
-          $('an-style-controls').innerHTML = D.controls(controlLayout()); D.expandGroups($('an-style-controls'));
-        }
-        selected = ''; previewMode = 'paper'; renderInspector(); preview().catch(M.error); return;
+        $('an-style-controls').innerHTML = D.controls(controlLayout()); D.expandGroups($('an-style-controls'));
+        selected = ''; previewMode = 'paper'; renderInspector();
+        try {
+          await preview();
+          if (objectGroup) root._objectProperties.open(objectGroup);
+        } catch (error) { M.error(error); }
+        return;
       }
       if (b.dataset.editItem) { openItemDialog(b.dataset.editItem); return; }
       if (b.dataset.cmsPalette) {
