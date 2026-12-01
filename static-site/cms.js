@@ -2361,6 +2361,10 @@
           changes.end();
         },
         select:function(element){root._designerUi.select(element.ovKey==='name'?2:root.querySelectorAll('[data-designer-tab]').length-1);},
+        properties:function(element){
+          var group=element.ovKey==='img'?'image':element.ovKey==='name'?'text':'price';
+          if(root._objectProperties)root._objectProperties.open(group);
+        },
         change:function(element,delta){
           var prefix=element.ovKey,values=_cfgInline[target];
           values[prefix+'Dx']=Math.max(-1000,Math.min(1000,(values[prefix+'Dx']||0)+(delta.dx||0)));

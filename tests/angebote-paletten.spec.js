@@ -1474,3 +1474,18 @@ test('TC-AEA-F2-02: Design-Bereich teilt Werkzeuge und Vorschau standardmaessig 
   const share = mobile ? picture.height / (tools.height + picture.height) : picture.width / (tools.width + picture.width);
   expect(share).toBeGreaterThan(.36); expect(share).toBeLessThanOrEqual(mobile ? .401 : Math.max(.401, 262 / (tools.width + picture.width)));
 });
+
+for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer']]) {
+  test('TC-F78-08: Klick aufs Motiv öffnet die Eigenschaften im ' + section, async ({ page }) => {
+    const state = await offlineCms(page, true);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    const click = (id) => root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first().click({ force: true });
+    await click('name');
+    await expect(root.locator('.an-object-inline[data-object-group=text]')).toBeVisible();
+    await click('img');
+    await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
+    await click('price');
+    await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+    expect(state.errors).toEqual([]);
+  });
+}
