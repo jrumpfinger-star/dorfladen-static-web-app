@@ -3130,7 +3130,7 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     await expect(preview.locator('h2,.an-note,select,.an-direct-tools,.an-designer-save,[data-action]')).toHaveCount(0);
     await expect(preview.locator('.an-selected,.an-resize-handle,.an-rotate-handle')).toHaveCount(0);
     await expect(root.locator('.an-designer-save button:visible')).toHaveCount(4 + await root.locator('[data-workspace-views]:visible').count());
-    await expect(root.locator('[data-picture-zoom]')).toHaveValue('fit');
+    const fitScale = await preview.locator('.an-zoombar output').textContent();
     await expect.poll(() => preview.evaluate((node) => {
       const frame = node.querySelector('.an-designer-frame').getBoundingClientRect(), r = node.getBoundingClientRect();
       return frame.width > 0 && frame.height > 0 && frame.top >= r.top && frame.bottom <= r.bottom + 1
@@ -3158,18 +3158,18 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     expect((await header.boundingBox()).y).toBe(before.y);
     expect((await preview.boundingBox()).y).toBe(p.y);
     await designerTool(root, 'tools');
-    await root.locator('[data-picture-zoom]').selectOption('2');
+    for (let i = 0; i < 6; i++) await preview.locator('[data-zoom-in]').click();
     expect(await preview.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
     const documentScroll = await page.evaluate(() => document.scrollingElement.scrollTop);
     await preview.hover({ position: { x: 25, y: 25 } }); await page.mouse.wheel(0, 200);
     await expect.poll(() => preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(documentScroll);
-    await root.locator('[data-picture-fit]').click();
-    await expect(root.locator('[data-picture-zoom]')).toHaveValue('fit');
+    await preview.locator('[data-zoom-fit]').click();
+    await expect(preview.locator('.an-zoombar output')).toHaveText(fitScale);
     if (kind === 'drinks') {
-      await root.locator('[data-picture-fullscreen]').click();
+      await root.locator('[data-workspace-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-      await root.locator('[data-picture-fullscreen]').click();
+      await root.locator('[data-workspace-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     }
     await noOverflow(page, '#cms-panel-cfg');
@@ -4386,7 +4386,7 @@ test('TC-F40-01/02: HP-Designer mit echter bebilderter Vorschau, kompakten Reite
   else expect(s.x + s.width).toBeLessThanOrEqual(p.x + 1);
   await expect(preview).toHaveCSS('overflow-y', 'auto');
   await designerTool(root, 'tools');
-  await root.locator('[data-picture-zoom]').selectOption('2');
+  for (let i = 0; i < 6; i++) await preview.locator('[data-zoom-in]').click();
   await preview.scrollIntoViewIfNeeded();
   const documentScroll = await page.evaluate(() => document.scrollingElement.scrollTop);
   await preview.hover({ position: { x: 30, y: 80 } }); await page.mouse.wheel(0, 250);

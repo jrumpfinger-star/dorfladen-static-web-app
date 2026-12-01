@@ -1479,7 +1479,12 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
   test('TC-F78-08: Klick aufs Motiv öffnet die Eigenschaften im ' + section, async ({ page }) => {
     const state = await offlineCms(page, true);
     const root = await area(page, 'cfg-plakat', section, selector);
-    const click = (id) => root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first().click({ force: true });
+    /* Menschliche Klickdauer: zwischen Drücken und Loslassen baut die Vorschau ihre Ebene neu auf. */
+    const click = async (id) => {
+      const box = await root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first().boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down(); await page.waitForTimeout(250); await page.mouse.up();
+    };
     await click('name');
     await expect(root.locator('.an-object-inline[data-object-group=text]')).toBeVisible();
     await click('img');

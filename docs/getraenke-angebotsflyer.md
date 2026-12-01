@@ -224,8 +224,9 @@ mindestens 44 px groß.
 Die Live-Vorschau zeigt zunächst ausschließlich die Ausgabe. Erst nach
 Elementauswahl erscheinen die zugehörigen Bearbeitungsanfasser.
 Format, Elementauswahl und Bildwerkzeuge stehen links.
-**Einpassen** zeigt zunächst das ganze Motiv; **Vorschaugröße** vergrößert
-es, **Vollbild** nutzt den Bildschirm mit weiterhin erreichbaren Werkzeugen.
+**Einpassen** zeigt zunächst das ganze Motiv; die Zoomleiste über der Vorschau
+(− / + / Einpassen) vergrößert es, das Vollbild-Symbol oben rechts nutzt den
+Bildschirm mit weiterhin erreichbaren Werkzeugen.
 Nur bei vergrößerter Ausgabe wird die Bildfläche unabhängig gescrollt.
 Auf Desktop und Tablet scrollen Werkzeuge und Vorschau getrennt;
 auf dem Handy vermeidet die Eingabeansicht eine dauerhaft kleine Motivhälfte.

@@ -465,19 +465,28 @@ window.AngeboteVorschauEditor = (function () {
        Größe und Drehen starten nur an den Griffen – so ändert reines Berühren nie etwas. */
     stage.onclick = function (event) {
       if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
+      if (stage._pointerDone) { stage._pointerDone = false; return; }
       var hit = event.target.closest('[data-preview-select]');
-      if (!hit) return;
+      if (hit) activate(hit.dataset.previewSelect, event);
+    };
+    function activate(id, event) {
       var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
       var bewegt = stage._dragMoved;
-      var neu = hit.dataset.previewSelect !== chosen || options.multiSelect && !selectedIds.has(hit.dataset.previewSelect);
+      var neu = id !== chosen || options.multiSelect && !selectedIds.has(id);
       /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
-      if (neu || zusammengesetzt) { choose(hit.dataset.previewSelect, zusammengesetzt); overlaySoon(); }
+      if (neu || zusammengesetzt) { choose(id, zusammengesetzt); overlaySoon(); }
       stage._dragMoved = false;
       var entry = current(); if (entry && options.select) options.select(entry);
       /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
          nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
       if (!zusammengesetzt && !bewegt && entry && options.properties) options.properties(entry);
-    };
+    }
+    stage.addEventListener('pointerup', function (event) {
+      var id = stage._downSelect; stage._downSelect = null;
+      if (!id || event.button !== 0) return;
+      stage._pointerDone = true;
+      activate(id, event);
+    });
     /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
     stage.addEventListener('contextmenu', function (event) {
       var hit = event.target.closest('[data-preview-select]'); if (!hit || !menue) return;
@@ -507,10 +516,14 @@ window.AngeboteVorschauEditor = (function () {
     });
     stage.onpointerdown = function (event) {
       stage._dragMoved = false;
+      stage._downSelect = null; stage._pointerDone = false;
       var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move],[data-preview-width]');
       if (!hit || event.button !== 0) return;
       if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
+      /* Maus: Das Loslassen (pointerup) löst die Aktion aus, denn der Overlay-Aufbau ersetzt den
+         Button unterm Zeiger – ein click-Event käme dann bei normaler Klickdauer nicht mehr an. */
+      if (hit.hasAttribute('data-preview-select')) stage._downSelect = hit.dataset.previewSelect;
       /* Auswahl und Zieh-Start laufen hier; der Overlay-Aufbau wird auf den nächsten Frame
          verschoben (overlaySoon), damit der Button unterm Zeiger mousedown/mouseup/click
          übersteht — sonst öffnet der Klick keine Eigenschaften. */

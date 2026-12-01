@@ -1617,13 +1617,11 @@ window.AngeboteDesign = (function () {
       frame.className = 'an-designer-frame'; paper.className = 'an-designer-paper';
       while (preview.firstChild) paper.appendChild(preview.firstChild);
       frame.appendChild(paper); preview.appendChild(frame);
-      var toolbar = document.createElement('div'); toolbar.className = 'an-picture-controls';
-      toolbar.innerHTML = '<label class="an-field"><span>Vorschaugröße</span><select data-picture-zoom aria-label="Vorschaugröße">'
-        + '<option value="fit">Einpassen</option><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="0.75">75 %</option>'
+      /* Die Zoomstufe lebt in einer nicht eingebundenen Auswahl; bedient wird sie über die Zoomleiste. */
+      var zoom = document.createElement('select');
+      zoom.innerHTML = '<option value="fit">Einpassen</option><option value="0.25">25 %</option><option value="0.5">50 %</option><option value="0.75">75 %</option>'
         + '<option value="1">100 %</option><option value="1.25">125 %</option><option value="1.5">150 %</option><option value="2">200 %</option>'
-        + '<option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option></select></label>'
-        + '<div class="an-actions"><button type="button" data-picture-fit>Einpassen</button><button type="button" data-picture-fullscreen>Vollbild</button></div>';
-      var zoom = toolbar.querySelector('select');
+        + '<option value="2.5">250 %</option><option value="3">300 %</option><option value="4">400 %</option>';
       var zoombar = document.createElement('div'); zoombar.className = 'an-zoombar';
       zoombar.innerHTML = '<button type="button" data-zoom-out aria-label="Vorschau verkleinern" title="Verkleinern">&minus;</button>'
         + '<output aria-live="polite" aria-label="Aktuelle Vorschaugröße">100 %</output>'
@@ -1677,23 +1675,9 @@ window.AngeboteDesign = (function () {
         out.textContent = Math.round(scale * 100) + ' %';
       }
       zoom.onchange = function () { preview.scrollTop = 0; preview.scrollLeft = 0; size(); };
-      toolbar.querySelector('[data-picture-fit]').onclick = function () { zoom.value = 'fit'; zoom.onchange(); };
-      toolbar.querySelector('[data-picture-fullscreen]').onclick = async function () {
-        try {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          else {
-            var workspace = preview.closest('.an-task-editor,.an-designer-workspace,.cfg-split');
-            if (!workspace || !workspace.requestFullscreen) throw M.problem('Dieser Browser unterstützt keinen Vollbildmodus.');
-            await workspace.requestFullscreen();
-          }
-        } catch (error) {
-          M.error(error);
-        }
-      };
       var observer = new ResizeObserver(size); observer.observe(preview); observer.observe(paper);
-      preview._pictureView = { toolbar: toolbar, size: size, destroy: function () { observer.disconnect(); } };
+      preview._pictureView = { size: size, destroy: function () { observer.disconnect(); } };
     }
-    controls.appendChild(preview._pictureView.toolbar);
     preview.classList.add('an-preview', 'an-designer-preview');
     preview.tabIndex = 0; preview.setAttribute('aria-label', 'Live-Vorschau · unabhängig scrollen');
     return preview._pictureView;
@@ -1914,9 +1898,7 @@ window.AngeboteDesign = (function () {
     var enlargeButton = groups[0][0].querySelector('[data-action=previewOfferTpl]');
     if (enlargeButton) {
       var oldPosition = enlargeButton.parentElement;
-      enlargeButton.classList.add('an-family-enlarge');
-      enlargeButton.textContent = 'Originalvorschau vergrößern';
-      family.appendChild(enlargeButton);
+      enlargeButton.remove();
       if (!oldPosition.children.length) oldPosition.remove();
     }
     groups[0][0].appendChild(family);
