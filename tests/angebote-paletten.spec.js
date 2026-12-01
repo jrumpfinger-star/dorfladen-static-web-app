@@ -1247,14 +1247,14 @@ for (const [section, selector] of [
     for (let index = 0; index < ids.length; index++) {
       await root.locator('[data-preview-select="' + ids[index] + '"]').click();
       /* Klick öffnet die Eigenschaften des Elements: Text → Feinabstimmung, Bild → Werkzeuge,
-         Preisschild → das Preisschild-Panel in „Weitere Gestaltung“. */
+         Preisschild → eigener Rahmen „Preisschild einstellen“. */
       await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText(
-        index === 0 ? 'Feinabstimmung' : index === 2 ? 'Weitere Gestaltung' : 'Werkzeuge');
+        index === 0 ? 'Feinabstimmung' : 'Werkzeuge');
       if (index === 0) {
         await expect(root.locator('[data-style=font]')).toBeVisible();
         await expect(root.locator('[data-style=name_size]')).toBeVisible();
       }
-      else if (index === 2) await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+      else if (index === 2) await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
       else await expect(root.locator('[data-preview-transform=larger]')).toBeVisible();
     }
     expect(state.writes).toEqual([]);
@@ -1490,15 +1490,18 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await click('img');
     await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
     await click('price');
-    await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+    await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
     for (const id of ['name', 'discount', 'old_price']) {
       await click('name');
       await expect(root.locator('.an-object-inline[data-object-group=text]')).toBeVisible();
       await click(id);
       if (id === 'name') continue;
-      await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+      const group = id === 'discount' ? 'marker' : 'old';
+      const frame = root.locator('.an-object-inline[data-object-group=' + group + ']');
+      await expect(frame).toBeVisible();
+      await expect(frame.locator('input:visible,select:visible,.an-marker-picker button:visible').first()).toBeVisible();
       if (id === 'discount') {
-        await expect(root.locator('.an-price-panel .an-marker-picker').first()).toBeVisible();
+        await expect(frame.locator('.an-marker-picker').first()).toBeVisible();
         await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
       }
     }

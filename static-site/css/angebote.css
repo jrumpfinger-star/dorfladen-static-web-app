@@ -903,6 +903,8 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-object-grid input[type=number]{width:88px!important}
 .an-object-grid input[type=color]{width:44px!important;height:44px!important;padding:7px 3px!important}
 .an-object-grid>[hidden]{display:none!important}
+.an-object-grid>label.an-marker-legacy{display:none!important}
+.an-object-grid>.an-marker-picker{grid-column:1/-1;min-width:0}
 .an-task-editor .an-task-fields{min-height:0}
 /* Flache Ansichten (z. B. 686×432): die Einstellkarte behält einen bedienbaren
    Körper (intern scrollend) und klebt den Speichern-Block an den sichtbaren

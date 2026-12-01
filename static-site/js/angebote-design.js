@@ -661,14 +661,21 @@ window.AngeboteDesign = (function () {
   }
       function objectProperties(root, options) {
         if (root._objectProperties) { root._objectProperties.refresh(); return root._objectProperties; }
-        var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild' };
+        var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', old: 'Stattpreis', marker: 'Ersparnismarker' };
+        function baseGroup(group) { return group === 'old' || group === 'marker' ? 'price' : group; }
         var active = null, panel = null, positions = [], openerNode = null;
         function classify(control) {
           var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
           return M.propertyGroup(key);
         }
         function describe(group) {
-          var controls = groups[group].map(function (field) { return field.querySelector('input,select,textarea'); });
+          var controls = groups[baseGroup(group)].map(function (field) { return field.querySelector('input,select,textarea'); });
+          if (group === 'old' || group === 'marker') {
+            controls = Array.from(active ? active.querySelectorAll('input,select') : []);
+            if (group === 'marker') { var type = controls.find(function (control) { return /(?:marker_type|savingsMarkerType)$/i.test(control.dataset.style || control.dataset.cmsConfig || control.id || ''); });
+              return type && type.selectedOptions[0] ? type.selectedOptions[0].textContent : ''; }
+            return '';
+          }
           function find(pattern) { return controls.find(function (control) { return pattern.test(control.dataset.style || control.dataset.cmsConfig || control.id || ''); }); }
           function label(control) { return !control ? '' : control.tagName === 'SELECT' ? control.selectedOptions[0]?.textContent : control.value; }
           if (group === 'text') {
@@ -692,7 +699,7 @@ window.AngeboteDesign = (function () {
           panel.querySelector('[data-object-inline-close]').onclick = function () { close(false); };
           panel.querySelector('[data-object-inline-reset]').onclick = function () {
             if (!options.reset || !active) return;
-            options.reset(active.dataset.objectGroup);
+            options.reset(baseGroup(active.dataset.objectGroup));
             syncValues();
             refreshColors();
           };
@@ -753,7 +760,7 @@ window.AngeboteDesign = (function () {
             heading.hidden = !visible;
           });
           if (active) {
-            var origin = options.origin ? options.origin(active.dataset.objectGroup) : '';
+            var origin = options.origin ? options.origin(baseGroup(active.dataset.objectGroup)) : '';
             var small = active.querySelector('[data-object-origin]');
             if (small) small.textContent = [origin, describe(active.dataset.objectGroup)].filter(Boolean).join(' · ');
             var reset = active.querySelector('[data-object-inline-reset]');
@@ -776,36 +783,47 @@ window.AngeboteDesign = (function () {
           });
           refreshPricePanel(root);
         }
-        function open(group, opener, focusHint) {
-          if (group === 'price') {
-            close(false);
-            refresh();
-            var panelPreis = root.querySelector('.an-price-panel');
-            if (!panelPreis) return;
-            if (root._designerUi) root._designerUi.select(3);
-            if (options.priceReveal) options.priceReveal();
-            var view = root.querySelector('.an-workspace-view select,.an-workspace-choices select');
-            if (view) { view.value = 'split'; view.dispatchEvent(new Event('change')); }
-            requestAnimationFrame(function () {
-              panelPreis.scrollIntoView({ block: 'start' });
-              var visible = function (control) { return control.getClientRects().length; };
-              var first = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(visible);
-              /* Marker bzw. Stattpreis: direkt zu den Feldern des angeklickten Objekts springen. */
-              if (focusHint === 'marker') {
-                var picker = Array.from(panelPreis.querySelectorAll('.an-marker-picker')).find(visible);
-                var choice = picker && (picker.querySelector('[aria-pressed=true]') || picker.querySelector('button'));
-                if (choice) { choice.scrollIntoView({ block: 'center' }); choice.focus({ preventScroll: true }); return; }
-              } else if (focusHint === 'old_price') {
-                var statt = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) {
-                  return visible(control) && /old_price|priceOld|priceStrike|statt/i.test(control.dataset.style || control.dataset.cmsConfig || control.id || '');
-                });
-                if (statt) { statt.scrollIntoView({ block: 'center' }); statt.focus({ preventScroll: true }); return; }
-              }
-              if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); }
+        function openPriceTab(focusHint) {
+          close(false);
+          refresh();
+          var panelPreis = root.querySelector('.an-price-panel');
+          if (!panelPreis) return;
+          if (root._designerUi) root._designerUi.select(3);
+          if (options.priceReveal) options.priceReveal();
+          var view = root.querySelector('.an-workspace-view select,.an-workspace-choices select');
+          if (view) { view.value = 'split'; view.dispatchEvent(new Event('change')); }
+          requestAnimationFrame(function () {
+            panelPreis.scrollIntoView({ block: 'start' });
+            var first = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+            if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); }
+          });
+        }
+        /* Preisschild, Stattpreis und Ersparnismarker sind eigene Objekte mit je eigenem Rahmen. */
+        function priceSubgroup(control) {
+          var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+          return /(?:^|[-_])marker(?:_|$)|savings(?:Marker|Palette|Scale)/i.test(key) ? 'marker'
+            : /old_price|priceOld|priceStrike|price_strike|statt/i.test(key) ? 'old' : 'price';
+        }
+        function priceNodes(sub) {
+          var nodes = [];
+          groups.price.forEach(function (field) {
+            var control = field.querySelector('input,select,textarea');
+            if (!field.isConnected || field.dataset.objectUnavailable === 'true' || field.dataset.priceAlias || field.classList.contains('an-marker-legacy')) return;
+            if (priceSubgroup(control) !== sub) return;
+            nodes.push(field);
+          });
+          if (sub === 'marker') {
+            Array.from(root.querySelectorAll('.an-marker-picker')).forEach(function (picker) {
+              if (!picker.closest('.an-object-inline')) nodes.push(picker);
             });
-            return;
           }
-          var nodes = groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
+          return nodes;
+        }
+        function open(group, opener, focusHint) {
+          var priced = group === 'price' || group === 'old' || group === 'marker';
+          if (group === 'price') group = focusHint === 'marker' ? 'marker' : focusHint === 'old_price' ? 'old' : 'price';
+          var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
+          if (priced && !nodes.length) { openPriceTab(focusHint); return; }
           if (!nodes.length) return;
           if (active && active.dataset.objectGroup === group) { syncValues(); refresh(); return; }
           if (active) close(false);
@@ -818,12 +836,13 @@ window.AngeboteDesign = (function () {
           openerNode = opener && opener.isConnected ? opener : null;
           var ziel = ensurePanel();
           ziel.dataset.objectGroup = group;
+          if (priced) ziel.dataset.priced = 'true'; else delete ziel.dataset.priced;
           ziel.setAttribute('aria-label', labels[group] + ' einstellen');
           ziel.querySelector('[data-object-title]').textContent = labels[group] + ' einstellen';
           var raster = ziel.querySelector('.an-object-grid');
           nodes.forEach(function (field) {
             var marker = document.createComment('object-field'); field.replaceWith(marker);
-            positions.push([marker, field, field.hidden]); field.hidden = false;
+            positions.push([marker, field, field.hidden]); if (!priced) field.hidden = false;
             raster.appendChild(field);
           });
           ziel.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
@@ -833,7 +852,9 @@ window.AngeboteDesign = (function () {
           ziel.hidden = false;
           refreshColors();
           refresh();
-          var erster = Array.from(raster.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+          if (priced) refreshPricePanel(root);
+          var erster = group === 'marker' && raster.querySelector('.an-marker-picker [aria-pressed=true]')
+            || Array.from(raster.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
           if (erster) erster.focus({ preventScroll: true });
         }
         function close(fokus) {
@@ -1305,7 +1326,7 @@ window.AngeboteDesign = (function () {
     }
     var added = false;
     fields.forEach(function (field) {
-      if (panel.contains(field)) return;
+      if (panel.contains(field) || field.closest('.an-object-inline')) return;
       added = true;
       var control = field.querySelector('input,select,textarea'), key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
       var alias = /^(?:decoration\.price_bar_background|decoration\.price_bar_border)$/.test(key);
@@ -1337,7 +1358,8 @@ window.AngeboteDesign = (function () {
   function refreshPricePanel(root) {
     var panel = root.querySelector('.an-price-panel'); if (!panel) return;
     function key(control) { return control.dataset.style || control.dataset.cmsConfig || control.id || ''; }
-    var controls = Array.from(panel.querySelectorAll('input,select'));
+    var controls = Array.from(panel.querySelectorAll('input,select'))
+      .concat(Array.from(root.querySelectorAll('.an-object-inline[data-priced] input,.an-object-inline[data-priced] select')));
     var available = controls.filter(function (control) { return control.closest('label').dataset.objectUnavailable !== 'true'; });
     var shape = available.find(function (control) { return /(?:price_shape|tagShape)$/i.test(key(control)); });
     var preset = available.find(function (control) { return /(?:price_preset|tagPreset)$/i.test(key(control)); });
