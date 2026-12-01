@@ -88,8 +88,11 @@ async function area(page, top, sub, selector) {
   const root = page.locator(selector); await expect(root.locator('.an-designer-settings')).toBeVisible(); return root;
 }
 async function pricePanel(root) {
-  await tool(root, 'Werkzeuge', 5);
-  await root.locator('[data-object-properties=price]').click();
+  const ansicht = root.locator('.an-workspace-choices select');
+  if (await ansicht.isVisible() && (await ansicht.inputValue()) !== 'split') {
+    await ansicht.selectOption('split');
+  }
+  await tool(root, 'Weitere Gestaltung', 3);
   const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
   await expect(panel).toBeVisible();
   for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
@@ -318,26 +321,26 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   await sendInput('[data-style=color]', '#123456');
   await sendInput('[data-style="decoration.price_scale"]', '125');
 
-  const global = await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');
-  await tool(global, 'Werkzeuge', 5);
-  await global.locator('[data-object-properties=text]').click();
-  const globalDialog = global.locator('.an-object-dialog[data-object-group=text]');
-  const number = global.locator('#cfg-plakat-nameSize');
+  const picker = root.locator('[data-preview-element]');
+  const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
+  await root.locator('[data-preview-select="' + nameId + '"]').click();
+  const inline = root.locator('.an-object-inline[data-object-group=text]');
+  await expect(inline).toBeVisible();
+  const number = inline.locator('[data-style=name_size]');
   await expect(number).toBeVisible();
   const numberBefore = await number.inputValue();
-  const originalCount = await global.locator('#cfg-plakat-nameSize').count();
+  const originalCount = await number.count();
   await number.evaluate((element) => {
     element.focus();
     element.value = '22';
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  expect(await page.evaluate(() => document.activeElement.id)).toBe('cfg-plakat-nameSize');
-  expect(await global.locator('#cfg-plakat-nameSize').count()).toBe(originalCount);
+  expect(await page.evaluate(() => document.activeElement.dataset.style)).toBe('name_size');
+  expect(await inline.locator('[data-style=name_size]').count()).toBe(originalCount);
   await expect(number).toHaveValue('22');
-  await globalDialog.locator('button[type=submit]').click();
-  await expect(global.locator('[data-design-history=undo]')).toBeEnabled();
-  await global.locator('[data-design-history=undo]').click();
-  await expect(global.locator('#cfg-plakat-nameSize')).toHaveValue(numberBefore);
+  await expect(root.locator('[data-design-history=undo]')).toBeEnabled();
+  await root.locator('[data-design-history=undo]').click();
+  await expect(number).toHaveValue(numberBefore);
   expect(state.errors).toEqual([]);
 });
 
@@ -957,7 +960,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await page.screenshot({ path: test.info().outputPath(slug + '-preisschild.png') });
       await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
-      await tool(root, 'Feinabstimmung', 2);
+      await tool(root, 'Weitere Gestaltung', 3);
       const select = root.locator('select[data-style=marker_type],select[id$=-savingsMarkerType]');
       const original = await select.inputValue();
       const picker = root.locator('.an-marker-picker:has([data-marker-choice=badge])');
@@ -1088,23 +1091,20 @@ for (const [section, selector] of [
     await view.selectOption('picture');
     const canvas = root.locator('[data-design-preview] .an-stage>canvas');
     const pixels = await canvas.evaluate(node => node.toDataURL());
-    const properties = root.locator('[data-preview-select="' + nameId + '"]');
-    await properties.click({ button: 'right' });
-    await root.locator('.an-context-menu [data-cm-props]').click();
-    let dialog = root.getByRole('dialog', { name: 'Schrift einstellen', exact: true });
-    await expect(dialog).toBeVisible();
-    await dialog.locator('[data-style=font]').selectOption('Georgia');
+    const inline = root.locator('.an-object-inline[data-object-group=text]');
+    /* Eigenschaften öffnen jetzt als Inline-Blatt statt Dialog; Werte greifen sofort. */
+    const oeffnen = async () => {
+      await root.locator('[data-preview-select="' + nameId + '"]').click();
+      await expect(inline).toBeVisible();
+    };
+    await oeffnen();
+    await inline.locator('[data-style=font]').selectOption('Georgia');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
-    await dialog.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).toBe(pixels);
-    await properties.click({ button: 'right' });
-    await root.locator('.an-context-menu [data-cm-props]').click();
-    dialog = root.getByRole('dialog', { name: 'Schrift einstellen', exact: true });
-    await dialog.locator('[data-style=font]').selectOption('Georgia');
-    await dialog.locator('[data-style=name_size]').fill('40');
-    await dialog.locator('[data-style=name_size]').dispatchEvent('change');
-    await dialog.getByRole('button', { name: 'Übernehmen', exact: true }).click();
+    await inline.locator('[data-style=name_size]').fill('40');
+    await inline.locator('[data-style=name_size]').dispatchEvent('change');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+    await inline.locator('[data-object-inline-close]').click();
+    await expect(inline).toBeHidden();
     const inputs = root.locator('.an-workspace-choices select');
     if (!(await inputs.isVisible())) await root.locator('[data-workspace-views]').click();
     await inputs.selectOption('inputs');
@@ -1246,11 +1246,15 @@ for (const [section, selector] of [
       canvas._offerElements.find(entry => entry.type === type).id));
     for (let index = 0; index < ids.length; index++) {
       await root.locator('[data-preview-select="' + ids[index] + '"]').click();
-      await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText(index === 0 ? 'Feinabstimmung' : 'Werkzeuge');
+      /* Klick öffnet die Eigenschaften des Elements: Text → Feinabstimmung, Bild → Werkzeuge,
+         Preisschild → das Preisschild-Panel in „Weitere Gestaltung“. */
+      await expect(root.locator('[data-designer-tab][aria-selected=true]')).toHaveText(
+        index === 0 ? 'Feinabstimmung' : index === 2 ? 'Weitere Gestaltung' : 'Werkzeuge');
       if (index === 0) {
         await expect(root.locator('[data-style=font]')).toBeVisible();
         await expect(root.locator('[data-style=name_size]')).toBeVisible();
       }
+      else if (index === 2) await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
       else await expect(root.locator('[data-preview-transform=larger]')).toBeVisible();
     }
     expect(state.writes).toEqual([]);
