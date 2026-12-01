@@ -869,6 +869,7 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-object-inline-head button{flex:none;min-width:36px;min-height:36px;padding:2px 8px;border:1px solid var(--an-field-border,#7d8f84);border-radius:6px;background:var(--an-surface,#fff);color:inherit;font:inherit;font-size:14px;cursor:pointer;box-shadow:none}
 .an-object-inline-head button[disabled]{opacity:.45}
 .an-object-inline .an-object-grid{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:8px 12px 12px;container-type:inline-size}
+.an-object-inline[data-priced] .an-object-grid>.an-price-panel{grid-column:1/-1}
 .an-object-dialog{width:min(560px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0!important;border:1px solid var(--an-field-border);border-radius:10px;font:inherit;color:var(--an-ink);background:var(--an-btn-bg,#fff)}
 .an-object-dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - 26px);min-height:0;margin:0}
 .an-object-dialog header,.an-object-dialog footer{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}
@@ -1521,13 +1522,71 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-price-panel>p{margin:0 0 10px}
 .an-price-panel>details{border-top:1px solid var(--an-line);margin-top:10px}
 .an-price-panel>details>summary{min-height:var(--an-button-height,44px);padding:8px 0;cursor:pointer}
-.an-price-panel .an-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px 12px}
+.an-price-panel .an-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:6px 10px}
+.an-price-panel .an-fields>:is(label[data-price-wide],.an-marker-picker){grid-column:1/-1}
+[data-designer] .an-designer-settings .an-price-panel .an-fields,
+.an-task-editor .an-price-panel .an-fields{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))!important;gap:6px 10px}
 .an-price-panel .an-field,.an-price-panel .an-cfield{min-width:0}
 [data-designer] .an-designer-settings .an-price-panel label.an-field:has(>select):not([hidden],.an-marker-legacy),.an-task-editor .an-price-panel label.an-field:has(>select):not([hidden],.an-marker-legacy){display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px}
 .an-price-panel label.an-field>select{width:100%}
 .an-price-panel label[hidden],[data-designer] .an-designer-settings .an-price-panel label[hidden]{display:none!important}
 @media(pointer:coarse),(max-width:559px){[data-designer] .an-designer-settings .an-price-panel label.an-field>select,.an-task-editor.an-cms-preview .an-price-panel select{height:44px;min-height:44px!important}}
 @media(max-width:559px){.an-price-panel>p{display:none}}
+/* Preisschild-Panel und Objekt-Rahmen nach Mockup: Gruppen mit Zwischenueberschriften,
+   Beschriftung direkt am Feld, Hex nur als Quickinfo, Slider-Wert rechts in der Kopfzeile. */
+.an-price-group{min-width:0;margin-top:10px}
+.an-price-group:first-of-type{margin-top:0}
+.an-price-group>h4{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--an-muted,#59695f)}
+.an-price-group[hidden]{display:none!important}
+.an-price-panel .an-color-hex,.an-object-inline .an-color-hex{display:none!important}
+.an-price-panel label.an-srow:not([hidden]),
+.an-object-inline .an-object-grid>label.an-srow:not([hidden]),
+[data-designer] .an-designer-settings .an-price-panel label.an-srow:not([hidden]),
+[data-designer] .an-object-inline .an-object-grid>label.an-srow:not([hidden]),
+.an-task-editor .an-price-panel label.an-srow:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;min-height:0;margin:0!important;padding:0!important;border:0!important;border-radius:0;background:none!important;box-shadow:none}
+.an-price-panel label.an-srow>.an-srow-lab,
+.an-object-inline .an-object-grid>label.an-srow>.an-srow-lab,
+[data-designer] .an-designer-settings .an-price-panel label.an-srow>.an-srow-lab,
+[data-designer] .an-object-inline .an-object-grid>label.an-srow>.an-srow-lab,
+.an-task-editor .an-price-panel label.an-srow>.an-srow-lab{grid-column:1;grid-row:1;flex:none;width:auto;min-height:0;text-align:left;font-size:13px;font-weight:400;color:var(--an-ink,#24362d);white-space:normal;overflow:visible;text-overflow:clip}
+.an-price-panel label.an-srow>output,
+.an-object-inline .an-object-grid>label.an-srow>output,
+[data-designer] .an-designer-settings .an-price-panel label.an-srow>output,
+[data-designer] .an-object-inline .an-object-grid>label.an-srow>output,
+.an-task-editor .an-price-panel label.an-srow>output{grid-column:2;grid-row:1;flex:none;min-width:0;font-size:12px;font-weight:400;color:var(--an-muted,#59695f);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.an-price-panel label.an-srow>.an-srow-slider,
+.an-object-inline .an-object-grid>label.an-srow>.an-srow-slider,
+[data-designer] .an-designer-settings .an-price-panel label.an-srow>.an-srow-slider,
+[data-designer] .an-object-inline .an-object-grid>label.an-srow>.an-srow-slider,
+.an-task-editor .an-price-panel label.an-srow>.an-srow-slider{grid-column:1/-1;grid-row:2;display:flex;align-items:center;gap:8px;min-width:0;padding:0!important;border:0!important;border-radius:0;background:none!important;box-shadow:none}
+.an-price-panel label.an-srow .an-srow-slider input[type=range],
+.an-object-inline .an-object-grid>label.an-srow .an-srow-slider input[type=range],
+[data-designer] .an-designer-settings .an-price-panel label.an-srow .an-srow-slider input[type=range],
+[data-designer] .an-object-inline .an-object-grid>label.an-srow .an-srow-slider input[type=range],
+.an-task-editor .an-price-panel label.an-srow .an-srow-slider input[type=range]{flex:1 1 0;min-width:0;width:auto!important;height:var(--an-button-height,44px);min-height:var(--an-button-height,44px)}
+.an-price-panel label.an-cfield:not([hidden]),
+.an-object-inline .an-object-grid>label.an-cfield:not([hidden]),
+[data-designer] .an-designer-settings .an-price-panel label.an-cfield:not([hidden]),
+[data-designer] .an-object-inline .an-object-grid>label.an-cfield:not([hidden]),
+.an-task-editor .an-price-panel label.an-cfield:not([hidden]){display:flex!important;flex-direction:row!important;align-items:center;gap:10px;min-height:40px;margin:0!important;padding:4px 10px!important;border:1px solid var(--an-line,#d8dfd7)!important;border-radius:8px;background:var(--an-surface,#fff)!important;box-shadow:none;align-self:stretch}
+.an-price-panel label.an-cfield>.an-cfield-lab,
+.an-object-inline .an-object-grid>label.an-cfield>.an-cfield-lab,
+[data-designer] .an-designer-settings .an-price-panel label.an-cfield>.an-cfield-lab,
+[data-designer] .an-object-inline .an-object-grid>label.an-cfield>.an-cfield-lab,
+.an-task-editor .an-price-panel label.an-cfield>.an-cfield-lab{flex:1 1 auto;min-width:0;font-size:13px;font-weight:400;color:var(--an-ink,#24362d);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.an-price-panel label.an-cfield>input[type=color],
+.an-object-inline .an-object-grid>label.an-cfield>input[type=color],
+[data-designer] .an-designer-settings .an-price-panel label.an-cfield>input[type=color],
+[data-designer] .an-object-inline .an-object-grid>label.an-cfield>input[type=color],
+.an-task-editor .an-price-panel label.an-cfield>input[type=color]{flex:0 0 32px;width:32px!important;height:32px!important;padding:2px!important;border:1px solid #c4d2c8!important;border-radius:8px!important;background:#fff!important}
+/* Im geöffneten Rahmen zeigt das Panel keinen doppelten Titel; Zahlenfelder nutzen die volle Breite. */
+.an-object-inline .an-price-panel>h3{display:none}
+.an-price-panel input[type=number],
+.an-object-inline .an-object-grid input[type=number]{width:100%!important}
+/* Der Rahmen zeigt das Panel als Inhalt; die Grundausblendung des eigenständigen Panels entfällt. */
+[data-designer-navigation=objects] .an-object-inline[data-priced] .an-price-panel,
+[data-action-navigation=objects] .an-object-inline[data-priced] .an-price-panel,
+[data-action-navigation=objects] #an-style-controls:has(>.an-object-inline[data-priced]:not([hidden])) .an-price-panel{display:block!important}
 [data-designer] .an-global-price:empty{display:none}
 [data-designer] .an-global-price h3,[data-designer] .an-own-presets h3{margin:0 0 8px;font-size:15px}
 [data-designer] .an-global-price summary{min-height:var(--an-button-height,44px);padding:6px 0;cursor:pointer;font-size:13px}

@@ -491,6 +491,17 @@ zum Beispiel Rundung bei einem Stern oder Strichfarbe ohne Durchstreichung.
 Es gibt keine separaten „Einzelnen Preisschildfelder“ und keine zweite
 Preisleistenfarbe, die die Schildfläche übersteuert.
 
+Das Preisschildfenster ist in Gruppen gegliedert: **Vorlage und Form**,
+**Farben**, **Form und Maße**, **Ersparnismarker** sowie die Aufklappbereiche
+**Stattpreis** und **Feineinstellungen · Position**; leere Gruppen entfallen.
+Jede Beschriftung gehört direkt zu ihrem Feld. Farbzeilen sind Knöpfe mit
+Farbfeld und Farbnamen; der Hex-Code steht nur als Quickinfo auf dem Farbfeld,
+nicht als Text im Fenster. Regler zeigen ihren Wert rechts in der
+Beschriftungszeile. Kurze Felder stehen bei ausreichender Breite nebeneinander;
+lange Auswahlfelder und Farbwähler behalten eine eigene Zeile. Der geöffnete
+Preis- bzw. Stattpreis-Rahmen zeigt das gegliederte Fenster komplett; dieselben
+Regeln gelten für die Rahmen von Schrift, Bild und Ersparnismarker.
+
 Änderungen erscheinen sofort im Motiv und gelten für alle Preisschilder
 dieses Standards bzw. Ausgabeziels. Einzelne Elemente können weiterhin
 mit den Vorschaugriffen positioniert werden. **Rückgängig/Wiederholen**

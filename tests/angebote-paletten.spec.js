@@ -106,7 +106,7 @@ async function pricePanel(root) {
   }
   const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
   await expect(panel).toBeVisible();
-  for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
+  for (const group of ['old', 'pos']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
   return panel;
 }
 
@@ -157,6 +157,10 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     const frame = root.locator('.an-object-inline[data-object-group=price]');
     await expect(frame).toBeVisible();
     await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
+    const cmsPresetLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagPreset]') });
+    const cmsShapeLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagShape]') });
+    if (await cmsPresetLabel.count()) await expect(cmsPresetLabel).toHaveText('Vorlage');
+    if (await cmsShapeLabel.count()) await expect(cmsShapeLabel).toHaveText('Form');
     await price.click();
     await expect(frame).toBeVisible();
     await expect(frame.locator('.an-object-inline-head')).toBeInViewport({ ratio: .99 });
@@ -217,6 +221,13 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     let root = await area(page, 'cfg-plakat', section, selector);
     const panel = await pricePanel(root);
     await expect(panel.locator('[data-style=price_preset]')).toBeInViewport({ ratio: .99 });
+    const preset = panel.locator('.an-price-panel label.an-field:has(>[data-style=price_preset])');
+    await expect(preset.locator(':scope > span')).toHaveText('Vorlage');
+    await expect(preset.locator('select')).toHaveAttribute('aria-label', 'Preisschild-Farbvorlage');
+    const baseGrid = await panel.locator('.an-price-panel [data-price-group=base] .an-fields')
+      .evaluate(node => ({ columns: getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length, width: node.clientWidth }));
+    expect(baseGrid.columns).toBeGreaterThanOrEqual(baseGrid.width >= 250 ? 2 : 1);
+    if (test.info().project.name === 'mobile') expect(baseGrid.columns).toBeGreaterThanOrEqual(2);
     await page.screenshot({ path: test.info().outputPath('preisschild-einstieg.png') });
     await expect(root.locator('dialog[open]')).toHaveCount(0);
     await expect(root.getByText('Einzelne Preisschildfelder', { exact: true })).toHaveCount(0);
@@ -224,7 +235,7 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
       const workspace = node.querySelector('.an-split').getBoundingClientRect();
       const picture = node.querySelector('.an-split-picture').getBoundingClientRect();
       const mobile = node.querySelector('.an-split').classList.contains('an-split-mobile');
-      return { fraction: mobile ? picture.height / innerHeight : picture.width / workspace.width,
+      return { fraction: mobile ? picture.height / workspace.height : picture.width / workspace.width,
         bottom: picture.bottom, height: innerHeight, overflow: node.scrollWidth - node.clientWidth };
     });
     expect(geometry.fraction).toBeGreaterThanOrEqual(.35);
@@ -1069,10 +1080,11 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       expect(await colors.count(), slug).toBeGreaterThan(2);
       const duplicates = await colors.evaluateAll((inputs) => inputs.map((input) =>
         input.closest('label').querySelectorAll('output').length));
-      expect(duplicates.every((count) => count === 1), slug).toBe(true);
+      /* Mockup: im Preisschild-Panel steht kein Hex-Text; der Code bleibt als Quickinfo. */
+      expect(duplicates.every((count) => count === 0), slug).toBe(true);
       const before = await colors.first().inputValue();
       await colors.first().fill('#123456'); await colors.first().dispatchEvent('input');
-      await expect(colors.first().locator('..').locator('.an-color-hex')).toHaveText('#123456');
+      await expect(colors.first()).toHaveAttribute('title', '#123456');
       await page.screenshot({ path: test.info().outputPath(slug + '-preisschild.png') });
       await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
@@ -1595,8 +1607,18 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     const root = await area(page, 'cfg-plakat', section, selector);
     /* Menschliche Klickdauer: zwischen Drücken und Loslassen baut die Vorschau ihre Ebene neu auf. */
     const click = async (id) => {
-      const box = await root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first().boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const target = root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first();
+      await target.scrollIntoViewIfNeeded();
+      const point = await target.evaluate((node, id) => {
+        const box = node.getBoundingClientRect();
+        for (const y of [.2, .5, .8]) for (const x of [.2, .5, .8]) {
+          const point = { x: box.left + box.width * x, y: box.top + box.height * y };
+          if (document.elementFromPoint(point.x, point.y)?.closest('[data-preview-select]')?.dataset.previewSelect === id) return point;
+        }
+        return null;
+      }, id);
+      expect(point, 'visible click area for ' + id).not.toBeNull();
+      await page.mouse.move(point.x, point.y);
       await page.mouse.down(); await page.waitForTimeout(250); await page.mouse.up();
     };
     await click('name');
@@ -1605,11 +1627,11 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
     await click('price');
     await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
-    for (const id of ['name', 'discount', 'old_price']) {
-      await click('name');
-      await expect(root.locator('.an-object-inline[data-object-group=text]')).toBeVisible();
-      await click(id);
-      if (id === 'name') continue;
+    const selection = root.locator('.an-preview-selection');
+    for (const id of ['discount', 'old_price']) {
+      const propertyButton = selection.locator('[data-preview-properties-for="' + id + '"]');
+      if (!(await propertyButton.isVisible())) await selection.locator('summary').click();
+      await propertyButton.click();
       const group = id === 'discount' ? 'marker' : 'old';
       const frame = root.locator('.an-object-inline[data-object-group=' + group + ']');
       await expect(frame).toBeVisible();

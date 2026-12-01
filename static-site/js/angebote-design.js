@@ -293,8 +293,8 @@ window.AngeboteDesign = (function () {
             + familyControls({ template: cfg[kind + 'Template'] }, true, kind)
             + '<fieldset class="an-choice-group an-palette-group"><legend>Farbpalette</legend>'
             + paletteButtons(cmsPaletteState(cfg, kind), kind) + '</fieldset><div class="an-fields">'
-            + select(kind + '_tagPreset', label, 'Preisschild-Vorlage', definitions.find(function (def) { return def[0] === 'price_preset'; })[2])
-            + select(kind + '_tagShape', label, 'Preisschildform', shapeLabels)
+            + select(kind + '_tagPreset', label + ' · Preisschild', 'Vorlage', definitions.find(function (def) { return def[0] === 'price_preset'; })[2])
+            + select(kind + '_tagShape', label + ' · Preisschild', 'Form', shapeLabels)
             + select(kind + '_nameFont', label, 'Bezeichnung · Schrift', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'].map(function (font) { return [font, font]; }))
             + number(kind + '_nameSize', 'Bezeichnung · Größe (0 = Vorlage)', 0, 100)
             + weightSelect(kind + '_nameWeight', label, 'Bezeichnung · Schriftstärke', '900')
@@ -561,7 +561,7 @@ window.AngeboteDesign = (function () {
       layout.decoration = Object.assign({}, layout.decoration);
       layout.decoration[aliases[key]] = layout[key];
     }
-    var out = target.parentElement && target.parentElement.querySelector('output[data-style-value="' + key + '"]');
+    var out = target.closest('label') && target.closest('label').querySelector('output[data-style-value="' + key + '"]');
     if (out) out.textContent = target.value + (out.dataset.unit || '');
     return true;
   }
@@ -767,6 +767,7 @@ window.AngeboteDesign = (function () {
             }
             heading.hidden = !visible;
           });
+          stackSliderValues(root); unstackSliderValues(root);
           if (active) {
             var origin = options.origin ? options.origin(baseGroup(active.dataset.objectGroup)) : '';
             var small = active.querySelector('[data-object-origin]');
@@ -853,6 +854,20 @@ window.AngeboteDesign = (function () {
           ziel.setAttribute('aria-label', labels[group] + ' einstellen');
           ziel.querySelector('[data-object-title]').textContent = labels[group] + ' einstellen';
           var raster = ziel.querySelector('.an-object-grid');
+          /* Mockup: Preis-Rahmen zeigen das gruppierte Preisschild-Panel komplett,
+             damit Vorlage, Farben und Maße mit ihren Überschriften zusammen bleiben. */
+          var panelSection = priced ? root.querySelector('.an-price-panel') : null;
+          if (panelSection && panelSection.parentElement) {
+            var panelMarker = document.createComment('object-field');
+            panelSection.replaceWith(panelMarker);
+            positions.push([panelMarker, panelSection, false]);
+            raster.appendChild(panelSection);
+            if (group === 'old') {
+              var alt = panelSection.querySelector('[data-price-settings=old]');
+              if (alt) alt.open = true;
+            }
+            nodes = [];
+          }
           nodes.forEach(function (field) {
             var marker = document.createComment('object-field'); field.replaceWith(marker);
             positions.push([marker, field, field.hidden]); if (!priced) field.hidden = false;
@@ -869,7 +884,10 @@ window.AngeboteDesign = (function () {
           var erster = group === 'marker' && raster.querySelector('.an-marker-picker [aria-pressed=true]')
             || Array.from(raster.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
           ziel.scrollIntoView({ block: 'start', inline: 'nearest' });
-          if (erster) erster.focus({ preventScroll: true });
+          if (erster) {
+            erster.focus({ preventScroll: true });
+            erster.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
         }
         function close(fokus) {
           if (!active) return;
@@ -1158,10 +1176,18 @@ window.AngeboteDesign = (function () {
   function refreshColorValues(root) {
     if (!root) return;
     root.querySelectorAll('.an-cfield>input[type=color]').forEach(function (input) {
-      if (input.closest('.an-object-dialog')) return;
       var field = input.parentElement, output = field.querySelector('.an-color-hex');
+      /* Mockup: im Preisschild-Panel und in den Objekt-Rahmen steht kein Hex-Text;
+         der Code bleibt als Quickinfo auf dem Farbfeld. */
+      if (input.closest('.an-price-panel,.an-object-inline')) {
+        if (output) output.remove();
+        input.title = input.value.toUpperCase();
+        return;
+      }
+      if (input.closest('.an-object-dialog')) { input.title = input.value.toUpperCase(); return; }
       if (!output) { output = document.createElement('output'); output.className = 'an-color-hex'; field.appendChild(output); }
       output.textContent = input.value.toUpperCase();
+      output.title = input.value.toUpperCase();
     });
   }
   function harmonizeColors(root) {
@@ -1316,15 +1342,19 @@ window.AngeboteDesign = (function () {
     var host = root.dataset.designer ? root.querySelector('[data-designer-panel="3"]')
       : root.querySelector('[data-action-fields=elements]') || root.querySelector('#an-style-controls');
     if (!host || !fields.length) return;
-    var panel = host.querySelector('.an-price-panel');
+    /* Das Panel kann gerade in einem geöffneten Preis-Rahmen stecken. */
+    var panel = host.querySelector('.an-price-panel') || root.querySelector('.an-price-panel');
     if (!panel) {
       panel = document.createElement('section'); panel.className = 'an-price-panel';
       panel.setAttribute('aria-label', 'Preisschildgestaltung');
       panel.innerHTML = '<h3>Preisschild</h3><p class="an-muted">Gilt für alle Preisschilder dieses '
         + (root.dataset.designer ? 'Standards' : 'Ausgabeziels') + '. Änderungen erscheinen direkt im Motiv.</p>'
-        + '<div class="an-fields" data-price-fields="base"></div>'
+        + '<div class="an-price-group" data-price-group="base"><h4>Vorlage und Form</h4><div class="an-fields" data-price-fields="base"></div></div>'
+        + '<div class="an-price-group" data-price-group="colors"><h4>Farben</h4><div class="an-fields" data-price-fields="colors"></div></div>'
+        + '<div class="an-price-group" data-price-group="fine"><h4>Form und Maße</h4><div class="an-fields" data-price-fields="fine"></div></div>'
+        + '<div class="an-price-group" data-price-group="marker"><h4>Ersparnismarker</h4><div class="an-fields" data-price-fields="marker"></div></div>'
         + '<details data-price-settings="old"><summary>Stattpreis</summary><div class="an-fields" data-price-fields="old"></div></details>'
-        + '<details data-price-settings="fine"><summary>Feineinstellungen · Kontur, Form und Position</summary><div class="an-fields" data-price-fields="fine"></div></details>';
+        + '<details data-price-settings="pos"><summary>Feineinstellungen · Position</summary><div class="an-fields" data-price-fields="pos"></div></details>';
       host.prepend(panel);
       if (options.reset) {
         var reset = document.createElement('button'); reset.type = 'button'; reset.dataset.priceReset = '';
@@ -1346,10 +1376,27 @@ window.AngeboteDesign = (function () {
       if (panel.contains(field) || field.closest('.an-object-inline')) return;
       added = true;
       var control = field.querySelector('input,select,textarea'), key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+      var compactLabels = {
+        price_preset: 'Vorlage', price_shape: 'Form', price_size: 'Schriftgröße', color: 'Preisfarbe',
+        price_background: 'Preisleiste', price_outline_color: 'Konturfarbe', old_price_color: 'Stattpreisfarbe',
+        price_strike_color: 'Durchstreichung', old_price_size: 'Größe', old_price_font: 'Schrift',
+        old_price_strike: 'Durchstreichung', 'decoration.price_radius': 'Ecken-Rundung',
+        'decoration.price_skew': 'Neigung', 'decoration.price_scale': 'Größe',
+        'decoration.price_dx': 'Position X', 'decoration.price_dy': 'Position Y'
+      };
+      var shortLabel = compactLabels[key];
+      if (!shortLabel && /(?:tagPreset)$/i.test(key)) shortLabel = 'Vorlage';
+      if (!shortLabel && /(?:tagShape)$/i.test(key)) shortLabel = 'Form';
+      var caption = field.querySelector(':scope > span,:scope > .an-cfield-lab');
+      if (caption && shortLabel) caption.textContent = shortLabel;
+      if (/old_price_strike$|tagStrike$/i.test(key)) field.dataset.priceWide = 'true';
       var alias = /^(?:decoration\.price_bar_background|decoration\.price_bar_border)$/.test(key);
       if (alias) { field.dataset.priceAlias = 'true'; field.hidden = true; }
       var group = /old_price|statt|priceOld|priceStrike|price_strike/i.test(key) ? 'old'
-        : /radius|skew|scale|(?:dx|dy)$|Anchor|outline|border/i.test(key) ? 'fine' : 'base';
+        : /(?:^|[-_])marker(?:_|$)|savings(?:Marker|Palette|Scale)|marker_/i.test(key) ? 'marker'
+        : control.type === 'color' ? 'colors'
+        : /(?:dx|dy)$|Anchor/i.test(key) ? 'pos'
+        : /(?:preset|shape|scale)$/i.test(key) ? 'base' : 'fine';
       var ziel = panel.querySelector('[data-price-fields="' + group + '"]');
       ziel.appendChild(field);
       /* Die visuelle Marker-Auswahl (Canvas-Picker) gehört zu ihrem Auswahlfeld
@@ -1368,6 +1415,7 @@ window.AngeboteDesign = (function () {
       return /preset$/i.test(key) ? 0 : /shape$/i.test(key) ? 1 : control.type === 'color' ? 2 : 3;
     }
     if (added) Array.from(base.children).sort(function (a, b) { return order(a) - order(b); }).forEach(function (field) { base.appendChild(field); });
+    stackSliderValues(panel);
     var reset = panel.querySelector('[data-price-reset]');
     if (reset) reset.disabled = !options.canReset();
     refreshPricePanel(root);
@@ -1392,6 +1440,11 @@ window.AngeboteDesign = (function () {
     panel.querySelectorAll('details').forEach(function (details) {
       details.hidden = !Array.from(details.querySelectorAll('label')).some(function (field) { return !field.hidden; });
     });
+    panel.querySelectorAll('.an-price-group').forEach(function (group) {
+      group.hidden = !Array.from(group.querySelectorAll('label')).some(function (field) { return !field.hidden; })
+        && !group.querySelector('.an-marker-picker');
+    });
+    stackSliderValues(panel);
     /* Felder wurden ins Panel verschoben: leergewordene Rahmen samt Überschrift ausblenden. */
     root.querySelectorAll('.cms-card,fieldset').forEach(function (box) {
       if (box.closest('.an-price-panel,.an-object-inline')) return;
@@ -1480,6 +1533,23 @@ window.AngeboteDesign = (function () {
       } else if (head && head.nodeType === 1 && (head.tagName === 'SPAN' || head.tagName === 'LABEL') && !head.classList.contains('an-srow-lab')) {
         head.classList.add('an-srow-lab');
       }
+    });
+  }
+  /* Mockup „Preisschild-Panel“: im Panel und in den Objekt-Rahmen steht der
+     Slider-Wert rechts in der Beschriftungszeile, der Slider darunter in voller
+     Breite. Außerhalb dieser Bereiche bleibt die einzeilige Kartenzeile. */
+  function stackSliderValues(scope) {
+    scope.querySelectorAll('.an-price-panel label.an-srow, .an-object-inline .an-object-grid label.an-srow').forEach(function (row) {
+      var output = row.querySelector('.an-srow-slider>output[data-style-value]');
+      if (output && output.parentElement !== row) row.appendChild(output);
+    });
+  }
+  function unstackSliderValues(root) {
+    root.querySelectorAll('label.an-srow').forEach(function (row) {
+      if (row.closest('.an-price-panel,.an-object-inline')) return;
+      var output = row.querySelector(':scope>output[data-style-value]');
+      var slider = row.querySelector('.an-srow-slider');
+      if (output && slider) slider.appendChild(output);
     });
   }
   // Farb-Karten (Plakat/Flyer) 1:1 nach Entwurf: Zeile = Swatch · Label · Verlauf,

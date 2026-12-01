@@ -41,6 +41,34 @@ doppelten Elementauswahl.
    Bestehende Standarddesigner nur regressionspruefen; kein neuer UI-Umbau.
 5. Korrektur auf dev/TEST deployen und dieselben Mauspfade live verifizieren.
 
+## Eigenschaftenrahmen nach Mockup (F5)
+
+1. Freigegebenes Mockup `mockups/preisschild-panel-mockup.html` umsetzen:
+   Gruppen mit Zwischenueberschriften, Hex nur als Quickinfo, Farbzeilen als
+   Knoepfe, Slider-Wert rechts in der Beschriftungszeile, Vorlage als Dropdown.
+2. Dieselben Regeln auf alle geoeffneten Objekt-Rahmen anwenden (Schrift,
+   Bild, Stattpreis, Ersparnismarker); Preis-Rahmen zeigen das gruppierte
+   Panel komplett, andere Rahmen behalten ihre Felder.
+3. Kompakte Feldnamen und ein responsives Raster fuer kurze Eigenschaften
+   sicherstellen; lange Auswahlwerte behalten die benoetigte Zeilenbreite.
+4. Verwaiste Testpfade des alten Werkzeuge-Dialogs auf den vier-Reiter-Ablauf
+   fuehren (Preisschild-Struktur, Feldbesitz, Preisbild-Farben) und die
+   Hex-Assertions auf Quickinfo umstellen. Vorhandene rote Basistests
+   (u. a. visuelle Referenzmatrix, alte Dialogpfade) bleiben unberuehrt.
+5. Vier Ansichten ohne Ueberlauf pruefen; bestehende Klick-, Zieh- und
+   Speicherregressionen muessen gruen bleiben.
+6. Commit/Push dev, TEST-Deployment und Live-Abnahme.
+
+Betroffene Dateien: `angebote-design.js` (Panelgruppen, Farb-/Slider-Aufbau,
+Panel-im-Rahmen), `angebote.css` (Rahmen- und Farbzeilenregeln),
+`angebote-flyer.spec.js`, `angebote-paletten.spec.js`, Dokumentation.
+
+Vorher/nachher: Hex-Zeilen und verstreute Farbfelder entfallen; alle
+Feldschluessel, Werte, bedingten Ausblendungen (Radius je Form,
+Durchstreichung je Stil) und Schreibvorgaenge bleiben identisch. Das
+eigenstaendige Panel bleibt in der Werkzeugsicht ausgeblendet und erscheint
+nur im geoeffneten Preis-Rahmen. Es entfaellt keine Funktion.
+
 Betroffene Dateien: gemeinsamer Vorschaueditor (Griffabstand, Breitenstart),
 Aktionseditor (seitliche Kante, Reset), Angebotsmodell und Wochenrenderer
 (Bildmasse), API-Validierung der neuen optionalen Artikelwerte sowie vorhandene

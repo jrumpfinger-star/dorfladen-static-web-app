@@ -50,6 +50,9 @@ Containerbreite ersetzt die vorhandene Werkzeugauswahl die Reiter.
 Die geteilte Arbeitsflaeche startet mit etwa 60 % Eingaben und 40 % Motiv.
 Der Splitter bleibt verstellbar; bei schmalen Designstandards wird dieselbe
 Aufteilung untereinander verwendet, statt der Vorschau pauschal 50 dvh zu geben.
+In der gestapelten Telefonansicht bezieht sich der Motivanteil auf die
+tatsaechliche geteilte Arbeitsflaeche (Ziel etwa 40 %, mindestens 35 %),
+nicht auf die gesamte Fensterhoehe inklusive Kopf- und Werkzeugleisten.
 
 TC-DR-F2-01: 375x667, 768x1024, 1280x800 und 686x1095 ohne Seitenueberlauf,
 ueberlappende Felder oder abgeschnittene Labels. Breite/Hoehe teilen bei
@@ -101,3 +104,39 @@ Alle vier Zielansichten werden geprueft; am Telefon darf fuer das Ziehen
 bewusst zur Motivansicht gewechselt werden.
 Die Designstandards werden nicht umgestaltet, sondern nur auf Nebenwirkungen
 an den gemeinsam verwendeten Griffen geprueft.
+
+## F5 Eigenschaftenrahmen nach Mockup
+
+Freigegebene Grundlage: `mockups/preisschild-panel-mockup.html`
+(Preisschild-Panel mit Dropdown-Vorlage), vom Nutzer auf alle
+Eigenschaftenrahmen erweitert (Schrift, Bild, Stattpreis, Ersparnismarker).
+
+Regeln fuer das Preisschild-Panel und alle geoeffneten Objekt-Rahmen:
+Beschriftung gehoert direkt zu ihrem Feld; Farbzeilen sind gleich grosse
+Knoepfe mit Farbname und Farbfeld, der Hex-Code steht nur als Quickinfo
+auf dem Farbfeld, nicht als Text im Panel. Slider-Werte stehen rechtsbündig
+in der Beschriftungszeile, der Regler darunter in voller Breite. Zahlenfelder
+nutzen die volle Breite. Das Preisschild-Panel gliedert sich in „Vorlage und
+Form“, „Farben“, „Form und Maße“, „Ersparnismarker“ sowie die Aufklappbereiche
+„Stattpreis“ und „Feineinstellungen · Position“; leere Bereiche entfallen.
+Preis-Rahmen zeigen das gruppierte Panel komplett, damit Vorlage, Farben und
+Masze zusammen bleiben. Vorlage bleibt ein Dropdown. Kein Feld entfaellt oder
+wird fachlich zusammengelegt; Werte, Undo und Speichern bleiben unveraendert.
+Kurze Eigenschaftenlabels bleiben im Kontext knapp (z. B. „Vorlage“ und
+„Form“). Zusammenpassende kurze Felder stehen auch auf dem Telefon nebeneinander,
+wenn Beschriftung, Auswahlwert und Trefferflaeche vollstaendig passen; lange
+Auswahllisten duerfen die ganze Zeile nutzen. Der aktive Inhalt bleibt ohne
+Seiten- oder horizontalen Ueberlauf intern erreichbar.
+
+TC-DR-F5-01: Plakat-, Einzelflyer- und Getraenkestandard: Panelgruppen,
+Hex-freie Farbzeilen mit Quickinfo, Slider-Wert in der Kopfzeile, keine
+Feldinventar-Aenderung vor/nach dem Oeffnen und Schliessen.
+TC-DR-F5-02: Sonder- und Getraenkeaktion: Preis- und Stattpreis-Rahmen
+zeigen dieselben Regeln; bedingt unpassende Felder bleiben ausgeblendet,
+Live-Pixel und Undo bleiben wirksam.
+TC-DR-F5-03: Alle vier Zielansichten ohne Seitenueberlauf oder
+ueberlappende Felder; bestehende Klick-, Zieh- und Speicherpruefungen
+bleiben gruen.
+TC-DR-F5-04: Am Telefon bleiben kurze Feldnamen einzeilig, Vorlage und Form
+nutzen zwei Spalten, lange Auswahllisten behalten genug Breite, und das aktive
+Eigenschaftenfenster bleibt intern vollstaendig bedienbar.

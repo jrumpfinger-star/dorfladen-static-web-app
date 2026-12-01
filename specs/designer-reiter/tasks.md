@@ -10,5 +10,7 @@
 | DR5 | Ziehfehler mit hohem Foto unter Angebote reproduzieren | F4 / Ergaenzungsplan | TC-DR-F4-01/02 rot vor Fix |
 | DR6 | Betroffene Maus-, Modell- und Rendererpfade korrigieren | DR5 | TC-DR-F4-01/02/03 |
 | DR7 | Vier Ansichten und bestehende Standardgriffe pruefen, TEST deployen | DR6 | TC-DR-F4-01..03 live, Standardregression |
+| DR8 | Eigenschaftenrahmen nach Mockup umsetzen (Panel, Farbzeilen, Slider, Hex-Quickinfo, kompakte Feldraster) | F5 / Mockup freigegeben | TC-DR-F5-01/02/04 |
+| DR9 | Rahmen in allen Ansichten pruefen, stale Preis-Rahmentests auf vier Reiter fuehren, TEST deployen | DR8 | TC-DR-F5-01..04, Regression gruen |
 
 Einzelne Aufgaben gelten erst nach bestandenen zugeordneten Tests als fertig.
