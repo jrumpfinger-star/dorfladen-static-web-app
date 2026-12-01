@@ -1531,5 +1531,6 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
       }, index));
     }
     expect(empty).toEqual([]);
+    await expect(root.locator('.an-marker-legacy:visible')).toHaveCount(0);
   });
 }

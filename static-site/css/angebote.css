@@ -1521,7 +1521,7 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-price-panel>details>summary{min-height:var(--an-button-height,44px);padding:8px 0;cursor:pointer}
 .an-price-panel .an-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px 12px}
 .an-price-panel .an-field,.an-price-panel .an-cfield{min-width:0}
-[data-designer] .an-designer-settings .an-price-panel label.an-field:has(>select):not([hidden]),.an-task-editor .an-price-panel label.an-field:has(>select):not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px}
+[data-designer] .an-designer-settings .an-price-panel label.an-field:has(>select):not([hidden],.an-marker-legacy),.an-task-editor .an-price-panel label.an-field:has(>select):not([hidden],.an-marker-legacy){display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px}
 .an-price-panel label.an-field>select{width:100%}
 .an-price-panel label[hidden],[data-designer] .an-designer-settings .an-price-panel label[hidden]{display:none!important}
 @media(pointer:coarse),(max-width:559px){[data-designer] .an-designer-settings .an-price-panel label.an-field>select,.an-task-editor.an-cms-preview .an-price-panel select{height:44px;min-height:44px!important}}
