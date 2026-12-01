@@ -1414,6 +1414,9 @@ window.AngeboteModel = (function () {
   }
   function propertyGroup(key) {
     if (/old_price|priceOld|priceStrike|statt/i.test(key)) return 'price';
+    /* Ersparnis-Marker gehört fachlich zum Preisschild: Klick auf das Marker-Element
+       muss Form, Farbwelt und Größe desselben Objekts erreichen. */
+    if (/(?:^|[-_])marker(?:_|$)|savings(?:Marker|Palette|Scale)/i.test(key)) return 'price';
     if (/(?:name(?:Font|Size|Color|Dx|Dy|Scale|Rot|Weight)|detailsWeight|(?:^|[-_])font$|name_size|details_size|text_color)/i.test(key)) return 'text';
     if (/(?:^color$|price|old_price|tag(?:Preset|Shape|Color|Radius|Skew|Scale|Bg|Text)|stattColor)/i.test(key)) return 'price';
     if (/(?:image_|decoration\.image|img(?:Scale|Rot|Dx|Dy|Width|Height))/i.test(key)) return 'image';

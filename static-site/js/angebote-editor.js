@@ -846,7 +846,7 @@
         var key = control.dataset.cmsConfig, owner = /plakat/i.test(key) ? 'plakat' : /flyer/i.test(key) ? 'flyer' : '';
         var field = control.closest('.an-field'), unavailable = !!owner && owner !== group;
         field.dataset.objectUnavailable = String(unavailable);
-        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog,.an-price-panel'));
+        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog,.an-object-inline,.an-price-panel'));
       });
       $('an-style-controls').querySelectorAll('[data-side-panel=design]>.an-compact-group').forEach(function (fieldset) {
         fieldset.hidden = !fieldset.querySelector('.an-field:not([hidden])');
@@ -1146,6 +1146,7 @@
       }
     });
     var stufe = $('an-stage');
+    /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
     stufe.addEventListener('contextmenu', function (event) {
       var hit = event.target.closest('[data-select]'); if (!hit || busy) return;
       event.preventDefault();
@@ -2119,7 +2120,7 @@
       if (b.dataset.layoutTarget) {
         designTarget = b.dataset.layoutTarget;
         if (!data.items.some(function (item) { return item.id === designItemId; })) designItemId = data.items[0] ? data.items[0].id : '';
-        if (root.querySelector('.an-object-dialog[open]')) {
+        if (root.querySelector('.an-object-dialog[open],.an-object-inline:not([hidden])')) {
           root.querySelectorAll('[data-cms-config]').forEach(function (control) {
             var value = cfg[control.dataset.cmsConfig];
             if (value != null) control.value = value;
@@ -2157,12 +2158,24 @@
       if (b.dataset.select) {
         var stufe = $('an-stage');
         if (stufe && stufe._langdruckMenu) { stufe._langdruckMenu = false; return; }
-        if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
+        if (zusammengesetzt) {
           if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
           else actionSelectedIds.add(b.dataset.select);
           selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
         } else { selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected); }
         syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+        /* Klick aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung");
+           nach einem Ziehen bleibt nur die Auswahl. */
+        if (!zusammengesetzt && !(stufe && stufe._dragMoved)) {
+          var element = selection();
+          if (element && root._objectProperties) {
+            var gruppe = element.type === 'image' || element.type === 'logo' ? 'image'
+              : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+            root._objectProperties.open(gruppe);
+          }
+        }
+        if (stufe) stufe._dragMoved = false;
       }
       if (b.dataset.remove) {
         var removedIndex = data.items.findIndex(function (item) { return item.id === b.dataset.remove; });
@@ -2455,7 +2468,7 @@
       function drag(ev) {
         if (ev.pointerId !== event.pointerId) return;
         if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) < 5) return;
-        if (!moved) { checkpoint(); moved = true; }
+        if (!moved) { checkpoint(); moved = true; $('an-stage')._dragMoved = true; }
         var dx = (ev.clientX - startX) * size.w / rect.width, dy = (ev.clientY - startY) * size.h / rect.height;
         if (rotate) {
           var turn = surface.pointerAngle(centerX, centerY, ev) + 90;

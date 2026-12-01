@@ -215,6 +215,16 @@ window.AngeboteVorschauEditor = (function () {
       };
     }
     var selectedIds = new Set(), selectionPanel = null;
+    /* Overlay-Aufbau im Pointer-Klick-Pfad aufs nächste Bild verschieben: synchron würde
+       layer.replaceChildren() den Button unterm Zeiger zwischen pointerdown und mousedown
+       entfernen, der Browser retargetet dann mousedown auf die Ebene und der click-Event
+       erreicht stage.onclick nicht mehr (Eigenschaften öffnen bei Klick bricht). */
+    var overlayQueued = false;
+    function overlaySoon() {
+      if (overlayQueued) return;
+      overlayQueued = true;
+      requestAnimationFrame(function () { overlayQueued = false; overlay(); });
+    }
     if (options.multiSelect) {
       selectionPanel = mountSelection(stage, {
         mountTo: options.selectionMountTo || tools,
@@ -248,11 +258,8 @@ window.AngeboteVorschauEditor = (function () {
       });
       if (options.end) options.end();
     }
-    var properties = null;
-    if (options.properties) {
-      /* Kein schwebender Knopf mehr über der Vorschau: Eigenschaften öffnen über
-         Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
-    }
+    /* Eigenschaften öffnen per Klick aufs Element, Kontextmenü (Rechtsklick/Langdruck)
+       oder „⋯" in der Zoomleiste. */
     function current() { return entries.find(function (entry) { return entry.id === chosen; }); }
     function overlay() {
       layer.replaceChildren();
@@ -266,7 +273,6 @@ window.AngeboteVorschauEditor = (function () {
         layer.appendChild(button);
       });
       var selected = current();
-      if (properties) properties.hidden = !selected;
       if (selectionPanel) selectionPanel.update(entries, selectedIds);
       if (selected) {
         sizeHandles(layer, selected, entries, width);
@@ -460,10 +466,17 @@ window.AngeboteVorschauEditor = (function () {
     stage.onclick = function (event) {
       if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
       var hit = event.target.closest('[data-preview-select]');
-      if (!hit || !(event.ctrlKey || event.metaKey || event.shiftKey) && hit.dataset.previewSelect === chosen
-        && (!options.multiSelect || selectedIds.size === 1)) return;
-      choose(hit.dataset.previewSelect, event.ctrlKey || event.metaKey || event.shiftKey); overlay();
+      if (!hit) return;
+      var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
+      var bewegt = stage._dragMoved;
+      var neu = hit.dataset.previewSelect !== chosen || options.multiSelect && !selectedIds.has(hit.dataset.previewSelect);
+      /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
+      if (neu || zusammengesetzt) { choose(hit.dataset.previewSelect, zusammengesetzt); overlaySoon(); }
+      stage._dragMoved = false;
       var entry = current(); if (entry && options.select) options.select(entry);
+      /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
+         nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
+      if (!zusammengesetzt && !bewegt && entry && options.properties) options.properties(entry);
     };
     /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
     stage.addEventListener('contextmenu', function (event) {
@@ -493,11 +506,15 @@ window.AngeboteVorschauEditor = (function () {
       }, { passive: true });
     });
     stage.onpointerdown = function (event) {
+      stage._dragMoved = false;
       var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move],[data-preview-width]');
       if (!hit || event.button !== 0) return;
       if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
-      event.preventDefault(); choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove, false); overlay();
+      /* Auswahl und Zieh-Start laufen hier; der Overlay-Aufbau wird auf den nächsten Frame
+         verschoben (overlaySoon), damit der Button unterm Zeiger mousedown/mouseup/click
+         übersteht — sonst öffnet der Klick keine Eigenschaften. */
+      choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove, false); overlaySoon();
       var entry = current(); if (!entry) return;
       if (options.select) options.select(entry);
       stage.focus({ preventScroll: true });
@@ -510,7 +527,7 @@ window.AngeboteVorschauEditor = (function () {
         if (ev.pointerId !== event.pointerId) return;
         var rect = stage.getBoundingClientRect(), dx = (ev.clientX - lastX) / rect.width * width, dy = (ev.clientY - lastY) / rect.height * height;
         if (!dx && !dy) return;
-        if (!began) { began = true; if (options.begin) options.begin(); }
+        if (!began) { began = true; stage._dragMoved = true; if (options.begin) options.begin(); }
         lastX = ev.clientX; lastY = ev.clientY;
         if (turning) {
           var angle = pointerAngle(centerX, centerY, ev), turn = normalizeTurn(angle - lastAngle);

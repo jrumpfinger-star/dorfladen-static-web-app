@@ -662,8 +662,7 @@ window.AngeboteDesign = (function () {
       function objectProperties(root, options) {
         if (root._objectProperties) { root._objectProperties.refresh(); return root._objectProperties; }
         var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild' };
-        var bar = document.createElement('div'), active = null;
-        bar.className = 'an-object-summaries';
+        var active = null, panel = null, positions = [], openerNode = null;
         function classify(control) {
           var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
           return M.propertyGroup(key);
@@ -680,19 +679,44 @@ window.AngeboteDesign = (function () {
           var scale = find(/(?:imgScale|image_scale)$/i), rotation = find(/(?:imgRot|image_rotation)$/i);
           return [scale ? scale.value + ' %' : '', rotation ? rotation.value + '°' : ''].filter(Boolean).join(' · ');
         }
-        Object.keys(groups).forEach(function (group) {
-          var button = document.createElement('button'); button.type = 'button';
-          button.dataset.objectProperties = group;
-          if (group !== 'price') button.setAttribute('aria-haspopup', 'dialog');
-          button.setAttribute('aria-label', labels[group] + ': Eigenschaften öffnen');
-          button.innerHTML = '<strong>' + labels[group] + '</strong><small></small>';
-          button.onclick = function () { open(group, button); }; bar.appendChild(button);
-        });
+        function ensurePanel() {
+          if (panel && panel.isConnected) return panel;
+          panel = document.createElement('section');
+          panel.className = 'an-object-inline';
+          panel.hidden = true;
+          panel.innerHTML = '<header class="an-object-inline-head"><strong data-object-title></strong>'
+            + '<small data-object-origin></small>'
+            + '<button type="button" data-object-inline-reset aria-label="Auf Vorlagenwert zurücksetzen">↺</button>'
+            + '<button type="button" data-object-inline-close aria-label="Objekt-Eigenschaften schließen">✕</button></header>'
+            + '<div class="an-object-grid"></div>';
+          panel.querySelector('[data-object-inline-close]').onclick = function () { close(false); };
+          panel.querySelector('[data-object-inline-reset]').onclick = function () {
+            if (!options.reset || !active) return;
+            options.reset(active.dataset.objectGroup);
+            syncValues();
+            refreshColors();
+          };
+          panel.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') return;
+            event.preventDefault(); event.stopPropagation(); close(false);
+          });
+          panel.addEventListener('input', refreshColors);
+          panel.addEventListener('change', refreshColors);
+          var host = root.dataset.designer ? root.querySelector('.an-designer-body') : root.querySelector('.an-designer-body,#an-style-controls');
+          if (host) host.prepend(panel);
+          else root.prepend(panel);
+          return panel;
+        }
+        function refreshColors() {
+          if (!active) return;
+          active.querySelectorAll('.an-object-color-value').forEach(function (output) {
+            output.value = output.closest('label').querySelector('input').value.toUpperCase();
+          });
+        }
         function refresh() {
-          if (active) return;
           Object.keys(groups).forEach(function (group) { groups[group] = []; });
           root.querySelectorAll('input,select,textarea').forEach(function (control) {
-            if (control.closest('.an-object-dialog')) return;
+            if (control.closest('.an-object-dialog,.an-object-inline')) return;
             var group = classify(control), field = control.closest('label');
             if (!group || !field || field.dataset.objectUnavailable === 'true' || field.querySelectorAll('input,select,textarea').length !== 1) return;
             if (field.hidden && !field.dataset.objectField) return;
@@ -728,20 +752,12 @@ window.AngeboteDesign = (function () {
             }
             heading.hidden = !visible;
           });
-          bar.querySelectorAll('[data-object-properties]').forEach(function (button) {
-            var group = button.dataset.objectProperties, detail = describe(group);
-            button.hidden = groups[group].length < 2; button.querySelector('small').textContent = (options.origin ? options.origin(group) + ' · ' : '') + detail;
-            button.title = labels[group] + ': ' + detail;
-          });
-          var host = root.dataset.designer ? root.querySelector('.an-designer-controls') : root.querySelector('.an-designer-body,#an-style-controls');
-          if (host && !bar.isConnected) {
-            if (root.dataset.designer) host.prepend(bar); else host.appendChild(bar);
-          }
-          // Beim Neuaufbau des Editors hing die Leiste beim Entsperren nicht im Dokument und behielt sonst den gesperrten Zustand.
-          if (bar.isConnected && root.getAttribute('aria-busy') !== 'true') {
-            bar.querySelectorAll('[data-was-disabled]').forEach(function (button) {
-              button.disabled = button.dataset.wasDisabled === 'true'; delete button.dataset.wasDisabled;
-            });
+          if (active) {
+            var origin = options.origin ? options.origin(active.dataset.objectGroup) : '';
+            var small = active.querySelector('[data-object-origin]');
+            if (small) small.textContent = [origin, describe(active.dataset.objectGroup)].filter(Boolean).join(' · ');
+            var reset = active.querySelector('[data-object-inline-reset]');
+            if (reset) { reset.disabled = !options.canReset || !options.canReset(); reset.hidden = !options.reset; }
           }
         }
         function syncValues() {
@@ -762,157 +778,64 @@ window.AngeboteDesign = (function () {
         }
         function open(group, opener) {
           if (group === 'price') {
+            close(false);
             refresh();
-            var panel = root.querySelector('.an-price-panel');
-            if (!panel) return;
+            var panelPreis = root.querySelector('.an-price-panel');
+            if (!panelPreis) return;
             if (root._designerUi) root._designerUi.select(3);
             if (options.priceReveal) options.priceReveal();
             var view = root.querySelector('.an-workspace-view select,.an-workspace-choices select');
             if (view) { view.value = 'split'; view.dispatchEvent(new Event('change')); }
             requestAnimationFrame(function () {
-              panel.scrollIntoView({ block: 'start' });
-              var first = Array.from(panel.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+              panelPreis.scrollIntoView({ block: 'start' });
+              var first = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
               if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); }
             });
             return;
           }
-          if (active) return;
           var nodes = groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
           if (!nodes.length) return;
-          var dialog = document.createElement('dialog'), positions = [], statuses = [];
-          dialog.className = 'an-dialog an-object-dialog';
-          var phone = root.classList.contains('an-phone-design');
-          if (phone) dialog.classList.add('an-phone-object');
-          dialog.dataset.objectGroup = group;
-          dialog.setAttribute('aria-label', labels[group] + ' einstellen');
-          dialog.innerHTML = '<form><header><h2>' + labels[group] + ' einstellen</h2>'
-            + '<button type="button" data-object-cancel aria-label="Eigenschaften schließen und Änderungen verwerfen">×</button></header>'
-            + '<div class="an-object-preview"><figure tabindex="0" aria-label="Vorschauausschnitt, bei Bedarf scrollen"><canvas aria-label="Live-Detailvorschau"></canvas></figure><div><small>Live-Vorschau · noch nicht gespeichert</small><button type="button" data-object-view>Gesamtmotiv</button></div></div>'
-            + '<div class="an-object-body"><div class="an-object-grid"></div></div><footer><button type="button" data-object-cancel>Abbrechen</button>'
-            + '<button type="submit" class="an-primary">Übernehmen</button></footer></form>';
-          root.querySelectorAll('[role=status],[data-design-status]').forEach(function (node) { statuses.push([node, node.textContent]); });
-          if (options.history) options.history.transaction();
-          if (options.begin) options.begin();
+          if (active && active.dataset.objectGroup === group) { syncValues(); refresh(); return; }
+          if (active) close(false);
+          /* In der reinen Vorschau-Ansicht ist das Einstellungsblatt ausgeblendet:
+             Eigenschaften öffnen schaltet auf „Geteilt" um, damit das Panel sichtbar wird. */
+          if (root.dataset.designer) {
+            var ansicht = root.querySelector('.an-workspace-view select,.an-workspace-choices select');
+            if (ansicht && ansicht.value === 'picture') { ansicht.value = 'split'; ansicht.dispatchEvent(new Event('change')); }
+          }
+          openerNode = opener && opener.isConnected ? opener : null;
+          var ziel = ensurePanel();
+          ziel.dataset.objectGroup = group;
+          ziel.setAttribute('aria-label', labels[group] + ' einstellen');
+          ziel.querySelector('[data-object-title]').textContent = labels[group] + ' einstellen';
+          var raster = ziel.querySelector('.an-object-grid');
           nodes.forEach(function (field) {
             var marker = document.createComment('object-field'); field.replaceWith(marker);
             positions.push([marker, field, field.hidden]); field.hidden = false;
-            dialog.querySelector('.an-object-grid').appendChild(field);
+            raster.appendChild(field);
           });
-          dialog.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
+          ziel.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
             section.hidden = !section.querySelector('input,select,textarea');
           });
-          function refreshColors() {
-            dialog.querySelectorAll('.an-object-color-value').forEach(function (output) {
-              output.value = output.closest('label').querySelector('input').value.toUpperCase();
-            });
-          }
-          dialog.addEventListener('input', refreshColors); dialog.addEventListener('change', refreshColors); refreshColors();
-          root.appendChild(dialog); active = dialog;
-          var picture = phone && root.querySelector('.an-split-picture'), blocked = [], observer;
-          function position() {
-            var box = picture.getBoundingClientRect();
-            dialog.style.left = box.left + 'px'; dialog.style.width = box.width + 'px';
-            dialog.style.bottom = Math.max(0, innerHeight - box.bottom) + 'px';
-            dialog.style.maxHeight = Math.max(160, box.height - 100) + 'px';
-            if (options.reveal) options.reveal();
-          }
-          function dock() {
-            var quelle = root;
-            ['.an-split-picture', '.an-preview'].some(function (selector) {
-              var node = root.querySelector(selector), rect = node && node.getBoundingClientRect();
-              if (rect && rect.width > 0 && rect.height > 0) { quelle = node; return true; }
-              return false;
-            });
-            var box = quelle.getBoundingClientRect();
-            var width = Math.min(430, Math.max(320, box.width * .42));
-            dialog.style.position = 'fixed'; dialog.style.width = width + 'px';
-            dialog.style.top = Math.max(12, box.top) + 'px';
-            dialog.style.maxHeight = 'calc(100dvh - 24px)';
-            dialog.style.left = Math.min(Math.max(12, box.right + 10), Math.max(12, innerWidth - width - 12)) + 'px';
-            if (options.reveal) options.reveal();
-          }
-          if (picture) {
-            root.querySelectorAll('button,input,select,textarea,summary,a[href],.an-hit-layer').forEach(function (node) {
-              if (dialog.contains(node) || picture.contains(node) && !node.classList.contains('an-hit-layer')) return;
-              blocked.push([node, node.inert]); node.inert = true;
-            });
-            observer = new ResizeObserver(position); observer.observe(picture);
-          }
-          if (options.reset) {
-            var reset = document.createElement('button'); reset.type = 'button';
-            reset.textContent = options.canReset() ? 'Auf Vorlagenwert zurücksetzen' : 'Keine gespeicherte Vorlagenherkunft';
-            reset.disabled = !options.canReset();
-            reset.onclick = function () {
-              options.reset(group);
-              syncValues();
-              refreshColors();
-            };
-            dialog.querySelector('.an-object-body').appendChild(reset);
-          }
-          function close(commit) {
-            if (commit && !dialog.querySelector('form').reportValidity()) return;
-            clearInterval(timer);
-            if (observer) observer.disconnect();
-            blocked.forEach(function (entry) { entry[0].inert = entry[1]; });
-            dialog.querySelectorAll('.an-object-color-value').forEach(function (output) { output.remove(); });
-            positions.forEach(function (entry) { entry[1].hidden = entry[2]; entry[0].replaceWith(entry[1]); });
-            dialog.close(); dialog.remove(); active = null;
-            if (options.history) options.history.transaction(commit);
-            if (options.end) options.end(commit);
-            if (!commit) statuses.forEach(function (entry) { if (entry[0].isConnected) entry[0].textContent = entry[1]; });
-            refresh(); (opener && opener.isConnected ? opener : bar.querySelector('[data-object-properties="' + group + '"]'))?.focus();
-            if (options.reveal) options.reveal();
-          }
-          var whole = false;
-          function preview() {
-            if (group !== 'price' && !matchMedia('(max-width:559px)').matches) return;
-            refreshColors();
-            var source = options.canvas ? options.canvas() : root.querySelector('.an-designer-paper canvas,#an-stage-canvas');
-            if (!source || !source.width || !source.height) return;
-            drawDetail(dialog.querySelector('canvas'), source, whole ? '' : group, options.item && options.item());
-          }
-          dialog.querySelector('[data-object-view]').onclick = function (event) {
-            whole = !whole; event.currentTarget.textContent = whole ? 'Detailansicht' : 'Gesamtmotiv'; preview();
-          };
-          dialog.querySelector('form').onsubmit = function (event) { event.preventDefault(); close(true); };
-          dialog.querySelectorAll('[data-object-cancel]').forEach(function (button) { button.onclick = function () { close(false); }; });
-          dialog.addEventListener('cancel', function (event) { event.preventDefault(); event.stopPropagation(); close(false); });
-          dialog.addEventListener('keydown', function (event) {
-            if (event.key !== 'Escape') return;
-            /* Nicht-modal (Phone-Blatt und Desktop-Dock) feuert Escape kein cancel. */
-            event.preventDefault(); event.stopPropagation(); close(false);
-          });
-          var timer = setInterval(preview, 150);
-          /* Gedockt statt modal: die Vorschau bleibt sichtbar und reagiert live, während
-             die Regler gezogen werden. Am Handy gilt das bisherige Blatt weiter. */
-          if (phone) { dialog.show(); position(); } else { dialog.classList.add('an-object-dock'); dialog.show(); dock(); }
-          preview();
+          active = ziel;
+          ziel.hidden = false;
+          refreshColors();
+          refresh();
+          var erster = Array.from(raster.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+          if (erster) erster.focus({ preventScroll: true });
         }
-  function drawDetail(target, source, group, itemId) {
-    var elements = source._weeklyElements || source._elMeta || source._offerElements || [];
-    var roles = group === 'text' ? ['name', 'description'] : group === 'image' ? ['img', 'image'] : ['price', 'old_price'];
-    function identity(element) { return element.item_id || element.itemId || element.itemKey; }
-    var relevant = group ? elements.filter(function (element) { return roles.includes(element.ovKey || element.type || element.id); }) : [];
-    var id = itemId || (relevant[0] && identity(relevant[0]));
-    relevant = relevant.filter(function (element) { return identity(element) === id; });
-    var x = 0, y = 0, w = source.width, h = source.height;
-    if (relevant.length) {
-        var boxes = relevant.map(function (element) {
-          var angle = (element.rotation || 0) * Math.PI / 180;
-          var bw = Math.abs(Math.cos(angle)) * element.w + Math.abs(Math.sin(angle)) * element.h;
-          var bh = Math.abs(Math.sin(angle)) * element.w + Math.abs(Math.cos(angle)) * element.h;
-          return { x: element.x + (element.w - bw) / 2, y: element.y + (element.h - bh) / 2, w: bw, h: bh };
-        });
-        var scale = source.width / (source._weeklyWidth || source._offerWidth || M.W);
-        x = Math.max(0, Math.min.apply(null, boxes.map(function (e) { return e.x; })) * scale - 8);
-        y = Math.max(0, Math.min.apply(null, boxes.map(function (e) { return e.y; })) * scale - 8);
-        w = Math.max(1, Math.min(source.width - x, Math.max.apply(null, boxes.map(function (e) { return e.x + e.w; })) * scale - x + 8));
-        h = Math.max(1, Math.min(source.height - y, Math.max.apply(null, boxes.map(function (e) { return e.y + e.h; })) * scale - y + 8));
-    }
-    target.width = Math.max(1, Math.round(w)); target.height = Math.max(1, Math.round(h));
-    target.getContext('2d').drawImage(source, x, y, w, h, 0, 0, target.width, target.height);
-  }
-        root._objectProperties = { refresh: refresh, open: open, syncValues: syncValues };
+        function close(fokus) {
+          if (!active) return;
+          positions.forEach(function (entry) { entry[1].hidden = entry[2]; entry[0].replaceWith(entry[1]); });
+          positions = [];
+          active.querySelectorAll('.an-object-color-value').forEach(function (output) { output.remove(); });
+          active.hidden = true; active = null;
+          refresh();
+          if (fokus !== false && openerNode && openerNode.isConnected) openerNode.focus({ preventScroll: true });
+          openerNode = null;
+          if (options.reveal) options.reveal();
+        }
+        root._objectProperties = { refresh: refresh, open: open, close: close, syncValues: syncValues };
         refresh(); return root._objectProperties;
       }
   var helpId = 0;
@@ -1169,7 +1092,7 @@ window.AngeboteDesign = (function () {
     panel.querySelectorAll('label>input[type=color],div>input[type=color]').forEach(function (input) {
       var label = input.closest('label') || input.parentElement;
       if (label.classList.contains('an-cfield') || label.dataset.crow) return;
-      if (label.closest('.an-gradopts,.cfg-tpl-grad-row,.an-object-dialog')) return;
+      if (label.closest('.an-gradopts,.cfg-tpl-grad-row,.an-object-dialog,.an-object-inline')) return;
       label.dataset.crow = 'true';
       label.classList.add('an-cfield');
       var head = label.childNodes[0];
@@ -1186,7 +1109,7 @@ window.AngeboteDesign = (function () {
   function refreshColorValues(root) {
     if (!root) return;
     root.querySelectorAll('.an-cfield>input[type=color]').forEach(function (input) {
-      if (input.closest('.an-object-dialog')) return;
+      if (input.closest('.an-object-dialog,.an-object-inline')) return;
       var field = input.parentElement, output = field.querySelector('.an-color-hex');
       if (!output) { output = document.createElement('output'); output.className = 'an-color-hex'; field.appendChild(output); }
       output.textContent = input.value.toUpperCase();
@@ -1241,7 +1164,7 @@ window.AngeboteDesign = (function () {
     });
     simpleBackgrounds(root);
     root.querySelectorAll('.an-cfield').forEach(function (field) {
-      if (field.closest('.an-object-dialog,.an-background-group')) return;
+      if (field.closest('.an-object-dialog,.an-object-inline,.an-background-group')) return;
       var parent = field.parentElement;
       if (parent.querySelectorAll(':scope>.an-cfield').length > 1) parent.classList.add('an-color-grid');
     });
@@ -1377,11 +1300,21 @@ window.AngeboteDesign = (function () {
       if (alias) { field.dataset.priceAlias = 'true'; field.hidden = true; }
       var group = /old_price|statt|priceOld|priceStrike|price_strike/i.test(key) ? 'old'
         : /radius|skew|scale|(?:dx|dy)$|Anchor|outline|border/i.test(key) ? 'fine' : 'base';
-      panel.querySelector('[data-price-fields="' + group + '"]').appendChild(field);
+      var ziel = panel.querySelector('[data-price-fields="' + group + '"]');
+      ziel.appendChild(field);
+      /* Die visuelle Marker-Auswahl (Canvas-Picker) gehört zu ihrem Auswahlfeld
+         und zieht mit in das Preisschild-Panel. */
+      var markerId = control.id || control.dataset.style;
+      var picker = Array.from(root.querySelectorAll('.an-marker-picker')).find(function (candidate) {
+        return candidate.dataset.markerFor === markerId;
+      });
+      if (picker) ziel.appendChild(picker);
     });
     var base = panel.querySelector('[data-price-fields="base"]');
     function order(field) {
-      var control = field.querySelector('input,select'), key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+      var control = field.querySelector('input,select');
+      if (!control) return 99;
+      var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
       return /preset$/i.test(key) ? 0 : /shape$/i.test(key) ? 1 : control.type === 'color' ? 2 : 3;
     }
     if (added) Array.from(base.children).sort(function (a, b) { return order(a) - order(b); }).forEach(function (field) { base.appendChild(field); });
