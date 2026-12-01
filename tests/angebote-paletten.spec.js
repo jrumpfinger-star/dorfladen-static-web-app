@@ -1491,6 +1491,45 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
     await click('price');
     await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+    for (const id of ['name', 'discount', 'old_price']) {
+      await click('name');
+      await expect(root.locator('.an-object-inline[data-object-group=text]')).toBeVisible();
+      await click(id);
+      if (id === 'name') continue;
+      await expect(root.getByRole('region', { name: 'Preisschildgestaltung' })).toBeVisible();
+      if (id === 'discount') {
+        await expect(root.locator('.an-price-panel .an-marker-picker').first()).toBeVisible();
+        await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
+      }
+    }
     expect(state.errors).toEqual([]);
+  });
+}
+
+for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'], ['sec-drinks', '#cfg-sec-drinks']]) {
+  test('TC-F78-09: Keine leeren Ueberschriften in den Reitern im ' + section, async ({ page }) => {
+    await offlineCms(page, true);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    const tabs = root.locator('[data-designer-tab]');
+    const empty = [];
+    for (let index = 0; index < await tabs.count(); index++) {
+      await tabs.nth(index).click();
+      empty.push(...await root.evaluate((node, tab) => {
+        const shown = (el) => el.getClientRects().length > 0 && !el.closest('[hidden]');
+        const heads = [...node.querySelectorAll('.cms-card-header,legend,.an-settings-heading,h3,h4')].filter(shown);
+        return heads.filter((head) => {
+          const box = head.matches('.cms-card-header') ? head.parentElement : head.matches('legend') ? head.parentElement : null;
+          const controls = box ? [...box.querySelectorAll('input,select,textarea,button')] : [];
+          if (box) return !controls.some(shown);
+          let next = head.nextElementSibling;
+          while (next && !next.matches('.an-settings-heading,h3,h4')) {
+            if (shown(next) && (next.matches('input,select,textarea,button') || next.querySelector('input,select,textarea,button'))) return false;
+            next = next.nextElementSibling;
+          }
+          return true;
+        }).map((head) => tab + ': ' + head.textContent.trim());
+      }, index));
+    }
+    expect(empty).toEqual([]);
   });
 }

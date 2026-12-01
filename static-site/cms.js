@@ -2363,7 +2363,8 @@
         select:function(element){root._designerUi.select(element.ovKey==='name'?2:root.querySelectorAll('[data-designer-tab]').length-1);},
         properties:function(element){
           var group=element.ovKey==='img'?'image':element.ovKey==='name'?'text':'price';
-          if(root._objectProperties)root._objectProperties.open(group);
+          var hint=element.ovKey==='discount'?'marker':element.ovKey==='old_price'?'old_price':'';
+          if(root._objectProperties)root._objectProperties.open(group,null,hint);
         },
         change:function(element,delta){
           var prefix=element.ovKey,values=_cfgInline[target];
@@ -2498,7 +2499,7 @@
       var shape=document.getElementById('cfg-'+kind+'-tagShape');
       var colors=document.querySelector('#cfg-sec-'+kind+' .an-price-image-colors');
       if(colors&&shape){
-        colors.hidden=false;
+        colors.hidden=!colors.querySelector('input,select');
         colors.querySelector('legend').textContent='Preisschild-Farben';
         var labels=['Preisfarbe','Konturfarbe','Hintergrund / Stattpreis-Streifen','Stattpreisfarbe','Durchstreichungsfarbe'];
         colors.querySelectorAll('label>span').forEach(function(label,index){label.textContent=labels[index];});

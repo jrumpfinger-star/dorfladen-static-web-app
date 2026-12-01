@@ -776,7 +776,7 @@ window.AngeboteDesign = (function () {
           });
           refreshPricePanel(root);
         }
-        function open(group, opener) {
+        function open(group, opener, focusHint) {
           if (group === 'price') {
             close(false);
             refresh();
@@ -788,7 +788,19 @@ window.AngeboteDesign = (function () {
             if (view) { view.value = 'split'; view.dispatchEvent(new Event('change')); }
             requestAnimationFrame(function () {
               panelPreis.scrollIntoView({ block: 'start' });
-              var first = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+              var visible = function (control) { return control.getClientRects().length; };
+              var first = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(visible);
+              /* Marker bzw. Stattpreis: direkt zu den Feldern des angeklickten Objekts springen. */
+              if (focusHint === 'marker') {
+                var picker = Array.from(panelPreis.querySelectorAll('.an-marker-picker')).find(visible);
+                var choice = picker && (picker.querySelector('[aria-pressed=true]') || picker.querySelector('button'));
+                if (choice) { choice.scrollIntoView({ block: 'center' }); choice.focus({ preventScroll: true }); return; }
+              } else if (focusHint === 'old_price') {
+                var statt = Array.from(panelPreis.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) {
+                  return visible(control) && /old_price|priceOld|priceStrike|statt/i.test(control.dataset.style || control.dataset.cmsConfig || control.id || '');
+                });
+                if (statt) { statt.scrollIntoView({ block: 'center' }); statt.focus({ preventScroll: true }); return; }
+              }
               if (first) { first.scrollIntoView({ block: 'nearest' }); first.focus({ preventScroll: true }); }
             });
             return;
@@ -1340,6 +1352,13 @@ window.AngeboteDesign = (function () {
     });
     panel.querySelectorAll('details').forEach(function (details) {
       details.hidden = !Array.from(details.querySelectorAll('label')).some(function (field) { return !field.hidden; });
+    });
+    /* Felder wurden ins Panel verschoben: leergewordene Rahmen samt Überschrift ausblenden. */
+    root.querySelectorAll('.cms-card,fieldset').forEach(function (box) {
+      if (box.closest('.an-price-panel,.an-object-inline')) return;
+      var hasControls = !!box.querySelector('input,select,textarea,button');
+      if (!hasControls) { box.hidden = true; box.dataset.emptied = 'true'; }
+      else if (box.dataset.emptied) { box.hidden = false; delete box.dataset.emptied; }
     });
     refreshColorValues(root);
   }
@@ -2217,7 +2236,7 @@ window.AngeboteDesign = (function () {
             properties: function (element) {
               var group = ['image', 'logo'].includes(element.type) ? 'image'
                 : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-              root._objectProperties.open(group);
+              root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
             },
             change: function (element, delta) {
               if (delta.dx) delta.dx /= element.unitScale;

@@ -669,7 +669,7 @@
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
         properties: function (entry) {
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
-          if (root._objectProperties) root._objectProperties.open(group);
+          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '');
         },
         toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
         select: function (entry) {
