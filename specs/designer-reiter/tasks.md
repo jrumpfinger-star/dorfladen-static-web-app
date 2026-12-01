@@ -7,5 +7,8 @@
 | DR2a | Aktionseditor ebenfalls umstellen, Artikelpflege und Telefonblatt erhalten | DR1 | TC-DR-F3-03 |
 | DR3 | Wirkung, Historie, Speichern und Klickpfade pruefen, Hilfe aktualisieren | DR1, DR2 | TC-DR-F1..F3, TC-F78 |
 | DR4 | Commit/Push dev, TEST-Deployment und Live-Abnahme | DR3 | gezielte Tests gegen TEST |
+| DR5 | Ziehfehler mit hohem Foto unter Angebote reproduzieren | F4 / Ergaenzungsplan | TC-DR-F4-01/02 rot vor Fix |
+| DR6 | Betroffene Maus-, Modell- und Rendererpfade korrigieren | DR5 | TC-DR-F4-01/02/03 |
+| DR7 | Vier Ansichten und bestehende Standardgriffe pruefen, TEST deployen | DR6 | TC-DR-F4-01..03 live, Standardregression |
 
 Einzelne Aufgaben gelten erst nach bestandenen zugeordneten Tests als fertig.

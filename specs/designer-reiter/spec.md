@@ -72,3 +72,32 @@ Undo/Redo und expliziter Speicherruecklauf bleiben wirksam.
 TC-DR-F3-03: Sonder- und Getraenkeaktionen behalten Artikelpflege, alle
 Elemente, eigene Vorlagen und Ausgabewechsel; Look und Elemente zeigen nur
 zugeordnete Felder, Preisvorlage beim Preis. Kompakte Rahmen bleiben erreichbar.
+
+## F4 Ziehgriffe und freie Bildbreite
+
+Unter Angebote verkleinert und vergroessert Ziehen mit gedrueckter Maustaste das ausgewaehlte
+Bild sichtbar, auch bei hohen Produktfotos und gedrehten Bildern. Eine
+Bildanpassung darf nicht durch die automatische Ausgangs-Einpassung aufgehoben
+werden. Ein Klick ohne Bewegung bleibt eine reine Auswahl.
+
+Bei freiem Seitenverhaeltnis aendern seitliche Griffe nur die Breite;
+der Eckgriff kann Breite und Hoehe getrennt aendern. Bei festem Verhaeltnis
+skaliert der Eckgriff proportional. Das gilt auch fuer CMS-Wochenmotive in
+Sonderaktionen, nicht nur fuer native Getraenkemotive. Bestehende Motive
+ohne getrennte Breiten-/Hoehenwerte behalten ihre bisherige Ausgangsgroesse.
+Die Werte bleiben je Ausgabeziel getrennt, funktionieren mit Undo/Redo
+und nach explizitem Speichern/erneutem Oeffnen. Keine neuen Schreibzugriffe.
+
+TC-DR-F4-01: Sonder- und Getraenkeaktion mit Sammel-/Einzelflyer:
+echte, zeitlich gestreckte Maus-Ziehfolgen verkleinern und vergroessern;
+seitliche Griffe aendern nur die Breite.
+TC-DR-F4-02: Sonder- und Getraenkeaktion, jeweils Sammel-/Einzelflyer:
+hohes Produktbild, langsames Ziehen, freie Breite/Hoehe, feste Proportion,
+gedrehte Auswahl; Pixel und echte Render-Geometrie aendern sich gemeinsam.
+TC-DR-F4-03: Undo/Redo stellt die Ausgangs-/Zielmasse wieder her;
+Speicherruecklauf und erneutes Oeffnen erhalten die geaenderten Masse,
+ohne andere Artikel oder Ausgabeziele zu veraendern.
+Alle vier Zielansichten werden geprueft; am Telefon darf fuer das Ziehen
+bewusst zur Motivansicht gewechselt werden.
+Die Designstandards werden nicht umgestaltet, sondern nur auf Nebenwirkungen
+an den gemeinsam verwendeten Griffen geprueft.

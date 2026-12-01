@@ -770,7 +770,7 @@ test('TC-F18-08: vorhandene SharePoint-Bilder ohne Verknüpfung und mit abgelauf
   expect(state.errors).toEqual([]);
 });
 
-async function openPreview(page, kind, count, withImage, density, stayOnOutput) {
+async function openPreview(page, kind, count, withImage, density, stayOnOutput, photo = PHOTO) {
   const dlg = await create(page, kind), rows = dlg.locator('.cms-ang-row');
   if (density) await dlg.locator('[data-density]').selectOption(String(density));
   while (await rows.count() < count) {
@@ -789,7 +789,7 @@ async function openPreview(page, kind, count, withImage, density, stayOnOutput) 
     await rows.first().getByRole('button', { name: 'Produktbild bearbeiten', exact: true }).click();
     const chooser = page.waitForEvent('filechooser');
     await rows.first().locator('[data-offer-action=uploadBildSP]').click();
-    await (await chooser).setFiles({ name: 'produkt.png', mimeType: 'image/png', buffer: Buffer.from(PHOTO.split(',')[1], 'base64') });
+    await (await chooser).setFiles({ name: 'produkt.png', mimeType: 'image/png', buffer: Buffer.from(photo.split(',')[1], 'base64') });
   }
   await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.locator('.an-cms-workspace')).toBeVisible();
@@ -814,6 +814,175 @@ async function drag(page, from, to) {
   await page.mouse.move(from.x, from.y); await page.mouse.down();
   await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 3 });
   await page.mouse.move(to.x, to.y, { steps: 5 }); await page.mouse.up();
+}
+async function slowDrag(page, handle, dx, dy) {
+  await handle.scrollIntoViewIfNeeded();
+  const from = await middle(handle);
+  expect(await handle.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }), 'Der sichtbare Griff muss am Mittelpunkt tatsaechlich getroffen werden').toBe(true);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.waitForTimeout(200);
+  for (let step = 1; step <= 8; step++) {
+    await page.mouse.move(from.x + dx * step / 8, from.y + dy * step / 8);
+    await page.waitForTimeout(40);
+  }
+  await page.mouse.up();
+}
+
+for (const target of ['sheet', 'single']) {
+  test(`TC-DR-F4-01: hohe Angebotsbilder mit der Maus wirklich skalieren (${target})`, { tag: '@layout' }, async ({ page }) => {
+    const photo = await page.evaluate(() => {
+      const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 600;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#224488'; ctx.fillRect(0, 0, 120, 600);
+      ctx.fillStyle = '#dd3344'; ctx.fillRect(30, 200, 60, 200);
+      return canvas.toDataURL();
+    });
+    const state = await setup(page, photo);
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, 'weekly', 2, true, undefined, false, photo);
+    await setTarget(page, target);
+    await pickElement(page, 'weekly', '^Produktbild|^.*Bild');
+    const root = page.locator('#an-root');
+    await workspaceView(root.locator('.an-cms-workspace'), 'inputs');
+    const lock = root.locator('[data-preview-lock]');
+    if (await lock.getAttribute('aria-pressed') !== 'true') await lock.click();
+    await workspaceView(root.locator('.an-cms-workspace'), 'picture');
+    const canvas = page.locator('#an-stage-canvas');
+    const metric = () => canvas.evaluate(c => {
+      const entry = c._weeklyElements.find(e => e.ovKey === 'img');
+      return { w: entry.w, h: entry.h };
+    });
+    const pixels = async () => require('node:crypto').createHash('sha256')
+      .update(await canvas.evaluate(c => c.toDataURL())).digest('hex');
+    const initial = await metric(), initialPixels = await pixels();
+    expect(initial.h / initial.w).toBeGreaterThan(4);
+    const handle = root.locator('[data-preview-resize]');
+    await slowDrag(page, handle, -12, -16);
+    await expect.poll(async () => (await metric()).w).toBeLessThan(initial.w - 1);
+    await expect.poll(pixels).not.toBe(initialPixels);
+    const smaller = await metric();
+    expect(smaller.w / smaller.h).toBeCloseTo(initial.w / initial.h, 4);
+    const angle = await canvas.evaluate(c => c._weeklyElements.find(e => e.ovKey === 'img').rotation * Math.PI / 180);
+    await slowDrag(page, handle, -20 * Math.sin(angle), 20 * Math.cos(angle));
+    await expect.poll(async () => (await metric()).w).toBeGreaterThan(smaller.w + 1);
+    await workspaceView(root.locator('.an-cms-workspace'), 'inputs');
+    await expect(historyButton(page, 'undo')).toBeEnabled();
+    await historyButton(page, 'undo').click();
+    await expect.poll(metric).toEqual(smaller);
+    await historyButton(page, 'redo').click();
+    await expect.poll(async () => (await metric()).w).toBeGreaterThan(smaller.w + 1);
+    const scaled = await page.evaluate(async ({ original, target }) => {
+      const M = window.AngeboteModel;
+      const ratios = [];
+      for (const template of ['classic-red', 'modern-mag-xl']) {
+        const data = M.clone(original), cms = M.cmsFor(data, target, true);
+        cms.config[target === 'sheet' ? 'plakatTemplate' : 'flyerTemplate'] = template;
+        const render = () => target === 'sheet' ? M.render(data, 0, 1) : M.renderTarget(data, target, data.items[0].id, 1);
+        const before = (await render()).canvas._weeklyElements.find(e => e.ovKey === 'img');
+        M.changeWeekly(data, before, { scale: .7, width: 1.3, height: .85 }, target);
+        const after = (await render()).canvas._weeklyElements.find(e => e.ovKey === 'img');
+        ratios.push({ width: after.w / before.w, height: after.h / before.h });
+      }
+      return ratios;
+    }, { original: state.writes[0], target });
+    for (const ratio of scaled) {
+      expect(ratio.width).toBeCloseTo(.7 * 1.3, 4);
+      expect(ratio.height).toBeCloseTo(.7 * .85, 4);
+    }
+    expect(state.errors).toEqual([]);
+  });
+}
+
+for (const kind of ['weekly', 'drinks']) for (const target of ['sheet', 'single']) {
+  test(`TC-DR-F4-02/03: Angebotsbreite frei ziehen, Undo und speichern (${kind}, ${target})`, { tag: '@layout' }, async ({ page }) => {
+    const photo = await page.evaluate(() => {
+      const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 200;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#224488'; ctx.fillRect(0, 0, 120, 200);
+      ctx.fillStyle = '#dd3344'; ctx.fillRect(20, 40, 80, 120);
+      return canvas.toDataURL();
+    });
+    const state = await setup(page, photo);
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, kind, 2, true, undefined, false, photo);
+    await setTarget(page, target);
+    await pickElement(page, kind, kind === 'weekly' ? '^Produktbild|^.*Bild' : 'Bild');
+    const root = page.locator('#an-root'), workspace = root.locator('.an-cms-workspace');
+    const canvas = root.locator('#an-stage-canvas');
+    const metric = () => canvas.evaluate((c, kind) => {
+      const e = kind === 'weekly' ? c._weeklyElements.find(e => e.ovKey === 'img') : c._offerElements.find(e => e.type === 'image');
+      return { w: e.w, h: e.h, x: e.x, y: e.y, rotation: e.rotation || 0 };
+    }, kind);
+    const rasterWidth = () => canvas.evaluate(c => {
+      const e = c._weeklyElements.find(e => e.ovKey === 'img'), angle = e.rotation * Math.PI / 180;
+      const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let minimum = Infinity, maximum = -Infinity;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] !== 221 || pixels[i + 1] !== 51 || pixels[i + 2] !== 68 || pixels[i + 3] !== 255) continue;
+        const x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width);
+        const along = x * Math.cos(angle) + y * Math.sin(angle);
+        minimum = Math.min(minimum, along); maximum = Math.max(maximum, along);
+      }
+      if (!Number.isFinite(minimum)) throw new Error('Das rote Testmotiv fehlt in den echten Vorschaupixeln.');
+      return maximum - minimum;
+    });
+    const side = direction => root.locator(kind === 'weekly' ? '[data-preview-width="' + direction + '"]' : direction === 'left' ? '[data-wleft]' : '[data-wright]');
+    const edge = (e, sign) => {
+      const angle = e.rotation * Math.PI / 180;
+      return { x: e.x + e.w / 2 + sign * Math.cos(angle) * e.w / 2, y: e.y + e.h / 2 + sign * Math.sin(angle) * e.w / 2 };
+    };
+    const expectSameEdge = (actual, expected) => {
+      expect(actual.x).toBeCloseTo(expected.x, 3);
+      expect(actual.y).toBeCloseTo(expected.y, 3);
+    };
+    await workspaceView(workspace, 'picture');
+    const before = await metric();
+    const initialRasterWidth = kind === 'weekly' ? await rasterWidth() : null;
+    const angle = before.rotation * Math.PI / 180;
+    await slowDrag(page, side('right'), 18 * Math.cos(angle), 18 * Math.sin(angle));
+    await expect.poll(async () => (await metric()).w).toBeGreaterThan(before.w + 1);
+    const wider = await metric();
+    expect(wider.h).toBeCloseTo(before.h, 4);
+    expectSameEdge(edge(wider, -1), edge(before, -1));
+    if (kind === 'weekly') expect(await rasterWidth()).toBeGreaterThan(initialRasterWidth + 1);
+    await slowDrag(page, side('left'), 10 * Math.cos(angle), 10 * Math.sin(angle));
+    await expect.poll(async () => (await metric()).w).toBeLessThan(wider.w - 1);
+    const narrower = await metric();
+    expect(narrower.h).toBeCloseTo(before.h, 4);
+    expectSameEdge(edge(narrower, 1), edge(wider, 1));
+    await workspaceView(workspace, 'inputs');
+    await historyButton(page, 'undo').click();
+    await expect.poll(metric).toEqual(wider);
+    await historyButton(page, 'redo').click();
+    await expect.poll(metric).toEqual(narrower);
+    await showTab(page, 'Elemente');
+    const lock = root.locator(kind === 'weekly' ? '[data-preview-lock]' : '#an-aspect-lock');
+    if (await lock.getAttribute('aria-pressed') === 'true') await lock.click();
+    await workspaceView(workspace, 'picture');
+    await slowDrag(page, root.locator(kind === 'weekly' ? '[data-preview-resize]' : '[data-resize]'), -8 * Math.sin(angle), 8 * Math.cos(angle));
+    await expect.poll(async () => (await metric()).h).toBeGreaterThan(narrower.h + 1);
+    const resized = await metric();
+    expect(resized.w).toBeCloseTo(narrower.w, 4);
+    await workspaceView(workspace, 'inputs');
+    if (kind === 'weekly') {
+      await expect(root.locator('input[data-preview-width]')).toHaveValue(String(Math.round(resized.w / before.w * 100)));
+      await expect(root.locator('input[data-preview-height]')).toHaveValue(String(Math.round(resized.h / before.h * 100)));
+    }
+    const writes = state.writes.length;
+    await saveDesign(page);
+    expect(state.writes).toHaveLength(writes + 1);
+    await page.reload();
+    await allWeeks(page);
+    await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+    await toDesign(page);
+    await setTarget(page, target);
+    await expect.poll(metric).toEqual(resized);
+    expect(state.errors).toEqual([]);
+    await workspaceView(workspace, 'picture');
+    await page.screenshot({ path: test.info().outputPath(kind + '-' + target + '-breite.png') });
+  });
 }
 const saveDesign = async (page) => {
   await saveButton(page).click();

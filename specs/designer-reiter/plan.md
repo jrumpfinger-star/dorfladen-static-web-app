@@ -26,3 +26,31 @@
 Keine API-/Datenmigration, kein Produktionsdeploy. Keine entfernten oder
 zusammengelegten fachlichen Eigenschaften ausser der explizit freigegebenen
 doppelten Elementauswahl.
+
+## Ziehfehler unter Angebote
+
+1. Hohe Testfotos und echte, langsame Maus-Ziehfolgen im bestehenden
+   Aktionsablauf reproduzieren; Sonder-/Getraenkeaktion mit Sammel-/Einzelflyer.
+2. Gemeinsamen Griff-Start und Einpassung gegen die gerenderten Masse pruefen.
+   Nur die betroffenen Pfade korrigieren; Ausgangswerte bleiben kompatibel.
+3. Fuer CMS-Artikelbilder getrennte Breite/Hoehe mit neutralem Standard
+   erhalten und durch Modell, Renderer, Griffe, Reset und Speichern fuehren.
+   Native Getraenkeelemente verwenden weiterhin ihre vorhandenen w/h-Werte.
+4. Vier Ansichten, hohe/gedrehte Fotos, beide Ziehrichtungen, freie/feste
+   Proportion sowie Undo/Redo und Speicherruecklauf abnehmen.
+   Bestehende Standarddesigner nur regressionspruefen; kein neuer UI-Umbau.
+5. Korrektur auf dev/TEST deployen und dieselben Mauspfade live verifizieren.
+
+Betroffene Dateien: gemeinsamer Vorschaueditor (Griffabstand, Breitenstart),
+Aktionseditor (seitliche Kante, Reset), Angebotsmodell und Wochenrenderer
+(Bildmasse), API-Validierung der neuen optionalen Artikelwerte sowie vorhandene
+Aktions-/API-Tests und die Angebotsdokumentation.
+
+Vorher/nachher: Wochenbilder behalten imgScale und Drehung, erhalten neutrale
+imgWidth/imgHeight=100; die Einpassung wird vor bewusster Skalierung ausgefuehrt.
+Native Getraenkebilder behalten w/h und proportionale Einpassung in die
+Bildflaeche; beide Seitengriffe halten die gegenueberliegende Kante.
+Auswahlklicks, Touch-Scrollen, Felder, Ausgabeziele, Historie und Speichern
+bleiben erhalten. Kleine Auswahlrahmen behalten ihre echte Groesse; nur die
+Griffe bekommen einen Mindestabstand gegen gegenseitige Ueberdeckung.
+Es entfaellt keine Funktion.

@@ -709,7 +709,7 @@
             if (scope === 'all') overrides[key] = defaults;
             else {
               var fields = M.weeklyFields(ov, entry);
-              if (fields) ['dx', 'dy', 'scale', 'rot', 'width'].forEach(function (name) {
+              if (fields) ['dx', 'dy', 'scale', 'rot', 'width', 'height'].forEach(function (name) {
                 if (!fields[name]) return;
                 fields.obj[fields[name]] = entry.ovKey === 'copy' ? (name === 'scale' ? 100 : 0) : (defaults[fields[name]] != null ? defaults[fields[name]] : (name === 'scale' ? 100 : 0));
               });
@@ -826,7 +826,7 @@
     var current = visible.find(function (element) { return element.id === selected; });
     if (current && !current.hidden) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
-      var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h);
+      var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h, host);
       var griffe = '<button type="button" class="an-resize-handle" data-resize="' + current.id
         + '" aria-label="Elementgröße ziehen" title="Größe ziehen" style="left:clamp(var(--an-handle-edge),'
         + points.resize.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.resize.y + '%,calc(100% - var(--an-handle-edge)))">↘</button>'
@@ -838,7 +838,7 @@
         + points.move.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.move.y + '%,calc(100% - var(--an-handle-edge)))">✥</button>';
       /* Seitliche Griffe: Bilder und Logos lassen sich in der Breite allein ziehen. */
       if (current.type === 'image' || current.type === 'logo') {
-        var kanten = window.AngeboteVorschauEditor.edgePoints(current, size.w, size.h);
+        var kanten = window.AngeboteVorschauEditor.edgePoints(current, size.w, size.h, host);
         griffe += '<button type="button" class="an-side-handle an-side-left" data-wleft="' + current.id
           + '" aria-label="Breite über den linken Rand ziehen" title="Ziehen: nur die Breite ändern" style="left:clamp(var(--an-handle-edge),'
           + kanten.left.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.left.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>'
@@ -2529,13 +2529,10 @@
         } else if (seite) {
           /* Breite allein: die gegenüberliegende Kante bleibt stehen. */
           var winkel = e.rotation * Math.PI / 180, laengs = dx * Math.cos(winkel) + dy * Math.sin(winkel);
-          if (seite < 0) {
-            var rechts = x + w;
-            var neuW = Math.max(8, Math.min(rechts, w - laengs));
-            e.w = neuW; e.x = rechts - neuW;
-          } else {
-            e.w = Math.max(8, Math.min(size.w - x, w + laengs));
-          }
+          e.w = Math.max(8, Math.min(size.w, w + seitlich * laengs));
+          var halbeAenderung = (e.w - w) / 2;
+          e.x = x + halbeAenderung * (seitlich * Math.cos(winkel) - 1);
+          e.y = y + halbeAenderung * seitlich * Math.sin(winkel);
         } else if (resize) {
           var angle = e.rotation * Math.PI / 180, along = dx * Math.cos(angle) + dy * Math.sin(angle), across = -dx * Math.sin(angle) + dy * Math.cos(angle);
           if (e.type === 'image' || e.type === 'logo') {
@@ -2559,7 +2556,7 @@
           box.style.width = e.w / size.w * 100 + '%'; box.style.height = e.h / size.h * 100 + '%';
           box.style.transform = 'rotate(' + e.rotation + 'deg)';
         }
-        var points = surface.handlePoints(e, size.w, size.h);
+        var points = surface.handlePoints(e, size.w, size.h, $('an-hit-layer'));
         var handle = $('an-hit-layer').querySelector('[data-resize]');
         if (handle) {
           handle.style.left = 'clamp(var(--an-handle-edge),' + points.resize.x + '%,calc(100% - var(--an-handle-edge)))';

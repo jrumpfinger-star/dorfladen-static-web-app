@@ -97,6 +97,18 @@ Im Getraenkeflyer- und Getraenke-Einzelflyerstandard aendert der Griff die
 **Elementbreite**, ohne die Hoehe oder Schriftgroesse mitzuaendern.
 Unter den Werkzeugen steht dazu **Elementbreite (%)** (20–200 %).
 Produktbilder bleiben unverzerrt in ihre Bildflaeche eingepasst.
+Unter **Angebote** lassen sich auch die Produktbilder der originalen
+Wochenmotive in Plakat-/Sammelflyer und Einzelflyer direkt skalieren:
+**Seitenverhältnis fest** erhaelt die Proportionen beim Eckgriff,
+**frei** erlaubt getrennte Bildbreite und -hoehe (20–200 % der Ausgangsgroesse).
+Seitliche Griffe aendern nur die Breite und halten die andere Kante fest,
+auch bei gedrehten Bildern. Bei kleinen Bildern stehen die Griffe weiter
+auseinander, damit sie sich nicht gegenseitig verdecken.
+Die automatische Einpassung bestimmt nur die Ausgangsgroesse; anschliessendes
+Ziehen wird auch bei hohen Fotos sichtbar angewendet.
+Die nativen Getraenkemotive behalten ihre eingepassten Bildflaechen.
+Undo/Redo und explizites Speichern erhalten die Masse je Ausgabeziel;
+**Element zurücksetzen** stellt auch Bildbreite und -hoehe wieder her.
 Der Knopf **Eigenschaften** am ausgewaehlten Motiv oeffnet die vorhandenen
 Schrift-, Bild- oder Preiseinstellungen auch in der reinen Motivansicht.
 Schriftart und Schriftgroessen lassen sich dort aendern und uebernehmen;

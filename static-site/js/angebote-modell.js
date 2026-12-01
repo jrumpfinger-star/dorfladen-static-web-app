@@ -960,7 +960,8 @@ window.AngeboteModel = (function () {
       return copy ? { obj: copy, dx: 'dx', dy: 'dy', scale: 'scale', rot: 'rot' } : null;
     }
     return { obj: override, dx: prefix + 'Dx', dy: prefix + 'Dy', scale: prefix + 'Scale', rot: prefix + 'Rot',
-      width: prefix === 'name' ? 'nameWidth' : null };
+      width: prefix === 'name' ? 'nameWidth' : prefix === 'img' ? 'imgWidth' : null,
+      height: prefix === 'img' ? 'imgHeight' : null };
   }
   async function weeklyCompress(file) {
     var url = await new Promise(function (resolve, reject) {
@@ -993,6 +994,15 @@ window.AngeboteModel = (function () {
     value[dyKey] = Math.max(-1500, Math.min(1500, (value[dyKey] || 0) + (delta.dy || 0) / unit));
     value[scaleKey] = Math.max(20, Math.min(200, (value[scaleKey] || 100) * (delta.scale || 1)));
     if (prefix === 'name') value.nameWidth = Math.max(20, Math.min(200, (value.nameWidth || 100) * (delta.width || 1)));
+    if (prefix === 'img') {
+      var previousWidth = value.imgWidth || 100, previousHeight = value.imgHeight || 100;
+      value.imgWidth = Math.max(20, Math.min(200, previousWidth * (delta.width || 1)));
+      value.imgHeight = Math.max(20, Math.min(200, previousHeight * (delta.height || 1)));
+      // Renderer verankern Bilder mittig oder links unten; die Griff-Geometrie nutzt links oben.
+      var anchor = element.resizeAnchor;
+      if (anchor && delta.width) value.imgDx = Math.max(-1000, Math.min(1000, value.imgDx + element.w * (value.imgWidth / previousWidth - 1) * anchor.x / unit));
+      if (anchor && delta.height) value.imgDy = Math.max(-1500, Math.min(1500, value.imgDy + element.h * (value.imgHeight / previousHeight - 1) * anchor.y / unit));
+    }
     value[rotKey] = (((value[rotKey] || 0) + (delta.rotation || 0) * element.rotationSign + 540) % 360) - 180;
     if (prefix) overrides[key] = value;
     else overrides[key].copies[element.copyIdx] = value;
@@ -1043,7 +1053,11 @@ window.AngeboteModel = (function () {
         var rot = meta.ovKey === 'copy' ? ((override.copies || [])[meta.copyIdx] || {}).rot : override[meta.ovKey + 'Rot'];
         var baseRotation = !magazine && meta.ovKey === 'img' ? -snapshot.config.imgRotation * (group === 'plakat_article_overrides' ? .85 : 1) : 0;
         return Object.assign({}, meta, { id: it.id + ':' + meta.id, itemId: it.id, label: meta.label + ' · ' + it.name,
-          group: group, rotation: baseRotation + (rot || 0) * sign, rotationSign: sign, unitScale: 1 });
+          group: group, rotation: baseRotation + (rot || 0) * sign, rotationSign: sign, unitScale: 1,
+          resizeWidth: meta.ovKey === 'img', widthPercent: override[meta.ovKey + 'Width'] || 100,
+          heightPercent: override[meta.ovKey + 'Height'] || 100,
+          resizeAnchor: meta.ovKey === 'img' ? { x: magazine || group === 'plakat_article_overrides' ? .5 : 0,
+            y: magazine || group === 'plakat_article_overrides' ? .5 : 1 } : null });
       }).filter(Boolean);
       canvas._weeklyWidth = W; canvas._weeklyHeight = H;
       return { canvas: canvas, errors: [] };

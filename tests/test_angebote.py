@@ -179,6 +179,29 @@ class AngeboteTests(unittest.TestCase):
                     broken["layout"]["cms"][kind + "_article_overrides"][key]["nameWidth"] = invalid
                     self.error(400, normalize, broken)
 
+    def test_TC_DR_F4_image_dimensions_survive_snapshot_and_reject_invalid_values(self):
+        data = draft("weekly")
+        key = "_".join(data["items"][0]["name"].lower().split())
+        cms = {"config": {"plakatTemplate": "classic-red", "flyerTemplate": "modern-mag-xl"},
+               "plakat_article_overrides": {key: {"imgWidth": 140, "imgHeight": 70}},
+               "flyer_article_overrides": {key: {"imgWidth": 80, "imgHeight": 120}}}
+        data["layout"]["cms"] = cms
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        self.assertEqual(self.service.public()[0]["data"]["layout"]["cms"], cms)
+        self.assertEqual(self.service.duplicate(head["id"])["draft"]["layout"]["cms"], cms)
+        for kind in ("plakat", "flyer"):
+            for field in ("imgWidth", "imgHeight"):
+                for size in (20, 200):
+                    valid = copy.deepcopy(data)
+                    valid["layout"]["cms"][kind + "_article_overrides"][key][field] = size
+                    self.assertEqual(normalize(valid)["layout"]["cms"][kind + "_article_overrides"][key][field], size)
+                for invalid in (0, 19, 201, True, "100", None, float("inf")):
+                    with self.subTest(kind=kind, field=field, invalid=invalid):
+                        broken = copy.deepcopy(data)
+                        broken["layout"]["cms"][kind + "_article_overrides"][key][field] = invalid
+                        self.error(400, normalize, broken)
+
     def test_TC_F66_font_weights_survive_snapshot_and_reject_invalid_values(self):
         data = draft("weekly")
         config = {"plakatTemplate": "classic-red", "flyerTemplate": "modern-mag-xl",

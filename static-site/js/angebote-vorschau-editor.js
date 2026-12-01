@@ -1,7 +1,18 @@
 window.AngeboteVorschauEditor = (function () {
   'use strict';
+  function handleBox(entry, width, layer) {
+    if (!layer || !(entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
+    var rect = layer.getBoundingClientRect();
+    if (!rect.width) return entry;
+    var hit = parseFloat(getComputedStyle(layer).getPropertyValue('--an-handle-hit')) || 32;
+    // Keep square hit targets apart even on small, rotated images.
+    var gap = (hit * Math.SQRT2 + 4) * width / rect.width;
+    var w = Math.max(entry.w, gap), h = Math.max(entry.h, gap * 2);
+    return Object.assign({}, entry, { x: entry.x + (entry.w - w) / 2, y: entry.y + (entry.h - h) / 2, w: w, h: h });
+  }
   // Handle anchors follow the element's rotation; values are percentages of the stage.
-  function handlePoints(entry, width, height) {
+  function handlePoints(entry, width, height, layer) {
+    entry = handleBox(entry, width, layer);
     var angle = (entry.rotation || 0) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
     var cx = entry.x + entry.w / 2, cy = entry.y + entry.h / 2, reach = entry.h / 2 + Math.max(30, width * .045);
     return {
@@ -149,7 +160,8 @@ window.AngeboteVorschauEditor = (function () {
     stage.addEventListener('scroll', function () { close(false); }, { passive: true });
     return { open: openAt, close: close, element: menu };
   }
-  function edgePoints(entry, width, height) {
+  function edgePoints(entry, width, height, layer) {
+    entry = handleBox(entry, width, layer);
     var angle = (entry.rotation || 0) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
     var cx = entry.x + entry.w / 2, cy = entry.y + entry.h / 2;
     return {
@@ -178,7 +190,7 @@ window.AngeboteVorschauEditor = (function () {
       + '<input type="number" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label>'
       + '<label class="an-field" data-preview-element-height hidden><span>Elementhöhe (%)</span>'
       + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label>'
-      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Seitenverhältnis beim Eckgriff fest halten">🔗 Seitenverhältnis fest</button>'
+      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Seitenverhältnis beim Eckgriff fest halten">🔗 Seitenverhältnis frei</button>'
       + '<small data-preview-lock-hint>Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite</small></div></div>'
       + '<div class="an-stage" tabindex="0" aria-label="Direkt bearbeitbare Vorschau"><div class="an-hit-layer"></div></div>'
       + '<p class="an-muted">Element antippen · ziehen = verschieben · ↘ = Größe (Text: Breite) · Pfeiltasten = verschieben</p>';
@@ -300,7 +312,7 @@ window.AngeboteVorschauEditor = (function () {
       if (selectionPanel) selectionPanel.update(entries, selectedIds);
       if (selected) {
         sizeHandles(layer, selected, entries, width);
-        var points = handlePoints(selected, width, height);
+        var points = handlePoints(selected, width, height, layer);
         var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'an-resize-handle';
         handle.dataset.previewResize = chosen; handle.textContent = '↘'; handle.setAttribute('aria-label', 'Vorschauelementgröße ziehen');
         if (selected.ovKey === 'name' || selected.resizeWidth) {
@@ -311,8 +323,8 @@ window.AngeboteVorschauEditor = (function () {
         handle.style.left = 'clamp(var(--an-handle-edge,22px),' + points.resize.x + '%,calc(100% - var(--an-handle-edge,22px)))';
         handle.style.top = 'clamp(var(--an-handle-edge,22px),' + points.resize.y + '%,calc(100% - var(--an-handle-edge,22px)))'; layer.appendChild(handle);
         /* Seitliche Griffe: Breite allein (nur Elemente, die Breite und Höhe getrennt führen). */
-        if (selected.resizeWidth && !selected.ovKey) {
-          var edges = edgePoints(selected, width, height);
+        if (selected.resizeWidth) {
+          var edges = edgePoints(selected, width, height, layer);
           [['left', edges.left, 'linke'], ['right', edges.right, 'rechte']].forEach(function (side) {
             var grip = document.createElement('button'); grip.type = 'button'; grip.className = 'an-side-handle an-side-' + side[0];
             grip.dataset.previewWidth = side[0]; grip.textContent = '‖';
@@ -551,7 +563,8 @@ window.AngeboteVorschauEditor = (function () {
       /* Auswahl und Zieh-Start laufen hier; der Overlay-Aufbau wird auf den nächsten Frame
          verschoben (overlaySoon), damit der Button unterm Zeiger mousedown/mouseup/click
          übersteht — sonst öffnet der Klick keine Eigenschaften. */
-      choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove, false); overlaySoon();
+      choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove
+        || (hit.dataset.previewWidth ? chosen : ''), false); overlaySoon();
       var entry = current(); if (!entry) return;
       if (options.select) options.select(entry);
       stage.focus({ preventScroll: true });
@@ -577,9 +590,10 @@ window.AngeboteVorschauEditor = (function () {
           var vorher = entry.widthPercent || 100;
           var nachher = Math.max(20, Math.min(200, vorher * (1 + sideWidth * lokal / entry.w)));
           var faktor = nachher / vorher;
-          var shift = -entry.w * (faktor - 1) * (sideWidth < 0 ? 1 : 0);
-          if (shift) { change({ dx: shift * Math.cos(winkel), dy: shift * Math.sin(winkel) }); entry.x += shift * Math.cos(winkel); entry.y += shift * Math.sin(winkel); }
-          change({ width: faktor }); entry.w *= faktor; entry.widthPercent = nachher;
+          var halbeAenderung = entry.w * (faktor - 1) / 2;
+          var shiftX = halbeAenderung * (sideWidth * Math.cos(winkel) - 1), shiftY = halbeAenderung * sideWidth * Math.sin(winkel);
+          change({ width: faktor, dx: shiftX, dy: shiftY });
+          entry.x += shiftX; entry.y += shiftY; entry.w *= faktor; entry.widthPercent = nachher;
         } else if (resizing) {
           if (entry.ovKey === 'name' || entry.resizeWidth) {
             var angleRad = (entry.rotation || 0) * Math.PI / 180;
@@ -594,6 +608,11 @@ window.AngeboteVorschauEditor = (function () {
               delta.height = nextHeight / previousHeight;
               entry.h *= delta.height; entry.heightPercent = nextHeight;
             } else if (entry.resizeWidth && verhaeltnisFest) {
+              var lockedHeight = entry.heightPercent || 100;
+              var relativeX = localDx / entry.w, relativeY = localDy / entry.h;
+              widthFactor = 1 + (Math.abs(relativeX) > Math.abs(relativeY) ? relativeX : relativeY);
+              widthFactor = Math.max(20 / previousWidth, 20 / lockedHeight, Math.min(200 / previousWidth, 200 / lockedHeight, widthFactor));
+              nextWidth = previousWidth * widthFactor; delta.width = widthFactor;
               delta.height = widthFactor;
               entry.h *= widthFactor; entry.heightPercent = (entry.heightPercent || 100) * widthFactor;
             }
