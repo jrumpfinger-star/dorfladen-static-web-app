@@ -532,11 +532,11 @@ window.WochenangeboteRenderer = (function () {
   }
 
   function flyerArtOverrideDefault(){
-    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgWidth:100,imgHeight:100,imgRot:0,priceDx:0,priceDy:0,priceScale:100,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'auto',ghostDx:150,ghostDy:-120,ghostAlpha:0.45,ghostScale:100,ghostRot:0,dupDx:-150,dupDy:100,dupOn:false,dupScale:100,dupRot:0,copies:[],customImg:null,customImgDx:0,customImgDy:0,customImgScale:100,customImgAlpha:100,customImgRot:0};
+    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,priceScale:100,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'auto',ghostDx:150,ghostDy:-120,ghostAlpha:0.45,ghostScale:100,ghostRot:0,dupDx:-150,dupDy:100,dupOn:false,dupScale:100,dupRot:0,copies:[],customImg:null,customImgDx:0,customImgDy:0,customImgScale:100,customImgAlpha:100,customImgRot:0};
   }
 
   function plakatArtOverrideDefault(){
-    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgWidth:100,imgHeight:100,imgRot:0,priceDx:0,priceDy:0,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'off',ghostDx:80,ghostDy:-60,ghostAlpha:0.50,ghostScale:100,ghostRot:0,dupOn:false,dupDx:-70,dupDy:50,dupScale:100,dupRot:0,copies:[]};
+    return {nameWidth:100,imgDx:0,imgDy:0,imgScale:100,imgRot:0,priceDx:0,priceDy:0,discountDx:0,discountDy:0,discountScale:100,discountRot:0,old_priceDx:0,old_priceDy:0,old_priceScale:100,old_priceRot:0,ghostMode:'off',ghostDx:80,ghostDy:-60,ghostAlpha:0.50,ghostScale:100,ghostRot:0,dupOn:false,dupDx:-70,dupDy:50,dupScale:100,dupRot:0,copies:[]};
   }
 
   function drawExtraCopies(ctx,copies,ofc,imgX,imgY,iw,ih,baseRotRad,clipFn){
@@ -906,7 +906,7 @@ window.WochenangeboteRenderer = (function () {
               var fImgSc=(cfg.imgScale||100)/100*((artOv.imgScale||100)/100);
               var maxIW=cardMW-40, maxIH=imgZoneH-20;
               var scI=Math.min(maxIW/ofc.width,maxIH/ofc.height,cfg.imgMaxScale||3)*fImgSc;
-              var iw=ofc.width*scI*(artOv.imgWidth||100)/100,ih=ofc.height*scI*(artOv.imgHeight||100)/100;
+              var iw=ofc.width*scI,ih=ofc.height*scI;
               var imgX=cardMX+cardMW/2-iw/2+(artOv.imgDx||0), imgY=cardMY+10+(imgZoneH-ih)/2+(artOv.imgDy||0);
               var mgImgRotRad=(artOv.imgRot||0)*Math.PI/180;
               ctx.save();mgFlyerRR(cardMX+2,cardMY+2,cardMW-4,imgZoneH,cardMR);ctx.clip();
@@ -1107,13 +1107,12 @@ window.WochenangeboteRenderer = (function () {
           img.onload=function(){
             var ofc=_freistellCanvas(img,cfg,true);
             var imgSc=(cfg.imgScale||100)/100*((artOv.imgScale||100)/100);
-            var targetImgW=cardW*imgWidthFrac;
+            var targetImgW=cardW*imgWidthFrac*imgSc;
             var scale=targetImgW/ofc.width;
             // Clamp height so image stays in image area
             if(ofc.height*scale>imgAreaH*0.92){scale=imgAreaH*0.92/ofc.height;}
-            // Erst einpassen, dann die bewusste Groessenaenderung anwenden.
-            scale=Math.min(scale,cfg.imgMaxScale)*imgSc;
-            var iw=ofc.width*scale*(artOv.imgWidth||100)/100,ih=ofc.height*scale*(artOv.imgHeight||100)/100;
+            scale=Math.min(scale,cfg.imgMaxScale);
+            var iw=ofc.width*scale,ih=ofc.height*scale;
             // Anchor: bottom-left corner of image + per-article offset
             var imgLeft=cardX+imgAncX+(artOv.imgDx||0);
             var imgBot=imgAreaBot-imgAncY+(artOv.imgDy||0);
@@ -1408,7 +1407,7 @@ window.WochenangeboteRenderer = (function () {
           var fImgSc2=(cfg.imgScale||100)/100*((pOv.imgScale||100)/100);
           var maxIW=mgCellW-cardPadI*2, maxIH=imgAreaH-10;
           var scI=Math.min(maxIW/ofc.width,maxIH/ofc.height,cfg.imgMaxScale||3)*fImgSc2;
-          var iw=ofc.width*scI*(pOv.imgWidth||100)/100,ih=ofc.height*scI*(pOv.imgHeight||100)/100;
+          var iw=ofc.width*scI,ih=ofc.height*scI;
           var imgX=cx+mgCellW/2-iw/2+(pOv.imgDx||0), imgY=cy+cardPadI+(imgAreaH-ih)/2+(pOv.imgDy||0);
           var pRotRad=(pOv.imgRot||0)*Math.PI/180;
           c._elMeta.push({id:'img',itemKey:it.key,label:'Produktbild',x:imgX,y:imgY,w:iw,h:ih,ovKey:'img'});
@@ -1624,7 +1623,7 @@ window.WochenangeboteRenderer = (function () {
         var pImgSc=(cfg.imgScale||100)/100*((pOv.imgScale||100)/100);
         var maxImgW=cellW*0.52,maxImgH=imgAreaH*0.88;
         var scale=Math.min(maxImgW/ofc.width,maxImgH/ofc.height,cfg.imgMaxScale)*pImgSc;
-        var iw=ofc.width*scale*(pOv.imgWidth||100)/100,ih=ofc.height*scale*(pOv.imgHeight||100)/100;
+        var iw=ofc.width*scale,ih=ofc.height*scale;
         var imgCX=cx+cardPad+maxImgW*0.45+(pOv.imgDx||0);
         var imgCY=imgAreaTop+imgAreaH*0.5+(pOv.imgDy||0);
         c._elMeta.push({id:'img',itemKey:item.key,label:'Produktbild',x:imgCX-iw/2,y:imgCY-ih/2,w:iw,h:ih,ovKey:'img'});

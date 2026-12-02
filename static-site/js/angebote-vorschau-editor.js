@@ -1,18 +1,7 @@
 window.AngeboteVorschauEditor = (function () {
   'use strict';
-  function handleBox(entry, width, layer) {
-    if (!layer || !(entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
-    var rect = layer.getBoundingClientRect();
-    if (!rect.width) return entry;
-    var hit = parseFloat(getComputedStyle(layer).getPropertyValue('--an-handle-hit')) || 32;
-    // Keep square hit targets apart even on small, rotated images.
-    var gap = (hit * Math.SQRT2 + 4) * width / rect.width;
-    var w = Math.max(entry.w, gap), h = Math.max(entry.h, gap * 2);
-    return Object.assign({}, entry, { x: entry.x + (entry.w - w) / 2, y: entry.y + (entry.h - h) / 2, w: w, h: h });
-  }
   // Handle anchors follow the element's rotation; values are percentages of the stage.
-  function handlePoints(entry, width, height, layer) {
-    entry = handleBox(entry, width, layer);
+  function handlePoints(entry, width, height) {
     var angle = (entry.rotation || 0) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
     var cx = entry.x + entry.w / 2, cy = entry.y + entry.h / 2, reach = entry.h / 2 + Math.max(30, width * .045);
     return {
@@ -69,105 +58,25 @@ window.AngeboteVorschauEditor = (function () {
     };
     panel.onclick = function (event) {
       var button = event.target.closest('[data-preview-align]'); if (button) options.align(button.dataset.previewAlign);
-      var properties = event.target.closest('[data-preview-properties-for]');
-      if (properties && options.properties) options.properties(properties.dataset.previewPropertiesFor);
     };
-    (options.mountTo || stage).appendChild(panel);
+    stage.appendChild(panel);
     return { element: panel, update: function (entries, selectedIds) {
-      var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.closest('.an-selection-row')]; }));
+      var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.parentElement]; }));
       entries.forEach(function (entry) {
-        var row = existing.get(entry.id);
-        if (!row) {
-          row = document.createElement('div'); row.className = 'an-selection-row';
-          var label = document.createElement('label');
+        var label = existing.get(entry.id);
+        if (!label) {
+          label = document.createElement('label');
           var input = document.createElement('input'); input.type = 'checkbox'; input.dataset.previewCheck = entry.id;
           label.appendChild(input); label.appendChild(document.createTextNode(entry.label));
-          row.appendChild(label);
-          if (options.properties) {
-            var button = document.createElement('button'); button.type = 'button'; button.dataset.previewPropertiesFor = entry.id;
-            button.textContent = 'Eigenschaften'; button.setAttribute('aria-label', entry.label + ' einstellen');
-            row.appendChild(button);
-          }
         }
-        row.querySelector('input').checked = selectedIds.has(entry.id);
-        list.appendChild(row); existing.delete(entry.id);
+        label.querySelector('input').checked = selectedIds.has(entry.id);
+        list.appendChild(label); existing.delete(entry.id);
       });
       existing.forEach(function (label) { label.remove(); });
       panel.querySelectorAll('[data-preview-align]').forEach(function (button) {
         button.disabled = selectedIds.size < (button.dataset.previewAlign.indexOf('distribute-') === 0 ? 3 : 2);
       });
     }, destroy: function () { panel.remove(); } };
-  }
-  /* Kontextmenü am Element: Rechtsklick (Maus) bzw. Langdruck (Touch) öffnet Ausrichten und
-     Eigenschaften, ohne dass etwas über der Vorschau liegt. „⋯" in der Zoomleiste nutzt
-     denselben Weg. */
-  function mountContextMenu(stage, options) {
-    var menu = document.createElement('div'); menu.className = 'an-context-menu'; menu.hidden = true;
-    menu.setAttribute('role', 'menu');
-    var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
-      ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
-      ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
-    menu.innerHTML = '<h3 data-cm-title>Element</h3>'
-      + '<div role="group" aria-label="Ausrichten">' + actions.map(function (action) {
-        return '<button type="button" role="menuitem" data-cm-align="' + action[0] + '">' + action[1] + '</button>';
-      }).join('') + '</div>'
-      + '<button type="button" role="menuitem" data-cm-props>⚙ Eigenschaften öffnen</button>';
-    stage.appendChild(menu);
-    var zustand = 0;   // 1 = über Verlauf offen, 2 = offen ohne Verlaufseintrag
-    function close(viaBack) {
-      if (!openIst()) return false;
-      menu.hidden = true; zustand = 0;
-      if (!viaBack && history.state && history.state.anMenu) history.back();
-      return true;
-    }
-    function openIst() { return !menu.hidden; }
-    function openAt(x, y) {
-      if (openIst()) close(true);
-      var box = stage.getBoundingClientRect(), width = menu.offsetWidth || 220, height = menu.offsetHeight || 300;
-      menu.style.left = Math.max(4, Math.min(x - box.left, box.width - width - 4)) + 'px';
-      menu.style.top = Math.max(4, Math.min(y - box.top, box.height - height - 4)) + 'px';
-      menu.hidden = false;
-      try { history.pushState({ anMenu: Date.now() }, ''); zustand = 1; } catch (e) { zustand = 2; }
-      menu.querySelector('[data-cm-props]').disabled = !options.hasSelection();
-      menu.querySelectorAll('[data-cm-align]').forEach(function (button) {
-        var braucht = button.dataset.cmAlign.indexOf('distribute-') === 0 ? 3 : 2;
-        button.disabled = options.count() < braucht;
-      });
-      var titel = menu.querySelector('[data-cm-title]');
-      if (titel) titel.textContent = options.label();
-      var erstes = menu.querySelector('button:not([disabled])');
-      if (erstes) erstes.focus({ preventScroll: true });
-    }
-    window.addEventListener('popstate', function () { if (zustand === 1) close(true); });
-    menu.addEventListener('click', function (event) {
-      var button = event.target.closest('button'); if (!button || button.disabled) return;
-      if (button.dataset.cmAlign) { options.align(button.dataset.cmAlign); close(false); }
-      else if (button.hasAttribute('data-cm-props')) {
-        /* Erst das Menü still schließen: der anschließende Verlaufs-Pop würde über den
-           globalen popstate-Handler jeden gerade geöffneten Dialog sofort schließen. */
-        close(true);
-        options.properties();
-      }
-    });
-    menu.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault(); event.stopPropagation(); close(false);
-    });
-    document.addEventListener('pointerdown', function (event) {
-      if (!openIst() || event.target.closest('.an-context-menu')) return;
-      close(false);
-    });
-    stage.addEventListener('scroll', function () { close(false); }, { passive: true });
-    return { open: openAt, close: close, element: menu };
-  }
-  function edgePoints(entry, width, height, layer) {
-    entry = handleBox(entry, width, layer);
-    var angle = (entry.rotation || 0) * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
-    var cx = entry.x + entry.w / 2, cy = entry.y + entry.h / 2;
-    return {
-      left: { x: (cx - cos * entry.w / 2) / width * 100, y: (cy - sin * entry.w / 2) / height * 100 },
-      right: { x: (cx + cos * entry.w / 2) / width * 100, y: (cy + sin * entry.w / 2) / height * 100 }
-    };
   }
   function sizeHandles(layer, entry, entries, width) {
     var tile = entry.item_id ? entries.filter(function (candidate) { return candidate.item_id === entry.item_id && !candidate.hidden; }) : [entry];
@@ -189,9 +98,7 @@ window.AngeboteVorschauEditor = (function () {
       + '<label class="an-field" data-preview-text-width hidden><span>Textfeldbreite (%)</span>'
       + '<input type="number" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label>'
       + '<label class="an-field" data-preview-element-height hidden><span>Elementhöhe (%)</span>'
-      + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label>'
-      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Seitenverhältnis beim Eckgriff fest halten">🔗 Seitenverhältnis frei</button>'
-      + '<small data-preview-lock-hint>Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite</small></div></div>'
+      + '<input type="number" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label></div>'
       + '<div class="an-stage" tabindex="0" aria-label="Direkt bearbeitbare Vorschau"><div class="an-hit-layer"></div></div>'
       + '<p class="an-muted">Element antippen · ziehen = verschieben · ↘ = Größe (Text: Breite) · Pfeiltasten = verschieben</p>';
     var extrasHost = null;
@@ -215,70 +122,22 @@ window.AngeboteVorschauEditor = (function () {
       host.querySelector('.an-direct-tools').appendChild(extrasHost);
     }
     var tools = host.querySelector('.an-direct-tools');
-    var objectNavigation = !!options.toolsHost && !!options.toolsHost.closest('[data-designer-navigation=objects],[data-action-navigation=objects]');
-    if (objectNavigation) {
-      tools.classList.add('an-direct-compact');
-      tools.querySelector('[data-preview-element]').closest('label').hidden = true;
-      var dimensions = document.createElement('div'); dimensions.className = 'an-element-dimensions';
-      var widthField = tools.querySelector('[data-preview-text-width]'), heightField = tools.querySelector('[data-preview-element-height]');
-      widthField.before(dimensions); dimensions.append(widthField, heightField, tools.querySelector('.an-aspect-row'));
-    }
     if (options.toolsHost) {
       options.toolsHost.replaceChildren(tools, host.querySelector(':scope>p'));
     }
     var stage = host.querySelector('.an-stage'), layer = host.querySelector('.an-hit-layer');
     var select = tools.querySelector('select'), entries = [], chosen = '', width = 1, height = 1, endDrag = null;
     var textWidth = tools.querySelector('[data-preview-width]'), elementHeight = tools.querySelector('[data-preview-height]');
-    var lockButton = tools.querySelector('[data-preview-lock]');
-    var verhaeltnisFest = false;
-    if (lockButton) {
-      lockButton.onchange = function () { };
-      lockButton.onclick = function () {
-        verhaeltnisFest = !verhaeltnisFest;
-        lockButton.setAttribute('aria-pressed', String(verhaeltnisFest));
-        lockButton.textContent = verhaeltnisFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
-        var hint = tools.querySelector('[data-preview-lock-hint]');
-        if (hint) hint.textContent = verhaeltnisFest
-          ? 'Fest: der Eckgriff skaliert proportional · seitliche Griffe ändern nur die Breite'
-          : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
-      };
-    }
     var selectedIds = new Set(), selectionPanel = null;
-    /* Overlay-Aufbau im Pointer-Klick-Pfad aufs nächste Bild verschieben: synchron würde
-       layer.replaceChildren() den Button unterm Zeiger zwischen pointerdown und mousedown
-       entfernen, der Browser retargetet dann mousedown auf die Ebene und der click-Event
-       erreicht stage.onclick nicht mehr (Eigenschaften öffnen bei Klick bricht). */
-    var overlayQueued = false;
-    function overlaySoon() {
-      if (overlayQueued) return;
-      overlayQueued = true;
-      requestAnimationFrame(function () { overlayQueued = false; overlay(); });
-    }
-    if (options.multiSelect || objectNavigation) {
+    if (options.multiSelect) {
       selectionPanel = mountSelection(stage, {
-        mountTo: options.selectionMountTo || tools,
         choose: function (id, checked) {
-          if (checked) { if (!options.multiSelect) selectedIds.clear(); selectedIds.add(id); chosen = id; }
+          if (checked) { selectedIds.add(id); chosen = id; }
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
           overlay();
-        }, align: align,
-        properties: objectNavigation && options.properties ? function (id) {
-          choose(id, false); overlay();
-          var entry = current();
-          if (entry && options.select) options.select(entry);
-          if (entry) options.properties(entry);
-        } : null
+        }, align: align
       });
-      if (objectNavigation) { selectionPanel.element.open = true; tools.prepend(selectionPanel.element); }
     }
-    var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
-      label: function () { var entry = current(); return entry ? entry.label : 'Kein Element gewählt'; },
-      count: function () { return selectedIds.size; },
-      hasSelection: function () { return !!current(); },
-      align: align,
-      properties: function () { var entry = current(); if (entry && options.properties) options.properties(entry); }
-    }) : null;
-    stage._previewMenu = menue;
     function choose(id, additive) {
       if (additive && options.multiSelect) {
         if (selectedIds.has(id)) selectedIds.delete(id); else selectedIds.add(id);
@@ -294,8 +153,14 @@ window.AngeboteVorschauEditor = (function () {
       });
       if (options.end) options.end();
     }
-    /* Eigenschaften öffnen per Klick aufs Element, Kontextmenü (Rechtsklick/Langdruck)
-       oder „⋯" in der Zoomleiste. */
+    var properties = null;
+    if (options.properties) {
+      properties = document.createElement('button'); properties.type = 'button';
+      properties.className = 'an-preview-properties'; properties.textContent = 'Eigenschaften';
+      properties.setAttribute('aria-label', 'Eigenschaften des ausgewählten Elements');
+      properties.onclick = function () { var entry = current(); if (entry) options.properties(entry); };
+      stage.appendChild(properties);
+    }
     function current() { return entries.find(function (entry) { return entry.id === chosen; }); }
     function overlay() {
       layer.replaceChildren();
@@ -309,32 +174,19 @@ window.AngeboteVorschauEditor = (function () {
         layer.appendChild(button);
       });
       var selected = current();
+      if (properties) properties.hidden = !selected;
       if (selectionPanel) selectionPanel.update(entries, selectedIds);
       if (selected) {
         sizeHandles(layer, selected, entries, width);
-        var points = handlePoints(selected, width, height, layer);
+        var points = handlePoints(selected, width, height);
         var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'an-resize-handle';
         handle.dataset.previewResize = chosen; handle.textContent = '↘'; handle.setAttribute('aria-label', 'Vorschauelementgröße ziehen');
         if (selected.ovKey === 'name' || selected.resizeWidth) {
           handle.setAttribute('aria-label', selected.resizeWidth ? 'Elementgröße ziehen' : 'Textfeldbreite ziehen');
-          handle.title = verhaeltnisFest ? 'Ziehen zum proportionalen Skalieren'
-            : selected.resizeWidth ? 'Ziehen zum Ändern von Breite und Höhe' : 'Ziehen zum Ändern der Textfeldbreite';
+          handle.title = selected.resizeWidth ? 'Ziehen zum Ändern von Breite und Höhe' : 'Ziehen zum Ändern der Textfeldbreite';
         }
         handle.style.left = 'clamp(var(--an-handle-edge,22px),' + points.resize.x + '%,calc(100% - var(--an-handle-edge,22px)))';
         handle.style.top = 'clamp(var(--an-handle-edge,22px),' + points.resize.y + '%,calc(100% - var(--an-handle-edge,22px)))'; layer.appendChild(handle);
-        /* Seitliche Griffe: Breite allein (nur Elemente, die Breite und Höhe getrennt führen). */
-        if (selected.resizeWidth) {
-          var edges = edgePoints(selected, width, height, layer);
-          [['left', edges.left, 'linke'], ['right', edges.right, 'rechte']].forEach(function (side) {
-            var grip = document.createElement('button'); grip.type = 'button'; grip.className = 'an-side-handle an-side-' + side[0];
-            grip.dataset.previewWidth = side[0]; grip.textContent = '‖';
-            grip.setAttribute('aria-label', 'Breite über den ' + side[2] + ' Rand ziehen');
-            grip.title = 'Ziehen: nur die Breite ändern';
-            grip.style.left = 'clamp(var(--an-handle-edge,22px),' + side[1].x + '%,calc(100% - var(--an-handle-edge,22px)))';
-            grip.style.top = 'clamp(var(--an-handle-edge,22px),' + side[1].y + '%,calc(100% - var(--an-handle-edge,22px)))';
-            layer.appendChild(grip);
-          });
-        }
         var turn = document.createElement('button'); turn.type = 'button'; turn.className = 'an-rotate-handle';
         turn.dataset.previewRotate = chosen; turn.textContent = '↻'; turn.setAttribute('aria-label', 'Vorschauelement frei drehen');
         turn.title = 'Ziehen zum Drehen';
@@ -500,76 +352,22 @@ window.AngeboteVorschauEditor = (function () {
     /* Touch: Antippen wählt (stage.onclick), Ziehen am Element scrollt die Vorschau. Verschieben,
        Größe und Drehen starten nur an den Griffen – so ändert reines Berühren nie etwas. */
     stage.onclick = function (event) {
-      if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
-      if (stage._pointerDone) { stage._pointerDone = false; return; }
       var hit = event.target.closest('[data-preview-select]');
-      if (hit) activate(hit.dataset.previewSelect, event);
-    };
-    function activate(id, event) {
-      var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
-      var bewegt = stage._dragMoved;
-      var neu = id !== chosen || options.multiSelect && !selectedIds.has(id);
-      /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
-      if (neu || zusammengesetzt) { choose(id, zusammengesetzt); overlaySoon(); }
-      stage._dragMoved = false;
+      if (!hit || !(event.ctrlKey || event.metaKey || event.shiftKey) && hit.dataset.previewSelect === chosen
+        && (!options.multiSelect || selectedIds.size === 1)) return;
+      choose(hit.dataset.previewSelect, event.ctrlKey || event.metaKey || event.shiftKey); overlay();
       var entry = current(); if (entry && options.select) options.select(entry);
-      /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
-         nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
-      if (!zusammengesetzt && !bewegt && entry && options.properties) options.properties(entry);
-    }
-    stage.addEventListener('pointerup', function (event) {
-      var id = stage._downSelect; stage._downSelect = null;
-      if (!id || event.button !== 0) return;
-      stage._pointerDone = true;
-      activate(id, event);
-    });
-    /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
-    stage.addEventListener('contextmenu', function (event) {
-      var hit = event.target.closest('[data-preview-select]'); if (!hit || !menue) return;
-      event.preventDefault();
-      if (!selectedIds.has(hit.dataset.previewSelect)) { choose(hit.dataset.previewSelect, false); overlay(); }
-      menue.open(event.clientX, event.clientY);
-    });
-    var langdruck = null, langdruckStart = null;
-    stage.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 || !menue) return;
-      var hit = event.target.closest('[data-preview-select]'); if (!hit) return;
-      langdruckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.previewSelect };
-      clearTimeout(langdruck);
-      langdruck = setTimeout(function () {
-        if (!selectedIds.has(langdruckStart.id)) { choose(langdruckStart.id, false); overlay(); }
-        menue.open(langdruckStart.x, langdruckStart.y);
-        stage._langdruckMenu = true;
-        if (navigator.vibrate) navigator.vibrate(15);
-      }, 500);
-    });
-    ['pointerup', 'pointercancel', 'pointermove'].forEach(function (type) {
-      stage.addEventListener(type, function (event) {
-        if (!langdruck) return;
-        if (type === 'pointermove' && Math.hypot(event.clientX - langdruckStart.x, event.clientY - langdruckStart.y) < 12) return;
-        clearTimeout(langdruck); langdruck = null;
-      }, { passive: true });
-    });
+    };
     stage.onpointerdown = function (event) {
-      stage._dragMoved = false;
-      stage._downSelect = null; stage._pointerDone = false;
-      var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move],[data-preview-width]');
+      var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move]');
       if (!hit || event.button !== 0) return;
       if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
-      /* Maus: Das Loslassen (pointerup) löst die Aktion aus, denn der Overlay-Aufbau ersetzt den
-         Button unterm Zeiger – ein click-Event käme dann bei normaler Klickdauer nicht mehr an. */
-      if (hit.hasAttribute('data-preview-select')) stage._downSelect = hit.dataset.previewSelect;
-      /* Auswahl und Zieh-Start laufen hier; der Overlay-Aufbau wird auf den nächsten Frame
-         verschoben (overlaySoon), damit der Button unterm Zeiger mousedown/mouseup/click
-         übersteht — sonst öffnet der Klick keine Eigenschaften. */
-      choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove
-        || (hit.dataset.previewWidth ? chosen : ''), false); overlaySoon();
+      event.preventDefault(); choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove, false); overlay();
       var entry = current(); if (!entry) return;
       if (options.select) options.select(entry);
       stage.focus({ preventScroll: true });
       var lastX = event.clientX, lastY = event.clientY, resizing = !!hit.dataset.previewResize, turning = !!hit.dataset.previewRotate;
-      var sideWidth = hit.dataset.previewWidth === 'left' ? -1 : hit.dataset.previewWidth === 'right' ? 1 : 0;
       var startRect = stage.getBoundingClientRect();
       var centerX = startRect.left + (entry.x + entry.w / 2) / width * startRect.width, centerY = startRect.top + (entry.y + entry.h / 2) / height * startRect.height;
       var lastAngle = pointerAngle(centerX, centerY, event), began = false;
@@ -577,23 +375,12 @@ window.AngeboteVorschauEditor = (function () {
         if (ev.pointerId !== event.pointerId) return;
         var rect = stage.getBoundingClientRect(), dx = (ev.clientX - lastX) / rect.width * width, dy = (ev.clientY - lastY) / rect.height * height;
         if (!dx && !dy) return;
-        if (!began) { began = true; stage._dragMoved = true; if (options.begin) options.begin(); }
+        if (!began) { began = true; if (options.begin) options.begin(); }
         lastX = ev.clientX; lastY = ev.clientY;
         if (turning) {
           var angle = pointerAngle(centerX, centerY, ev), turn = normalizeTurn(angle - lastAngle);
           lastAngle = angle; if (!turn) return;
           change({ rotation: turn }); entry.rotation = normalizeTurn((entry.rotation || 0) + turn);
-        } else if (sideWidth) {
-          /* Breite allein: die gegenüberliegende Kante bleibt stehen. */
-          var winkel = (entry.rotation || 0) * Math.PI / 180;
-          var lokal = dx * Math.cos(winkel) + dy * Math.sin(winkel);
-          var vorher = entry.widthPercent || 100;
-          var nachher = Math.max(20, Math.min(200, vorher * (1 + sideWidth * lokal / entry.w)));
-          var faktor = nachher / vorher;
-          var halbeAenderung = entry.w * (faktor - 1) / 2;
-          var shiftX = halbeAenderung * (sideWidth * Math.cos(winkel) - 1), shiftY = halbeAenderung * sideWidth * Math.sin(winkel);
-          change({ width: faktor, dx: shiftX, dy: shiftY });
-          entry.x += shiftX; entry.y += shiftY; entry.w *= faktor; entry.widthPercent = nachher;
         } else if (resizing) {
           if (entry.ovKey === 'name' || entry.resizeWidth) {
             var angleRad = (entry.rotation || 0) * Math.PI / 180;
@@ -602,19 +389,11 @@ window.AngeboteVorschauEditor = (function () {
             var previousWidth = entry.widthPercent || 100;
             var nextWidth = Math.max(20, Math.min(200, previousWidth * (1 + localDx / entry.w)));
             var widthFactor = nextWidth / previousWidth, delta = { width: widthFactor };
-            if (entry.resizeWidth && !verhaeltnisFest) {
+            if (entry.resizeWidth) {
               var previousHeight = entry.heightPercent || 100;
               var nextHeight = Math.max(20, Math.min(200, previousHeight * (1 + localDy / entry.h)));
               delta.height = nextHeight / previousHeight;
               entry.h *= delta.height; entry.heightPercent = nextHeight;
-            } else if (entry.resizeWidth && verhaeltnisFest) {
-              var lockedHeight = entry.heightPercent || 100;
-              var relativeX = localDx / entry.w, relativeY = localDy / entry.h;
-              widthFactor = 1 + (Math.abs(relativeX) > Math.abs(relativeY) ? relativeX : relativeY);
-              widthFactor = Math.max(20 / previousWidth, 20 / lockedHeight, Math.min(200 / previousWidth, 200 / lockedHeight, widthFactor));
-              nextWidth = previousWidth * widthFactor; delta.width = widthFactor;
-              delta.height = widthFactor;
-              entry.h *= widthFactor; entry.heightPercent = (entry.heightPercent || 100) * widthFactor;
             }
             change(delta); entry.w *= widthFactor; entry.widthPercent = nextWidth;
           } else {
@@ -656,9 +435,9 @@ window.AngeboteVorschauEditor = (function () {
         entries.forEach(function (entry) { var option = document.createElement('option'); option.value = entry.id; option.textContent = entry.label; select.appendChild(option); });
         overlay();
       },
-      destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); }
+      destroy: function () { if (endDrag) endDrag(); }
     };
   }
-  return { mount: mount, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves,
-    handlePoints: handlePoints, edgePoints: edgePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
+  return { mount: mount, mountSelection: mountSelection, alignmentMoves: alignmentMoves,
+    handlePoints: handlePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
 })();

@@ -369,28 +369,20 @@ async function designTab(page, id) {
 }
 
 async function designerTool(root, index) {
-  /* Vier kompakte Reiter: die alten Werkzeuge-Indizes landen auf Look/Elemente/Vorlagen. */
-  const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
-  const numeric = index === 'tools' ? 5 : index;
-  const key = objectNavigation ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][numeric] : String(index);
-  const caption = objectNavigation ? { look: 'Look', elements: 'Elemente', presets: 'Vorlagen', view: 'Ansicht' }[key] : String(index);
-  const select = root.locator('.an-designer-tool-select,select[aria-label=Gestaltungswerkzeuge]').first();
+  const select = root.getByRole('combobox', { name: 'Gestaltungswerkzeuge', exact: true });
+  const tab = index === 'tools' ? await root.locator('[data-designer-tools]').getAttribute('data-designer-tab') : String(index);
   // Auf schmalen Viewports erscheint das Werkzeuge-Select erst mit dem Layout (ResizeObserver);
   // bis dahin ist auch der Reiter-Button versteckt. Auf eines von beiden warten.
-  await expect(select.or(root.getByRole('tab', { name: caption, exact: true })).locator('visible=true').first()).toBeVisible({ timeout: 15000 });
-  if (await select.isVisible()) await select.selectOption(key);
-  else await root.getByRole('tab', { name: caption, exact: true }).click();
+  await expect(select.or(root.locator('[data-designer-tab="' + tab + '"]')).locator('visible=true').first()).toBeVisible({ timeout: 15000 });
+  if (await select.isVisible()) await select.selectOption(tab);
+  else await root.locator('[data-designer-tab="' + tab + '"]').click();
 }
 
 async function inlinePrice(root) {
-  /* Vier Reiter: das Preisschild öffnet sich über „Preis einstellen“ in der Elementliste. */
-  const frame = root.locator('.an-object-inline[data-priced]');
-  if (await frame.count() && await frame.isVisible()) return frame;
-  await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
-  await expect(frame).toBeVisible();
-  const panel = frame.locator('.an-price-panel');
-  for (const group of ['old', 'pos']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
-  return frame;
+  const panel = root.locator('.an-price-panel');
+  await expect(panel).toBeVisible();
+  for (const group of ['old', 'fine']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
+  return panel;
 }
 
 async function workspaceView(root, mode) {
@@ -2674,20 +2666,37 @@ test('TC-F60-01: Objekteigenschaften restaurieren Feldbesitz und direkte Bildreg
   await designTab(page, 'sec-plakat');
   const root = page.locator('[data-designer=plakat]');
   await designerTool(root, 'tools');
-  const snapshot = () => root.locator('input[id],select[id]').evaluateAll((controls) =>
+  const before = await root.locator('input[id],select[id]').evaluateAll((controls) =>
     controls.map((control) => ({ id: control.id, parent: control.closest('label')?.parentElement.className,
       hidden: control.closest('label')?.hidden })).sort((a, b) => a.id.localeCompare(b.id)));
-  const before = await snapshot();
-  for (const close of ['Schließen', 'Escape']) {
-    await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
-    const frame = root.locator('.an-object-inline[data-priced]');
-    await expect(frame).toBeVisible();
-    await expect(frame.locator('input,select').first()).toBeVisible();
-    if (close === 'Escape') await frame.locator('input,select').first().press('Escape');
-    else await frame.getByRole('button', { name: 'Objekt-Eigenschaften schließen' }).click();
-    await expect(frame).toBeHidden();
-    expect(await snapshot()).toEqual(before);
+  for (const close of ['Abbrechen', 'Übernehmen', 'Escape']) {
+    await root.locator('[data-object-properties=text]').click();
+    const dialog = page.locator('.an-object-dialog');
+    await expect(dialog.locator('input,select').first()).toBeVisible();
+    if (close === 'Escape') await dialog.press('Escape');
+    else await dialog.getByRole('button', { name: close, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await root.locator('input[id],select[id]').evaluateAll((controls) =>
+      controls.map((control) => ({ id: control.id, parent: control.closest('label')?.parentElement.className,
+        hidden: control.closest('label')?.hidden })).sort((a, b) => a.id.localeCompare(b.id)))).toEqual(before);
   }
+  const direct = await page.evaluate(() => {
+    const host = document.createElement('section');
+    host.innerHTML = '<div id="an-style-controls"><h3 class="an-settings-heading">Preisschild</h3>'
+      + '<fieldset><label>Preisfarbe<input data-style="color" value="#123456"></label>'
+      + '<label>Preisgröße<input data-style="price_size" value="50"></label></fieldset>'
+      + '<h3 class="an-settings-heading">Bild</h3><label>Bildgröße<input data-style="image_scale" value="100"></label></div>';
+    document.body.appendChild(host);
+    window.AngeboteDesign.objectProperties(host, {});
+    const result = { hidden: host.querySelector('[data-style=image_scale]').closest('label').hidden,
+      buttonHidden: host.querySelector('[data-object-properties=image]').hidden,
+      emptyPriceHidden: host.querySelector('fieldset').hidden,
+      emptyHeadingHidden: host.querySelector('.an-settings-heading').hidden,
+      priceReachable: !host.querySelector('[data-object-properties=price]').hidden };
+    host.remove(); return result;
+  });
+  expect(direct).toEqual({ hidden: false, buttonHidden: true,
+    emptyPriceHidden: true, emptyHeadingHidden: true, priceReachable: true });
   expect(state.errors).toEqual([]);
 });
 
@@ -2698,21 +2707,17 @@ test('TC-F60-02 TC-F83-01: Preisschildbereich gliedert echte Felder ohne Modal',
   await designerTool(root, 'tools');
   const ids = await root.locator('[data-object-field=price] input,[data-object-field=price] select')
     .evaluateAll((controls) => controls.map((control) => control.id).sort());
+  await root.locator('[data-object-properties=price]').click();
   const dialog = await inlinePrice(root);
   await expect(root.locator('dialog[open]')).toHaveCount(0);
   expect(await dialog.locator('input,select').evaluateAll((controls) => controls.map((control) => control.id).sort())).toEqual(ids);
-  /* Mockup: gruppierte Bereiche mit Überschrift; Hex steht nur als Quickinfo. */
-  await expect(dialog.locator('.an-price-group[data-price-group=base] h4')).toHaveText('Vorlage und Form');
-  await expect(dialog.locator('.an-price-group[data-price-group=colors] h4')).toHaveText('Farben');
-  await expect(dialog.locator('.an-price-group[data-price-group=fine] h4')).toHaveText('Form und Maße');
-  await expect(dialog.locator('.an-price-group[data-price-group=base] #cfg-plakat-tagShape')).toBeVisible();
+  await expect(dialog.locator('[data-price-fields=base] #cfg-plakat-tagShape')).toBeVisible();
   const color = dialog.locator('#cfg-plakat-priceImageColor'), original = await color.inputValue();
-  await expect(color).toHaveAttribute('title', original.toUpperCase());
+  await expect(color.locator('..').locator('.an-color-hex')).toHaveText(original.toUpperCase());
   await color.fill('#112233'); await color.dispatchEvent('change'); await page.clock.runFor(500);
-  await expect(color).toHaveAttribute('title', '#112233');
-  await dialog.locator('[data-price-settings=old]').evaluate((node) => { node.open = true; });
-  await expect(dialog.locator('[data-price-settings=old] #cfg-plakat-priceOldColor')).toBeVisible();
-  await expect(dialog.locator('.an-price-group[data-price-group=base] #cfg-plakat-tagScale')).toBeVisible();
+  await expect(color.locator('..').locator('.an-color-hex')).toHaveText('#112233');
+  await expect(dialog.locator('[data-price-fields=old] #cfg-plakat-priceOldColor')).toBeVisible();
+  await expect(dialog.locator('[data-price-fields=fine] #cfg-plakat-tagScale')).toBeVisible();
   await expect(root.locator('.an-designer-preview canvas:visible')).toBeVisible();
   const geometry = await dialog.evaluate((node) => {
     return { width: node.getBoundingClientRect().width, viewport: innerWidth,
@@ -3125,7 +3130,7 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     await expect(preview.locator('h2,.an-note,select,.an-direct-tools,.an-designer-save,[data-action]')).toHaveCount(0);
     await expect(preview.locator('.an-selected,.an-resize-handle,.an-rotate-handle')).toHaveCount(0);
     await expect(root.locator('.an-designer-save button:visible')).toHaveCount(4 + await root.locator('[data-workspace-views]:visible').count());
-    const fitScale = await preview.locator('.an-zoombar output').textContent();
+    await expect(root.locator('[data-picture-zoom]')).toHaveValue('fit');
     await expect.poll(() => preview.evaluate((node) => {
       const frame = node.querySelector('.an-designer-frame').getBoundingClientRect(), r = node.getBoundingClientRect();
       return frame.width > 0 && frame.height > 0 && frame.top >= r.top && frame.bottom <= r.bottom + 1
@@ -3153,18 +3158,18 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     expect((await header.boundingBox()).y).toBe(before.y);
     expect((await preview.boundingBox()).y).toBe(p.y);
     await designerTool(root, 'tools');
-    for (let i = 0; i < 6; i++) await preview.locator('[data-zoom-in]').click();
+    await root.locator('[data-picture-zoom]').selectOption('2');
     expect(await preview.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
     const documentScroll = await page.evaluate(() => document.scrollingElement.scrollTop);
     await preview.hover({ position: { x: 25, y: 25 } }); await page.mouse.wheel(0, 200);
     await expect.poll(() => preview.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(documentScroll);
-    await preview.locator('[data-zoom-fit]').click();
-    await expect(preview.locator('.an-zoombar output')).toHaveText(fitScale);
+    await root.locator('[data-picture-fit]').click();
+    await expect(root.locator('[data-picture-zoom]')).toHaveValue('fit');
     if (kind === 'drinks') {
-      await root.locator('[data-workspace-fullscreen]').click();
+      await root.locator('[data-picture-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-      await root.locator('[data-workspace-fullscreen]').click();
+      await root.locator('[data-picture-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     }
     await noOverflow(page, '#cms-panel-cfg');
@@ -3545,6 +3550,7 @@ test('TC-F49-03: Preisschildfarben und Geometrie ändern echte Magazin-Vorschaup
     await expect(root.locator('#cfg-' + kind + 'Template')).toHaveValue('modern-mag-xl');
     await page.clock.runFor(500); await expect(canvas).toBeVisible();
     await designerTool(root, 'tools');
+    await root.locator('[data-object-properties=price]').click();
     await inlinePrice(root);
     async function change(key, value, select = false) {
       const field = root.locator('#cfg-' + kind + '-' + key);
@@ -3657,7 +3663,7 @@ test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengi
   await stepTab(page, 'design');
   const root = page.locator('#an-root');
   await selectActionTarget(root, 'single');
-  const panel = root.locator('#an-selection-host .an-preview-selection');
+  const panel = root.locator('#an-stage .an-preview-selection');
   await panel.locator('summary').click();
   const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
     ['image', 'name', 'price'].map(type => canvas._offerElements.find(e => e.type === type).id));
@@ -3698,7 +3704,7 @@ test('TC-F81-03 TC-F82-01: Original-CMS-Angebot richtet Elemente mit Historie un
   await selectActionTarget(root, 'single');
   await expectHalfPreview(root);
   const surface = root.locator('.an-weekly-picture');
-  const panel = root.locator('#an-selection-host .an-preview-selection');
+  const panel = surface.locator('.an-preview-selection');
   await panel.locator('summary').click();
   const canvas = surface.locator('.an-stage>canvas');
   const ids = await canvas.evaluate(canvas => ['img', 'name', 'price'].map(type =>
@@ -3973,6 +3979,7 @@ test('TC-F38-04: Rot/Gelb-Preisbild und fünf Farben für Plakat und Einzelflyer
     await designTab(page, 'sec-' + kind);
     const root = page.locator('#cfg-sec-' + kind);
     await designerTool(root, 'tools');
+    await root.locator('[data-object-properties=price]').click();
     const dialog = await inlinePrice(root);
     await dialog.locator('#cfg-' + kind + '-tagPreset').selectOption('price-image');
     await expect(dialog.locator('#cfg-' + kind + '-tagShape')).toHaveValue('price-image');
@@ -4379,7 +4386,7 @@ test('TC-F40-01/02: HP-Designer mit echter bebilderter Vorschau, kompakten Reite
   else expect(s.x + s.width).toBeLessThanOrEqual(p.x + 1);
   await expect(preview).toHaveCSS('overflow-y', 'auto');
   await designerTool(root, 'tools');
-  for (let i = 0; i < 6; i++) await preview.locator('[data-zoom-in]').click();
+  await root.locator('[data-picture-zoom]').selectOption('2');
   await preview.scrollIntoViewIfNeeded();
   const documentScroll = await page.evaluate(() => document.scrollingElement.scrollTop);
   await preview.hover({ position: { x: 30, y: 80 } }); await page.mouse.wheel(0, 250);

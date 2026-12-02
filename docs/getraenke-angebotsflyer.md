@@ -97,18 +97,6 @@ Im Getraenkeflyer- und Getraenke-Einzelflyerstandard aendert der Griff die
 **Elementbreite**, ohne die Hoehe oder Schriftgroesse mitzuaendern.
 Unter den Werkzeugen steht dazu **Elementbreite (%)** (20–200 %).
 Produktbilder bleiben unverzerrt in ihre Bildflaeche eingepasst.
-Unter **Angebote** lassen sich auch die Produktbilder der originalen
-Wochenmotive in Plakat-/Sammelflyer und Einzelflyer direkt skalieren:
-**Seitenverhältnis fest** erhaelt die Proportionen beim Eckgriff,
-**frei** erlaubt getrennte Bildbreite und -hoehe (20–200 % der Ausgangsgroesse).
-Seitliche Griffe aendern nur die Breite und halten die andere Kante fest,
-auch bei gedrehten Bildern. Bei kleinen Bildern stehen die Griffe weiter
-auseinander, damit sie sich nicht gegenseitig verdecken.
-Die automatische Einpassung bestimmt nur die Ausgangsgroesse; anschliessendes
-Ziehen wird auch bei hohen Fotos sichtbar angewendet.
-Die nativen Getraenkemotive behalten ihre eingepassten Bildflaechen.
-Undo/Redo und explizites Speichern erhalten die Masse je Ausgabeziel;
-**Element zurücksetzen** stellt auch Bildbreite und -hoehe wieder her.
 Der Knopf **Eigenschaften** am ausgewaehlten Motiv oeffnet die vorhandenen
 Schrift-, Bild- oder Preiseinstellungen auch in der reinen Motivansicht.
 Schriftart und Schriftgroessen lassen sich dort aendern und uebernehmen;
@@ -218,20 +206,10 @@ Das ist nicht die ältere separate Funktion zum Speichern von Rücksetzvorgaben.
 Unter **Design → Plakate & Flyer** verwenden **Plakat**, **Einzelflyer** und
 **Getränkeflyer** dieselbe Arbeitsfläche: Einstellungen links, bildreine
 Vorschau rechts; auf dem Handy sind Eingaben und Motiv gezielt umschaltbar.
-Die geteilte Ansicht startet mit etwa 60 % Eingaben und 40 % Motiv.
 Kopfzeile und Reiternavigation scrollen nicht mit. Die Werkzeugreiter
-**Look**, **Vorlagen**, **Elemente** und **Ansicht** ordnen die Einstellungen:
-globale Gestaltung unter Look, eigene Gesamtvorlagen unter Vorlagen,
-Elementauswahl und kompakte Bild-/Textwerkzeuge unter Elemente.
-Auch die Gestaltung einzelner Aktionen unter **Angebote** nutzt diese vier
-Reiter; Artikelpflege und Ausgabe bleiben über die Hauptnavigation erreichbar.
-Die Preisschild-Vorlage gehört zum Objekt Preis, nicht zu Gesamtvorlagen.
-Jedes vorhandene Getränkeflyer-Element ist in „Auswählen und ausrichten“
-erreichbar; „Eigenschaften“ öffnet denselben Rahmen wie ein Motivklick.
-Breite und Höhe stehen bei ausreichendem Platz nebeneinander.
-Vorschauformat, Aktualisieren und Auto stehen unter Ansicht; die Zoomleiste
-bleibt direkt am Motiv. Auf schmalen Werkzeugspalten ersetzt eine Auswahl
-die einzeilige Reiterleiste. Speichern und
+**Stil**, **Farben**, **Feinabstimmung**, **Weitere Gestaltung**,
+**Eigene Vorlagen** und **Werkzeuge** begrenzen die angezeigten Einstellungen.
+Eigene Designvorlagen haben einen eigenen Reiter. Speichern und
 Verwerfen erhalten links einen eigenen, dauerhaft erreichbaren Bereich
 und verdecken die Vorschau nicht. Erklärungstexte sind über **ⓘ** per Maus,
 Tastatur oder Antippen erreichbar; **Escape** schließt die Erklärung.
@@ -246,9 +224,8 @@ mindestens 44 px groß.
 Die Live-Vorschau zeigt zunächst ausschließlich die Ausgabe. Erst nach
 Elementauswahl erscheinen die zugehörigen Bearbeitungsanfasser.
 Format, Elementauswahl und Bildwerkzeuge stehen links.
-**Einpassen** zeigt zunächst das ganze Motiv; die Zoomleiste über der Vorschau
-(− / + / Einpassen) vergrößert es, das Vollbild-Symbol oben rechts nutzt den
-Bildschirm mit weiterhin erreichbaren Werkzeugen.
+**Einpassen** zeigt zunächst das ganze Motiv; **Vorschaugröße** vergrößert
+es, **Vollbild** nutzt den Bildschirm mit weiterhin erreichbaren Werkzeugen.
 Nur bei vergrößerter Ausgabe wird die Bildfläche unabhängig gescrollt.
 Auf Desktop und Tablet scrollen Werkzeuge und Vorschau getrennt;
 auf dem Handy vermeidet die Eingabeansicht eine dauerhaft kleine Motivhälfte.
@@ -490,17 +467,6 @@ Neigung sowie Größe und Position. Unwirksame Felder werden ausgeblendet,
 zum Beispiel Rundung bei einem Stern oder Strichfarbe ohne Durchstreichung.
 Es gibt keine separaten „Einzelnen Preisschildfelder“ und keine zweite
 Preisleistenfarbe, die die Schildfläche übersteuert.
-
-Das Preisschildfenster ist in Gruppen gegliedert: **Vorlage und Form**,
-**Farben**, **Form und Maße**, **Ersparnismarker** sowie die Aufklappbereiche
-**Stattpreis** und **Feineinstellungen · Position**; leere Gruppen entfallen.
-Jede Beschriftung gehört direkt zu ihrem Feld. Farbzeilen sind Knöpfe mit
-Farbfeld und Farbnamen; der Hex-Code steht nur als Quickinfo auf dem Farbfeld,
-nicht als Text im Fenster. Regler zeigen ihren Wert rechts in der
-Beschriftungszeile. Kurze Felder stehen bei ausreichender Breite nebeneinander;
-lange Auswahlfelder und Farbwähler behalten eine eigene Zeile. Der geöffnete
-Preis- bzw. Stattpreis-Rahmen zeigt das gegliederte Fenster komplett; dieselben
-Regeln gelten für die Rahmen von Schrift, Bild und Ersparnismarker.
 
 Änderungen erscheinen sofort im Motiv und gelten für alle Preisschilder
 dieses Standards bzw. Ausgabeziels. Einzelne Elemente können weiterhin

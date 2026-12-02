@@ -11,7 +11,6 @@
   var weeklySurface = null;
   var actionSelection = null, actionSelectedIds = new Set();
   var taskFrame = null;
-  var stageMenu = null, anAspektFest = true;
   var objectTransaction = null;
   var liveControl = null, liveValue = '', liveApplying = false;
   var cmsHost = null, cmsAction = null, cmsReturn = null, cmsDialog = null, cmsPlaceholder = null, cmsScrolled = false;
@@ -572,8 +571,8 @@
     cmsNarrow = narrow;
   }
   function cmsTabs() {
-    var tabs = [['design', 'Look'], ['presets', 'Vorlagen'], ['element', 'Elemente'], ['view', 'Ansicht'], ['output', 'Ausgabe']];
-    if (cmsTab === 'article' || cmsTab === 'marker') cmsTab = 'element';
+    var tabs = [['element', 'Element'], ['article', 'Artikel'], ['design', 'Vorlage']]
+      .concat(weeklyTarget() ? [['marker', 'Marker']] : []).concat([['view', 'Ansicht'], ['output', 'Ausgabe']]);
     /* F73: Am Telefon gibt es in der Gestaltung keine Reiter; alle Bereiche stehen gleichzeitig im Blatt. */
     var phone = !!cmsAction && root.classList.contains('an-cms-phone');
     root.classList.toggle('an-phone-design', phone && cmsTab !== 'output');
@@ -583,27 +582,19 @@
     var wanted = tabs.map(function (tab) { return tab[0]; }).join();
     if (cmsTabbar.dataset.tabs !== wanted) {
       cmsTabbar.dataset.tabs = wanted;
-      cmsTabbar.innerHTML = tabs.map(function (tab) { return '<button type="button" role="tab" data-cms-tab="' + tab[0] + '"' + (tab[0] === 'output' ? ' hidden' : '') + '>' + tab[1] + '</button>'; }).join('');
+      cmsTabbar.innerHTML = tabs.map(function (tab) { return '<button type="button" data-cms-tab="' + tab[0] + '"' + (tab[0] === 'output' ? ' hidden' : '') + '>' + tab[1] + '</button>'; }).join('');
     }
-    cmsTabbar.querySelectorAll('button').forEach(function (button) {
-      var active = button.dataset.cmsTab === cmsTab;
-      button.setAttribute('aria-pressed', String(active)); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
-    });
+    cmsTabbar.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.cmsTab === cmsTab)); });
     var workspaceNode = root.querySelector('.an-cms-workspace');
     workspaceNode.dataset.anTab = unified ? 'phone' : cmsTab;
     if (workspaceNode._splitView) workspaceNode._splitView.resize();
     root.querySelectorAll('[data-task-panel]').forEach(function (panel) {
       panel.hidden = unified ? panel.dataset.taskPanel === 'output' : panel.dataset.taskPanel !== cmsTab;
     });
-    $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab !== 'element') || cmsTab === 'output';
-    cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'element';
-    root.querySelectorAll('[data-action-fields]').forEach(function (panel) {
-      panel.hidden = !unified && (panel.dataset.actionFields === 'look' ? cmsTab !== 'design' : cmsTab !== 'element');
-    });
-    var selectionHost = $('an-selection-host');
-    if (selectionHost) selectionHost.hidden = !unified && cmsTab !== 'element';
+    $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab === 'view') || cmsTab === 'output';
+    cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'marker';
     var article = $('an-cms-article');
-    if (article) article.hidden = !unified && cmsTab !== 'element';
+    if (article) article.hidden = !unified && cmsTab !== 'article';
     var markerToggle = root.querySelector('[data-group=marker]');
     if (markerToggle) markerToggle.hidden = !weeklyTarget();
     var outputBar = root.querySelector('.an-output-bar'), itemPicker = $('an-design-item-wrap');
@@ -674,10 +665,10 @@
       picture.hidden = false;
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
         multiSelect: true,
-        selectionMountTo: root.querySelector('#an-selection-host') || picture,
         properties: function (entry) {
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
-          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '');
+          var button = root.querySelector('[data-object-properties="' + group + '"]');
+          if (button) button.click();
         },
         toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
         select: function (entry) {
@@ -709,7 +700,7 @@
             if (scope === 'all') overrides[key] = defaults;
             else {
               var fields = M.weeklyFields(ov, entry);
-              if (fields) ['dx', 'dy', 'scale', 'rot', 'width', 'height'].forEach(function (name) {
+              if (fields) ['dx', 'dy', 'scale', 'rot', 'width'].forEach(function (name) {
                 if (!fields[name]) return;
                 fields.obj[fields[name]] = entry.ovKey === 'copy' ? (name === 'scale' ? 100 : 0) : (defaults[fields[name]] != null ? defaults[fields[name]] : (name === 'scale' ? 100 : 0));
               });
@@ -785,14 +776,6 @@
     if (actionSelection && !actionSelection.element.isConnected) { actionSelection.destroy(); actionSelection = null; }
     if (!actionSelection) {
       actionSelection = window.AngeboteVorschauEditor.mountSelection($('an-stage'), {
-        mountTo: $('an-selection-host') || $('an-inspector'),
-        properties: function (id) {
-          selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id);
-          renderInspector(); overlay();
-          var element = selection(); if (!element || !root._objectProperties) return;
-          var group = ['image', 'logo'].includes(element.type) ? 'image' : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-          root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
-        },
         choose: function (id, checked) {
           if (busy || outputMode()) return;
           if (checked) { actionSelectedIds.add(id); selected = id; }
@@ -824,10 +807,26 @@
         + '%;transform:rotate(' + e.rotation + 'deg)"></button>';
     }).join('');
     var current = visible.find(function (element) { return element.id === selected; });
+    var propertiesButton = $('an-canvas-properties');
+    if (!propertiesButton) {
+      propertiesButton = document.createElement('button'); propertiesButton.type = 'button';
+      propertiesButton.id = 'an-canvas-properties'; propertiesButton.className = 'an-preview-properties';
+      propertiesButton.textContent = 'Eigenschaften';
+      propertiesButton.setAttribute('aria-label', 'Eigenschaften des ausgewählten Elements');
+      propertiesButton.onclick = function () {
+        var element = selection(); if (!element) return;
+        var group = element.type === 'image' || element.type === 'logo' ? 'image'
+          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+        var button = root.querySelector('[data-object-properties="' + group + '"]');
+        if (button) button.click();
+      };
+      $('an-stage').appendChild(propertiesButton);
+    }
+    propertiesButton.hidden = !current;
     if (current && !current.hidden) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
-      var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h, host);
-      var griffe = '<button type="button" class="an-resize-handle" data-resize="' + current.id
+      var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h);
+      host.insertAdjacentHTML('beforeend', '<button type="button" class="an-resize-handle" data-resize="' + current.id
         + '" aria-label="Elementgröße ziehen" title="Größe ziehen" style="left:clamp(var(--an-handle-edge),'
         + points.resize.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.resize.y + '%,calc(100% - var(--an-handle-edge)))">↘</button>'
         + '<button type="button" class="an-rotate-handle" data-rotate="' + current.id
@@ -835,18 +834,7 @@
         + points.rotate.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.rotate.y + '%,calc(100% - var(--an-handle-edge)))">↻</button>'
         + '<button type="button" class="an-move-handle" data-move="' + current.id
         + '" aria-label="Element verschieben" title="Ziehen zum Verschieben" style="left:clamp(var(--an-handle-edge),'
-        + points.move.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.move.y + '%,calc(100% - var(--an-handle-edge)))">✥</button>';
-      /* Seitliche Griffe: Bilder und Logos lassen sich in der Breite allein ziehen. */
-      if (current.type === 'image' || current.type === 'logo') {
-        var kanten = window.AngeboteVorschauEditor.edgePoints(current, size.w, size.h, host);
-        griffe += '<button type="button" class="an-side-handle an-side-left" data-wleft="' + current.id
-          + '" aria-label="Breite über den linken Rand ziehen" title="Ziehen: nur die Breite ändern" style="left:clamp(var(--an-handle-edge),'
-          + kanten.left.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.left.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>'
-          + '<button type="button" class="an-side-handle an-side-right" data-wright="' + current.id
-          + '" aria-label="Breite über den rechten Rand ziehen" title="Ziehen: nur die Breite ändern" style="left:clamp(var(--an-handle-edge),'
-          + kanten.right.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.right.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>';
-      }
-      host.insertAdjacentHTML('beforeend', griffe);
+        + points.move.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + points.move.y + '%,calc(100% - var(--an-handle-edge)))">✥</button>');
     }
   }
   async function preview() {
@@ -861,7 +849,7 @@
         var key = control.dataset.cmsConfig, owner = /plakat/i.test(key) ? 'plakat' : /flyer/i.test(key) ? 'flyer' : '';
         var field = control.closest('.an-field'), unavailable = !!owner && owner !== group;
         field.dataset.objectUnavailable = String(unavailable);
-        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog,.an-object-inline,.an-price-panel'));
+        field.hidden = unavailable || (!!field.dataset.objectField && !field.closest('.an-object-dialog,.an-price-panel'));
       });
       $('an-style-controls').querySelectorAll('[data-side-panel=design]>.an-compact-group').forEach(function (fieldset) {
         fieldset.hidden = !fieldset.querySelector('.an-field:not([hidden])');
@@ -1079,7 +1067,6 @@
     if (cmsObserver) { cmsObserver.disconnect(); cmsObserver = null; }
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
     root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
-    delete root.dataset.actionNavigation;
     cmsPanel = null; cmsTabbar = null;     cmsNarrow = null; phoneSheetOpen = false; phoneSheetRest = 'peek';
   }
   async function closeCmsPreview(returnToOverview) {
@@ -1123,74 +1110,6 @@
     if (cmsAction) toolbar.after(context);
     else left.querySelector('.an-task-fields').prepend(context);
     actions.appendChild($('an-stage-info'));
-    /* Auswahl-Panel und Eigenschaften liegen nicht mehr über der Vorschau:
-       das Auswahl-Panel liegt in der Werkzeugspalte, Eigenschaften öffnen über
-       Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
-    var auswahlHost = document.createElement('div'); auswahlHost.className = 'an-selection-host'; auswahlHost.id = 'an-selection-host';
-    var inspectorNode = $('an-inspector'); inspectorNode.after(auswahlHost);
-    var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
-    lock.setAttribute('aria-pressed', 'true'); lock.textContent = '🔗 Seitenverhältnis fest';
-    lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
-    lock.onclick = function () {
-      anAspektFest = !anAspektFest;
-      lock.setAttribute('aria-pressed', String(anAspektFest));
-      lock.textContent = anAspektFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
-    };
-    auswahlHost.appendChild(lock);
-    stageMenu = window.AngeboteVorschauEditor.mountContextMenu($('an-stage'), {
-      label: function () { var e = selection(); return e ? (roleNames[e.type] || e.type) : 'Kein Element gewählt'; },
-      count: function () { return actionSelectedIds.size; },
-      hasSelection: function () { return !!selection(); },
-      align: function (action) {
-        if (busy || outputMode()) return;
-        var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
-          return actionSelectedIds.has(e.id) && !e.hidden;
-        }), action);
-        if (!moves.length) return;
-        edit(function () {
-          moves.forEach(function (move) {
-            var element = elements().find(function (e) { return e.id === move.entry.id; });
-            element.x += move.dx; element.y += move.dy;
-          });
-        }, true);
-      },
-      properties: function () {
-        var element = selection(); if (!element) return;
-        var group = element.type === 'image' || element.type === 'logo' ? 'image'
-          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-        if (root._objectProperties) root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
-      }
-    });
-    var stufe = $('an-stage');
-    /* Rechtsklick / Langdruck auf ein Element: Auswahl übernehmen und Werkzeugmenü öffnen. */
-    stufe.addEventListener('contextmenu', function (event) {
-      var hit = event.target.closest('[data-select]'); if (!hit || busy) return;
-      event.preventDefault();
-      selected = hit.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-      syncSelectedArticle(); renderInspector();
-      stageMenu.open(event.clientX, event.clientY);
-    });
-    var druckTimer = null, druckStart = null;
-    stufe.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0) return;
-      var hit = event.target.closest('[data-select]'); if (!hit) return;
-      druckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.select };
-      clearTimeout(druckTimer);
-      druckTimer = setTimeout(function () {
-        selected = druckStart.id; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-        syncSelectedArticle(); renderInspector();
-        stageMenu.open(druckStart.x, druckStart.y);
-        stufe._langdruckMenu = true;
-        if (navigator.vibrate) navigator.vibrate(15);
-      }, 500);
-    });
-    ['pointerup', 'pointercancel', 'pointermove'].forEach(function (type) {
-      stufe.addEventListener(type, function (event) {
-        if (!druckTimer) return;
-        if (type === 'pointermove' && Math.hypot(event.clientX - druckStart.x, event.clientY - druckStart.y) < 12) return;
-        clearTimeout(druckTimer); druckTimer = null;
-      }, { passive: true });
-    });
     D.compactActions(actions); D.compactHelp(root, help); D.expandGroups(root);
     actions.classList.add('an-action-footer');
     actions.insertBefore($('an-state'), $('an-save'));
@@ -1198,15 +1117,6 @@
     actions.before(issues);
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
-      open: function () {
-        if (cmsPanel && cmsTabbar) {
-          cmsTab = 'element'; cmsTabs();
-          var workspace = root.querySelector('.an-cms-workspace');
-          workspace.classList.add('an-g-style');
-          var bar = root.querySelector('.an-motiv-bar');
-          if (root.classList.contains('an-cms-phone') && bar && bar._motivSetOpen) bar._motivSetOpen(true);
-        }
-      },
       canvas: function () { return $('an-stage-canvas'); },
       reveal: function () { placeDock(true); },
       priceReveal: function () {
@@ -1284,7 +1194,6 @@
   }
   function cmsPreviewTools() {
     root.classList.add('an-cms-preview');
-    root.dataset.actionNavigation = 'objects';
     var title = root.querySelector('.an-head');
     root.querySelector('.an-toolbar').prepend(title);
     $('an-state').textContent = M.savedState(data, dirty);
@@ -1321,15 +1230,6 @@
     cmsPanel.setAttribute('aria-label', 'Vorlage und Gestaltung');
     cmsPanel.appendChild($('an-design-options'));
     cmsTabbar = document.createElement('nav'); cmsTabbar.className = 'an-tabs an-cms-tabbar an-task-tabs'; cmsTabbar.setAttribute('aria-label', 'Gestaltungsbereich');
-    cmsTabbar.setAttribute('role', 'tablist');
-    cmsTabbar.onkeydown = function (event) {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      var tabs = Array.from(cmsTabbar.querySelectorAll('button:not([hidden])')), index = tabs.indexOf(event.target);
-      if (index < 0) return;
-      event.preventDefault();
-      var next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
-      tabs[next].click(); tabs[next].focus();
-    };
     cmsTabbar.onclick = function (event) {
       var button = event.target.closest('[data-cms-tab]'); if (!button) return;
       cmsTab = button.dataset.cmsTab; renderInspector(); preview().catch(M.error);
@@ -1359,13 +1259,6 @@
     sideColumn.append(context, cmsTabbar, fields);
     if (!weeklyTarget()) $('an-inspector').before(article);
     finishTaskFrame(workspace, sideColumn, canvasColumn, view);
-    var presets = document.createElement('section'); presets.dataset.taskPanel = 'presets';
-    var presetLabel = document.createElement('label'); presetLabel.className = 'an-field';
-    var presetCaption = document.createElement('span'); presetCaption.textContent = 'Eigene Vorlage laden';
-    presetLabel.append(presetCaption, root.querySelector('[data-action-preset]'));
-    presets.appendChild(presetLabel); fields.appendChild(presets);
-    var presetNote = document.createElement('p'); presetNote.className = 'an-muted'; presetNote.dataset.actionPresetNote = '';
-    presets.appendChild(presetNote);
     createOutputControls(canvasColumn);
     phoneMotifBar(workspace, sideColumn);
     workspace.addEventListener('change', function (event) {
@@ -1573,9 +1466,6 @@
     head.querySelector('.an-sheet-tools').onclick = function (event) {
       var chip = event.target.closest('[data-sheet-chip]'); if (!chip) return;
       var key = chip.dataset.sheetChip;
-      if (key === 'marker' && root.dataset.actionNavigation === 'objects') {
-        root._objectProperties.open('price', chip, 'marker'); return;
-      }
       if (key === 'text' || key === 'price' || key === 'image') {
         root._objectProperties.open(key, chip); return;
       }
@@ -1586,9 +1476,6 @@
     };
     sideColumn.addEventListener('click', function (event) {
       var button = event.target.closest('.an-g-toggle'); if (!button) return;
-      if (button.dataset.group === 'marker' && root.dataset.actionNavigation === 'objects') {
-        root._objectProperties.open('price', button, 'marker'); return;
-      }
       var open = !workspace.classList.contains('an-g-' + button.dataset.group);
       setGroup(button.dataset.group, open);
       if (open) requestAnimationFrame(function () { button.scrollIntoView({ block: 'nearest' }); });
@@ -2072,8 +1959,6 @@
     var usable = !!data && !!data.layout.cms && !M.isScaleTarget(designTarget);
     var presetKind = designTarget === 'single' ? 'flyer' : 'plakat', key = usable + ':' + presetKind;
     if (picker.dataset.key === key && presetCache) return;
-    var note = root.querySelector('[data-action-preset-note]');
-    if (note) note.textContent = usable ? '' : 'Eigene Vorlagen für dieses Ausgabeziel werden in den Designstandards verwaltet.';
     picker.hidden = !usable; if (!usable) { picker.dataset.key = key; return; }
     if (!presetCache) { try { var result = await M.request('/api/cms-config'); presetCache = result.data && result.data.design_presets || {}; } catch (error) { presetCache = {}; } }
     var list = presetCache[presetKind] || [];
@@ -2082,7 +1967,6 @@
       return '<option value="' + index + '">' + M.esc(entry.name) + '</option>';
     }).join('');
     picker.hidden = !list.length;
-    if (note) note.textContent = list.length ? '' : 'Noch keine eigenen Vorlagen für dieses Ausgabeziel gespeichert.';
   }
   async function loadOwnPreset(picker) {
     var list = presetCache && presetCache[designTarget === 'single' ? 'flyer' : 'plakat'] || [], entry = list[Number(picker.value)];
@@ -2169,18 +2053,17 @@
         preview().catch(M.error); return;
       }
       if (b.dataset.layoutTarget) {
-        var objectPanel = root.querySelector('.an-object-inline:not([hidden])');
-        var objectGroup = objectPanel && objectPanel.dataset.objectGroup;
-        if (root._objectProperties) root._objectProperties.close(false);
         designTarget = b.dataset.layoutTarget;
         if (!data.items.some(function (item) { return item.id === designItemId; })) designItemId = data.items[0] ? data.items[0].id : '';
-        $('an-style-controls').innerHTML = D.controls(controlLayout()); D.expandGroups($('an-style-controls'));
-        selected = ''; previewMode = 'paper'; renderInspector();
-        try {
-          await preview();
-          if (objectGroup) root._objectProperties.open(objectGroup);
-        } catch (error) { M.error(error); }
-        return;
+        if (root.querySelector('.an-object-dialog[open]')) {
+          root.querySelectorAll('[data-cms-config]').forEach(function (control) {
+            var value = cfg[control.dataset.cmsConfig];
+            if (value != null) control.value = value;
+          });
+        } else {
+          $('an-style-controls').innerHTML = D.controls(controlLayout()); D.expandGroups($('an-style-controls'));
+        }
+        selected = ''; previewMode = 'paper'; renderInspector(); preview().catch(M.error); return;
       }
       if (b.dataset.editItem) { openItemDialog(b.dataset.editItem); return; }
       if (b.dataset.cmsPalette) {
@@ -2208,26 +2091,12 @@
       if (b.dataset.step) setStep(b.dataset.step);
       if (outputMode()) return;
       if (b.dataset.select) {
-        var stufe = $('an-stage');
-        if (stufe && stufe._langdruckMenu) { stufe._langdruckMenu = false; return; }
-        var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (zusammengesetzt) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey) {
           if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
           else actionSelectedIds.add(b.dataset.select);
           selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
         } else { selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected); }
         syncSelectedArticle(); renderInspector(); overlay(); syncDock();
-        /* Klick aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung");
-           nach einem Ziehen bleibt nur die Auswahl. */
-        if (!zusammengesetzt && !(stufe && stufe._dragMoved)) {
-          var element = selection();
-          if (element && root._objectProperties) {
-            var gruppe = element.type === 'image' || element.type === 'logo' ? 'image'
-              : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-            root._objectProperties.open(gruppe);
-          }
-        }
-        if (stufe) stufe._dragMoved = false;
       }
       if (b.dataset.remove) {
         var removedIndex = data.items.findIndex(function (item) { return item.id === b.dataset.remove; });
@@ -2502,16 +2371,14 @@
     $('an-stage').onpointerdown = function (event) {
       if (outputMode()) return;
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
-      var seite = event.target.closest('[data-wleft],[data-wright]');
-      var seitlich = seite ? (seite.dataset.wleft ? -1 : 1) : 0;
-      var hit = seite || resize || rotate || grab || event.target.closest('[data-select]');
+      var hit = resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
-      if (!(resize || rotate || grab || seite) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      if (!(resize || rotate || grab) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       /* Touch: Antippen wählt (root.onclick), Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
-      if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
+      if (event.pointerType === 'touch' && !(resize || rotate || grab)) return;
       event.preventDefault();
-      selected = seite ? hit.dataset.wleft || hit.dataset.wright : resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
+      selected = resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
       actionSelectedIds.clear(); actionSelectedIds.add(selected);
       syncSelectedArticle(); renderInspector();
       var e = selection(), size = activeSize(), rect = $('an-stage').getBoundingClientRect(), startX = event.clientX, startY = event.clientY, x = e.x, y = e.y, w = e.w, h = e.h, moved = false;
@@ -2520,30 +2387,18 @@
       function drag(ev) {
         if (ev.pointerId !== event.pointerId) return;
         if (!moved && Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY) < 5) return;
-        if (!moved) { checkpoint(); moved = true; $('an-stage')._dragMoved = true; }
+        if (!moved) { checkpoint(); moved = true; }
         var dx = (ev.clientX - startX) * size.w / rect.width, dy = (ev.clientY - startY) * size.h / rect.height;
         if (rotate) {
           var turn = surface.pointerAngle(centerX, centerY, ev) + 90;
           var snapped = Math.round(turn / 15) * 15;
           e.rotation = Math.round(surface.normalizeTurn(Math.abs(turn - snapped) < 3 ? snapped : turn) * 10) / 10;
-        } else if (seite) {
-          /* Breite allein: die gegenüberliegende Kante bleibt stehen. */
-          var winkel = e.rotation * Math.PI / 180, laengs = dx * Math.cos(winkel) + dy * Math.sin(winkel);
-          e.w = Math.max(8, Math.min(size.w, w + seitlich * laengs));
-          var halbeAenderung = (e.w - w) / 2;
-          e.x = x + halbeAenderung * (seitlich * Math.cos(winkel) - 1);
-          e.y = y + halbeAenderung * seitlich * Math.sin(winkel);
         } else if (resize) {
           var angle = e.rotation * Math.PI / 180, along = dx * Math.cos(angle) + dy * Math.sin(angle), across = -dx * Math.sin(angle) + dy * Math.cos(angle);
           if (e.type === 'image' || e.type === 'logo') {
-            if (!anAspektFest) {
-              e.w = Math.max(8, Math.min(size.w - x, w + along));
-              e.h = Math.max(8, Math.min(size.h - y, h + across));
-            } else {
-              var factor = 1 + (Math.abs(along / w) > Math.abs(across / h) ? along / w : across / h);
-              factor = Math.max(8 / w, 8 / h, Math.min(factor, (size.w - x) / w, (size.h - y) / h));
-              e.w = w * factor; e.h = h * factor;
-            }
+            var factor = 1 + (Math.abs(along / w) > Math.abs(across / h) ? along / w : across / h);
+            factor = Math.max(8 / w, 8 / h, Math.min(factor, (size.w - x) / w, (size.h - y) / h));
+            e.w = w * factor; e.h = h * factor;
           } else { e.w = Math.max(8, Math.min(size.w - x, w + along)); e.h = Math.max(8, Math.min(size.h - y, h + across)); }
         } else {
           e.x = Math.max(0, Math.min(size.w - e.w, x + dx));
@@ -2556,7 +2411,7 @@
           box.style.width = e.w / size.w * 100 + '%'; box.style.height = e.h / size.h * 100 + '%';
           box.style.transform = 'rotate(' + e.rotation + 'deg)';
         }
-        var points = surface.handlePoints(e, size.w, size.h, $('an-hit-layer'));
+        var points = surface.handlePoints(e, size.w, size.h);
         var handle = $('an-hit-layer').querySelector('[data-resize]');
         if (handle) {
           handle.style.left = 'clamp(var(--an-handle-edge),' + points.resize.x + '%,calc(100% - var(--an-handle-edge)))';
