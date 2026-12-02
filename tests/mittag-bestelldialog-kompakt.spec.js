@@ -177,15 +177,16 @@ test('TC-F2-02: Browserblockierung bereits kompakt sichtbar',async({page})=>{
   await expect(page.locator('#opt-push')).toBeDisabled();
 });
 
-test('TC-F3-01/02: Eingebetteter Dialog schließt oben und unten ohne verdeckte Aktionen',async({page},testInfo)=>{
+test('TC-F3-01/02: Eingebetteter Dialog schließt nur unten ohne verdeckte Aktionen',async({page},testInfo)=>{
   await setup(page);
   await page.goto(BASE+'/index.html');
-  for(const button of ['#mt-back-btn','#order-close-bottom']){
+  for(const button of ['#order-close-bottom','#order-close-bottom']){
     await page.evaluate(path=>openMittagPopup(path),PATH);
     await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
     await expect(page.locator('.mt-popup-close')).toBeHidden();
     const frame=page.frameLocator('#mt-popup-iframe');
     await expect(frame.locator('#dish-section')).toBeVisible();
+    await expect(frame.locator('#mt-back-btn')).toHaveCount(0);
     const edges=await frame.locator('body').evaluate(()=>{
       return ['.header','.lunch-cd','.dish-card','.form-card','.order-actions'].map(selector=>{
         const {left,right}=document.querySelector(selector).getBoundingClientRect();
@@ -208,6 +209,19 @@ test('TC-F3-01/02: Eingebetteter Dialog schließt oben und unten ohne verdeckte 
   }
   await page.evaluate(()=>openMittagPopup('/mein-konto.html'));
   await expect(page.locator('.mt-popup-close')).toBeVisible();
+});
+
+test('Zurück-Taste schließt den Dialog auch nach erneutem Öffnen',async({page})=>{
+  await setup(page);
+  for(const seite of ['/index.html','/tagesinfo.html']){
+    await page.goto(BASE+seite);
+    for(let i=0;i<4;i++){
+      await page.evaluate(path=>openMittagPopup(path),PATH);
+      await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
+      if(i%2===0) await page.evaluate(()=>closeMittagPopup()); else await page.evaluate(()=>history.back());
+      await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+    }
+  }
 });
 
 test('TC-F3-03: Bestellschluss bleibt wirksam',async({page})=>{

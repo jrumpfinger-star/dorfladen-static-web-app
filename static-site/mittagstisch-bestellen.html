@@ -431,8 +431,9 @@
       timer.textContent='Bestellungen f\u00fcr morgen sind weiterhin m\u00f6glich';
     }
   }
-  updateLunchCountdown();
-  setInterval(updateLunchCountdown,30000);
+  // Erst nach dem Laden des echten Bestellschlusses anzeigen, sonst blitzt kurz
+  // "Bestellschluss erreicht" mit dem Notfallwert 10:30 auf.
+  _bsReady.then(function(){ updateLunchCountdown(); setInterval(updateLunchCountdown,30000); });
 
   window.closeOrder = function(){
     if(window!==window.parent) window.parent.postMessage('closeMittagPopup',location.origin);

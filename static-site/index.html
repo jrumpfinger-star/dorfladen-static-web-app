@@ -2831,14 +2831,22 @@ var _mtPopupHist=false;
    Klick ausserhalb schliesst ihn." Deshalb ein Schalter statt einer
    pauschalen Aenderung fuer alle Dialoge. (Spec konto-modal) */
 var _mtKeinAussenKlick=false;
+/* Frisches iframe statt src-Wechsel: jeder src-Wechsel haengt einen Eintrag an die
+   Session-History und liess den Android-Zurueck-Button ins Leere laufen. */
+function _mtSetFrame(url){
+  var alt=document.getElementById('mt-popup-iframe');
+  var neu=alt.cloneNode(false);
+  neu.removeAttribute('src');
+  alt.parentNode.replaceChild(neu,alt);
+  if(url) neu.src=url;
+}
 function openMittagPopup(url, keinAussenKlick){
   _mtKeinAussenKlick=!!keinAussenKlick;
-  var iframe=document.getElementById('mt-popup-iframe');
   var ziel = new URL(url, location.href);
   document.querySelector('#mt-popup-overlay .mt-popup-close').hidden =
     ziel.origin===location.origin && /^\/mittagstisch-bestellen(?:\.html)?\/?$/.test(ziel.pathname);
   var sep=url.indexOf('?')>=0?'&':'?';
-  iframe.src=url+sep+'_cb='+Date.now();
+  _mtSetFrame(url+sep+'_cb='+Date.now());
   document.getElementById('mt-popup-overlay').classList.add('open');
   if(window.dlLockScroll) dlLockScroll(); else document.body.style.overflow='hidden';
   // Android-/Browser-Zurueck soll den Dialog schliessen statt die App zu beenden:
@@ -2847,7 +2855,7 @@ function openMittagPopup(url, keinAussenKlick){
 }
 function closeMittagPopup(_fromPop){
   document.getElementById('mt-popup-overlay').classList.remove('open');
-  document.getElementById('mt-popup-iframe').src='';
+  _mtSetFrame('');
   if(window.dlUnlockScroll) dlUnlockScroll();
   // Close underlying mobile popup if open (e.g. lunch popup that triggered the order)
   if(window.mobClosePopup){
