@@ -56,11 +56,9 @@
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--c-bg);color:var(--c-text);min-height:100vh}
 
-    .header{background:linear-gradient(135deg,#2d5016 0%,#3a6b1e 100%);color:#fff;padding:8px 110px 8px 12px;min-height:60px;text-align:left;position:sticky;top:0;z-index:100}
+    .header{background:linear-gradient(135deg,#2d5016 0%,#3a6b1e 100%);color:#fff;padding:8px 12px;min-height:60px;text-align:left;position:sticky;top:0;z-index:100}
     .header h1{font-size:15px;font-weight:800;margin-bottom:1px}
     .header small{font-size:11px;opacity:.85}
-    .header-back{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-height:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.15);color:#fff;border-radius:10px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;transition:background .15s}
-    .header-back:hover{background:rgba(255,255,255,.3)}
     .lunch-cd{background:linear-gradient(135deg,#fef3c7,#fef9c3);border-bottom:1px solid #f59e0b33;padding:5px 12px;text-align:center}
     .lunch-cd-title{font-size:11px;font-weight:700;color:#92400e}
     .lunch-cd-timer{font-size:12px;font-weight:800;color:#b45309;margin-top:0;font-variant-numeric:tabular-nums}
@@ -203,7 +201,6 @@
 <body>
 
 <div class="header" id="mt-header">
-  <button class="header-back" id="mt-back-btn" onclick="closeOrder()">Schließen</button>
   <h1>🍽 Mittagessen bestellen</h1>
   <small>Dorfladen Oberornau · Dorfplatz 1</small>
 </div>
@@ -1004,6 +1001,11 @@
     if(e.key==='Enter') loginAbsenden();
   });
   // Re-register push when email changes (nur wenn App-Benachrichtigung gewählt)
+  // Name und Telefon merken wir uns ebenfalls schon beim Verlassen des Feldes -
+  // nicht erst beim Absenden. Sonst verliert man beim Abbruch alles Eingegebene.
+  // (E-Mail hatte das schon; Spec: Vorbelegung der Kundendaten)
+  document.getElementById('cust-name').addEventListener('blur', saveCustomer);
+  document.getElementById('cust-phone').addEventListener('blur', saveCustomer);
   document.getElementById('cust-email').addEventListener('blur', function(){
     saveCustomer();
     var op=document.getElementById('opt-push');
