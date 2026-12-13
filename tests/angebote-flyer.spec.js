@@ -151,6 +151,99 @@ test('TC-F84-03: Pflichttext passt mit lesbarem Kontrast in das skalierte PNG', 
 
 const rectsOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+test('TC-F87-01/04: neue und gespeicherte Vierer messen sichtbaren Text statt leerer Boxen', async ({ page }) => {
+  await setup(page);
+  const result = await page.evaluate(async () => {
+    const M = window.AngeboteModel, rows = [];
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    let calls = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+      const m = this.getTransform(), bounds = this.measureText(text);
+      calls.push({ text: String(text), x: x * m.a + m.e, y: y * m.d + m.f,
+        top: (y - bounds.actualBoundingBoxAscent) * m.d + m.f,
+        bottom: (y + bounds.actualBoundingBoxDescent) * m.d + m.f });
+      return original.call(this, text, x, y, ...rest);
+    };
+    try {
+      for (const template of ['land', 'classic']) for (const description of ['', 'Regional genießen']) {
+        for (const legacy of [false, true]) {
+          const data = M.blank('drinks'); data.layout.template = template;
+          data.title = 'Getränkeangebote KW 51/52';
+          data.items = Array.from({ length: 5 }, () => Object.assign(M.item(), {
+            name: 'AUGUSTINER HELL 20X0,5l', description, units: 20, volume_ml: 500,
+            packaging: 'Mehrweg', price_cents: 1699, old_price_cents: 2099, deposit_cents: 310 }));
+          M.applyTemplate(data);
+          const items = JSON.stringify(data.items), targets = JSON.stringify(data.layout.targets);
+          if (legacy) {
+            delete data.layout.decoration.tile_separation;
+            data.layout.pages.forEach(p => {
+              p.elements = p.elements.filter(e => !(e.type === 'shape' && e.item_id && e.h === 6));
+              data.items.forEach(item => {
+                const card = p.elements.find(e => e.item_id === item.id && e.type === 'shape');
+                if (!card) return;
+                const old = { name: [148, 18, 185, 100], image: [14, 14, 122, 160],
+                  pack: [148, 130, 185, 55], description: [16, 200, 317, 50],
+                  price: [24, 260, 205, 70], old_price: [236, 269, 96, 42],
+                  deposit: [18, 354, 313, 24], base: [18, 380, 313, 24] };
+                p.elements.forEach(e => { if (e.item_id === item.id && old[e.type]) {
+                  const [x, y, w, h] = old[e.type]; Object.assign(e, { x: card.x + x, y: card.y + y, w, h });
+                } });
+              });
+            });
+          }
+          // Public output must also repair old sheets without an editor load.
+          calls = [];
+          const { canvas } = await M.render(data, 0, 1);
+          const cards = data.layout.pages[0].elements.filter(e => e.item_id && e.type === 'shape' && e.w === 349);
+          const gaps = cards.map(card => {
+            const own = calls.filter(c => c.x >= card.x && c.x < card.x + card.w && c.y >= card.y && c.y < card.y + card.h);
+            const visible = own.filter(c => c.text && !c.text.includes('€') && !c.text.endsWith('%') && c.text !== 'Produktbild');
+            const price = own.find(c => c.text === '16,99 €');
+            return price.top - Math.max(...visible.map(c => c.bottom));
+          });
+          const positions = JSON.stringify(data.layout.pages);
+          M.ensureTargets(data);
+          rows.push({ template, description, legacy, gaps, separated: data.layout.decoration.tile_separation,
+            bars: cards.map(c => data.layout.pages[0].elements.some(e => e.item_id === c.item_id && e.type === 'shape' && e.h === 6)),
+            stable: positions === JSON.stringify(data.layout.pages), itemsKept: items === JSON.stringify(data.items),
+            targetsKept: targets === JSON.stringify(data.layout.targets), width: canvas.width, height: canvas.height,
+            pages: data.layout.pages.length });
+          if (template === 'land' && !description && legacy) {
+            canvas.id = 'verified-drink-sheet'; document.body.replaceChildren(canvas);
+          }
+        }
+      }
+    } finally { CanvasRenderingContext2D.prototype.fillText = original; }
+    return rows;
+  });
+  for (const row of result) {
+    expect(row.separated, JSON.stringify(row)).toBe(true);
+    expect(row.bars).toEqual([true, true, true, true]);
+    expect(row.stable).toBe(true); expect(row.itemsKept).toBe(true); expect(row.targetsKept).toBe(true);
+    expect(row).toMatchObject({ width: 794, height: 1123, pages: 2 });
+    for (const gap of row.gaps) { expect(gap).toBeGreaterThanOrEqual(0); expect(gap, JSON.stringify(row)).toBeLessThanOrEqual(40); }
+  }
+  await page.locator('#verified-drink-sheet').screenshot({ path: test.info().outputPath('getraenke-vierer.png') });
+});
+
+test('TC-F87-05: freie Anordnung und explizite Abgrenzung bleiben erhalten', async ({ page }) => {
+  await setup(page);
+  const result = await page.evaluate(async () => {
+    const M = window.AngeboteModel, rows = [];
+    for (const free of [true, false]) {
+      const data = M.blank('drinks'); data.items = [Object.assign(M.item(), { name: 'Individuell', price_cents: 249 })];
+      if (!free) data.layout.decoration = { tile_separation: false };
+      M.applyTemplate(data);
+      if (free) { data.layout.mode = 'free'; delete data.layout.decoration.tile_separation; data.layout.pages[0].elements[0].x = 123; }
+      const before = JSON.stringify(data);
+      M.ensureTargets(data); await M.render(data, 0, 1);
+      rows.push(before === JSON.stringify(data));
+    }
+    return rows;
+  });
+  expect(result).toEqual([true, true]);
+});
+
 test('TC-F87-01: vier Getränkekacheln nutzen die Viertelseite ohne Lücke zwischen Text und Preis', async ({ page }) => {
   await setup(page);
   const tiles = await page.evaluate(() => {

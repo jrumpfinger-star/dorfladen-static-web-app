@@ -1424,3 +1424,46 @@ nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
    TT.MM.JJJJ (Wert bleibt ISO; Wertsetter-Hook, MutationObserver) und ist in
    allen Seiten mit Datumsfeldern eingebunden. F89: "Kiste" in den drei
    Gebindelisten und in der Stammerkennung.
+7. Bestandskorrektur F87: `ensureTargets` und der gemeinsame Sammelflyer-
+   Renderpfad aktualisieren gespeicherte native Vorlagen ohne Abgrenzungsflagge
+   einmalig. Freie Anordnungen und explizite Flaggen bleiben erhalten.
+   Die Vierer-Geometrie misst Name, Zusatz und Gebinde mit den bestehenden
+   Texthelfern statt leere Beschreibungsboxen als Inhalt zu behandeln.
+   Tests laden ein Altlayout ueber die Dataverse-Anbindung und messen echte
+   Zeichenpositionen, Wiederholbarkeit und unveraenderte Zielgestaltungen.
+8. Lesbarkeitskorrektur F85: Die schmale Aktionskarte verteilt die
+   Sekundaeraktionen auf zwei Zweierspalten-Reihen statt Textbuttons zwischen
+   zwei feste Iconspalten zu quetschen. Keine Ellipsen; umbruchfaehige Labels,
+   mindestens 8 px gemessener Abstand und 44 px Touchziele. Der bestehende
+   Test prueft die Labels selbst und vergroesserte Schrift.
+9. F88-Typografie: Der Datumswrapper erbt die Feldtypografie statt die
+   kleinere Beschriftungsschrift fuer Label-Spans. Tests vergleichen Datum,
+   Titel und Anzeige sowie eine nachtraeglich vergroesserte Feldschrift.
+
+## F90: Freigegebenes Dialogmockup
+
+1. `cms-angebote.js`: Bestehende Knoten/Handler in Titelzeile, Artikelkopf,
+   Bildspalte, Inhaltsraster und Kartenfuss umordnen. Auf/Ab auf denselben
+   Zeilen mit `mark`/`renumber`; Bildaktion nutzt das vorhandene Menue.
+2. `angebote.css`: Einheitliche Schrift und zwei ausgerichtete Kopfzeilen,
+   32-px-Nummer, 112x128-px-Bildflaeche, Produkt/Preis-Raster und vier
+   Getraenkespalten; unter 640 px gestapelte Bildzeile und Zweierspalten.
+3. Bestehende mobile Artikelliste beibehalten, F63-Tests auf die freigegebene
+   groessere scrollende Darstellung umstellen. Neue TC-F90-01/02 pruefen
+   beide Arten, Zeichen-/Elementgeometrie, Auf/Ab und vorhandene Funktionen.
+4. Direkt betroffene Tests auf vier Ansichten, Screenshots visuell pruefen;
+   Bedienhilfe aktualisieren. Kein pauschaler Vollsuite-Lauf.
+
+## F91: Kompakte Artikeldaten
+
+1. Vorhandenen Meta-Toggle standardmaessig schliessen, kompakte Meta-Zeile
+   in beiden Layouts sichtbar machen; `openMeta` bleibt ausdruecklich wirksam.
+2. Beschreibung/Strichcode in einen schaltbaren Artikelbereich verschieben.
+   Gesamtpfand in die Gebindezeile, Entfernen in den Kopf, Bildbeschriftung
+   in den vorhandenen Bildtrigger. Keine neuen Speicher-/Bildpfade.
+3. Mobile Bild-/Hauptdatenzeile mit voller Breite fuer Getraenkefelder;
+   Tests messen die freigegebenen Hoehen und erhaltene Werte beim Zuklappen.
+   Ab 340 px Bereichsbreite nutzt das schmale Getraenkeraster drei plus zwei
+   Felder statt drei Zweierspaltenzeilen; bei kleinerer Breite weitere Umbrueche.
+   Zahlenfelder werden schmal dimensioniert; ein umbruchfaehiges Flexraster
+   unter 520 px verhindert gestreckte Eingaben und erhaelt die DOM-/Tabreihenfolge.

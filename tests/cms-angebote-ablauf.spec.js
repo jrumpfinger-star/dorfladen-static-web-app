@@ -129,6 +129,7 @@ async function selectArea(scope, value) {
 
 async function fillDrink(row, index) {
   await focusRow(row);
+  await showRowDetails(row);
   await row.getByRole('textbox', { name: 'Produkt', exact: true }).fill('Getränk ' + index);
   await row.getByRole('textbox', { name: 'Angebotspreis', exact: true }).fill('12,49');
   await row.getByRole('textbox', { name: 'Stattpreis', exact: true }).fill('14,99');
@@ -138,6 +139,11 @@ async function fillDrink(row, index) {
   await row.locator('[data-f=packaging]').selectOption('Mehrweg');
   await row.locator('[data-f=deposit_mode]').selectOption('yes');
   await row.locator('[data-f=deposit_cents]').fill('3,10');
+}
+
+async function showRowDetails(row) {
+  const toggle = row.locator('[data-row-details-toggle]');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
 }
 
 for (const kind of ['drinks', 'weekly']) {
@@ -153,6 +159,7 @@ for (const kind of ['drinks', 'weekly']) {
         await row.locator('[data-f=units]').fill(i ? '12' : '20');
         await row.locator('[data-f=deposit_cents]').fill(i ? '2,00' : '3,10');
       } else {
+        await showRowDetails(row);
         await row.locator('[data-f=produkt]').fill('Sonderartikel ' + i);
         await row.locator('[data-f=preis]').fill(i ? '2,99' : '1,49');
         await row.locator('[data-f=details]').fill('Beschreibung ' + i);
@@ -172,9 +179,10 @@ for (const kind of ['drinks', 'weekly']) {
     });
     expect(geometry.every(b => b.left >= 0 && b.right >= -1 && b.height >= 40)).toBe(true);
     if (page.viewportSize().width >= 1100) {
-      const fields = await rows.first().locator('.an-capture-extra input,.an-capture-extra select').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().bottom));
+      const fields = await rows.first().locator(kind === 'drinks'
+        ? '[data-f=units],[data-f=volume_ml],[data-f=packaging],[data-f=deposit_mode]' : '[data-f=details]')
+        .evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().bottom));
       expect(new Set(fields.map(Math.round)).size).toBe(1);
-      expect((await rows.first().boundingBox()).height).toBeLessThan(160);
     }
     await page.screenshot({ path: test.info().outputPath('gemeinsame-erfassung-' + kind + '.png') });
     await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -2353,8 +2361,8 @@ test('TC-F63-01: kompakte Handyliste, Einzelartikel und Größenwechsel behalten
     first: el.querySelector('[data-capture-item]').getBoundingClientRect().top,
     overflow: el.scrollWidth > el.clientWidth
   }));
-  expect(geometry.header).toBe(56); expect(geometry.body).toBeGreaterThanOrEqual(550);
-  expect(geometry.first).toBeLessThanOrEqual(164); expect(geometry.overflow).toBe(false);
+  expect(geometry.header).toBe(56); expect(geometry.body).toBeGreaterThanOrEqual(450);
+  expect(geometry.first).toBeLessThanOrEqual(220); expect(geometry.overflow).toBe(false);
   for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const list = await dlg.evaluate(el => {
@@ -2364,8 +2372,8 @@ test('TC-F63-01: kompakte Handyliste, Einzelartikel und Größenwechsel behalten
           const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, visible: box.top >= body.top && box.bottom <= body.bottom };
         }) };
     });
-    expect(list.header).toBe(56); expect(list.height).toBeGreaterThanOrEqual(height * .75);
-    expect(list.cards[0].top).toBeLessThanOrEqual(164); expect(list.cards.every(card => card.visible)).toBe(true);
+    expect(list.header).toBe(56); expect(list.height).toBeGreaterThanOrEqual(height * .65);
+    expect(list.cards[0].top).toBeLessThanOrEqual(220); expect(list.cards.every(card => card.visible)).toBe(true);
     await page.screenshot({ path: test.info().outputPath('artikelliste-' + width + '.png') });
   }
   await first.click();
@@ -2403,7 +2411,9 @@ test('TC-F63-02: alle zehn Getränkefelder passen in den mobilen Einzelarbeitsra
     expect(bounds.every(box => box.height >= 44 && box.left >= 0 && box.right <= width)).toBe(true);
     const remove = await row.locator('.cms-ang-row-close').boundingBox();
     expect(remove.width).toBeGreaterThanOrEqual(44); expect(remove.height).toBeGreaterThanOrEqual(44);
-    if (height >= 640) expect(bounds.every(box => box.bottom <= box.bodyBottom)).toBe(true);
+    await row.locator('[data-f=deposit_cents]').scrollIntoViewIfNeeded();
+    const last = await row.locator('[data-f=deposit_cents]').boundingBox(), scrollBody = await dlg.locator('.an-capture-body').boundingBox();
+    expect(last.y + last.height).toBeLessThanOrEqual(scrollBody.y + scrollBody.height + 1);
     await page.screenshot({ path: test.info().outputPath('einzelartikel-' + width + 'x' + height + '.png') });
   }
   await expect(row.locator('[data-f=produkt]')).toHaveValue('Getränk 1');
@@ -3110,7 +3120,11 @@ test('TC-F76-04: Angebotsaktionen sind gruppiert, kompakt und als Touchziele err
       const primaryY = await primary.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
       const secondaryY = await secondary.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
       expect(Math.max(...primaryY) - Math.min(...primaryY)).toBeLessThanOrEqual(1);
-      expect(Math.max(...secondaryY) - Math.min(...secondaryY)).toBeLessThanOrEqual(1);
+      if ((await card.boundingBox()).width <= 560) {
+        expect(Math.abs(secondaryY[0] - secondaryY[1])).toBeLessThanOrEqual(1);
+        expect(Math.abs(secondaryY[2] - secondaryY[3])).toBeLessThanOrEqual(1);
+        expect(secondaryY[2] - secondaryY[0]).toBeGreaterThanOrEqual(52);
+      } else expect(Math.max(...secondaryY) - Math.min(...secondaryY)).toBeLessThanOrEqual(1);
       expect(secondaryY[0]).toBeGreaterThan(primaryY[0] - 1);
       const texts = await card.locator('.an-action-label').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').length);
       expect(texts).toBe(4);
@@ -3483,9 +3497,10 @@ test('TC-F85-01: Aktionsbuttons bleiben in der Karte, Texte in ihrem Button', { 
   await page.goto(BASE + '/angebote.html');
   const card = page.locator('.an-overview-action').first();
   await expect(card).toBeVisible();
-  for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [768, 1024], [1280, 800]]) {
+  for (const [width, height, enlarged] of [[320, 568], [360, 640], [375, 667], [390, 844], [768, 1024], [1280, 800], [375, 667, true]]) {
     await page.setViewportSize({ width, height });
     await expect(card).toBeVisible();
+    if (enlarged) await card.locator('.cms-akt-btns button').evaluateAll(buttons => buttons.forEach(button => { button.style.fontSize = '18px'; }));
     const geometry = await card.evaluate((node) => {
       const frame = node.getBoundingClientRect(), box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
       return { frame: { x: frame.x, w: frame.width },
@@ -3493,7 +3508,9 @@ test('TC-F85-01: Aktionsbuttons bleiben in der Karte, Texte in ihrem Button', { 
           ...box(el), label: el.getAttribute('aria-label') || el.textContent.trim(), clipped: el.scrollWidth > el.clientWidth + 1,
           textOutside: [...el.querySelectorAll('.an-action-label')].some((label) => {
             const l = label.getBoundingClientRect(), b = el.getBoundingClientRect(); return l.left < b.left - 1 || l.right > b.right + 1;
-          }) })),
+          }),
+          labelClipped: [...el.querySelectorAll('.an-action-label')].some(label => label.scrollWidth > label.clientWidth + 1),
+          visibleLabel: [...el.querySelectorAll('.an-action-label')].map(label => label.textContent.trim()).join('') })),
         pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
     });
     const where = width + ': ';
@@ -3504,17 +3521,24 @@ test('TC-F85-01: Aktionsbuttons bleiben in der Karte, Texte in ihrem Button', { 
       expect(b.h, where + b.label).toBeGreaterThanOrEqual(32);
       expect(b.clipped, where + b.label + ' gekürzt statt überlaufend').toBe(false);
       expect(b.textOutside, where + b.label).toBe(false);
+      expect(b.labelClipped, where + b.label + ' muss vollständig lesbar sein').toBe(false);
     }
     expect(geometry.pageOverflow, where + 'Seite verschiebt sich').toBe(false);
     if (geometry.frame.w <= 560) {
       const [edit, preview, share, scale, remove, more] = geometry.buttons;
       expect(Math.abs(edit.y - preview.y), where + 'erste Reihe').toBeLessThanOrEqual(1);
-      expect(new Set([share, scale, remove, more].map((b) => Math.round(b.y))).size, where + 'zweite Reihe').toBe(1);
+      expect(Math.abs(share.y - scale.y), where + 'zweite Reihe').toBeLessThanOrEqual(1);
+      expect(Math.abs(remove.y - more.y), where + 'dritte Reihe').toBeLessThanOrEqual(1);
+      expect(remove.y - share.y - share.h, where + 'Abstand zur dritten Reihe').toBeGreaterThanOrEqual(8);
+      expect(scale.x - share.x - share.w, where + 'Abstand Teilen/Waage').toBeGreaterThanOrEqual(8);
+      expect(more.x - remove.x - remove.w, where + 'Abstand Löschen/Mehr').toBeGreaterThanOrEqual(8);
+      expect(share.visibleLabel).toBe('Teilen'); expect(scale.visibleLabel).toBe('Waage');
       expect(share.y).toBeGreaterThan(edit.y + edit.h - 1);
       expect(Math.abs(edit.w - preview.w), where + 'gleich breit').toBeLessThanOrEqual(1);
       expect(remove.w, where + 'Löschen').toBeGreaterThanOrEqual(44); expect(more.w, where + 'Mehr').toBeGreaterThanOrEqual(44);
       if (width < 600) for (const b of geometry.buttons) expect(b.h, where + b.label).toBeGreaterThanOrEqual(44);
     }
+    if (width === 375) await page.screenshot({ path: test.info().outputPath('telefonkarte.png'), fullPage: true });
   }
   expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
 });
@@ -3588,6 +3612,13 @@ test('TC-F88-01: Datumsfelder zeigen überall das deutsche Datum, der Wert bleib
   const dlg = await create(page, 'drinks');
   const from = dlg.locator('[data-meta=valid_from]'), shown = dlg.locator('[data-meta=valid_from] + .de-datum-anzeige');
   await expect(shown).toBeVisible();
+  const typography = element => {
+    const s = getComputedStyle(element); return [s.fontFamily, s.fontSize, s.fontWeight];
+  };
+  const titleFont = await dlg.locator('[data-meta=title]').evaluate(typography);
+  await expect.poll(() => from.evaluate(typography)).toEqual(titleFont);
+  await expect.poll(() => shown.evaluate(typography)).toEqual(titleFont);
+  await dlg.screenshot({ path: test.info().outputPath('datumsfelder.png') });
   await expect(shown).toHaveText(/^\d{2}\.\d{2}\.\d{4}$/);
   await from.fill('2026-12-05');
   await expect(from).toHaveValue('2026-12-05');
@@ -3596,7 +3627,47 @@ test('TC-F88-01: Datumsfelder zeigen überall das deutsche Datum, der Wert bleib
   await expect(shown).toHaveText('24.12.2026');
   await from.evaluate((input) => { input.value = ''; });
   await expect(shown).toHaveText('TT.MM.JJJJ');
+  await from.evaluate(input => { input.style.setProperty('font', '18px Arial', 'important'); });
+  await expect.poll(() => shown.evaluate(typography)).toEqual(['Arial', '18px', '400']);
   expect(state.errors).toEqual([]);
+});
+
+test('TC-F87-04: gespeicherte Getränkeaktion öffnet die verbesserte Vorschau ohne Schreibzugriff', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const data = await page.evaluate(() => {
+    const M = window.AngeboteModel, data = M.blank('drinks');
+    data.title = 'Getränkeangebote KW 51/52'; data.valid_from = '2026-11-16'; data.valid_to = '2026-11-21';
+    data.items = Array.from({ length: 4 }, () => Object.assign(M.item(), {
+      name: 'AUGUSTINER HELL 20X0,5l', price_cents: 1699, old_price_cents: 2099,
+      units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 }));
+    M.applyTemplate(data); delete data.layout.decoration.tile_separation;
+    data.layout.pages[0].elements = data.layout.pages[0].elements.filter(e => !(e.type === 'shape' && e.item_id && e.h === 6));
+    data.items.forEach(item => {
+      const own = data.layout.pages[0].elements.filter(e => e.item_id === item.id);
+      const card = own.find(e => e.type === 'shape');
+      own.find(e => e.type === 'price').y = card.y + 260;
+    });
+    return data;
+  });
+  state.actions.set('AKT-BESTAND', { ...data, aktion_id: 'AKT-BESTAND' });
+  const saved = JSON.stringify(state.actions.get('AKT-BESTAND'));
+  await page.goto(BASE + '/angebote.html');
+  await page.evaluate(() => {
+    const M = window.AngeboteModel, render = M.render;
+    M.render = async (...args) => { const result = await render(...args); window.__drinkPreview = structuredClone(args[0]); return result; };
+  });
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__drinkPreview?.layout.decoration?.tile_separation)).toBe(true);
+  const preview = await page.evaluate(() => window.__drinkPreview);
+  expect(preview.items.map(it => [it.name, it.price_cents])).toEqual(data.items.map(it => [it.name, it.price_cents]));
+  expect(preview.layout.pages[0].elements.filter(e => e.item_id && e.type === 'shape' && e.h === 6)).toHaveLength(4);
+  expect(preview.layout.pages[0].elements.filter(e => e.type === 'price').every(e => {
+    const card = preview.layout.pages[0].elements.find(c => c.item_id === e.item_id && c.type === 'shape');
+    return e.y - card.y < 200;
+  })).toBe(true);
+  expect(JSON.stringify(state.actions.get('AKT-BESTAND'))).toBe(saved);
+  expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
 });
 
 test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: '@layout' }, async ({ page }) => {
@@ -3611,3 +3682,159 @@ test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: 
   expect(state.writes.at(-1).items[0].packaging).toBe('Kiste');
   expect(state.errors).toEqual([]);
 });
+
+for (const kind of ['drinks', 'weekly']) {
+  test(`TC-F91-01/02: ${kind} priorisiert Artikel und erhält zugeklappte Werte`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    let dlg = page.locator('.an-cms-capture'), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    await expect(dlg.locator('.an-meta-bar')).toBeVisible();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await focusRow(row);
+    const space = await row.evaluate(node => {
+      const body = node.closest('.an-capture-body').getBoundingClientRect(), product = node.querySelector('[data-f=produkt]').getBoundingClientRect();
+      const card = node.getBoundingClientRect(), buttons = [...node.querySelectorAll('.an-capture-row-order button')].map(el => el.getBoundingClientRect());
+      return { width: card.width, height: card.height, productTop: product.top - body.top,
+        overlaps: buttons.some((b, i) => buttons.slice(i + 1).some(c => b.left < c.right && c.left < b.right && b.top < c.bottom && c.top < b.bottom)) };
+    });
+    expect(space.productTop).toBeLessThanOrEqual(300); expect(space.overlaps).toBe(false);
+    if (space.width > 560) expect(space.height).toBeLessThanOrEqual(320);
+    await dlg.locator('[data-meta-bar-edit]').click();
+    await expect(dlg.locator('.an-capture-meta')).toBeVisible();
+    await dlg.locator('[data-meta=title]').fill('Kompakte Artikelaktion');
+    await dlg.locator('[data-meta-bar-edit]').click();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    if (kind === 'drinks') await fillDrink(row, 1);
+    else {
+      await showRowDetails(row); await row.locator('[data-f=produkt]').fill('Sonderartikel');
+      await row.locator('[data-f=preis]').fill('2,49');
+    }
+    await row.locator('[data-f=details]').fill('Beschreibung bleibt erhalten');
+    await row.locator('[data-f=artikelnummer]').fill('ART1');
+    await row.locator('[data-row-details-toggle]').click();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await expect(row.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt erhalten');
+    await expect(row.locator('[data-f=artikelnummer]')).toHaveValue('ART1');
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes.at(-1)).toMatchObject({ title: 'Kompakte Artikelaktion',
+      items: [expect.objectContaining({ description: 'Beschreibung bleibt erhalten', barcode: 'ART1' })] });
+    await page.locator('#an-overview').click(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await expect(dlg.locator('[data-meta=title]')).toHaveValue('Kompakte Artikelaktion');
+    await expect(row.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt erhalten');
+    await focusRow(row);
+    if (kind === 'drinks') {
+      const layout = await row.evaluate(node => {
+        const body = node.closest('.an-capture-body'), style = getComputedStyle(body);
+        const width = body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const fields = [...node.querySelectorAll('.an-drinks-fields input,.an-drinks-fields select')];
+        return { width, rows: new Set(fields.map(el => Math.round(el.getBoundingClientRect().top))).size,
+          heights: fields.map(el => el.getBoundingClientRect().height),
+          numbers: ['units', 'volume_ml', 'deposit_cents'].map(name => {
+            const rect = node.querySelector('[data-f="' + name + '"]').getBoundingClientRect();
+            return { width: rect.width, fits: rect.left >= node.getBoundingClientRect().left && rect.right <= node.getBoundingClientRect().right };
+          }) };
+      });
+      if (layout.width >= 340 && layout.width <= 520) expect(layout.rows).toBe(2);
+      if (layout.width > 520) expect(layout.rows).toBe(1);
+      layout.heights.forEach(height => expect(height).toBeGreaterThanOrEqual(44));
+      layout.numbers.forEach((field, index) => {
+        expect(field.width).toBeLessThanOrEqual([72, 88, 104][index]); expect(field.fits).toBe(true);
+      });
+    }
+    await dlg.screenshot({ path: test.info().outputPath('kompakter-dialog-' + kind + '.png') });
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F90-01: ${kind} verwendet den freigegebenen Dialog mit lesbarer Typografie`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    const dlg = await create(page, kind), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg.locator('.an-capture-titlebar h2')).toBeVisible();
+    await expect(row.locator('.an-capture-row-heading')).toHaveText(/1Artikel 1/);
+    await expect(row.getByRole('button', { name: 'Produktbild bearbeiten', exact: true })).toContainText('Bild ändern');
+    const geometry = await dlg.evaluate(node => {
+      const rect = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      const first = node.querySelector('.cms-ang-row'), number = first.querySelector('.cms-ang-row-num'), ns = getComputedStyle(number);
+      const font = el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.fontWeight]; };
+      const luminance = color => color.match(/\d+/g).slice(0, 3).map(Number).map(v => {
+        v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const ink = luminance(ns.color), bg = luminance(ns.backgroundColor);
+      return { overflow: node.scrollWidth > node.clientWidth, number: rect(number), numberFont: ns.fontSize,
+        contrast: (Math.max(ink, bg) + .05) / (Math.min(ink, bg) + .05),
+        image: rect(first.querySelector('.an-image-trigger')),
+        tabs: [...node.querySelectorAll('.an-capture-nav button')].map(el => ({ ...rect(el), font: font(el) })),
+        fonts: [...node.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].map(font),
+        fields: [...first.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].filter(el => el.checkVisibility()).map(rect),
+        frame: rect(node), body: rect(first.querySelector('.an-capture-row-body')),
+        imageColumn: rect(first.querySelector('.cms-ang-row-img')), content: rect(first.querySelector('.cms-ang-fields')) };
+    });
+    expect(geometry.overflow).toBe(false);
+    expect(geometry.number.w).toBeGreaterThanOrEqual(32); expect(geometry.number.h).toBe(32);
+    expect(geometry.numberFont).toBe('16px'); expect(geometry.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(geometry.image).toMatchObject({ w: 112, h: 128 });
+    expect(new Set(geometry.fonts.map(f => JSON.stringify(f))).size).toBe(1);
+    expect(geometry.fonts[0][1]).toBe(await dlg.evaluate(el => el.classList.contains('an-capture-phone') ? '16px' : '15px'));
+    expect(geometry.tabs.every(t => t.h === 44)).toBe(true);
+    expect(new Set(geometry.tabs.map(t => Math.round(t.y))).size).toBe(1);
+    expect(new Set(geometry.tabs.map(t => JSON.stringify(t.font))).size).toBe(1);
+    for (const field of geometry.fields) {
+      expect(field.w).toBeGreaterThan(0);
+      expect(field.x).toBeGreaterThanOrEqual(geometry.frame.x);
+      expect(field.x + field.w).toBeLessThanOrEqual(geometry.frame.x + geometry.frame.w + 1);
+    }
+    if (geometry.content.x > geometry.imageColumn.x + 10) {
+      expect(geometry.content.x - geometry.imageColumn.x - geometry.imageColumn.w).toBeGreaterThanOrEqual(16);
+    } else expect(geometry.content.y - geometry.imageColumn.y - geometry.imageColumn.h).toBeGreaterThanOrEqual(16);
+    await dlg.screenshot({ path: test.info().outputPath('dialog-' + kind + '.png') });
+    if (page.viewportSize().width < 600) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const tabs = await dlg.locator('.an-capture-nav button').evaluateAll(nodes => nodes.map(button => {
+        const b = button.getBoundingClientRect(), label = button.querySelector('.an-step-label'), l = label.getBoundingClientRect();
+        return l.left >= b.left && l.right <= b.right && label.scrollWidth <= label.clientWidth + 1;
+      }));
+      expect(tabs).toEqual([true, true, true]);
+    }
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F90-02: ${kind} erhält Werte und Bild beim Verschieben und Speichern`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    const dlg = await create(page, kind), rows = dlg.locator('.cms-ang-row');
+    for (let n = 0; n < 2; n++) {
+      await focusRow(rows.nth(n));
+      if (kind === 'drinks') await fillDrink(rows.nth(n), n + 1);
+      else {
+        await showRowDetails(rows.nth(n));
+        await rows.nth(n).locator('[data-f=produkt]').fill('Artikel ' + (n + 1));
+        await rows.nth(n).locator('[data-f=preis]').fill('2,49');
+        await rows.nth(n).locator('[data-f=artikelnummer]').fill('ART' + (n + 1));
+      }
+    }
+    const first = rows.first(), originalName = await first.locator('[data-f=produkt]').inputValue();
+    await focusRow(first); await first.getByRole('button', { name: 'Produktbild bearbeiten', exact: true }).click();
+    await first.getByRole('button', { name: /Bild im Bestand suchen/ }).click();
+    await expect(first.locator('.cms-bild-preview')).toBeVisible();
+    const image = await first.locator('.cms-bild-preview').getAttribute('src');
+    await first.getByRole('button', { name: 'Artikel nach unten verschieben', exact: true }).click();
+    await expect(rows.nth(1).locator('[data-f=produkt]')).toHaveValue(originalName);
+    await expect(rows.nth(1).locator('.cms-bild-preview')).toHaveAttribute('src', image);
+    await focusRow(rows.nth(1));
+    await rows.nth(1).getByRole('button', { name: 'Artikel nach oben verschieben', exact: true }).press('Enter');
+    await expect(rows.first().locator('[data-f=produkt]')).toHaveValue(originalName);
+    await expect(rows.first().locator('[data-row-up]')).toBeDisabled();
+    await expect(rows.last().locator('[data-row-down]')).toBeDisabled();
+    await expect(rows.first().locator('[data-row-title]')).toHaveText('Artikel 1');
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes.at(-1).items[0].name).toBe(originalName);
+    expect(state.writes.at(-1).items[0].image_id).toBeTruthy();
+    expect(state.errors).toEqual([]);
+  });
+}

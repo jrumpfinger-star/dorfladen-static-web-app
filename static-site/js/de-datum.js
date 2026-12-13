@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   if (window.DeDatum) return;
-  var STYLE = '.de-datum{position:relative;display:inline-block;max-width:100%;vertical-align:middle}'
+  var STYLE = '.de-datum{position:relative;display:inline-block;max-width:100%;vertical-align:middle;font:inherit!important;margin:0!important}'
     + '.an-field>.de-datum,.de-datum.de-datum-voll{display:block}'
     + '.de-datum>input[type=date]{width:100%;box-sizing:border-box}'
     + '.de-datum>input[type=date]::-webkit-datetime-edit{opacity:0}'
@@ -62,7 +62,7 @@
       record.addedNodes.forEach(scan);
       if (record.type === 'attributes' && record.target._deDatum) refresh(record.target);
     });
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'value'] });
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled', 'value', 'style', 'class'] });
   scan(document.documentElement);
   window.DeDatum = { format: german, refresh: refresh };
 })();

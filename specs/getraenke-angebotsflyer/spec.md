@@ -2601,16 +2601,19 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
 
 ## F85: Aktionskarte am Telefon
 
-Auf schmalen Karten (Containerbreite bis 560 px) stehen die Aktionen in zwei
-Reihen mit gleich breiten Spalten: "Bearbeiten | Vorschau" sowie
-"Teilen | Waage | Loeschen | Mehr". Kein Button, Text oder Symbol ragt ueber
-Button oder Karte hinaus; Texte werden notfalls gekuerzt. Touchziele bleiben
+Auf schmalen Karten (Containerbreite bis 560 px) stehen die Aktionen in
+gleich breiten Spalten: "Bearbeiten | Vorschau", "Teilen | Waage" und eine
+separate Reihe fuer "Loeschen | Mehr". Kein Button, Text oder Symbol ragt ueber
+Button oder Karte hinaus; sichtbare Beschriftungen werden nicht gekuerzt.
+Zwischen allen Touchzielen bleiben mindestens 8 px Abstand. Touchziele bleiben
 mindestens 44 px hoch. Der volle Name "Vorschau/Ausgabe" bleibt als
 zugaenglicher Name erhalten und steht auf breiten Karten sichtbar.
 
 - TC-F85-01: In den vier Standard-Ansichten liegen alle Aktionsbuttons
   vollstaendig innerhalb der Karte, Texte innerhalb ihres Buttons, Zielhoehe
-  mindestens 44 px, keine horizontale Seitenverschiebung.
+  mindestens 44 px, keine horizontale Seitenverschiebung. Auch bei 320 px
+  Viewportbreite und vergroesserter Schrift bleiben die sichtbaren Namen
+  vollstaendig lesbar und die Touchziele voneinander getrennt.
 
 ## F86: Aktionsdaten in jedem Bereich aenderbar
 
@@ -2647,12 +2650,19 @@ nur Sammelflyer, nicht Einzelflyer/Karte/Waage). Magazin-, Tag- und
 Halbformat sowie Wochenangebote und die 6er-Seite behalten ihre Geometrie.
 
 - TC-F87-01: Bei 4 Kacheln liegt der Preis hoechstens 40 logische Pixel
-  unter dem letzten Text von Name/Gebinde/Beschreibung; alle Elemente liegen
+  unter dem letzten sichtbar gezeichneten Text von Name/Gebinde/Beschreibung,
+  auch ohne Beschreibung (leere Textboxen zaehlen nicht); alle Elemente liegen
   innerhalb von Kachel und Seite, nichts ueberlappt.
 - TC-F87-02: Abgrenzung wird gezeichnet (Schatten und Rahmenpixel an der
   Kachelkante, Kopfbalken) und nur im Sammelflyer; Einzelflyer unveraendert.
 - TC-F87-03: Der A4-Druck (PDF) des 4er-Sammelflyers bleibt eine Seite pro
   vier Kacheln im A4-Format.
+- TC-F87-04: Bereits gespeicherte Getraenke-Vorlagen ohne Abgrenzungsflagge
+  erhalten beim Laden und Rendern dieselbe Geometrie und Abgrenzung wie neue
+  Vorlagen. Artikel, Preise, Bilder, Zeitraum und Zielgestaltungen bleiben
+  unveraendert; erneutes Laden veraendert die Geometrie nicht nochmals.
+- TC-F87-05: Freie Anordnungen werden nicht automatisch ersetzt. Eine
+  ausdruecklich deaktivierte Kachelabgrenzung bleibt deaktiviert.
 
 ## F88: Deutsches Datum in allen Datumsfeldern
 
@@ -2665,7 +2675,9 @@ nachtraeglich erzeugten Feldern. Ein Klick oeffnet die Datumsauswahl.
 Die Auswahl selbst nutzt die Sprache des Browsers (nicht aenderbar).
 
 - TC-F88-01: Anzeige "05.12.2026" bei Wert 2026-12-05, auch nach
-  Programmwert und beim Leeren; Wert bleibt ISO.
+  Programmwert und beim Leeren; Wert bleibt ISO. Datum und benachbarte
+  Feldwerte verwenden dieselbe Schriftart, Schriftgroesse und Schriftstaerke.
+  Die Datumsanzeige folgt auch vergroesserter Feldtypografie.
 
 ## F89: Gebinde "Kiste"
 
@@ -2673,3 +2685,80 @@ Die Gebindeliste der Getraenkeartikel (Erfassung und Aktionseditor) enthaelt
 zusaetzlich "Kiste"; ein Stammwert mit "Kiste" wird beim Uebernehmen erkannt.
 
 - TC-F89-01: "Kiste" ist waehlbar und wird gespeichert.
+
+## F90: Freigegebener Erfassungsdialog fuer beide Angebotsarten
+
+Getraenke- und normale Sonderangebote verwenden den freigegebenen Dialog:
+Titelzeile mit Schliessen, darunter gleich ausgerichtete Reiter Artikel,
+Gestaltung und Ausgabe. Einheitliche Feldschrift (15 px Desktop/Tablet,
+16 px Telefon) und Beschriftungen (12 px); Datumsfelder passen dazu.
+Aktionsdaten, Artikelwerte und vorhandene Funktionen bleiben erhalten.
+
+Jeder Artikel besitzt einen klar getrennten Kopf mit lesbarer Nummer
+(mindestens 32x32 px, 16-px-Schrift, Kontrast 4,5:1), "Artikel n" sowie
+beschrifteter Reihenfolge mit Auf-/Ab-Aktionen. Der unerklaerte
+Dreistrich-Griff entfaellt. Auf/Ab verschieben dieselben Zeilen inklusive
+Werten und Bildern; Randaktionen sind deaktiviert.
+
+Die Bildflaeche links ist 112x128 px gross, das vorhandene Bild wird
+unbeschnitten darin eingepasst. "Bild aendern" oeffnet das bestehende Bildmenue.
+Rechts stehen Produkt, Angebotspreis und Stattpreis, darunter Beschreibung.
+Bei Getraenken folgen Anzahl, Liter, Gebinde und Pfand, zuletzt Strichcode und
+Gesamtpfand. Normale Angebote verwenden denselben Rahmen ohne Getraenkefelder.
+"Artikel entfernen" steht getrennt im Kartenfuss. Speichern und Abbrechen
+bleiben im Dialogfuss mit Abstand und unveraenderter Speichersemantik.
+
+Auf dem Telefon stehen Bild/Bildaktion und Eingabefelder untereinander;
+die Felder nutzen zwei Spalten, Produkt und Beschreibung die volle Breite.
+Der Artikelbereich scrollt vertikal, Kopf und Fuss bleiben erreichbar.
+Diese bewusst groessere Darstellung ersetzt die bisherigen F63-Grenzen
+fuer den ersten Artikel und das Einpassen aller zehn Felder ohne Scrollen.
+Sie ersetzt auch die kompakte F42-Zeilenhoehe; die Getraenkefelder bleiben
+innerhalb ihrer neuen Rasterzeile ausgerichtet.
+Die mobile Artikelliste und ihre Navigation bleiben erhalten.
+
+- TC-F90-01: Beide Arten zeigen identische Feldtypografie und ausgerichtete
+  Navigation. Nummern, Bilder, Feldraster und Kartenfuss entsprechen dem
+  Mockup; keine Ueberlappung, keine horizontale Seitenverschiebung in vier Ansichten.
+- TC-F90-02: Auf/Ab per Klick und Tastatur erhaelt Artikelwerte/Bilder,
+  aktualisiert Nummern und Randaktionen; "Bild aendern" verwendet das
+  bestehende Menue, Entfernen/Speichern/Abbrechen arbeiten wie bisher.
+
+## F91: Artikeldaten vor Metadaten, kompakte Erfassung
+
+Fuer beide Angebotsarten sind Aktionsdaten standardmaessig eingeklappt,
+auch bei neuen Aktionen. Eine kompakte Titel-/Zeitraumzeile und
+"Aktionsdaten aendern" bleiben sichtbar. Der ausdrueckliche Einstieg zum
+Aendern der Aktionsdaten oeffnet sie weiterhin direkt.
+
+Artikel zeigen standardmaessig Produkt und Preise, bei Getraenken darunter
+Anzahl, Liter, Gebinde, Pfandart und Gesamtpfand. Beschreibung und Strichcode
+sind im Artikel ueber "Details" auf-/zuklappbar. Alle Werte bleiben erhalten.
+Das Bildfeld selbst enthaelt "Bild aendern"; keine separate Bildbuttonzeile.
+Entfernen steht als beschriftetes Symbol im Artikelkopf statt eigener
+Fusszeile. Am Telefon stehen Bild und Produkt/Preise nebeneinander,
+Getraenkefelder darunter in voller Kartenbreite.
+Auf schmalen Karten ab 340 px Artikelbereichsbreite stehen Anzahl, Liter
+und Gebinde in einer Zeile, Pfandart und Gesamtpfand in einer zweiten.
+Bei noch weniger Platz brechen die Felder in weitere lesbare Zeilen um.
+Zahlenfelder sind bedarfsgerecht schmal: Anzahl 72 px, Liter 88 px,
+Gesamtpfand 104 px. Schmale Karten lassen die Felder mit 8 px Abstand
+umbrechen, ohne sie auf volle Breite zu strecken. Die Auswahlfelder
+erhalten 132 px; Touchhoehen und Schriftgroessen bleiben unveraendert.
+
+Diese Verdichtung ersetzt das dauerhaft offene F90-Detailraster und dessen
+separate Bild-/Loeschzeilen. Die einheitliche Schrift, grossen Bildflaechen,
+lesbaren Nummern und Auf-/Ab-Funktionen bleiben erhalten.
+
+- TC-F91-01: Neue und gespeicherte Aktionen starten mit eingeklappten
+  Metadaten und Artikeldetails; Hauptfelder sind sofort zugaenglich. Auf
+  breiten Karten nutzt ein Artikel hoechstens 320 px Hoehe; am Telefon
+  beginnt das Produktfeld hoechstens 300 px unter dem Artikelbereich.
+  Keine horizontale Verschiebung oder ueberlappenden Touchziele.
+  Das schmale Getraenkekernraster hat ab 340 px Bereichsbreite genau zwei
+  Zeilen, bei Desktopbreite eine; die Eingaben bleiben mindestens 44 px hoch.
+  Zahlenfelder belegen auf schmalen Karten hoechstens ihre spezifizierte
+  Breite und ragen nicht ueber den Artikelbereich.
+- TC-F91-02: Auf-/Zuklappen erhaelt Titel, Zeitraum, Beschreibung und
+  Strichcode sowie Fokus-/Speichermoeglichkeiten; der direkte Metadateneinstieg
+  bleibt offen. Beide Arten werden auf vier Ansichten geprueft.

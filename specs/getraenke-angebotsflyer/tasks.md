@@ -567,3 +567,15 @@ node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01.
 | GF177 Bedienhilfe, vier Ansichten, Regression | GF174-GF176 | alle genannten, TC-F84-01 |
 | GF178 Deutsches Datum in allen Datumsfeldern (`de-datum.js`) | F88-Spec/Plan | TC-F88-01 |
 | GF179 Gebinde "Kiste" ergaenzen | F89-Spec/Plan | TC-F89-01 |
+| GF180 Gespeicherte Vorlagen aktualisieren und sichtbare Inhaltsabstaende messen; freie Layouts erhalten | F87-Bestandskorrektur Spec/Plan | TC-F87-01, TC-F87-04..05 |
+| GF181 Telefonbuttons ohne gekuerzte Labels mit gemessenen Touchabstaenden und vergroesserter Schrift pruefen | F85-Lesbarkeitskorrektur Spec/Plan | TC-F85-01 |
+| GF182 Deutsche Datumsanzeige mit identischer Feldtypografie pruefen und korrigieren | F88-Typografie Spec/Plan | TC-F88-01 |
+| GF183 Freigegebenen Dialog fuer Getraenke und normale Angebote mit Kopfzeilen, Bildspalte, Feldraster und Kartenfuss umsetzen | F90-Spec/Plan | TC-F90-01 |
+| GF184 Auf-/Ab-Aktionen, Bildmenue und mobile Scrollbedienung pruefen; Hilfe und Screenshots aktualisieren | GF183 | TC-F90-02, TC-F63-01..02, TC-F88-01 |
+| GF185 Metadaten/Artikeldetails zuklappbar, Hauptdaten kompakt und mobil priorisiert umsetzen | F91-Spec/Plan | TC-F91-01..02, TC-F90-01..02 |
+| GF186 Schmales Getraenkeraster auf zwei Zeilen verdichten, sichtbare Felder und Touchhoehen pruefen | GF185 | TC-F91-01..02 |
+| GF187 Zahlenfelder schmal halten, Umbruch ohne gestreckte Eingaben pruefen | GF186 | TC-F91-01..02 |
+
+GF185–187 sind umgesetzt. Der abschliessende gezielte Lauf von TC-F91-01/02,
+TC-F63-02 und TC-F42-01 bestand mit 30 UI-Pruefungen auf den Zielansichten.
+Screenshots der kompakten Getraenke- und Sonderaktion wurden visuell geprueft.

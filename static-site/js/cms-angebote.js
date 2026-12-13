@@ -186,9 +186,14 @@ window.CMSAngebote = (function () {
       footer.className = 'an-capture-footer';
       var actions = top.querySelector('.an-actions'), closeButton = actions.querySelector('[aria-label="Erfassung schließen"]');
       top.appendChild(closeButton); footer.appendChild(actions); dlg.appendChild(footer);
+      var saveNote = document.createElement('small'); saveNote.className = 'an-capture-save-note';
+      saveNote.textContent = 'Änderungen werden erst mit „Speichern“ übernommen.'; footer.prepend(saveNote);
+      var titlebar = document.createElement('header'); titlebar.className = 'an-capture-titlebar';
+      titlebar.append(top.querySelector('h2'), closeButton); top.before(titlebar);
+      titlebar.querySelector('h2').textContent = (drinks ? 'Getränkeaktion' : 'Sonderaktion') + (action ? ' bearbeiten' : ' erstellen');
       var area = document.createElement('select'); area.dataset.captureArea = ''; area.setAttribute('aria-label', 'Aktionsbereich');
       area.innerHTML = '<option value="articles">Artikel / Bilder</option><option value="design">Gestaltung</option><option value="output">Ausgabe</option>';
-      top.insertBefore(area, closeButton);
+      top.appendChild(area);
       var areaNav = window.CMSAngeboteForm.areaNavigation(area);
       function syncAreaAvailability() {
         var locked = isNew;
@@ -211,11 +216,11 @@ window.CMSAngebote = (function () {
       });
       var metaToggle = document.createElement('button'); metaToggle.type = 'button'; metaToggle.dataset.metaToggle = '';
       metaToggle.innerHTML = window.CMSAngeboteForm.icon('calendar-days'); metaToggle.setAttribute('aria-label', 'Aktionsdaten ein- oder ausblenden');
-      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(isNew || !!openMeta));
+      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(!!openMeta));
       closeButton.innerHTML = window.CMSAngeboteForm.icon('x'); closeButton.title = 'Zur Angebotsübersicht';
       closeButton.setAttribute('aria-label', 'Zur Angebotsübersicht');
       var headerTools = document.createElement('div'); headerTools.className = 'an-capture-header-tools';
-      headerTools.append(metaToggle, closeButton); top.appendChild(headerTools);
+      headerTools.append(metaToggle, closeButton); titlebar.appendChild(headerTools);
       var mobileList = document.createElement('div'); mobileList.className = 'an-capture-mobile-list';
       host.before(mobileList);
       var metaBar = document.createElement('div'); metaBar.className = 'an-meta-bar';
@@ -232,6 +237,7 @@ window.CMSAngebote = (function () {
       more.innerHTML = '<summary>Weitere Aktionen</summary><div></div>';
       Array.from(actions.children).filter(function (button) { return !button.hasAttribute('data-save') && !button.hasAttribute('data-cancel'); }).forEach(function (button) { more.lastElementChild.appendChild(button); });
       actions.prepend(more);
+      actions.appendChild(actions.querySelector('[data-save]'));
       var layerAnchors = new Map();
       var pointerLayer = null;
       function clearLayerPointer() { pointerLayer = null; }
@@ -298,7 +304,12 @@ window.CMSAngebote = (function () {
       }
       function input(row, field) { return row.querySelector('[data-f="' + field + '"]'); }
       function renumber() {
-        Array.from(host.children).forEach(function (row, index) { row.querySelector('.cms-ang-row-num').textContent = index + 1; });
+        Array.from(host.children).forEach(function (row, index) {
+          row.querySelector('.cms-ang-row-num').textContent = index + 1;
+          row.querySelector('[data-row-title]').textContent = 'Artikel ' + (index + 1);
+          row.querySelector('[data-row-up]').disabled = index === 0;
+          row.querySelector('[data-row-down]').disabled = index === host.children.length - 1;
+        });
         renderMobile();
       }
       function mark(event) {
@@ -428,6 +439,8 @@ window.CMSAngebote = (function () {
             imageMenu.querySelector('[data-offer-action]:not([disabled])').focus({ preventScroll: true });
           }
         };
+        var imageLabel = document.createElement('span'); imageLabel.className = 'an-image-edit-label';
+        imageLabel.textContent = 'Bild ändern'; trigger.appendChild(imageLabel);
         row.querySelector('[data-image-close]').onclick = function () { hideLayer(imageMenu); trigger.focus(); };
         imageMenu.addEventListener('keydown', function (event) {
           if (event.key === 'Escape') {
@@ -441,9 +454,9 @@ window.CMSAngebote = (function () {
           node.parentNode.insertBefore(label, node); label.appendChild(node); return label;
         }
         labelField(row.querySelector('.cms-art-wrap'), 'Produkt', 'an-capture-product');
-        labelField(input(row, 'preis'), 'Angebot €', 'an-capture-price');
-        labelField(input(row, 'statt_preis'), 'Statt €', 'an-capture-old');
-        labelField(input(row, 'artikelnummer'), 'Strichcode', 'an-capture-barcode');
+        labelField(input(row, 'preis'), 'Angebotspreis €', 'an-capture-price');
+        labelField(input(row, 'statt_preis'), 'Stattpreis €', 'an-capture-old');
+        var barcode = labelField(input(row, 'artikelnummer'), 'Strichcode', 'an-capture-barcode');
         var details = labelField(input(row, 'details'), 'Details / Beschreibung', 'an-capture-description');
         var extra = document.createElement('div'); extra.className = 'an-capture-extra';
         extra.appendChild(details); row.appendChild(extra);
@@ -465,12 +478,40 @@ window.CMSAngebote = (function () {
             + field('deposit_cents', 'Gesamtpfand €', item.deposit_cents == null ? '' : M.money(item.deposit_cents), 'inputmode="decimal"' + (item.deposit_free ? ' disabled' : ''))
             + '<output class="an-muted" data-base-price></output>');
         }
-        var handle = row.querySelector('.cms-ang-drag');
-        handle.setAttribute('role', 'button'); handle.tabIndex = 0; handle.setAttribute('aria-label', 'Artikel nach oben verschieben');
+        var head = document.createElement('header'); head.className = 'an-capture-row-head';
+        var heading = document.createElement('div'); heading.className = 'an-capture-row-heading';
+        var rowTitle = document.createElement('strong'); rowTitle.dataset.rowTitle = '';
+        heading.append(row.querySelector('.cms-ang-row-num'), rowTitle);
+        var order = document.createElement('div'); order.className = 'an-capture-row-order';
+        var orderLabel = document.createElement('span'); orderLabel.textContent = 'Reihenfolge';
+        var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'cms-ang-drag';
+        handle.dataset.rowUp = ''; handle.textContent = '↑'; handle.title = 'Nach oben'; handle.setAttribute('aria-label', 'Artikel nach oben verschieben');
+        row.querySelector('.cms-ang-drag').replaceWith(handle);
+        var down = document.createElement('button'); down.type = 'button'; down.dataset.rowDown = ''; down.textContent = '↓';
+        down.title = 'Nach unten'; down.setAttribute('aria-label', 'Artikel nach unten verschieben');
+        order.append(orderLabel, handle, down); head.append(heading, order); row.prepend(head);
         handle.onpointerdown = function () { row.draggable = true; };
-        handle.onkeydown = function (event) {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (row.previousElementSibling) { host.insertBefore(row, row.previousElementSibling); changedRows = true; mark(); renumber(); } }
+        handle.onclick = function () {
+          if (row.previousElementSibling) { host.insertBefore(row, row.previousElementSibling); changedRows = true; mark(); renumber(); }
         };
+        down.onclick = function () {
+          if (row.nextElementSibling) { host.insertBefore(row.nextElementSibling, row); changedRows = true; mark(); renumber(); }
+        };
+        var body = document.createElement('div'); body.className = 'an-capture-row-body';
+        var content = document.createElement('div'); content.className = 'an-capture-row-content';
+        var optional = document.createElement('div'); optional.className = 'an-capture-row-details'; optional.hidden = true;
+        optional.id = row.id + '-details'; optional.append(details, barcode);
+        var detailsToggle = document.createElement('button'); detailsToggle.type = 'button'; detailsToggle.dataset.rowDetailsToggle = '';
+        detailsToggle.textContent = 'Details'; detailsToggle.setAttribute('aria-expanded', 'false');
+        detailsToggle.setAttribute('aria-controls', optional.id);
+        detailsToggle.onclick = function () {
+          optional.hidden = !optional.hidden; detailsToggle.setAttribute('aria-expanded', String(!optional.hidden));
+        };
+        var remove = row.querySelector('.cms-ang-row-close'); remove.innerHTML = window.CMSAngeboteForm.icon('trash-2');
+        remove.title = 'Artikel entfernen';
+        order.insertBefore(detailsToggle, handle); order.appendChild(remove);
+        content.append(row.querySelector('.cms-ang-fields'), extra, optional);
+        body.append(imageBox, content); head.after(body);
         host.appendChild(row); renumber();
         if (item.image_id) {
           var token = invalidateImage(row);
