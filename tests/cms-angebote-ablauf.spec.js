@@ -1885,14 +1885,19 @@ for (const kind of ['weekly', 'drinks']) {
     } else {
       await root.locator('[data-sheet-cycle]').click();
     }
+    await expect(root.locator('#an-select-element')).toBeHidden();
+    if (kind === 'drinks') {
+      await expect(root.locator('.an-native-tools')).toHaveJSProperty('open', false);
+      await expect(root.locator('#an-inspector [data-transform]').first()).toBeHidden();
+    }
     const list = root.locator('.an-preview-selection').first();
     await list.evaluate(node => { node.open = true; });
-    const first = list.locator('[data-preview-properties-for]').first();
+    const first = list.getByRole('button', { name: /^Preis(?: · .*)? einstellen$/ }).first();
     await expect(first).toBeVisible();
     await first.click();
     await expect(root.locator('.an-object-inline')).toBeVisible();
     await expect(root.locator('.an-stage .an-preview-selection,.an-stage .an-preview-properties,.an-stage .an-object-inline')).toHaveCount(0);
-    await expect(root.locator('.an-price-panel')).toBeHidden();
+    await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
     const overflow = await root.locator('.an-object-grid,.an-task-fields,.an-direct-tools,.an-element-dimensions,.an-action-footer').evaluateAll(nodes =>
       nodes.filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1)
         .map(node => ({ class: node.className, width: node.clientWidth, content: node.scrollWidth })));
@@ -3880,6 +3885,16 @@ test('TC-F87-04: gespeicherte Getränkeaktion öffnet die verbesserte Vorschau o
     const card = preview.layout.pages[0].elements.find(c => c.item_id === e.item_id && c.type === 'shape');
     return e.y - card.y < 200;
   })).toBe(true);
+  await toDesign(page);
+  const root = page.locator('#an-root');
+  if (page.viewportSize().width < 640) await root.locator('[data-sheet-cycle]').click();
+  await expect(root.locator('#an-select-element')).toBeHidden();
+  await expect(root.locator('.an-native-tools')).toHaveJSProperty('open', false);
+  const list = root.locator('.an-preview-selection').first();
+  await list.evaluate(node => { node.open = true; });
+  await list.getByRole('button', { name: /^Preis(?: · .*)? einstellen$/ }).first().click();
+  await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('bestand-drinks-preisschild.png') });
   expect(JSON.stringify(state.actions.get('AKT-BESTAND'))).toBe(saved);
   expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
 });

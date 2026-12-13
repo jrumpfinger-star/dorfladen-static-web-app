@@ -379,6 +379,13 @@ Titel bleiben korrekt. JavaScript-Syntax und `git diff --check` bestehen.
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
 F81:
+0. Shift-Auswahl, gemeinsames Ziehen und Undo pruefen; Maus-Langdruck
+   unterbinden und doppelte Vorlagenanpassung beheben (TC-F81-01/02).
+   Einseitige Ausgabe ohne Seitennummer bei erhaltenen Druckhinweisen
+   und korrekter mehrseitiger Nummerierung pruefen (TC-F84-04).
+   Lokal abgenommen: TC-F81-01/02/03/04, TC-F84-01..04 und TC-F87.
+   Vier TC-DR-F4-Resizefehler sind identisch auf dem unveraenderten
+   Remote-Basisstand 3ff21390 reproduziert; nicht durch diese Aenderung verursacht.
 1. Optionale Auswahlmenge und Touch-Checkboxen im Vorschaueditor
    integrieren (TC-F81-01).
 2. Sechs Ausrichtungen und zwei Verteilungen mit gedrehten Grenzen
@@ -567,7 +574,7 @@ node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01.
 | GF177 Bedienhilfe, vier Ansichten, Regression | GF174-GF176 | alle genannten, TC-F84-01 |
 | GF178 Deutsches Datum in allen Datumsfeldern (`de-datum.js`) | F88-Spec/Plan | TC-F88-01 |
 | GF179 Gebinde "Kiste" ergaenzen | F89-Spec/Plan | TC-F89-01 |
-| GF180 Gespeicherte Vorlagen aktualisieren und sichtbare Inhaltsabstaende messen; freie Layouts erhalten | F87-Bestandskorrektur Spec/Plan | TC-F87-01, TC-F87-04..05 |
+| GF180 Gespeicherte Vorlagen aktualisieren, mindestens 150x160 Bildflaeche und sichtbares Standard-Preisband nach Mockup pruefen; freie Layouts erhalten | F87-Bestandskorrektur Spec/Plan | TC-F87-01, TC-F87-04..05 |
 | GF181 Telefonbuttons ohne gekuerzte Labels mit gemessenen Touchabstaenden und vergroesserter Schrift pruefen | F85-Lesbarkeitskorrektur Spec/Plan | TC-F85-01 |
 | GF182 Deutsche Datumsanzeige mit identischer Feldtypografie pruefen und korrigieren | F88-Typografie Spec/Plan | TC-F88-01 |
 | GF183 Freigegebenen Dialog fuer Getraenke und normale Angebote mit Kopfzeilen, Bildspalte, Feldraster und Kartenfuss umsetzen | F90-Spec/Plan | TC-F90-01 |

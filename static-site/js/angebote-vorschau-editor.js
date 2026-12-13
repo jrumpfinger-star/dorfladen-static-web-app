@@ -23,6 +23,18 @@ window.AngeboteVorschauEditor = (function () {
   }
   function pointerAngle(centerX, centerY, event) { return Math.atan2(event.clientY - centerY, event.clientX - centerX) * 180 / Math.PI; }
   function normalizeTurn(value) { return ((value + 540) % 360) - 180; }
+  function constrainedMove(entries, dx, dy, width, height) {
+    var minX = -Infinity, maxX = Infinity, minY = -Infinity, maxY = Infinity;
+    entries.forEach(function (item) {
+      var angle = (item.rotation || 0) * Math.PI / 180;
+      var boxW = Math.abs(Math.cos(angle)) * item.w + Math.abs(Math.sin(angle)) * item.h;
+      var boxH = Math.abs(Math.sin(angle)) * item.w + Math.abs(Math.cos(angle)) * item.h;
+      var x = item.x + (item.w - boxW) / 2, y = item.y + (item.h - boxH) / 2;
+      minX = Math.max(minX, -x); maxX = Math.min(maxX, width - x - boxW);
+      minY = Math.max(minY, -y); maxY = Math.min(maxY, height - y - boxH);
+    });
+    return { dx: Math.max(minX, Math.min(maxX, dx)), dy: Math.max(minY, Math.min(maxY, dy)) };
+  }
   function alignmentMoves(entries, action) {
     var selected = entries.map(function (entry) {
       var angle = (entry.rotation || 0) * Math.PI / 180;
@@ -511,6 +523,7 @@ window.AngeboteVorschauEditor = (function () {
       var neu = id !== chosen || options.multiSelect && !selectedIds.has(id);
       /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
       if (neu || zusammengesetzt) { choose(id, zusammengesetzt); overlaySoon(); }
+      else if (!bewegt && selectedIds.size > 1) { choose(id, false); overlaySoon(); }
       stage._dragMoved = false;
       var entry = current(); if (entry && options.select) options.select(entry);
       /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
@@ -532,7 +545,7 @@ window.AngeboteVorschauEditor = (function () {
     });
     var langdruck = null, langdruckStart = null;
     stage.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 || !menue) return;
+      if (event.button !== 0 || !menue || event.pointerType === 'mouse') return;
       var hit = event.target.closest('[data-preview-select]'); if (!hit) return;
       langdruckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.previewSelect };
       clearTimeout(langdruck);
@@ -557,14 +570,19 @@ window.AngeboteVorschauEditor = (function () {
       if (!hit || event.button !== 0) return;
       if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
+      /* Ziehen eines markierten Elements (oder seines Verschiebegriffs) bewegt die ganze Mehrfachauswahl. */
+      var groupId = hit.dataset.previewSelect || hit.dataset.previewMove;
+      var groupDrag = !!options.multiSelect && selectedIds.size > 1 && !!groupId && selectedIds.has(groupId);
       /* Maus: Das Loslassen (pointerup) löst die Aktion aus, denn der Overlay-Aufbau ersetzt den
          Button unterm Zeiger – ein click-Event käme dann bei normaler Klickdauer nicht mehr an. */
       if (hit.hasAttribute('data-preview-select')) stage._downSelect = hit.dataset.previewSelect;
       /* Auswahl und Zieh-Start laufen hier; der Overlay-Aufbau wird auf den nächsten Frame
          verschoben (overlaySoon), damit der Button unterm Zeiger mousedown/mouseup/click
          übersteht — sonst öffnet der Klick keine Eigenschaften. */
-      choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove
-        || (hit.dataset.previewWidth ? chosen : ''), false); overlaySoon();
+      if (groupDrag) chosen = groupId;
+      else choose(hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove
+        || (hit.dataset.previewWidth ? chosen : ''), false);
+      overlaySoon();
       var entry = current(); if (!entry) return;
       if (options.select) options.select(entry);
       stage.focus({ preventScroll: true });
@@ -576,6 +594,10 @@ window.AngeboteVorschauEditor = (function () {
       function move(ev) {
         if (ev.pointerId !== event.pointerId) return;
         var rect = stage.getBoundingClientRect(), dx = (ev.clientX - lastX) / rect.width * width, dy = (ev.clientY - lastY) / rect.height * height;
+        if (groupDrag) {
+          var delta = constrainedMove(entries.filter(function (item) { return selectedIds.has(item.id); }), dx, dy, width, height);
+          dx = delta.dx; dy = delta.dy;
+        }
         if (!dx && !dy) return;
         if (!began) { began = true; stage._dragMoved = true; if (options.begin) options.begin(); }
         lastX = ev.clientX; lastY = ev.clientY;
@@ -621,7 +643,10 @@ window.AngeboteVorschauEditor = (function () {
             var factor = Math.max(.5, Math.min(2, 1 + (dx / entry.w + dy / entry.h) / 2));
             change({ scale: factor }); entry.w *= factor; entry.h *= factor;
           }
-        } else { change({ dx: dx, dy: dy }); entry.x += dx; entry.y += dy; }
+        } else {
+          var moved = groupDrag ? entries.filter(function (item) { return selectedIds.has(item.id); }) : [entry];
+          moved.forEach(function (item) { options.change(item, { dx: dx, dy: dy }); item.x += dx; item.y += dy; });
+        }
         overlay();
       }
       endDrag = function (ev) {
@@ -659,6 +684,6 @@ window.AngeboteVorschauEditor = (function () {
       destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); }
     };
   }
-  return { mount: mount, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves,
+  return { mount: mount, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves, constrainedMove: constrainedMove,
     handlePoints: handlePoints, edgePoints: edgePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
 })();

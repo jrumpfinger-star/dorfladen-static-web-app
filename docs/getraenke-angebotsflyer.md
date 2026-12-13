@@ -117,7 +117,16 @@ Die wiederhergestellten Reiter **Look**, **Vorlagen**, **Elemente** und
 **Ansicht** verwenden die bereits freigegebene Designeroberflaeche.
 Unter **Elemente** oeffnet die Elementliste die passenden kompakten
 Eigenschaftenrahmen; Preis, Stattpreis und Ersparnismarker bleiben getrennt.
-Rechtsklick/Langdruck und **⋯** in der Zoomleiste oeffnen das Kontextmenue.
+Das gilt auch fuer gespeicherte native Getraenkeangebote. Zusaetzliche
+Funktionen wie Duplizieren und eigene Elemente stehen dort unter
+**Weitere Elementwerkzeuge**; die alte Elementauswahl bleibt ausgeblendet.
+Rechtsklick, Langdruck mit Touch/Stift und **⋯** in der Zoomleiste oeffnen
+das Kontextmenue. Gedrueckthalten mit der Maus oeffnet kein Menue.
+Mit Shift+Klick mehrere Elemente markieren; Ziehen eines markierten Elements
+oder seines Verschiebegriffs verschiebt die gesamte Auswahl. Undo nimmt die
+gemeinsame Verschiebung zurueck.
+Die Druckausgabe zeigt Seitennummern nur bei mehreren Seiten. Einseitige
+Ausgaben behalten den Druckhinweis, aber zeigen kein **Seite 1 / 1**.
 Es gibt keine schwebenden Auswahl-/Eigenschaften-Knoepfe ueber dem Motiv,
 kein altes Element-Dropdown und keinen Link **Aktionen individuell gestalten**.
 In **Nur Motiv** liegen keine Auswahl- oder Eigenschaften-Knoepfe ueber
@@ -435,7 +444,14 @@ Viertelseite (A4-Druck unverändert); jede Kachel hat Rahmen, Schatten und einen
 Kopfbalken in der Akzentfarbe. Als Gebinde ist zusätzlich **Kiste** wählbar.
 Bereits gespeicherte Vorlagen erhalten beim Öffnen ebenfalls die verbesserte
 Sammelflyer-Geometrie. Freie Anordnungen werden nicht ersetzt; Artikel, Preise
-und Bilder bleiben erhalten. Leere Beschreibungen reservieren keinen Abstand zum Preis.
+und Bilder bleiben erhalten. Die Bildfläche bleibt mindestens 150×160 logische
+Pixel groß, auch bei kurzem Text. Bild, Textblock und Preisband sind innerhalb
+einer Kachelreihe identisch ausgerichtet, auch bei unterschiedlich langen
+Namen; so bleibt die Musterkachel im Designer für alle Kacheln gültig.
+Das Preisband folgt direkt unter Bild oder Text;
+bei weißem Standard-Hintergrund wird es zart in der Akzentfarbe getönt.
+Andere gewählte Preisfarben bleiben erhalten. Pflichtangaben stehen wie im
+Mockup unten auf der Seite; Seitenzahlen erscheinen nur bei mehreren Seiten.
 Alle Datumsfelder zeigen das Datum als **TT.MM.JJJJ** in derselben Schrift wie
 die übrigen Feldwerte; die Kalenderauswahl
 verwendet weiterhin die Sprache des Browsers.

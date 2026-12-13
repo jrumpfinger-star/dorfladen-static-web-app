@@ -182,6 +182,13 @@ window.AngeboteModel = (function () {
     if (!(item.price_cents > 0 && item.old_price_cents > item.price_cents)) return null;
     return Math.round((1 - item.price_cents / item.old_price_cents) * 100) || null;
   }
+  // Weißes Preisfeld auf weißer Kachel wäre unsichtbar; der Vierer-Flyer nutzt dort einen zarten Ton der Preisfarbe.
+  function softTint(color) {
+    var hex = color.slice(1);
+    return '#' + [0, 2, 4].map(function (i) {
+      return Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.12 + 255 * 0.88).toString(16).padStart(2, '0');
+    }).join('');
+  }
   function priceColor(layout) {
     if (layout.price_preset) return layout.color;
     var value = layout.price_background.slice(1);
@@ -361,7 +368,26 @@ window.AngeboteModel = (function () {
           el('period', 40, 143, 714, 28, { font_size: 17, fill: style.original ? l.title_color : l.text_color, font: l.font }));
       }
       elements.push(el('footer', 40, 1060, 714, 40, { font_size: 13, align: 'center', fill: style.original ? l.title_color : l.text_color, font: l.font }));
-      data.items.slice(start, start + density).forEach(function (it, n) {
+      var pageItems = data.items.slice(start, start + density);
+      // Beide Kacheln einer Reihe teilen sich Textblock und Preisband, damit sie deckungsgleich bleiben.
+      function roomyMetrics(it) {
+        var nameFit = fitted(measure, { type: 'name', font: l.font, bold: true, w: 157, h: 100, font_size: Math.min(l.name_size, 26) }, it.name || 'Artikelname ergänzen');
+        var detailFit = fitted(measure, { type: 'description', font: l.font, w: 157, h: 36, font_size: Math.min(l.details_size, 14) }, it.description || '');
+        var packFit = fitted(measure, { type: 'pack', font: l.font, w: 157, h: 55, font_size: Math.min(l.details_size, 18) }, pack(it));
+        var metrics = { nameFit: nameFit, detailFit: detailFit, packFit: packFit,
+          nameHeight: nameFit.lines.length * nameFit.size * 1.18,
+          detailHeight: it.description ? detailFit.lines.length * detailFit.size * 1.18 : 0,
+          packHeight: packFit.lines.length * packFit.size * 1.18 };
+        metrics.detailY = 18 + metrics.nameHeight + 4; metrics.packY = metrics.detailY + metrics.detailHeight + 8;
+        metrics.bottom = Math.max(174, metrics.packY + metrics.packHeight);
+        return metrics;
+      }
+      var rowBottoms = [];
+      if (roomy) pageItems.forEach(function (it, n) {
+        var row = Math.floor(n / 2);
+        rowBottoms[row] = Math.max(rowBottoms[row] || 0, roomyMetrics(it).bottom);
+      });
+      pageItems.forEach(function (it, n) {
         var x = 40 + (n % 2) * 365, y = 190 + Math.floor(n / 2) * (compact ? 282 : 427);
         var h = compact ? 264 : 407;
         var shared = { item_id: it.id, font: l.font, fill: l.text_color };
@@ -418,21 +444,12 @@ window.AngeboteModel = (function () {
           bound('name', 16, imageHeight + 20, 317, compact ? 40 : 60, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
           if (data.kind === 'drinks') bound('pack', 16, compact ? 151 : 260, 317, compact ? 22 : 24, Math.min(l.details_size, 18));
         } else if (roomy) {
-          var nameBox = { type: 'name', font: l.font, bold: true, w: 157, h: 100, font_size: Math.min(l.name_size, 26) };
-          var nameFit = fitted(measure, nameBox, it.name || 'Artikelname ergänzen');
-          var nameHeight = nameFit.lines.length * nameFit.size * 1.18;
-          var detailBox = { type: 'description', font: l.font, w: 157, h: 36, font_size: Math.min(l.details_size, 14) };
-          var detailFit = fitted(measure, detailBox, it.description || '');
-          var detailHeight = it.description ? detailFit.lines.length * detailFit.size * 1.18 : 0;
-          var packBox = { type: 'pack', font: l.font, w: 157, h: 55, font_size: Math.min(l.details_size, 18) };
-          var packFit = fitted(measure, packBox, pack(it));
-          var packHeight = packFit.lines.length * packFit.size * 1.18;
-          var detailY = 18 + nameHeight + 4, packY = detailY + detailHeight + 8;
-          contentBottom = packY + packHeight;
+          var rm = roomyMetrics(it);
+          contentBottom = rowBottoms[Math.floor(n / 2)];
           bound('image', 14, 14, 150, contentBottom - 14, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
-          bound('name', 176, 18, 157, nameHeight, nameFit.size, { bold: true });
-          bound('description', 176, detailY, 157, Math.max(1, detailHeight), detailFit.size);
-          bound('pack', 176, packY, 157, packHeight, packFit.size);
+          bound('name', 176, 18, 157, rm.nameHeight, rm.nameFit.size, { bold: true });
+          bound('description', 176, rm.detailY, 157, Math.max(1, rm.detailHeight), rm.detailFit.size);
+          bound('pack', 176, rm.packY, 157, rm.packHeight, rm.packFit.size);
         } else {
           bound('image', 14, 14, 122, compact ? 110 : 160, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
           bound('name', 148, 18, 185, compact ? 75 : 100, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
@@ -442,7 +459,7 @@ window.AngeboteModel = (function () {
         var priceY = style.magazine ? (compact ? 180 : 290) : compact ? 149 : roomy ? contentBottom + 12 : 260;
         var priceHeight = style.magazine ? (compact ? 38 : 45) : compact ? 55 : 70;
         elements.push(el('shape', x + 12, y + priceY - 5, 325, style.magazine ? priceHeight + 10 : compact ? 64 : 78,
-          { item_id: it.id, fill: l.price_background, shape: l.price_shape }));
+          { item_id: it.id, fill: roomy && !l.price_preset && /^#f{6}$/i.test(l.price_background) ? softTint(l.color) : l.price_background, shape: l.price_shape }));
         bound('price', 24, priceY, 205, priceHeight, Math.min(l.price_size, style.magazine ? 36 : compact ? 46 : 70), { bold: true, fill: priceColor(l) });
         bound('old_price', 236, priceY + 9, 96, style.magazine ? 30 : 42, 18, { fill: priceColor(l) });
         if (data.kind === 'drinks') {
@@ -838,8 +855,9 @@ window.AngeboteModel = (function () {
     if (data.kind === 'drinks' && !(data.layout.decoration && data.layout.decoration.tile_separation != null)) {
       data.layout.decoration = Object.assign({}, data.layout.decoration, { tile_separation: true });
     }
-    data.layout.pages = templates(data); data.layout.mode = 'template'; ensureTargets(data);
+    data.layout.pages = templates(data); data.layout.mode = 'template';
     data.layout.pages.forEach(function (page) { adjustElements(data, 'sheet', page.elements, W, H); });
+    ensureTargets(data);
   }
   function refreshDrinkSheet(data) {
     var l = data.layout;
@@ -1109,7 +1127,8 @@ window.AngeboteModel = (function () {
       case 'brand': return 'DORFLADEN OBERORNAU';
       case 'title': return data.title;
       case 'period': return 'Gültig ' + date(data.valid_from) + ' – ' + date(data.valid_to);
-      case 'footer': return 'Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.\nSeite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length;
+      case 'footer': return 'Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.'
+        + (data.layout.pages.length > 1 ? '\nSeite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length : '');
       case 'text': return element.text;
       case 'name': return it ? it.name || 'Artikelname ergänzen' : '';
       case 'description': return it ? it.description : '';
@@ -1420,7 +1439,7 @@ window.AngeboteModel = (function () {
     }
     window.WochenangeboteRenderer.drawOfferNotice(ctx, width, height, {
       color: decoration.vorrat_color || decoration.footer_color || layout.text_color,
-      pageText: style ? '' : 'Seite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length
+      pageText: style || data.layout.pages.length <= 1 ? '' : 'Seite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length
     });
     return { canvas: canvas, errors: errors, issues: issues };
   }

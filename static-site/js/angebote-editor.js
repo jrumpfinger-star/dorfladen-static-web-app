@@ -730,7 +730,9 @@
       });
       return;
     }
-    var expanded = step === 'design' || !!(host.querySelector('details') && host.querySelector('details').open);
+    var compact = root.dataset.actionNavigation === 'objects';
+    var nativeOpen = !!host.querySelector('.an-native-tools[open]');
+    var expanded = !compact && (step === 'design' || !!(host.querySelector('details') && host.querySelector('details').open));
     if (!selection()) {
       var candidates = designTarget === 'sheet' && designItemId ? elements().filter(function (e) { return e.item_id === designItemId; }) : elements();
       var first = candidates.find(function (e) { return e.type === 'image' && !e.hidden; }) || candidates[0];
@@ -738,8 +740,9 @@
     }
     var current = selection();
     var size = activeSize();
-    host.innerHTML = '<fieldset class="an-direct-tools"' + (designTarget !== 'sheet' && !designItemId ? ' disabled' : '') + '><legend>Gestalten</legend>'
-      + '<label class="an-field"><span>Gestaltungselement</span><select id="an-select-element"><option value="">Bitte auswählen</option>'
+    host.innerHTML = (compact ? '<details class="an-native-tools" data-group-ready="true"' + (nativeOpen ? ' open' : '') + '><summary>Weitere Elementwerkzeuge</summary>' : '')
+      + '<fieldset class="an-direct-tools"' + (designTarget !== 'sheet' && !designItemId ? ' disabled' : '') + '><legend>Gestalten</legend>'
+      + '<label class="an-field"' + (compact ? ' hidden' : '') + '><span>Gestaltungselement</span><select id="an-select-element"><option value="">Bitte auswählen</option>'
       + M.groupedElements(data, elements(), controlLayout()).map(function (e, i) { return '<option value="' + e.id + '"' + (e.id === selected ? ' selected' : '') + '>'
         + (i + 1) + ' · ' + roleNames[e.type] + (e.hidden ? ' (ausgeblendet)' : '') + '</option>'; }).join('') + '</select></label>'
       + '<div class="an-element-actions"><button data-add-element="image">+ Eigenes Bild</button>'
@@ -770,7 +773,7 @@
         + '<div class="an-row"><label class="an-field"><input type="checkbox" data-element-prop="bold"' + (current.bold ? ' checked' : '') + '> Fett</label>'
         + '<label class="an-field"><input type="checkbox" data-element-prop="hidden"' + (current.hidden ? ' checked' : '') + '> Ausblenden</label></div>'
         + '<div class="an-element-actions"><button data-element-action="forward">Ebene nach vorn</button><button data-element-action="back">Ebene zurück</button><button data-element-action="delete">Element entfernen</button></div>' : '')
-      + '</details></fieldset>';
+      + '</details></fieldset>' + (compact ? '</details>' : '');
   }
   function overlay() {
     var host = $('an-hit-layer'); if (!host) return;
@@ -1127,7 +1130,7 @@
        das Auswahl-Panel liegt in der Werkzeugspalte, Eigenschaften öffnen über
        Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
     var auswahlHost = document.createElement('div'); auswahlHost.className = 'an-selection-host'; auswahlHost.id = 'an-selection-host';
-    var inspectorNode = $('an-inspector'); inspectorNode.after(auswahlHost);
+    var inspectorNode = $('an-inspector'); inspectorNode.before(auswahlHost);
     var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
     lock.setAttribute('aria-pressed', 'true'); lock.textContent = '🔗 Seitenverhältnis fest';
     lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
@@ -1172,7 +1175,7 @@
     });
     var druckTimer = null, druckStart = null;
     stufe.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || event.pointerType === 'mouse') return;
       var hit = event.target.closest('[data-select]'); if (!hit) return;
       druckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.select };
       clearTimeout(druckTimer);
@@ -2269,7 +2272,9 @@
           if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
           else actionSelectedIds.add(b.dataset.select);
           selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
-        } else { selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+        } else if (!(stufe && stufe._dragMoved)) {
+          selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
+        }
         syncSelectedArticle(); renderInspector(); overlay(); syncDock();
         /* Klick aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung");
            nach einem Ziehen bleibt nur die Auswahl. */
@@ -2555,6 +2560,7 @@
     };
     $('an-stage').onpointerdown = function (event) {
       if (outputMode()) return;
+      $('an-stage')._dragMoved = false;
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
       var seite = event.target.closest('[data-wleft],[data-wright]');
       var seitlich = seite ? (seite.dataset.wleft ? -1 : 1) : 0;
@@ -2566,10 +2572,14 @@
       if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
       event.preventDefault();
       selected = seite ? hit.dataset.wleft || hit.dataset.wright : resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
-      actionSelectedIds.clear(); actionSelectedIds.add(selected);
+      var groupDrag = !(resize || rotate || seite) && actionSelectedIds.size > 1 && actionSelectedIds.has(selected);
+      if (!groupDrag) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
       syncSelectedArticle(); renderInspector();
       var e = selection(), size = activeSize(), rect = $('an-stage').getBoundingClientRect(), startX = event.clientX, startY = event.clientY, x = e.x, y = e.y, w = e.w, h = e.h, moved = false;
       var surface = window.AngeboteVorschauEditor;
+      var group = groupDrag ? elements().filter(function (item) { return actionSelectedIds.has(item.id) && !item.hidden; }).map(function (item) {
+        return { element: item, x: item.x, y: item.y, w: item.w, h: item.h, rotation: item.rotation };
+      }) : [];
       var centerX = rect.left + (x + w / 2) / size.w * rect.width, centerY = rect.top + (y + h / 2) / size.h * rect.height;
       function drag(ev) {
         if (ev.pointerId !== event.pointerId) return;
@@ -2599,11 +2609,18 @@
               e.w = w * factor; e.h = h * factor;
             }
           } else { e.w = Math.max(8, Math.min(size.w - x, w + along)); e.h = Math.max(8, Math.min(size.h - y, h + across)); }
+        } else if (groupDrag) {
+          var delta = surface.constrainedMove(group, dx, dy, size.w, size.h);
+          group.forEach(function (item) { item.element.x = item.x + delta.dx; item.element.y = item.y + delta.dy; });
         } else {
           e.x = Math.max(0, Math.min(size.w - e.w, x + dx));
           e.y = Math.max(0, Math.min(size.h - e.h, y + dy));
         }
-        constrainElement(e);
+        if (!groupDrag) constrainElement(e);
+        else group.forEach(function (item) {
+          var box = $('an-hit-layer').querySelector('[data-select="' + item.element.id + '"]');
+          if (box) { box.style.left = item.element.x / size.w * 100 + '%'; box.style.top = item.element.y / size.h * 100 + '%'; }
+        });
         var box = $('an-hit-layer').querySelector('[data-select="' + selected + '"]');
         if (box) {
           box.style.left = e.x / size.w * 100 + '%'; box.style.top = e.y / size.h * 100 + '%';

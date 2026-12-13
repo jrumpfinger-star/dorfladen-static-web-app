@@ -151,7 +151,42 @@ test('TC-F84-03: Pflichttext passt mit lesbarem Kontrast in das skalierte PNG', 
 
 const rectsOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-test('TC-F87-01/04: neue und gespeicherte Vierer messen sichtbaren Text statt leerer Boxen', async ({ page }) => {
+test('TC-F84-04: Seitennummern erscheinen nur in mehrseitigen Ausgaben', async ({ page }) => {
+  await setup(page);
+  await captureNotice(page);
+  const rows = await page.evaluate(async () => {
+    const M = window.AngeboteModel, rows = [], calls = new WeakMap();
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (String(text).startsWith('Seite ')) {
+        const texts = calls.get(this.canvas) || [];
+        texts.push(text); calls.set(this.canvas, texts);
+      }
+      return original.call(this, text, ...args);
+    };
+    const data = M.blank('drinks');
+    data.items = [Object.assign(M.item(), { name: 'Testartikel', price_cents: 249,
+      units: 6, volume_ml: 500, deposit_free: true })];
+    M.applyTemplate(data);
+    async function capture(target, index) {
+      const { canvas } = target === 'sheet' ? await M.render(data, index, .3)
+        : await M.renderTarget(data, target, data.items[0].id, .3);
+      rows.push({ name: target + '/' + data.layout.pages.length + '/' + index,
+        width: canvas.width, height: canvas.height, calls: window.noticeCalls.get(canvas) || [],
+        numbers: calls.get(canvas) || [] });
+    }
+    await capture('sheet', 0);
+    data.layout.mode = 'free';
+    data.layout.pages.push(structuredClone(data.layout.pages[0]));
+    await capture('sheet', 0); await capture('sheet', 1);
+    await capture('single', 0);
+    return rows;
+  });
+  checkNotices(rows);
+  expect(rows.map(row => row.numbers)).toEqual([[], ['Seite 1 / 2'], ['Seite 2 / 2'], []]);
+});
+
+test('TC-F87-01/04: neue und gespeicherte Vierer folgen Bild und sichtbarem Text', async ({ page }) => {
   await setup(page);
   const result = await page.evaluate(async () => {
     const M = window.AngeboteModel, rows = [];
@@ -199,11 +234,20 @@ test('TC-F87-01/04: neue und gespeicherte Vierer messen sichtbaren Text statt le
             const own = calls.filter(c => c.x >= card.x && c.x < card.x + card.w && c.y >= card.y && c.y < card.y + card.h);
             const visible = own.filter(c => c.text && !c.text.includes('€') && !c.text.endsWith('%') && c.text !== 'Produktbild');
             const price = own.find(c => c.text === '16,99 €');
-            return price.top - Math.max(...visible.map(c => c.bottom));
+            const image = data.layout.pages[0].elements.find(e => e.item_id === card.item_id && e.type === 'image');
+            return price.top - Math.max(image.y + image.h, ...visible.map(c => c.bottom));
+          });
+          const pixels = canvas.getContext('2d');
+          const priceBands = cards.map(card => {
+            const own = data.layout.pages[0].elements.filter(e => e.item_id === card.item_id);
+            const image = own.find(e => e.type === 'image'), price = own.find(e => e.type === 'price');
+            const at = (x, y) => [...pixels.getImageData(Math.floor(x), Math.floor(y), 1, 1).data].slice(0, 3);
+            return { imageWidth: image.w, imageHeight: image.h,
+              band: at(card.x + card.w - 30, price.y - 2), card: at(card.x + card.w - 30, card.y + card.h - 30) };
           });
           const positions = JSON.stringify(data.layout.pages);
           M.ensureTargets(data);
-          rows.push({ template, description, legacy, gaps, separated: data.layout.decoration.tile_separation,
+          rows.push({ template, description, legacy, gaps, priceBands, separated: data.layout.decoration.tile_separation,
             bars: cards.map(c => data.layout.pages[0].elements.some(e => e.item_id === c.item_id && e.type === 'shape' && e.h === 6)),
             stable: positions === JSON.stringify(data.layout.pages), itemsKept: items === JSON.stringify(data.items),
             targetsKept: targets === JSON.stringify(data.layout.targets), width: canvas.width, height: canvas.height,
@@ -222,6 +266,10 @@ test('TC-F87-01/04: neue und gespeicherte Vierer messen sichtbaren Text statt le
     expect(row.stable).toBe(true); expect(row.itemsKept).toBe(true); expect(row.targetsKept).toBe(true);
     expect(row).toMatchObject({ width: 794, height: 1123, pages: 2 });
     for (const gap of row.gaps) { expect(gap).toBeGreaterThanOrEqual(0); expect(gap, JSON.stringify(row)).toBeLessThanOrEqual(40); }
+    for (const band of row.priceBands) {
+      expect(band.imageWidth).toBeGreaterThanOrEqual(150); expect(band.imageHeight).toBeGreaterThanOrEqual(160);
+      expect(band.band).not.toEqual(band.card);
+    }
   }
   await page.locator('#verified-drink-sheet').screenshot({ path: test.info().outputPath('getraenke-vierer.png') });
 });
@@ -249,7 +297,7 @@ test('TC-F87-01: vier Getränkekacheln nutzen die Viertelseite ohne Lücke zwisc
   const tiles = await page.evaluate(() => {
     const M = window.AngeboteModel, data = M.blank('drinks');
     data.layout.template = 'land'; data.layout.density = 4;
-    data.items = [0, 1, 2, 3].map(n => Object.assign(M.item(), { name: 'Getränk ' + n, description: 'Regional',
+    data.items = [0, 1, 2, 3].map(n => Object.assign(M.item(), { name: n === 1 ? 'Augustiner Edelstoff Export Dunkel 20x0,5l' : 'Getränk ' + n, description: 'Regional',
       price_cents: 1699, old_price_cents: 2099, units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 }));
     M.applyTemplate(data);
     const elements = data.layout.pages[0].elements;
@@ -262,11 +310,19 @@ test('TC-F87-01: vier Getränkekacheln nutzen die Viertelseite ohne Lücke zwisc
     });
   });
   expect(tiles).toHaveLength(4);
+  for (const [a, b] of [[0, 1], [2, 3]]) {
+    for (const part of ['image', 'price', 'old_price', 'deposit', 'base']) {
+      const first = tiles[a].parts[part], second = tiles[b].parts[part];
+      expect(first.y - tiles[a].card.y, part + ' gleich hoch in der Reihe').toBeCloseTo(second.y - tiles[b].card.y, 5);
+      expect(first.h, part + ' gleich groß in der Reihe').toBeCloseTo(second.h, 5);
+    }
+  }
   for (const tile of tiles) {
     expect(tile.bars).toBe(1);
-    const { name, pack, description, price } = tile.parts;
-    const lastText = Math.max(...[name, pack, description].map(box => box.y + box.h));
-    expect(price.y - lastText, 'Preis rückt an die Beschreibung').toBeLessThanOrEqual(40);
+    const { name, pack, description, price, image } = tile.parts;
+    const lastContent = Math.max(...[name, pack, description, image].map(box => box.y + box.h));
+    expect(price.y - lastContent, 'Preis folgt Bild und Beschreibung').toBeLessThanOrEqual(40);
+    expect(image.w).toBeGreaterThanOrEqual(150); expect(image.h).toBeGreaterThanOrEqual(160);
     const parts = Object.entries(tile.parts);
     expect(parts.map(([type]) => type).sort()).toEqual(['base', 'deposit', 'description', 'image', 'name', 'old_price', 'pack', 'price']);
     for (const [type, box] of parts) {
@@ -3837,6 +3893,32 @@ test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengi
   const before = await snapshot();
   for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
   await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  const hit = root.locator('[data-select="' + ids[2] + '"]');
+  await hit.click({ modifiers: ['Shift'] });
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
+  await hit.click({ modifiers: ['Shift'] });
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  await hit.scrollIntoViewIfNeeded();
+  const target = await hit.boundingBox(), cx = target.x + target.width / 2, cy = target.y + target.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down();
+  await page.waitForTimeout(650);
+  await expect(root.locator('[role=menu]')).toBeHidden();
+  await page.mouse.move(cx + 20, cy + 15, { steps: 6 }); await page.mouse.up();
+  await expect.poll(async () => (await snapshot()).every((box, i) => box.x > before[i].x + 1 && box.y > before[i].y + 1)).toBe(true);
+  const moved = await snapshot();
+  for (let i = 1; i < moved.length; i++) {
+    expect(moved[i].x - before[i].x).toBeCloseTo(moved[0].x - before[0].x, 3);
+    expect(moved[i].y - before[i].y).toBeCloseTo(moved[0].y - before[0].y, 3);
+  }
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(before);
+  await root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(moved);
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(snapshot).toEqual(before);
+  await actionSelection(root);
+  for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
   await panel.locator('[data-preview-align=left]').click();
   await expect.poll(async () => {
     const boxes = await snapshot(); return Math.max(...boxes.map(e => e.x)) - Math.min(...boxes.map(e => e.x));

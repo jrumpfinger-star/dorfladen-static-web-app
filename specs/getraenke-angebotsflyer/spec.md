@@ -2350,6 +2350,11 @@ Speicherform wird eingefuehrt. Bereits vorhandene Breiten-/Hoehenwerte
 werden wie im freigegebenen Stand validiert.
 TC-DR-F1-01/02, TC-DR-F2-01 und TC-DR-F3-03 pruefen die wiederhergestellte UI;
 TC-F81-04 prueft die motivfreie Auswahl-/Eigenschaftenbedienung.
+Native Getraenkeangebote verwenden dieselbe Elementliste und kompakten
+Eigenschaftenrahmen wie Sonderangebote, auch bei gespeicherten Viererflyern.
+Die alte Elementauswahl ist unsichtbar; zusaetzliche native Elementwerkzeuge
+bleiben standardmaessig eingeklappt erreichbar. TC-F87-04 prueft diesen
+Bestandsfall ohne Schreibzugriff.
 
 Getraenkeflyer und Getraenke-Einzelflyer bieten Mehrfachauswahl.
 Die gleiche Bedienung steht in der Gestaltung geoeffneter Angebote zur
@@ -2369,6 +2374,10 @@ Text- oder Preisdialog und bleibt unabhaengig vom Motivzoom lesbar.
 
 Die Mehrfachauswahl erfolgt per
 Strg-/Umschalt-Klick und per beschrifteten Checkboxen auch auf Touchgeraeten.
+Ziehen eines markierten Elements oder seines Verschiebegriffs bewegt die
+gesamte Auswahl mit demselben Versatz und einem gemeinsamen Undo-Schritt.
+Gedrueckthalten mit der Maus oeffnet kein Kontextmenue; Rechtsklick bleibt
+erhalten, Langdruck steht nur fuer Touch und Stift zur Verfuegung.
 Ein normaler Elementklick waehlt wieder genau dieses Element.
 Ab zwei ausgewaehlten Elementen sind Links, horizontal mittig, Rechts,
 Oben, vertikal mittig und Unten verfuegbar. Bezug sind die aeusseren
@@ -2381,7 +2390,9 @@ Die Positionen bleiben nach ausdruecklichem Speichern/Neuladen erhalten.
 Keine automatische Speicherung oder Aenderung bestehender Angebote.
 
 - TC-F81-01: Mehrfachauswahl mit Maus und Touch-Checkboxen; normale
-  Einzelauswahl und gesperrte Aktionen bei zu wenigen Elementen.
+  Einzelauswahl und gesperrte Aktionen bei zu wenigen Elementen;
+  gemeinsames Ziehen, gleiche Abstaende, Undo und kein Menue nach
+  laengerem Gedrueckthalten mit der Maus.
 - TC-F81-02: Sechs Ausrichtungen und beide Verteilungen ergeben die
   verlangten Kanten/Mitten/Abstaende, einschliesslich gedrehter Elemente.
   Undo/Redo, unveraenderte Groessen und Speicherruecklauf bestehen.
@@ -2622,7 +2633,8 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
   und bleibt auch nach Kartenbeschnitt, eigenen Bildern und beim Export erhalten.
 - Text passt vollstaendig in die Ausgabe; mindestens 9 logische Pixel
   Schriftgroesse und Kontrast 4,5:1. Farbwuensche bleiben erhalten, sofern
-  sie lesbar sind. Native Sammelflyer behalten ihre Seitenzahl.
+  sie lesbar sind. Native Sammelflyer zeigen die Seitenzahl nur bei
+  mehreren Seiten. Einseitige Ausgaben enthalten kein "Seite 1 / 1".
 - Kein neues Bedienfeld, keine automatische Aenderung gespeicherter Daten.
 - TC-F84-01: Alle nativen Vorlagen und Ausgabeziele enthalten den vollstaendigen
   Hinweis genau einmal, auch ohne oder mit versteckter/verschobener Fusszeile.
@@ -2630,6 +2642,8 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
   Angebotskarte behalten beide Hinweise; Original und Adapter bleiben gleich.
 - TC-F84-03: Textbreite, Zeichenhoehe und Kontrast passen auch im kleinen
   Format, bei unlesbaren Wunschfarben, Skalierung und PNG-Export.
+- TC-F84-04: Einseitige Ausgaben ohne Seitennummer, mehrseitige mit
+  korrekten Nummern; Druckhinweise bleiben in beiden Faellen erhalten.
 
 ## F85: Aktionskarte am Telefon
 
@@ -2674,7 +2688,14 @@ Im klassischen Kachelstil (Landladen, Klassisch) bleiben vier Kacheln eine
 volle A4-Seite (794x1123 logische Pixel, Druck wie bisher), die Kachel nutzt
 den Platz aber geschlossen: groesseres Bild links, Name, Gebinde und
 Beschreibung rechts, das Preisband direkt darunter, dann Pfand und Literpreis.
-Es entsteht keine grosse Luecke zwischen Beschreibung und Preis.
+Die Bildflaeche ist mindestens 150x160 logische Pixel gross, unabhaengig von
+der Textlaenge. Die beiden Kacheln einer Reihe teilen sich Bildhoehe, Textblock
+und Preisband (der groessere Inhalt bestimmt), damit Elemente nach einer
+Aenderung der ersten Kachel deckungsgleich bleiben. Das Preisband folgt dem unteren Rand von Bild oder Text,
+je nachdem, welches hoeher ist. Ein weisses Standard-Preisfeld erhaelt einen
+zarten Ton der Akzentfarbe; explizite andere Farben und Preisvorlagen bleiben
+erhalten. Pflichtangaben bleiben unten wie im Mockup; Seitenzahlen
+erscheinen nur bei mehrseitigen Ausgaben.
 Alle Getraenke-Sammelflyer erhalten zusaetzlich eine deutliche Kachelabgrenzung:
 Rahmen, weicher Schatten und ein Kopfbalken in der Akzentfarbe. Die Flagge
 `tile_separation` in der Dekoration steuert das (Standard an fuer Getraenke,
@@ -2682,8 +2703,10 @@ nur Sammelflyer, nicht Einzelflyer/Karte/Waage). Magazin-, Tag- und
 Halbformat sowie Wochenangebote und die 6er-Seite behalten ihre Geometrie.
 
 - TC-F87-01: Bei 4 Kacheln liegt der Preis hoechstens 40 logische Pixel
-  unter dem letzten sichtbar gezeichneten Text von Name/Gebinde/Beschreibung,
-  auch ohne Beschreibung (leere Textboxen zaehlen nicht); alle Elemente liegen
+  unter dem unteren Rand von Bild oder sichtbar gezeichnetem Text von
+  Name/Gebinde/Beschreibung, auch ohne Beschreibung (leere Textboxen zaehlen
+  nicht). Die Bildflaeche ist mindestens 150x160 Pixel; das Standard-Preisband
+  ist im gerenderten Canvas von der weissen Kachel unterscheidbar. Alle Elemente liegen
   innerhalb von Kachel und Seite, nichts ueberlappt.
 - TC-F87-02: Abgrenzung wird gezeichnet (Schatten und Rahmenpixel an der
   Kachelkante, Kopfbalken) und nur im Sammelflyer; Einzelflyer unveraendert.

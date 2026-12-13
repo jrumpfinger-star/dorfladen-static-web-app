@@ -1258,11 +1258,11 @@ for (const [section, selector] of [
     if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
     await view.selectOption('split');
     const panel = root.locator('.an-preview-selection');
-    await panel.locator('summary').click();
+    await panel.evaluate(node => { node.open = true; });
     await expect(panel.locator('[data-preview-align=left]')).toBeDisabled();
     for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
-    await panel.locator('summary').click();
+    await panel.evaluate(node => { node.open = false; });
     await root.locator('[data-zoom-in]').click();
     await root.locator('[data-zoom-in]').click();
     const hit = id => root.locator('[data-preview-select="' + id + '"]');
@@ -1279,7 +1279,7 @@ for (const [section, selector] of [
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
     await hit(ids[2]).click({ modifiers: ['Control'] });
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
-    await panel.locator('summary').click();
+    await panel.evaluate(node => { node.open = true; });
     await panel.locator('input[data-preview-check="' + ids[2] + '"]').check();
     async function boxes() {
       return root.locator('[data-design-preview] .an-stage>canvas').evaluate((canvas, ids) => ids.map(id => {
@@ -1290,6 +1290,23 @@ for (const [section, selector] of [
       }), ids);
     }
     const before = await boxes();
+    {
+      await hit(ids[2]).scrollIntoViewIfNeeded();
+      const target = await hit(ids[2]).boundingBox(), cx = target.x + target.width / 2, cy = target.y + target.height / 2;
+      await page.mouse.move(cx, cy); await page.mouse.down();
+      await page.waitForTimeout(650);
+      await expect(root.locator('[role=menu]')).toBeHidden();
+      await page.mouse.move(cx + 30, cy + 20, { steps: 6 }); await page.mouse.up();
+      await expect.poll(async () => (await boxes()).every((box, i) => box.x > before[i].x + 1 && box.y > before[i].y + 1)).toBe(true);
+      const moved = await boxes();
+      for (let i = 1; i < moved.length; i++) {
+        expect(moved[i].x - before[i].x).toBeCloseTo(moved[0].x - before[0].x, 3);
+        expect(moved[i].y - before[i].y).toBeCloseTo(moved[0].y - before[0].y, 3);
+      }
+      await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(boxes).toEqual(before);
+    }
     for (const action of ['left', 'center', 'right', 'top', 'middle', 'bottom', 'distribute-x', 'distribute-y']) {
       await panel.locator('[data-preview-align=' + action + ']').click();
       await expect.poll(async () => {
@@ -1303,7 +1320,7 @@ for (const [section, selector] of [
         }
         const values = current.map(box => box[axis] + (['center', 'middle'].includes(action) ? box[size] / 2 : ['right', 'bottom'].includes(action) ? box[size] : 0));
         return Math.max(...values) - Math.min(...values);
-      }).toBeLessThan(.02);
+      }, { message: action }).toBeLessThan(.02);
       const aligned = await boxes();
       for (let i = 0; i < ids.length; i++) {
         expect(aligned[i].w).toBeCloseTo(before[i].w, 3);

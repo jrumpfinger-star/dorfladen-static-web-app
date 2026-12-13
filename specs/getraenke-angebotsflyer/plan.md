@@ -1196,6 +1196,12 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
 F81: Remote-Wiederherstellung des freigegebenen Designers.
+Mehrfachauswahl beim Ziehstart erhalten und Positionsdelta auf alle
+markierten Elemente anwenden. Maus-Langdruck deaktivieren; Touch/Stift
+und Rechtsklick unveraendert halten. Vorlagenanpassungen nur einmal
+anwenden, damit Vorschau und Ausrichtungsgeometrie uebereinstimmen.
+F84: Seitentext in nativen Renderpfaden nur bei mehrseitigen Sammelflyern
+zeichnen; Druckhinweise und editorseitige Navigation bleiben erhalten.
 Die Wiederherstellung verwendet den gezielten inversen Frontend-/Testdiff
 von `b6271eee`, nicht einen Branch-Reset. Gemeinsame Designer-, Vorschau-
 und Aktionseditorbausteine sowie die dazugehoerigen Bildgroessenvertraege
@@ -1447,6 +1453,10 @@ nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
    Texthelfern statt leere Beschreibungsboxen als Inhalt zu behandeln.
    Tests laden ein Altlayout ueber die Dataverse-Anbindung und messen echte
    Zeichenpositionen, Wiederholbarkeit und unveraenderte Zielgestaltungen.
+   Mockup-Korrektur: mindestens 160 Pixel Bildhoehe im Vierer; das Preisband
+   folgt dem groesseren Bild-/Textrand. Weisses Standard-Preisband mit einem
+   zarten Akzentton zeichnen. Bestehende Tests messen Bildflaeche, Abstand und
+   reale Farb-Pixel; keine neuen Datenfelder oder Aenderungen anderer Ziele.
 8. Lesbarkeitskorrektur F85: Die schmale Aktionskarte verteilt die
    Sekundaeraktionen auf zwei Zweierspalten-Reihen statt Textbuttons zwischen
    zwei feste Iconspalten zu quetschen. Keine Ellipsen; umbruchfaehige Labels,
