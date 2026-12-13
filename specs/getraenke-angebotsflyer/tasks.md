@@ -556,3 +556,14 @@ und Original-/Adapter-Pixelgleichheit bestehen. JavaScript-Syntax und
 ```text
 node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01..02|TC-F6-01|TC-F3-01" --alle-ansichten --workers=2 --reporter=line
 ```
+
+## F85-F87: Telefonkarte, Aktionsdaten, Getraenke-Vierer
+
+| Aufgabe | Voraussetzung | Testfaelle |
+| --- | --- | --- |
+| GF174 Aktionskarte am Telefon in zwei gleich breiten Reihen | F85-Spec/Plan | TC-F85-01 |
+| GF175 Aktionsdaten in Erfassung, Menue, Gestaltung und Ausgabe | F86-Spec/Plan | TC-F86-01..03 |
+| GF176 Getraenke-Vierer: Geometrie und Kachelabgrenzung, API-Flagge | F87-Spec/Plan | TC-F87-01..03 |
+| GF177 Bedienhilfe, vier Ansichten, Regression | GF174-GF176 | alle genannten, TC-F84-01 |
+| GF178 Deutsches Datum in allen Datumsfeldern (`de-datum.js`) | F88-Spec/Plan | TC-F88-01 |
+| GF179 Gebinde "Kiste" ergaenzen | F89-Spec/Plan | TC-F89-01 |

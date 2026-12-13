@@ -407,7 +407,7 @@
           ? field('Anzahl Flaschen / Einheiten', 'units', it.units, 'number', 'min="1" step="1"')
             + field('Liter je Einheit', 'volume_ml', M.litres(it.volume_ml), 'text', 'inputmode="decimal"')
             + '<label class="an-field"><span>Gebindeart</span><select data-prop="packaging"><option value="">Bitte wählen</option>'
-            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) {
+            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) {
               return '<option' + (it.packaging === value ? ' selected' : '') + '>' + value + '</option>';
             }).join('') + '</select></label>'
             + '<label class="an-field"><span>Pfandentscheidung</span><select data-prop="deposit_mode"><option value="">Bitte wählen</option>'
@@ -471,7 +471,7 @@
     var match = /(\d+)\s*[x×]\s*(\d+(?:[,.]\d+)?)\s*(ml|cl|l)?/i.exec(String(value || ''));
     if (!match) return {};
     var factor = /^(?:ml)$/i.test(match[3] || '') ? 1 : /^(?:cl)$/i.test(match[3] || '') ? 10 : 1000;
-    var packaging = /mehrweg/i.test(value) ? 'Mehrweg' : /dose/i.test(value) ? 'Dose' : /einweg/i.test(value) ? 'Einweg' : '';
+    var packaging = /mehrweg/i.test(value) ? 'Mehrweg' : /dose/i.test(value) ? 'Dose' : /einweg/i.test(value) ? 'Einweg' : /kiste/i.test(value) ? 'Kiste' : '';
     return { units: Number(match[1]), volume_ml: Math.round(Number(match[2].replace(',', '.')) * factor), packaging: packaging };
   }
   function readVolume(input) {
@@ -1192,10 +1192,64 @@
     taskFrame.destroy = function () { observer.disconnect(); destroy(); };
     resize();
   }
+  var metaField = '';
+  function metaPeriod() { return M.date(data.valid_from) + ' – ' + M.date(data.valid_to) + (data.kind === 'drinks' ? ' · ' + data.layout.density + ' Kacheln je Seite' : ''); }
+  function metaRefresh(strip) {
+    strip.querySelector('[data-meta-title]').textContent = data.title || 'Ohne Titel';
+    strip.querySelector('[data-meta-period]').textContent = metaPeriod();
+    var phoneName = root.querySelector('.an-phone-title strong'); if (phoneName) phoneName.textContent = data.title;
+    var note = strip.querySelector('[data-meta-note]');
+    note.textContent = !data.title.trim() ? 'Bitte einen Titel eingeben.' : data.valid_from > data.valid_to ? '„Gültig bis“ liegt vor „Gültig von“.' : '';
+    strip.classList.toggle('an-meta-invalid', !!note.textContent);
+  }
+  /* Titel, Zeitraum und Kacheldichte lassen sich in jedem Bereich ändern; die Vorschau folgt sofort. */
+  function metaStrip() {
+    var drinks = data.kind === 'drinks', strip = document.createElement('section');
+    strip.className = 'an-meta-strip'; strip.setAttribute('aria-label', 'Aktionsdaten');
+    strip.innerHTML = '<div class="an-meta-line"><div class="an-meta-text"><strong data-meta-title></strong><small data-meta-period></small></div>'
+      + '<button type="button" data-meta-edit aria-expanded="false">✎ <span>Aktionsdaten ändern</span></button></div>'
+      + '<div class="an-meta-panel" hidden>'
+      + '<label class="an-field an-meta-wide"><span>Titel</span><input data-meta-field="title" maxlength="120" value="' + M.esc(data.title) + '"></label>'
+      + '<label class="an-field"><span>Gültig von</span><input type="date" data-meta-field="valid_from" value="' + data.valid_from + '"></label>'
+      + '<label class="an-field"><span>Gültig bis</span><input type="date" data-meta-field="valid_to" value="' + data.valid_to + '"></label>'
+      + (drinks ? '<label class="an-field an-meta-wide"><span>Kacheln je Sammelflyer-Seite</span><select data-meta-density>'
+        + '<option value="4"' + (data.layout.density === 4 ? ' selected' : '') + '>4 Kacheln (2×2)</option>'
+        + '<option value="6"' + (data.layout.density === 6 ? ' selected' : '') + '>6 Kacheln (2×3)</option></select></label>' : '')
+      + '<p class="an-muted an-meta-note" data-meta-note role="status"></p></div>';
+    metaRefresh(strip);
+    var edit = strip.querySelector('[data-meta-edit]'), panel = strip.querySelector('.an-meta-panel');
+    edit.onclick = function () {
+      var open = panel.hidden; panel.hidden = !open; edit.setAttribute('aria-expanded', String(open));
+      if (open) panel.querySelector('input').focus({ preventScroll: true });
+    };
+    strip.addEventListener('input', function (event) {
+      var key = event.target.dataset.metaField; if (!key) return;
+      if ((key === 'valid_from' || key === 'valid_to') && !event.target.value) return;
+      if (metaField !== key) { checkpoint(); metaField = key; }
+      data[key] = event.target.value; changed(); metaRefresh(strip); preview().catch(M.error);
+    });
+    strip.addEventListener('change', function (event) {
+      metaField = '';
+      var target = event.target;
+      if (target.dataset.metaField && !target.value) { target.value = data[target.dataset.metaField] || ''; return; }
+      if (!target.hasAttribute('data-meta-density')) return;
+      var density = Number(target.value);
+      run(async function () {
+        if (density === data.layout.density) return;
+        if (data.layout.mode === 'free' && !(await M.dialog('Sammelflyer neu anordnen?', 'Alle Artikel und Einzelflyer bleiben erhalten. Die geänderte Kachelanzahl erfordert eine neue Anordnung des Sammelflyers.', 'Neu anordnen'))) {
+          target.value = String(data.layout.density); return;
+        }
+        checkpoint(); data.layout.density = density; M.applyTemplate(data); page = 0; selected = '';
+        changed(); metaRefresh(strip); renderInspector(); await preview();
+      });
+    });
+    return strip;
+  }
   function cmsPreviewTools() {
     root.classList.add('an-cms-preview');
     var title = root.querySelector('.an-head');
     root.querySelector('.an-toolbar').prepend(title);
+    root.querySelector('.an-toolbar').after(metaStrip());
     $('an-state').textContent = M.savedState(data, dirty);
     $('an-save').textContent = cmsSession ? 'Aktion speichern' : 'Gestaltung speichern';
     $('an-reload-saved').hidden = !!cmsSession;
@@ -1708,7 +1762,7 @@
       + (drinks ? '<label class="an-field"><span>Anzahl Flaschen / Einheiten</span><input data-item-field="units" type="number" min="1" step="1" value="' + (item.units || '') + '"></label>'
         + '<label class="an-field"><span>Liter je Einheit</span><input data-item-field="volume" inputmode="decimal" value="' + M.litres(item.volume_ml) + '"></label>'
         + '<label class="an-field"><span>Gebindeart</span><select data-item-field="packaging"><option value="">Bitte wählen</option>'
-        + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) {
+        + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) {
           return '<option value="' + value + '"' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>';
         }).join('') + '</select></label>'
         + '<label class="an-field"><span>Pfandentscheidung</span><select data-item-field="deposit_mode"><option value="">Bitte wählen</option>'

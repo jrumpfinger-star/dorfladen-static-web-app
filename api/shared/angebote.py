@@ -38,7 +38,7 @@ PRICE_SHAPES = ("rect", "round", "ellipse", "rounded", "pill", "circle", "banner
 PRICE_PRESETS = ("", "manual", "classic-red-rect", "green-rounded", "dark-pill", "gold-banner",
                  "blue-circle", "orange-star", "purple-hexagon", "teal-ticket",
                  "rose-diamond", "copper-explosion", "price-image")
-DECORATION_FLAGS = {"show_leaf", "show_bag", "show_texture", "background_gradient", "image_gradient"}
+DECORATION_FLAGS = {"show_leaf", "show_bag", "show_texture", "background_gradient", "image_gradient", "tile_separation"}
 DECORATION_COLORS = {"leaf_color", "footer_color", "vorrat_color", "details_color",
                      "card_border_color", "image_background", "border_color",
                      "background_color2", "image_color2", "header_background", "header_accent",

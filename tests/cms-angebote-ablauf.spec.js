@@ -3476,3 +3476,138 @@ test('TC-F74-02: Markierung der Aktionsbereiche folgt Ausgabe und Gestaltung', a
   expect(state.writes).toHaveLength(writes);
   expect(state.errors).toEqual([]);
 });
+
+test('TC-F85-01: Aktionsbuttons bleiben in der Karte, Texte in ihrem Button', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F85', seededAction('AKT-F85', 'Telefonkarte mit sehr langem Aktionstitel für die Probe', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  const card = page.locator('.an-overview-action').first();
+  await expect(card).toBeVisible();
+  for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844], [768, 1024], [1280, 800]]) {
+    await page.setViewportSize({ width, height });
+    await expect(card).toBeVisible();
+    const geometry = await card.evaluate((node) => {
+      const frame = node.getBoundingClientRect(), box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      return { frame: { x: frame.x, w: frame.width },
+        buttons: [...node.querySelectorAll('.cms-akt-primary>button, .cms-akt-secondary>button, .cms-akt-secondary>.an-action-more>summary')].map((el) => ({
+          ...box(el), label: el.getAttribute('aria-label') || el.textContent.trim(), clipped: el.scrollWidth > el.clientWidth + 1,
+          textOutside: [...el.querySelectorAll('.an-action-label')].some((label) => {
+            const l = label.getBoundingClientRect(), b = el.getBoundingClientRect(); return l.left < b.left - 1 || l.right > b.right + 1;
+          }) })),
+        pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    });
+    const where = width + ': ';
+    expect(geometry.buttons.map((b) => b.label)).toEqual(['Bearbeiten', 'Vorschau/Ausgabe', 'Teilen', 'Waage', 'Aktion löschen', 'Weitere Aktionsfunktionen']);
+    for (const b of geometry.buttons) {
+      expect(b.x, where + b.label).toBeGreaterThanOrEqual(geometry.frame.x - 1);
+      expect(b.x + b.w, where + b.label).toBeLessThanOrEqual(geometry.frame.x + geometry.frame.w + 1);
+      expect(b.h, where + b.label).toBeGreaterThanOrEqual(32);
+      expect(b.clipped, where + b.label + ' gekürzt statt überlaufend').toBe(false);
+      expect(b.textOutside, where + b.label).toBe(false);
+    }
+    expect(geometry.pageOverflow, where + 'Seite verschiebt sich').toBe(false);
+    if (geometry.frame.w <= 560) {
+      const [edit, preview, share, scale, remove, more] = geometry.buttons;
+      expect(Math.abs(edit.y - preview.y), where + 'erste Reihe').toBeLessThanOrEqual(1);
+      expect(new Set([share, scale, remove, more].map((b) => Math.round(b.y))).size, where + 'zweite Reihe').toBe(1);
+      expect(share.y).toBeGreaterThan(edit.y + edit.h - 1);
+      expect(Math.abs(edit.w - preview.w), where + 'gleich breit').toBeLessThanOrEqual(1);
+      expect(remove.w, where + 'Löschen').toBeGreaterThanOrEqual(44); expect(more.w, where + 'Mehr').toBeGreaterThanOrEqual(44);
+      if (width < 600) for (const b of geometry.buttons) expect(b.h, where + b.label).toBeGreaterThanOrEqual(44);
+    }
+  }
+  expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
+});
+
+test('TC-F86-01: Menü „Aktionsdaten ändern“ öffnet die Erfassung mit sichtbaren Aktionsdaten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F86', seededAction('AKT-F86', 'Alte Aktion', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  const card = page.locator('.an-overview-action').first();
+  await card.locator('.an-action-more>summary').click();
+  await card.getByRole('button', { name: 'Aktionsdaten ändern', exact: true }).click();
+  const dlg = page.locator('.an-cms-capture');
+  await expect(dlg.locator('[data-meta=title]')).toBeVisible();
+  await expect(dlg.locator('[data-meta=title]')).toHaveValue('Alte Aktion');
+  await dlg.locator('[data-meta=title]').fill('Neue Aktion');
+  await dlg.locator('[data-meta=valid_to]').fill('2026-11-22');
+  await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.an-cms-workspace')).toBeVisible();
+  expect(state.writes.at(-1)).toMatchObject({ title: 'Neue Aktion', valid_to: '2026-11-22' });
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F86-02/03: Aktionsdaten in Gestaltung und Ausgabe ändern die Vorschau, sind rückgängig und speicherbar', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F86B', seededAction('AKT-F86B', 'Erster Titel', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  await page.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.fillText; window.__texts = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { window.__texts.push(String(text)); return original.call(this, text, ...rest); };
+  });
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  const root = page.locator('#an-root'), strip = root.locator('.an-meta-strip');
+  await expect(strip).toBeVisible();
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Erster Titel');
+  await expect(strip.locator('[data-meta-period]')).toContainText('16.11.2026 – 21.11.2026');
+  const panel = strip.locator('.an-meta-panel');
+  await expect(panel).toBeHidden();
+  const edit = strip.locator('[data-meta-edit]');
+  await edit.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => { window.__texts.length = 0; });
+  await strip.locator('[data-meta-field=title]').fill('Zweiter Titel');
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Zweiter Titel');
+  await expect.poll(() => page.evaluate(() => window.__texts.some((text) => text.includes('Zweiter Titel')))).toBe(true);
+  await strip.locator('[data-meta-field=valid_to]').fill('2026-11-10');
+  await expect(strip.locator('[data-meta-note]')).toContainText('liegt vor');
+  await strip.locator('[data-meta-field=valid_to]').fill('2026-11-25');
+  await expect(strip.locator('[data-meta-note]')).toHaveText('');
+  await selectArea(root, 'output');
+  await expect(strip).toBeVisible();
+  if (!(await panel.isVisible())) await edit.click();
+  await expect(panel).toBeVisible();
+  await strip.locator('[data-meta-field=title]').fill('Dritter Titel');
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Dritter Titel');
+  await expect(strip.locator('[data-meta-period]')).toContainText('25.11.2026');
+  const density = strip.locator('[data-meta-density]');
+  await expect(density).toBeVisible();
+  await density.selectOption('6');
+  await expect(strip.locator('[data-meta-period]')).toContainText('6 Kacheln je Seite');
+  await selectArea(root, 'design');
+  await saveButton(page).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.writes[0]).toMatchObject({ title: 'Dritter Titel', valid_to: '2026-11-25' });
+  expect(state.writes[0].layout.density).toBe(6);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F88-01: Datumsfelder zeigen überall das deutsche Datum, der Wert bleibt ISO', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const dlg = await create(page, 'drinks');
+  const from = dlg.locator('[data-meta=valid_from]'), shown = dlg.locator('[data-meta=valid_from] + .de-datum-anzeige');
+  await expect(shown).toBeVisible();
+  await expect(shown).toHaveText(/^\d{2}\.\d{2}\.\d{4}$/);
+  await from.fill('2026-12-05');
+  await expect(from).toHaveValue('2026-12-05');
+  await expect(shown).toHaveText('05.12.2026');
+  await from.evaluate((input) => { input.value = '2026-12-24'; });
+  await expect(shown).toHaveText('24.12.2026');
+  await from.evaluate((input) => { input.value = ''; });
+  await expect(shown).toHaveText('TT.MM.JJJJ');
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const dlg = await create(page, 'drinks'), row = dlg.locator('.cms-ang-row').first();
+  await fillDrink(row, 1);
+  await focusRow(row);
+  await row.locator('[data-f=packaging]').selectOption('Kiste');
+  await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.an-cms-workspace')).toBeVisible();
+  expect(state.writes.at(-1).items[0].packaging).toBe('Kiste');
+  expect(state.errors).toEqual([]);
+});

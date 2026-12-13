@@ -149,6 +149,77 @@ test('TC-F84-03: Pflichttext passt mit lesbarem Kontrast in das skalierte PNG', 
   expect(result.pngEqual).toBe(true);
 });
 
+const rectsOverlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test('TC-F87-01: vier Getränkekacheln nutzen die Viertelseite ohne Lücke zwischen Text und Preis', async ({ page }) => {
+  await setup(page);
+  const tiles = await page.evaluate(() => {
+    const M = window.AngeboteModel, data = M.blank('drinks');
+    data.layout.template = 'land'; data.layout.density = 4;
+    data.items = [0, 1, 2, 3].map(n => Object.assign(M.item(), { name: 'Getränk ' + n, description: 'Regional',
+      price_cents: 1699, old_price_cents: 2099, units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 }));
+    M.applyTemplate(data);
+    const elements = data.layout.pages[0].elements;
+    return data.items.map(item => {
+      const own = elements.filter(e => e.item_id === item.id), rect = ({ x, y, w, h }) => ({ x, y, w, h });
+      const byType = {};
+      own.filter(e => e.type !== 'shape' && e.type !== 'discount').forEach(e => { byType[e.type] = rect(e); });
+      return { card: rect(own.find(e => e.type === 'shape')), parts: byType,
+        bars: own.filter(e => e.type === 'shape' && e.h === 6).length };
+    });
+  });
+  expect(tiles).toHaveLength(4);
+  for (const tile of tiles) {
+    expect(tile.bars).toBe(1);
+    const { name, pack, description, price } = tile.parts;
+    const lastText = Math.max(...[name, pack, description].map(box => box.y + box.h));
+    expect(price.y - lastText, 'Preis rückt an die Beschreibung').toBeLessThanOrEqual(40);
+    const parts = Object.entries(tile.parts);
+    expect(parts.map(([type]) => type).sort()).toEqual(['base', 'deposit', 'description', 'image', 'name', 'old_price', 'pack', 'price']);
+    for (const [type, box] of parts) {
+      expect(box.x, type).toBeGreaterThanOrEqual(tile.card.x);
+      expect(box.y, type).toBeGreaterThanOrEqual(tile.card.y);
+      expect(box.x + box.w, type).toBeLessThanOrEqual(tile.card.x + tile.card.w);
+      expect(box.y + box.h, type).toBeLessThanOrEqual(tile.card.y + tile.card.h);
+    }
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+      expect(rectsOverlap(parts[i][1], parts[j][1]), parts[i][0] + ' überlappt ' + parts[j][0]).toBe(false);
+    }
+  }
+});
+
+test('TC-F87-02/03: Kachelabgrenzung nur im Sammelflyer, A4-Seite bleibt vier Kacheln groß', async ({ page }) => {
+  await setup(page);
+  const result = await page.evaluate(async () => {
+    const M = window.AngeboteModel;
+    function build(separation) {
+      const data = M.blank('drinks'); data.layout.template = 'land'; data.layout.density = 4;
+      data.items = Array.from({ length: 5 }, (_, n) => Object.assign(M.item(), { name: 'Getränk ' + n, price_cents: 1699,
+        units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 }));
+      data.layout.decoration = { tile_separation: separation };
+      M.applyTemplate(data); return data;
+    }
+    const shade = (canvas, x, y) => { const p = canvas.getContext('2d').getImageData(x, y, 1, 1).data; return p[0] + p[1] + p[2]; };
+    const out = {};
+    for (const separation of [true, false]) {
+      const data = build(separation), { canvas } = await M.render(data, 0, 1);
+      const card = data.layout.pages[0].elements.find(e => e.type === 'shape' && e.item_id === data.items[0].id);
+      out['sheet' + separation] = { below: shade(canvas, card.x + 175, card.y + card.h + 4), far: shade(canvas, 20, card.y + card.h + 4),
+        width: canvas.width, height: canvas.height, pages: data.layout.pages.length };
+      const single = await M.renderTarget(data, 'single', data.items[0].id, 1);
+      const singleCard = data.layout.targets.single[0].elements.find(e => e.type === 'shape' && e.item_id === data.items[0].id);
+      out['single' + separation] = { beside: shade(single.canvas, singleCard.x + singleCard.w + 4, singleCard.y + 500),
+        far: shade(single.canvas, 10, singleCard.y + 500) };
+    }
+    return out;
+  });
+  expect(result.sheettrue.far - result.sheettrue.below, 'Schatten unter der Kachel').toBeGreaterThan(12);
+  expect(result.sheetfalse.far - result.sheetfalse.below, 'ohne Abgrenzung kein Schatten').toBeLessThan(4);
+  expect(result.singletrue.beside).toBe(result.singletrue.far);
+  expect(result.sheettrue).toMatchObject({ width: 794, height: 1123, pages: 2 });
+  expect(Math.abs(result.sheettrue.width / result.sheettrue.height - 210 / 297)).toBeLessThan(.005);
+});
+
 function jpegSize(buf) {
   for (let i = 2; i < buf.length;) {
     if (buf[i] !== 255) { i++; continue; }

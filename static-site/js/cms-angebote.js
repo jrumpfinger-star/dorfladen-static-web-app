@@ -70,8 +70,10 @@ window.CMSAngebote = (function () {
           var more = document.createElement('details'); more.className = 'an-action-more';
           var moreLabel = document.createElement('summary'); moreLabel.innerHTML = window.CMSAngeboteForm.icon('ellipsis');
           moreLabel.setAttribute('aria-label', 'Weitere Aktionsfunktionen'); moreLabel.title = 'Weitere Aktionsfunktionen';
+          var metaAction = document.createElement('button'); metaAction.type = 'button';
+          metaAction.textContent = 'Aktionsdaten ändern'; metaAction.dataset.metaAction = action.id;
           var menu = document.createElement('div'); more.append(moreLabel, menu);
-          menu.prepend(duplicate); buttons.querySelector('.cms-akt-secondary').appendChild(more);
+          menu.prepend(metaAction, duplicate); buttons.querySelector('.cms-akt-secondary').appendChild(more);
           card.classList.add('an-overview-action');
           return card.outerHTML;
         }).join('') + (selected.length ? '' : '<p>Keine Aktionen in diesem Zeitraum.</p>') + '</div>';
@@ -94,10 +96,11 @@ window.CMSAngebote = (function () {
         if (b.dataset.week) { filter = b.dataset.week; render(); return; }
         if (b.dataset.createKind) { capture(null, b.dataset.createKind).catch(M.error); return; }
         if (b.hasAttribute('data-create')) { choose().catch(M.error); return; }
-        var id = b.dataset.edit || b.dataset.previewAction || b.dataset.shareAction || b.dataset.scaleAction || b.dataset.deleteAction || b.dataset.duplicateAction;
+        var id = b.dataset.edit || b.dataset.previewAction || b.dataset.shareAction || b.dataset.scaleAction || b.dataset.deleteAction || b.dataset.duplicateAction || b.dataset.metaAction;
         var action = list.find(function (item) { return item.id === id; });
         if (!action) return;
         if (b.dataset.duplicateAction) capture(null, action.data.kind, M.duplicateAction(action.data)).catch(M.error);
+        else if (b.dataset.metaAction) capture(action, undefined, undefined, true).catch(M.error);
         else if (b.dataset.edit) capture(action).catch(M.error);
         else if (b.dataset.deleteAction) {
           (async function () {
@@ -131,7 +134,7 @@ window.CMSAngebote = (function () {
       dlg.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
       document.body.appendChild(dlg); dlg.showModal();
     }
-    async function capture(action, kind, initial) {
+    async function capture(action, kind, initial, openMeta) {
       var draft = initial || (action ? M.clone(action.data) : M.blank(kind));
       var isNew = !action, drinks = draft.kind === 'drinks', changedRows = false;
       if (action && action.needs_weekly_template) await M.adoptWeekly(draft);
@@ -208,13 +211,18 @@ window.CMSAngebote = (function () {
       });
       var metaToggle = document.createElement('button'); metaToggle.type = 'button'; metaToggle.dataset.metaToggle = '';
       metaToggle.innerHTML = window.CMSAngeboteForm.icon('calendar-days'); metaToggle.setAttribute('aria-label', 'Aktionsdaten ein- oder ausblenden');
-      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(isNew));
+      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(isNew || !!openMeta));
       closeButton.innerHTML = window.CMSAngeboteForm.icon('x'); closeButton.title = 'Zur Angebotsübersicht';
       closeButton.setAttribute('aria-label', 'Zur Angebotsübersicht');
       var headerTools = document.createElement('div'); headerTools.className = 'an-capture-header-tools';
       headerTools.append(metaToggle, closeButton); top.appendChild(headerTools);
       var mobileList = document.createElement('div'); mobileList.className = 'an-capture-mobile-list';
       host.before(mobileList);
+      var metaBar = document.createElement('div'); metaBar.className = 'an-meta-bar';
+      metaBar.innerHTML = '<div class="an-meta-text"><strong data-meta-bar-title></strong><small data-meta-bar-period></small></div>'
+        + '<button type="button" data-meta-bar-edit aria-expanded="false">✎ <span>Aktionsdaten ändern</span></button>';
+      dlg.querySelector('.an-capture-meta').before(metaBar);
+      metaBar.querySelector('button').onclick = function () { metaToggle.click(); };
       var stepper = document.createElement('div'); stepper.className = 'an-capture-stepper';
       stepper.innerHTML = '<button type="button" data-capture-back aria-label="Zur Artikelliste">← Liste</button><span data-capture-count></span>'
         + '<button type="button" data-capture-prev aria-label="Vorheriger Artikel">←</button><button type="button" data-capture-next aria-label="Nächster Artikel">→</button>';
@@ -307,6 +315,10 @@ window.CMSAngebote = (function () {
         dlg.classList.toggle('an-capture-phone', narrow);
         dlg.classList.toggle('an-capture-detail', narrow && !!selectedRow);
         dlg.classList.toggle('an-meta-open', metaToggle.getAttribute('aria-expanded') === 'true');
+        var metaTitle = dlg.querySelector('[data-meta="title"]').value.trim(), metaFrom = dlg.querySelector('[data-meta="valid_from"]').value, metaTo = dlg.querySelector('[data-meta="valid_to"]').value;
+        metaBar.querySelector('[data-meta-bar-title]').textContent = metaTitle || 'Ohne Titel';
+        metaBar.querySelector('[data-meta-bar-period]').textContent = metaFrom && metaTo ? M.date(metaFrom) + ' – ' + M.date(metaTo) : 'Zeitraum wählen';
+        metaBar.querySelector('button').setAttribute('aria-expanded', metaToggle.getAttribute('aria-expanded'));
         mobileList.hidden = !narrow || !!selectedRow; stepper.hidden = !narrow || !selectedRow;
         rows.forEach(function (row) { row.hidden = narrow && row !== selectedRow; });
         if (selectedRow) {
@@ -446,7 +458,7 @@ window.CMSAngebote = (function () {
           extra.insertAdjacentHTML('beforeend', field('units', 'Anzahl', item.units, 'type="number" min="1" step="1"')
             + field('volume_ml', 'Liter je Einheit', M.litres(item.volume_ml), 'inputmode="decimal"')
             + '<label class="an-field"><span>Gebinde</span><select data-f="packaging"><option value="">Bitte wählen</option>'
-            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) { return '<option' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>'; }).join('')
+            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) { return '<option' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>'; }).join('')
             + '</select></label><label class="an-field"><span>Pfand</span><select data-f="deposit_mode"><option value="">Bitte wählen</option>'
             + '<option value="yes"' + (!item.deposit_free && item.deposit_cents > 0 ? ' selected' : '') + '>Mit Pfand</option>'
             + '<option value="no"' + (item.deposit_free ? ' selected' : '') + '>Pfandfrei</option></select></label>'

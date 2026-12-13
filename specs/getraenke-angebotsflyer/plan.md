@@ -1404,3 +1404,23 @@ nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
    PNG-Pixel/Abmessungen pruefen; Farbkontrast und vollstaendige Textbox.
 4. Bedienhilfe aktualisieren; vier Ansichten und direkt betroffene
    Renderer-/Originalgleichheitsregression ausfuehren.
+
+## F85-F87: Telefonkarte, Aktionsdaten, Getraenke-Vierer
+
+1. `angebote.css`/`cms-angebote-form.js`: Container-Query bis 560 px mit
+   Zwei-Reihen-Raster; "/Ausgabe" nur auf breiten Karten sichtbar.
+2. `cms-angebote.js`: Menuepunkt "Aktionsdaten aendern" und Erfassung mit
+   offenen Aktionsdaten; Zeile mit Titel/Zeitraum am Telefon.
+3. `angebote-editor.js`: Leiste `metaStrip()` unter der Werkzeugzeile mit
+   Titel, Zeitraum, Kacheldichte; nutzt Checkpoint/Undo und `changed()`;
+   funktioniert auch im Ausgabebereich, in dem `edit()` gesperrt ist.
+4. `angebote-modell.js`: Geometrie `roomy` fuer Getraenke/4 Kacheln im
+   klassischen Stil; Dekorationsflagge `tile_separation` (Standard fuer
+   Getraenke in `applyTemplate`), Kopfbalken-Shape je Kachel und Schatten/
+   Rahmen nur beim Sammelflyer. `api/shared/angebote.py` erlaubt die Flagge.
+5. Tests in `angebote-flyer.spec.js` und `cms-angebote-ablauf.spec.js`
+   sowie API-Vertrag; vier Ansichten.
+6. F88: `js/de-datum.js` ersetzt die Anzeige aller Datumsfelder durch
+   TT.MM.JJJJ (Wert bleibt ISO; Wertsetter-Hook, MutationObserver) und ist in
+   allen Seiten mit Datumsfeldern eingebunden. F89: "Kiste" in den drei
+   Gebindelisten und in der Stammerkennung.

@@ -547,7 +547,8 @@ class AngeboteTests(unittest.TestCase):
                       "border_color": "#aa2244", "background_gradient": True,
                       "background_color2": "#abcdef", "background_direction": "to right",
                       "background_pct": 35, "price_radius": 9, "price_skew": 12,
-                      "price_scale": 110, "image_width_pct": 60, "image_dx": 8, "price_dy": 2}
+                      "price_scale": 110, "image_width_pct": 60, "image_dx": 8, "price_dy": 2,
+                      "tile_separation": True}
         data = draft()
         data["layout"].update({"decoration": decoration, "price_shape": "ticket",
                                "target_styles": {"card": {"decoration": decoration, "price_shape": "hexagon"}}})
@@ -563,7 +564,7 @@ class AngeboteTests(unittest.TestCase):
         legacy = copy.deepcopy(saved)
         del legacy["presets"]
         self.assertEqual(self.service.save_design(1, legacy)["presets"], saved["presets"])
-        for value in ({"show_leaf": "ja"}, {"leaf_color": "rot"}, {"leaf_size": 51},
+        for value in ({"show_leaf": "ja"}, {"tile_separation": "ja"}, {"leaf_color": "rot"}, {"leaf_size": 51},
                       {"background_direction": "up"}, {"price_scale": 151}, {"unknown": True}, []):
             invalid = draft()
             invalid["layout"]["decoration"] = value

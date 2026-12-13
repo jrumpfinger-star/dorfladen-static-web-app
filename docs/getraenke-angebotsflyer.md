@@ -396,6 +396,20 @@ Download/Druck erhalten; versteckte oder verschobene Fußzeilen können ihn
 nicht entfernen. Unlesbare Fußzeilenfarben werden für diesen Hinweis durch
 eine kontrastreiche Schriftfarbe ersetzt. Sammelflyer behalten ihre Seitenzahl.
 
+**Aktionsdaten** (Titel, Gültig von/bis und bei Getränken die Kacheln je
+Sammelflyer-Seite) lassen sich überall ändern: in der Erfassung (am Telefon über
+die Zeile „Aktionsdaten ändern“), im Menü **⋯** der Aktionskarte und in
+Gestaltung und Ausgabe über die Leiste unter der Werkzeugzeile. Die Vorschau folgt
+sofort, **Rückgängig** funktioniert, gespeichert wird mit **Speichern**.
+Am Telefon stehen die Karten-Aktionen in zwei Reihen: *Bearbeiten | Vorschau* und
+*Teilen | Waage | Löschen | ⋯*.
+
+Im Getränke-Sammelflyer mit **4 Kacheln** füllen Bild, Text und Preisband die
+Viertelseite (A4-Druck unverändert); jede Kachel hat Rahmen, Schatten und einen
+Kopfbalken in der Akzentfarbe. Als Gebinde ist zusätzlich **Kiste** wählbar.
+Alle Datumsfelder zeigen das Datum als **TT.MM.JJJJ**; die Kalenderauswahl
+verwendet weiterhin die Sprache des Browsers.
+
 ### Kompakte Homepage-Angebote
 
 Die Homepage verwendet kompakte HTML-Karten, nicht die vollständigen

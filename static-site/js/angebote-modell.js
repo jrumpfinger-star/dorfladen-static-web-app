@@ -341,6 +341,7 @@ window.AngeboteModel = (function () {
   function templates(data) {
     var l = data.layout, density = l.density, compact = density === 6, pages = [], style = Object.assign({}, templateStyle(l.template), { priceImage: priceImage(l) });
     var decoration = l.decoration || {};
+    var roomy = data.kind === 'drinks' && !compact && !style.magazine && !style.tag && !style.half;
     style.header = decoration.header_background || style.header;
     style.accent = decoration.header_accent || style.accent;
     style.soft = decoration.tag_background || style.soft;
@@ -368,6 +369,9 @@ window.AngeboteModel = (function () {
             Object.assign({}, shared, { font_size: size, hidden: !!style.priceImage && role === 'old_price' }, extra)));
         }
         elements.push(el('shape', x, y, 349, h, { item_id: it.id, fill: it.highlight ? '#f2ead8' : l.card_background, shape: l.template === 'classic' ? 'rect' : 'round' }));
+        if (data.kind === 'drinks' && decoration.tile_separation) {
+          elements.push(el('shape', x + 16, y, 317, 6, { item_id: it.id, fill: l.color, shape: 'rect' }));
+        }
         if (style.tag) {
           var tagTop = compact ? 68 : 84, tagHeight = compact ? 138 : 250;
           bound('name', 16, compact ? 8 : 10, 317, compact ? 36 : 44, Math.min(l.name_size, compact ? 20 : 26), { bold: true });
@@ -411,21 +415,26 @@ window.AngeboteModel = (function () {
           bound('image', 14, 12, 321, imageHeight, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
           bound('name', 16, imageHeight + 20, 317, compact ? 40 : 60, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
           if (data.kind === 'drinks') bound('pack', 16, compact ? 151 : 260, 317, compact ? 22 : 24, Math.min(l.details_size, 18));
+        } else if (roomy) {
+          bound('image', 14, 14, 150, 210, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
+          bound('name', 176, 18, 157, 100, Math.min(l.name_size, 26), { bold: true });
+          bound('pack', 176, 128, 157, 55, Math.min(l.details_size, 18));
+          bound('description', 176, 188, 157, 36, Math.min(l.details_size, 14));
         } else {
           bound('image', 14, 14, 122, compact ? 110 : 160, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
           bound('name', 148, 18, 185, compact ? 75 : 100, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
           if (data.kind === 'drinks') bound('pack', 148, compact ? 98 : 130, 185, compact ? 40 : 55, Math.min(l.details_size, 18));
           if (!compact) bound('description', 16, 200, 317, 50, l.details_size);
         }
-        var priceY = style.magazine ? (compact ? 180 : 290) : compact ? 149 : 260;
+        var priceY = style.magazine ? (compact ? 180 : 290) : compact ? 149 : roomy ? 243 : 260;
         var priceHeight = style.magazine ? (compact ? 38 : 45) : compact ? 55 : 70;
         elements.push(el('shape', x + 12, y + priceY - 5, 325, style.magazine ? priceHeight + 10 : compact ? 64 : 78,
           { item_id: it.id, fill: l.price_background, shape: l.price_shape }));
         bound('price', 24, priceY, 205, priceHeight, Math.min(l.price_size, style.magazine ? 36 : compact ? 46 : 70), { bold: true, fill: priceColor(l) });
         bound('old_price', 236, priceY + 9, 96, style.magazine ? 30 : 42, 18, { fill: priceColor(l) });
         if (data.kind === 'drinks') {
-          bound('deposit', 18, compact ? (style.magazine ? 224 : 212) : 354, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
-          bound('base', 18, compact ? (style.magazine ? 244 : 237) : 380, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
+          bound('deposit', 18, compact ? (style.magazine ? 224 : 212) : roomy ? 330 : 354, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
+          bound('base', 18, compact ? (style.magazine ? 244 : 237) : roomy ? 358 : 380, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
         }
         bound('discount', 14, 12, 80, 60, 16, { bold: true, align: 'center', fill: '#ffffff' });
       });
@@ -812,6 +821,9 @@ window.AngeboteModel = (function () {
   }
   function applyTemplate(data) {
     if (data.layout.cms) { data.layout.density = 6; syncWeeklyOverrides(data); }
+    if (data.kind === 'drinks' && !(data.layout.decoration && data.layout.decoration.tile_separation != null)) {
+      data.layout.decoration = Object.assign({}, data.layout.decoration, { tile_separation: true });
+    }
     data.layout.pages = templates(data); data.layout.mode = 'template'; ensureTargets(data);
     data.layout.pages.forEach(function (page) { adjustElements(data, 'sheet', page.elements, W, H); });
   }
@@ -1257,12 +1269,17 @@ window.AngeboteModel = (function () {
         } else if (element.shape === 'ellipse') ctx.ellipse(element.w / 2, element.h / 2, element.w / 2, element.h / 2, 0, 0, 2 * Math.PI);
         else if (element.shape === 'round') ctx.roundRect(0, 0, element.w, element.h, Math.min(16, element.w / 2, element.h / 2));
         else ctx.rect(0, 0, element.w, element.h);
-        ctx.fill();
+        var card = element.item_id && elements.find(function (entry) { return entry.item_id === element.item_id && entry.type === 'shape'; }) === element;
+        var separated = card && !style && decoration.tile_separation;
+        if (separated) {
+          ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 14 * factor; ctx.shadowOffsetY = 4 * factor;
+          ctx.fill(); ctx.restore();
+          ctx.save(); ctx.strokeStyle = 'rgba(90,70,30,.35)'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+        } else ctx.fill();
         if (typeof element.fill === 'string') shapes.push({ x: element.x, y: element.y, w: element.w, h: element.h, fill: element.fill });
         if (priceBackground) {
           ctx.save(); ctx.strokeStyle = decoration.price_bar_border || layout.price_outline_color; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
         }
-        var card = element.item_id && elements.find(function (entry) { return entry.item_id === element.item_id && entry.type === 'shape'; }) === element;
         if (card) {
           if (decoration.card_border_width) {
             ctx.save(); ctx.strokeStyle = decoration.divider_color || decoration.card_border_color || decorationDefaults.card_border_color;

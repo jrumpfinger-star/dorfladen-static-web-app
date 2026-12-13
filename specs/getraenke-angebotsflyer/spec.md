@@ -2598,3 +2598,78 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
   Angebotskarte behalten beide Hinweise; Original und Adapter bleiben gleich.
 - TC-F84-03: Textbreite, Zeichenhoehe und Kontrast passen auch im kleinen
   Format, bei unlesbaren Wunschfarben, Skalierung und PNG-Export.
+
+## F85: Aktionskarte am Telefon
+
+Auf schmalen Karten (Containerbreite bis 560 px) stehen die Aktionen in zwei
+Reihen mit gleich breiten Spalten: "Bearbeiten | Vorschau" sowie
+"Teilen | Waage | Loeschen | Mehr". Kein Button, Text oder Symbol ragt ueber
+Button oder Karte hinaus; Texte werden notfalls gekuerzt. Touchziele bleiben
+mindestens 44 px hoch. Der volle Name "Vorschau/Ausgabe" bleibt als
+zugaenglicher Name erhalten und steht auf breiten Karten sichtbar.
+
+- TC-F85-01: In den vier Standard-Ansichten liegen alle Aktionsbuttons
+  vollstaendig innerhalb der Karte, Texte innerhalb ihres Buttons, Zielhoehe
+  mindestens 44 px, keine horizontale Seitenverschiebung.
+
+## F86: Aktionsdaten in jedem Bereich aenderbar
+
+Titel, Gueltig von/bis und (bei Getraenken) Kacheln je Sammelflyer-Seite sind in
+jedem Bereich aenderbar: in der Erfassung (am Telefon mit sichtbarer Zeile
+"Aktionsdaten aendern"), im Karten-Menue der Uebersicht und in Gestaltung und
+Ausgabe ueber eine Leiste mit Titel/Zeitraum und dem Knopf "Aktionsdaten
+aendern". Die Aenderung erscheint sofort in der Vorschau, ist rueckgaengig zu
+machen und wird mit "Speichern" uebernommen. Keine Abdunklung, kein Modal;
+eine geaenderte Kachelanzahl bei freier Anordnung verlangt die bekannte
+Rueckfrage. Ungueltige Angaben (leerer Titel, Ende vor Beginn) werden in der
+Leiste benannt und beim Speichern verhindert.
+
+- TC-F86-01: Karten-Menue "Aktionsdaten aendern" oeffnet die Erfassung mit
+  sichtbaren Aktionsdaten; Aenderung und Speichern gelangen ins Backend.
+- TC-F86-02: In Gestaltung und Ausgabe aendern Titel und Zeitraum die
+  Vorschau (Zeichenaufrufe) sofort; Rueckgaengig stellt sie wieder her; das
+  Speichern liefert die neuen Werte in die Erfassung zurueck.
+- TC-F86-03: Kachelanzahl wechselt zwischen 4 und 6 mit neuer Seitenzahl;
+  die Leiste benennt ungueltige Angaben; bei freier Anordnung erscheint die
+  Rueckfrage.
+
+## F87: Getraenke-Sammelflyer mit vier Kacheln
+
+Im klassischen Kachelstil (Landladen, Klassisch) bleiben vier Kacheln eine
+volle A4-Seite (794x1123 logische Pixel, Druck wie bisher), die Kachel nutzt
+den Platz aber geschlossen: groesseres Bild links, Name, Gebinde und
+Beschreibung rechts, das Preisband direkt darunter, dann Pfand und Literpreis.
+Es entsteht keine grosse Luecke zwischen Beschreibung und Preis.
+Alle Getraenke-Sammelflyer erhalten zusaetzlich eine deutliche Kachelabgrenzung:
+Rahmen, weicher Schatten und ein Kopfbalken in der Akzentfarbe. Die Flagge
+`tile_separation` in der Dekoration steuert das (Standard an fuer Getraenke,
+nur Sammelflyer, nicht Einzelflyer/Karte/Waage). Magazin-, Tag- und
+Halbformat sowie Wochenangebote und die 6er-Seite behalten ihre Geometrie.
+
+- TC-F87-01: Bei 4 Kacheln liegt der Preis hoechstens 40 logische Pixel
+  unter dem letzten Text von Name/Gebinde/Beschreibung; alle Elemente liegen
+  innerhalb von Kachel und Seite, nichts ueberlappt.
+- TC-F87-02: Abgrenzung wird gezeichnet (Schatten und Rahmenpixel an der
+  Kachelkante, Kopfbalken) und nur im Sammelflyer; Einzelflyer unveraendert.
+- TC-F87-03: Der A4-Druck (PDF) des 4er-Sammelflyers bleibt eine Seite pro
+  vier Kacheln im A4-Format.
+
+## F88: Deutsches Datum in allen Datumsfeldern
+
+Alle Datumsfelder (`input[type=date]`) in CMS, Kiosk, Angebote, Inventur,
+Mittagstisch-Verwaltung und Warenfreigabe zeigen das Datum als TT.MM.JJJJ,
+unabhaengig von der Browsersprache; ein leeres Feld zeigt "TT.MM.JJJJ".
+Der Feldwert bleibt ISO (JJJJ-MM-TT), damit Speichern, Pruefungen und Tests
+unveraendert arbeiten. Die Anzeige folgt Eingabe, Programmwerten, Leeren und
+nachtraeglich erzeugten Feldern. Ein Klick oeffnet die Datumsauswahl.
+Die Auswahl selbst nutzt die Sprache des Browsers (nicht aenderbar).
+
+- TC-F88-01: Anzeige "05.12.2026" bei Wert 2026-12-05, auch nach
+  Programmwert und beim Leeren; Wert bleibt ISO.
+
+## F89: Gebinde "Kiste"
+
+Die Gebindeliste der Getraenkeartikel (Erfassung und Aktionseditor) enthaelt
+zusaetzlich "Kiste"; ein Stammwert mit "Kiste" wird beim Uebernehmen erkannt.
+
+- TC-F89-01: "Kiste" ist waehlbar und wird gespeichert.
