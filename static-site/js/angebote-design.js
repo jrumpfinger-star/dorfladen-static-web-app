@@ -2403,6 +2403,9 @@ window.AngeboteDesign = (function () {
             toolsHost: root.querySelector('.an-designer-direct'),
             multiSelect: !isScale,
             begin: changes.begin, end: changes.end,
+            selectionMode: function (enabled) {
+              if (enabled && root._objectProperties) root._objectProperties.close(false);
+            },
             select: function (element) {
               var text = ['name', 'description', 'pack', 'deposit', 'base', 'title', 'brand', 'period', 'footer', 'text'].includes(element.type);
               root._designerUi.select(text ? 2 : root.querySelectorAll('[data-designer-tab]').length - 1);

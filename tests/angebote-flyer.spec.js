@@ -606,11 +606,22 @@ async function inlinePrice(root) {
   /* Vier Reiter: das Preisschild öffnet sich über „Preis einstellen“ in der Elementliste. */
   const frame = root.locator('.an-object-inline[data-priced]');
   if (await frame.count() && await frame.isVisible()) return frame;
-  await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
+  await selectPriceProperties(root);
   await expect(frame).toBeVisible();
   const panel = frame.locator('.an-price-panel');
   for (const group of ['old', 'pos']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
   return frame;
+}
+
+async function selectPriceProperties(root) {
+  const list = root.locator('.an-preview-selection').first();
+  await list.evaluate(node => { node.open = true; });
+  const checkbox = list.getByRole('checkbox', { name: /(?:^| )Preis(?: · 1)?$/ }).first();
+  await checkbox.check();
+  const id = await checkbox.getAttribute('data-preview-check');
+  const ids = await list.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+  for (const other of ids.filter(other => other !== id)) await list.locator('[data-preview-check="' + other + '"]').uncheck();
+  await list.locator('[data-preview-properties-for]').click();
 }
 
 async function workspaceView(root, mode) {
@@ -2899,7 +2910,7 @@ test('TC-F60-01: Objekteigenschaften restaurieren Feldbesitz und direkte Bildreg
       hidden: control.closest('label')?.hidden })).sort((a, b) => a.id.localeCompare(b.id)));
   const before = await snapshot();
   for (const close of ['Schließen', 'Escape']) {
-    await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
+    await selectPriceProperties(root);
     const frame = root.locator('.an-object-inline[data-priced]');
     await expect(frame).toBeVisible();
     await expect(frame.locator('input,select').first()).toBeVisible();

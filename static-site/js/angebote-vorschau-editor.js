@@ -71,16 +71,26 @@ window.AngeboteVorschauEditor = (function () {
     var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
       ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
       ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
-    panel.innerHTML = '<summary>Auswählen und ausrichten</summary><div data-preview-selection-list></div>'
+    panel.innerHTML = '<summary>Auswählen und ausrichten</summary>'
+      + '<div class="an-selection-toolbar"><strong data-preview-selection-count>0 ausgewählt</strong>'
+      + (options.toggleMulti ? '<button type="button" data-preview-multi aria-pressed="false">Mehrfachauswahl</button>' : '')
+      + (options.properties ? '<button type="button" data-preview-properties-for="" disabled>Eigenschaften</button>' : '') + '</div>'
       + '<div class="an-element-actions">' + actions.map(function (action) {
         return '<button type="button" data-preview-align="' + action[0] + '">' + action[1] + '</button>';
-      }).join('') + '</div>';
+      }).join('') + '</div>'
+      + '<p class="an-selection-hint">Shift + Klick: mehrere Elemente wählen · markierte Elemente gemeinsam ziehen</p>'
+      + '<div data-preview-selection-list></div>';
     var list = panel.querySelector('[data-preview-selection-list]');
     panel.onchange = function (event) {
       if (event.target.hasAttribute('data-preview-check')) options.choose(event.target.dataset.previewCheck, event.target.checked);
     };
     panel.onclick = function (event) {
       var button = event.target.closest('[data-preview-align]'); if (button) options.align(button.dataset.previewAlign);
+      var toggle = event.target.closest('[data-preview-multi]');
+      if (toggle) {
+        var enabled = toggle.getAttribute('aria-pressed') !== 'true';
+        toggle.setAttribute('aria-pressed', String(enabled)); options.toggleMulti(enabled);
+      }
       var properties = event.target.closest('[data-preview-properties-for]');
       if (properties && options.properties) options.properties(properties.dataset.previewPropertiesFor);
     };
@@ -95,16 +105,19 @@ window.AngeboteVorschauEditor = (function () {
           var input = document.createElement('input'); input.type = 'checkbox'; input.dataset.previewCheck = entry.id;
           label.appendChild(input); label.appendChild(document.createTextNode(entry.label));
           row.appendChild(label);
-          if (options.properties) {
-            var button = document.createElement('button'); button.type = 'button'; button.dataset.previewPropertiesFor = entry.id;
-            button.textContent = 'Eigenschaften'; button.setAttribute('aria-label', entry.label + ' einstellen');
-            row.appendChild(button);
-          }
         }
         row.querySelector('input').checked = selectedIds.has(entry.id);
         list.appendChild(row); existing.delete(entry.id);
       });
       existing.forEach(function (label) { label.remove(); });
+      panel.querySelector('[data-preview-selection-count]').textContent = selectedIds.size + ' ausgewählt';
+      var properties = panel.querySelector('[data-preview-properties-for]');
+      if (properties) {
+        var selected = entries.find(function (entry) { return selectedIds.has(entry.id); });
+        properties.disabled = selectedIds.size !== 1;
+        properties.dataset.previewPropertiesFor = selectedIds.size === 1 && selected ? selected.id : '';
+        properties.setAttribute('aria-label', selectedIds.size === 1 && selected ? selected.label + ' einstellen' : 'Eigenschaften');
+      }
       panel.querySelectorAll('[data-preview-align]').forEach(function (button) {
         button.disabled = selectedIds.size < (button.dataset.previewAlign.indexOf('distribute-') === 0 ? 3 : 2);
       });
@@ -255,7 +268,7 @@ window.AngeboteVorschauEditor = (function () {
           : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
       };
     }
-    var selectedIds = new Set(), selectionPanel = null;
+    var selectedIds = new Set(), selectionPanel = null, multiMode = false;
     /* Overlay-Aufbau im Pointer-Klick-Pfad aufs nächste Bild verschieben: synchron würde
        layer.replaceChildren() den Button unterm Zeiger zwischen pointerdown und mousedown
        entfernen, der Browser retargetet dann mousedown auf die Ebene und der click-Event
@@ -274,6 +287,11 @@ window.AngeboteVorschauEditor = (function () {
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
           overlay();
         }, align: align,
+        toggleMulti: options.multiSelect ? function (enabled) {
+          multiMode = enabled;
+          if (options.selectionMode) options.selectionMode(enabled);
+          overlaySoon();
+        } : null,
         properties: objectNavigation && options.properties ? function (id) {
           choose(id, false); overlay();
           var entry = current();
@@ -310,6 +328,7 @@ window.AngeboteVorschauEditor = (function () {
        oder „⋯" in der Zoomleiste. */
     function current() { return entries.find(function (entry) { return entry.id === chosen; }); }
     function overlay() {
+      layer.classList.toggle('an-multi-select', multiMode);
       layer.replaceChildren();
       entries.forEach(function (entry) {
         var button = document.createElement('button'); button.type = 'button'; button.dataset.previewSelect = entry.id;
@@ -509,8 +528,7 @@ window.AngeboteVorschauEditor = (function () {
       change({ dx: delta[0] * (event.shiftKey ? 10 : 1), dy: delta[1] * (event.shiftKey ? 10 : 1) });
       if (options.end) options.end();
     };
-    /* Touch: Antippen wählt (stage.onclick), Ziehen am Element scrollt die Vorschau. Verschieben,
-       Größe und Drehen starten nur an den Griffen – so ändert reines Berühren nie etwas. */
+    /* Ohne Mehrfachauswahlmodus scrollt Touch am Element; Bearbeitung startet nur an Griffen. */
     stage.onclick = function (event) {
       if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
       if (stage._pointerDone) { stage._pointerDone = false; return; }
@@ -518,17 +536,17 @@ window.AngeboteVorschauEditor = (function () {
       if (hit) activate(hit.dataset.previewSelect, event);
     };
     function activate(id, event) {
-      var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
+      var zusammengesetzt = multiMode || event.ctrlKey || event.metaKey || event.shiftKey;
       var bewegt = stage._dragMoved;
       var neu = id !== chosen || options.multiSelect && !selectedIds.has(id);
       /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
-      if (neu || zusammengesetzt) { choose(id, zusammengesetzt); overlaySoon(); }
+      if (neu || zusammengesetzt && !bewegt) { choose(id, zusammengesetzt); overlaySoon(); }
       else if (!bewegt && selectedIds.size > 1) { choose(id, false); overlaySoon(); }
       stage._dragMoved = false;
       var entry = current(); if (entry && options.select) options.select(entry);
       /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
          nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
-      if (!zusammengesetzt && !bewegt && entry && options.properties) options.properties(entry);
+      if (!zusammengesetzt && !bewegt && selectedIds.size === 1 && entry && options.properties) options.properties(entry);
     }
     stage.addEventListener('pointerup', function (event) {
       var id = stage._downSelect; stage._downSelect = null;
@@ -545,7 +563,7 @@ window.AngeboteVorschauEditor = (function () {
     });
     var langdruck = null, langdruckStart = null;
     stage.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0 || !menue || event.pointerType === 'mouse') return;
+      if (event.button !== 0 || !menue || event.pointerType === 'mouse' || multiMode) return;
       var hit = event.target.closest('[data-preview-select]'); if (!hit) return;
       langdruckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.previewSelect };
       clearTimeout(langdruck);
@@ -568,8 +586,14 @@ window.AngeboteVorschauEditor = (function () {
       stage._downSelect = null; stage._pointerDone = false;
       var hit = event.target.closest('[data-preview-select],[data-preview-resize],[data-preview-rotate],[data-preview-move],[data-preview-width]');
       if (!hit || event.button !== 0) return;
-      if (options.multiSelect && hit.hasAttribute('data-preview-select') && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
-      if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select')) return;
+      var hitId = hit.dataset.previewSelect || hit.dataset.previewResize || hit.dataset.previewRotate || hit.dataset.previewMove
+        || (hit.dataset.previewWidth ? chosen : '');
+      if (multiMode && event.pointerType === 'touch') event.preventDefault();
+      if (options.multiSelect && (event.ctrlKey || event.metaKey || event.shiftKey || multiMode && !selectedIds.has(hitId))) {
+        stage._downSelect = hitId;
+        return;
+      }
+      if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select') && !multiMode) return;
       /* Ziehen eines markierten Elements (oder seines Verschiebegriffs) bewegt die ganze Mehrfachauswahl. */
       var groupId = hit.dataset.previewSelect || hit.dataset.previewMove;
       var groupDrag = !!options.multiSelect && selectedIds.size > 1 && !!groupId && selectedIds.has(groupId);

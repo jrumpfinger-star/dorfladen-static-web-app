@@ -2,6 +2,15 @@ const { test, expect } = require('@playwright/test');
 const BASE = process.env.TEST_URL || 'http://127.0.0.1:8818';
 const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6hywAAAAASUVORK5CYII=';
 
+async function openPreviewProperties(list, label) {
+  const checkbox = list.getByRole('checkbox', { name: label }).first();
+  await checkbox.check();
+  const id = await checkbox.getAttribute('data-preview-check');
+  const checked = await list.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+  for (const other of checked.filter(other => other !== id)) await list.locator('[data-preview-check="' + other + '"]').uncheck();
+  await list.locator('[data-preview-properties-for]').click();
+}
+
 async function setup(page, photo = PHOTO) {
   const state = { actions: new Map(), revisions: new Map(), writes: [], errors: [], offerReads: [], imageLookups: [], failSave: false, failReads: false, images: 0, featureArchive: false };
   await page.clock.install({ time: new Date('2026-11-18T12:00:00Z') });
@@ -1517,7 +1526,7 @@ test('TC-F66-10 TC-F83-04: Preisschild ist in jeder Aktionsgestaltung ohne Modal
       await root.locator('[data-cms-tab=element]').click();
       const list = root.locator('.an-preview-selection').first();
       await list.evaluate(node => { node.open = true; });
-      await list.getByRole('button', { name: /Preis(?: · .+)? einstellen$/ }).first().click();
+      await openPreviewProperties(list, /^Preis(?: · .+)?$/);
       await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
       await expect(root.locator('.an-object-inline [data-cms-config$="_tagPreset"]:visible,.an-object-inline [data-style=price_preset]:visible')).toHaveCount(1);
       await expect(root.locator('dialog[open]')).toHaveCount(0);
@@ -1892,9 +1901,7 @@ for (const kind of ['weekly', 'drinks']) {
     }
     const list = root.locator('.an-preview-selection').first();
     await list.evaluate(node => { node.open = true; });
-    const first = list.getByRole('button', { name: /^Preis(?: · .*)? einstellen$/ }).first();
-    await expect(first).toBeVisible();
-    await first.click();
+    await openPreviewProperties(list, /^Preis(?: · .*)?$/);
     await expect(root.locator('.an-object-inline')).toBeVisible();
     await expect(root.locator('.an-stage .an-preview-selection,.an-stage .an-preview-properties,.an-stage .an-object-inline')).toHaveCount(0);
     await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
@@ -3892,7 +3899,7 @@ test('TC-F87-04: gespeicherte Getränkeaktion öffnet die verbesserte Vorschau o
   await expect(root.locator('.an-native-tools')).toHaveJSProperty('open', false);
   const list = root.locator('.an-preview-selection').first();
   await list.evaluate(node => { node.open = true; });
-  await list.getByRole('button', { name: /^Preis(?: · .*)? einstellen$/ }).first().click();
+  await openPreviewProperties(list, /^Preis(?: · .*)?$/);
   await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('bestand-drinks-preisschild.png') });
   expect(JSON.stringify(state.actions.get('AKT-BESTAND'))).toBe(saved);

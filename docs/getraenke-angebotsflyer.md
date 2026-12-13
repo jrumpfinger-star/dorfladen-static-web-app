@@ -1,5 +1,23 @@
 # Sonderangebote und Getränkeaktionen
 
+## Mehrere Vorschau-Elemente auswählen
+
+Im Getränke-Designer unter **Elemente → Auswählen und ausrichten** steht
+**Mehrfachauswahl**. Bei eingeschaltetem Schalter wählt jedes Antippen ein
+Element hinzu oder ab, ohne Eigenschaften zu öffnen. Alternativ funktioniert
+**Shift + Klick**, auch auf den Elementgriffen. Markierte Elemente können
+gemeinsam gezogen werden; die erste Kachel bleibt die Musterkachel für alle
+Kacheln der Designvorlage.
+Im Mehrfachauswahlmodus werden offene Eigenschaften geschlossen und die
+Einzelgriffe ausgeblendet, damit sie keine anderen Elemente verdecken.
+Zum Verschieben direkt an einem markierten Element ziehen.
+Langsames Ansetzen mit Touch öffnet in diesem Modus kein Menü. Weitere
+Werkzeuge bleiben über Rechtsklick oder **⋯** in der Zoomleiste erreichbar.
+
+Auswahlanzahl und Ausrichten stehen vor der kompakten, separat scrollbar
+begrenzten Checkbox-Liste. **Eigenschaften** gibt es einmal für genau ein
+ausgewähltes Element. Ab zwei Elementen lässt sich ausrichten, ab drei verteilen.
+
 ## Ein gemeinsamer CMS-Ablauf
 
 **Kiosk → Angebote**, **CMS → Angebote** und die eigenständige Angebotsseite

@@ -2333,6 +2333,24 @@ Angebotsseite, im CMS und Kiosk.
 
 ## F81: Mehrfachauswahl und Ausrichten im Getraenkedesigner
 
+Nachbesserung der Vorschau-Bedienung: Umschalt-/Strg-Klick waehlt auch
+an Verschiebe-, Groessen- und Drehgriffen additiv aus, statt unbemerkt
+eine Einzelbearbeitung zu starten. Ein sichtbarer Mehrfachauswahl-Schalter
+erlaubt dieselbe Auswahl durch normales Antippen; dabei werden keine
+Eigenschaften automatisch geoeffnet. Die Auswahlanzahl und Ausrichtungsaktionen
+stehen vor der kompakten, separat scrollbar begrenzten Elementliste.
+Eigenschaften werden einmal fuer die Einzelauswahl angeboten, nicht in jeder
+Zeile. Der Mehrfachauswahlmodus schliesst offene Eigenschaften und blendet
+Einzelbearbeitungsgriffe aus, damit sie keine anderen Elemente verdecken.
+Die Gruppe wird direkt am markierten Element gezogen, auch mit Touch bei
+eingeschaltetem Mehrfachauswahlmodus. Ausserhalb dieses Modus bleibt
+Ziehen am Touch-Motiv eine Scrollgeste. Im Auswahlmodus darf langsames
+Touch-Ansetzen kein Langdruckmenue oeffnen; Rechtsklick und Zoommenue bleiben
+erreichbar.
+Die erste Kachel bleibt die Musterkachel der Designstandards.
+TC-F81-05 prueft diese Bedienung inklusive langsamem Umschalt-Klick an
+einem Griff und einseitigem Canvas-Fusstext im echten Getraenkedesigner.
+
 Remote-Wiederherstellung: Der zuvor freigegebene Designerstand vor
 `b6271eee` (insbesondere `eeb0a726`, `62593405`, `3f85d599`) wird gezielt
 wiederhergestellt: vier Reiter Look/Vorlagen/Elemente/Ansicht, kompakte

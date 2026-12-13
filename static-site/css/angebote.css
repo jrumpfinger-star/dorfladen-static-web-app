@@ -2120,6 +2120,19 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-selection-row{display:flex;align-items:center;gap:8px;min-width:0}
 .an-selection-row label{flex:1;min-width:0;overflow-wrap:anywhere}
 .an-selection-row>button{flex:none;min-height:var(--an-button-height,44px);font-size:14px;padding:4px 8px}
+.an-selection-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.an-selection-toolbar strong{flex:1;font-size:13px}
+.an-selection-toolbar button[aria-pressed=true]{background:var(--an-green,#234c38);color:#fff}
+.an-preview-selection .an-element-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:4px 0}
+.an-preview-selection .an-element-actions button{min-width:0;padding:4px 6px;font-size:13px;min-height:var(--an-button-height,44px)}
+.an-selection-hint{font-size:12px;margin:6px 0;color:var(--an-ink,#24362d)}
+.an-preview-selection [data-preview-selection-list]{display:flex;flex-wrap:wrap;gap:4px;max-height:160px;overflow:auto}
+.an-preview-selection .an-selection-row{border:1px solid var(--an-line,#bdcdc3);border-radius:6px;padding:0 6px;flex:1 1 140px}
+.an-preview-selection .an-selection-row:has(input:checked){background:#234c3810;border-color:var(--an-green,#234c38)}
+.an-preview-selection .an-selection-row label{min-height:36px;font-size:13px}
+.an-preview-selection .an-selection-row input{min-height:20px;width:20px;accent-color:var(--an-green,#234c38)}
+.an-hit-layer.an-multi-select :is([data-preview-move],[data-preview-resize],[data-preview-rotate],[data-preview-width]){display:none!important}
+.an-hit-layer.an-multi-select [data-preview-select]{touch-action:none}
 [data-action-navigation=objects] .an-cms-tabbar{gap:0;border-bottom:1px solid var(--line)}
 [data-action-navigation=objects] .an-cms-tabbar button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ink);font-size:14px;min-height:var(--an-button-height,44px)}
 [data-action-navigation=objects] .an-cms-tabbar button[aria-selected=true]{border-bottom-color:var(--gr);background:transparent;color:var(--gr-d)}

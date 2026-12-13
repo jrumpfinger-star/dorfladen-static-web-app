@@ -2,6 +2,24 @@
 
 Spec: [spec.md](./spec.md). Status: zur Implementierung.
 
+## F81: Nachbesserung der kompakten Vorschau-Auswahl
+
+- Im gemeinsamen Vorschaueditor alle Elementgriffe auf dieselbe additive
+  Pointer-Auswahl abbilden; Auswahl beim Loslassen auswerten.
+- `mountSelection` bietet Mehrfachauswahl-Schalter, Auswahlanzahl und einen
+  Eigenschaften-Zugang vor den Ausrichtungen. Die Elementliste wird als
+  kompakte Checkbox-Chipliste mit begrenzter eigener Scrollhoehe dargestellt.
+- Bestehende Auswahl-, Ausrichtungs- und Historie-Callbacks weiterverwenden.
+  Keine Aenderung der Musterkachel-/Speichersemantik.
+- Einzelgriffe im Mehrfachauswahlmodus ausblenden, damit kleine Motive weiter
+  direkt waehlbar sind. Offene Eigenschaften ueber den vorhandenen
+  `close(false)`-Callback schliessen; Gruppen am Element ziehen.
+  Touch am markierten Element nur im eingeschalteten Auswahlmodus als
+  Bearbeitungsgeste behandeln; sonst die vorhandene Scrollgeste erhalten.
+- TC-F81-05 im echten Getraenke- und Einzelflyerdesigner ergaenzen:
+  Klickmodus, langsamer Griff-Umschaltklick, erreichbare Aktionen sowie
+  einseitiger Canvas-Text ohne Seitenzahl bei erhaltenem Pflichttext.
+
 ## Constitution
 
 Spec/Testfälle vorhanden, keine offenen Klärungsmarker. Eigener Feature-Worktree,

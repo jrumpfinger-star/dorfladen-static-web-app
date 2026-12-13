@@ -1,5 +1,20 @@
 # Aufgaben
 
+## F81: Nachbesserung der Vorschau-Auswahl
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Additive Griffauswahl und expliziten Mehrfachauswahlmodus im gemeinsamen Editor korrigieren | F81 Spec/Plan Nachbesserung | TC-F81-05, TC-F81-01/02 |
+| Auswahlwerkzeuge vor kompakte Checkbox-Chips setzen; Hilfe aktualisieren | F81 Spec/Plan Nachbesserung | TC-F81-05, TC-F81-03/04 |
+| Echte Designer-Vorschau samt einseitigem Fusstext und bestehender Historie testen | beide Implementierungsaufgaben | TC-F81-01..05, TC-F84-04 |
+
+Abgenommen: 70 gezielte Ausfuehrungen fuer F81, F84-04, wiederhergestellte
+Designer und gespeicherte Getraenkeaktionen bestanden. Nach der Touch-Ergaenzung
+bestanden alle 16 finalen F81-01/02/05-Ausfuehrungen, einschliesslich echter
+Touch-Gruppenbewegung und 650 ms Ansetzen ohne Menue. TC-F84-04 bestand auch
+gegen die Live-Dateien. Syntaxpruefung und `git diff --check` bestanden.
+Diese Nachbesserung ist lokal umgesetzt, noch nicht deployed.
+
 ## Gemeinsamer Mockup-Umbau F60–F64
 
 | Aufgabe | Umsetzung / Abschlussnachweis | Abhängigkeiten | Testfälle |
