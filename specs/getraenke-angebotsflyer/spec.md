@@ -2333,12 +2333,39 @@ Angebotsseite, im CMS und Kiosk.
 
 ## F81: Mehrfachauswahl und Ausrichten im Getraenkedesigner
 
+Remote-Wiederherstellung: Der zuvor freigegebene Designerstand vor
+`b6271eee` (insbesondere `eeb0a726`, `62593405`, `3f85d599`) wird gezielt
+wiederhergestellt: vier Reiter Look/Vorlagen/Elemente/Ansicht, kompakte
+Eigenschaftenrahmen und Kontextmenue/Zoomleisten-Zugang statt schwebender
+Motivknoepfe. "Aktionen individuell gestalten" und das alte Auswahl-Dropdown
+entfallen wieder. Vorhandene Elementliste, Auswahl, Ausrichten, Historie,
+Speichern und zugehoerige Bildgroessenvertraege bleiben funktionsfaehig.
+Die neueren F85/F87/F88/F90/F91-Korrekturen werden nicht zurueckgesetzt.
+Die freigegebene Aufteilung der vierreitrigen Designvorgaben und gemeinsamen
+objektbasierten Angebotsworkspaces startet wieder mit etwa 60 % Werkzeugen
+und 40 % Motiv (35–45 % sichtbarer Motivanteil bei der Standardaufteilung).
+Sie ersetzt dort die fruehere F82-Haelftenregel; die Plakat-Motivbedienung
+offener Aktionen bleibt erhalten. Keine neue API oder
+Speicherform wird eingefuehrt. Bereits vorhandene Breiten-/Hoehenwerte
+werden wie im freigegebenen Stand validiert.
+TC-DR-F1-01/02, TC-DR-F2-01 und TC-DR-F3-03 pruefen die wiederhergestellte UI;
+TC-F81-04 prueft die motivfreie Auswahl-/Eigenschaftenbedienung.
+
 Getraenkeflyer und Getraenke-Einzelflyer bieten Mehrfachauswahl.
 Die gleiche Bedienung steht in der Gestaltung geoeffneter Angebote zur
 Verfuegung, sowohl bei Original-CMS-Vorlagen als auch freien Elementen.
 Ausrichten veraendert ausschliesslich den aktuellen Entwurf und das
 gewaehlte Ausgabeziel, nie die Standardvorlage oder andere Aktionen.
 TC-F81-03 prueft Ausrichten, Undo und Speichern im Aktionseditor.
+
+Die Auswahlcheckboxen und Ausrichtungsaktionen liegen ausschliesslich
+in den vorhandenen Werkzeugen, nie als schwebende Liste im Motiv.
+Das gilt fuer Designstandards, Original-CMS-Angebote und freie Gestaltung.
+Am Telefon sind sie im Werkzeug-/Eigenschaftenbereich erreichbar.
+Motivzoom skaliert diese Bedienelemente nicht; die Vorschau bleibt bildrein
+gemaess F43. Ein geoeffneter Auswahlbereich bleibt bei Checkboxwechseln offen.
+Motivs. Er oeffnet weiterhin den zum ausgewaehlten Element passenden Bild-,
+Text- oder Preisdialog und bleibt unabhaengig vom Motivzoom lesbar.
 
 Die Mehrfachauswahl erfolgt per
 Strg-/Umschalt-Klick und per beschrifteten Checkboxen auch auf Touchgeraeten.
@@ -2358,6 +2385,11 @@ Keine automatische Speicherung oder Aenderung bestehender Angebote.
 - TC-F81-02: Sechs Ausrichtungen und beide Verteilungen ergeben die
   verlangten Kanten/Mitten/Abstaende, einschliesslich gedrehter Elemente.
   Undo/Redo, unveraenderte Groessen und Speicherruecklauf bestehen.
+- TC-F81-04: Auch aufgeklappte Auswahl-/Ausrichtungslisten liegen ausserhalb
+  der Motivflaeche und ihres Zoomcontainers. Auswahl, Ausrichten, Undo/Redo
+  und Speichern funktionieren weiter auf den vier Zielansichten.
+  Der Eigenschaften-Zugang ueberlagert kein Logo/Produktbild und oeffnet
+  weiterhin den passenden bestehenden Dialog.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 

@@ -575,7 +575,22 @@ node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01.
 | GF185 Metadaten/Artikeldetails zuklappbar, Hauptdaten kompakt und mobil priorisiert umsetzen | F91-Spec/Plan | TC-F91-01..02, TC-F90-01..02 |
 | GF186 Schmales Getraenkeraster auf zwei Zeilen verdichten, sichtbare Felder und Touchhoehen pruefen | GF185 | TC-F91-01..02 |
 | GF187 Zahlenfelder schmal halten, Umbruch ohne gestreckte Eingaben pruefen | GF186 | TC-F91-01..02 |
+| GF188 Freigegebenen Designer vor Remote-Ruecknahme gezielt wiederherstellen; vier Reiter, Eigenschaften und Kontextbedienung sowie neuere Erfassung/Flyer bewahren und pruefen | F81/F43 Remote-Wiederherstellung Spec/Plan | TC-DR-F1-01..02, TC-DR-F2-01, TC-DR-F3-03, TC-F81-03..04, API-Bilddimensionen |
 
 GF185–187 sind umgesetzt. Der abschliessende gezielte Lauf von TC-F91-01/02,
 TC-F63-02 und TC-F42-01 bestand mit 30 UI-Pruefungen auf den Zielansichten.
 Screenshots der kompakten Getraenke- und Sonderaktion wurden visuell geprueft.
+
+GF188 ist lokal abgeschlossen. Basis bleibt `cb026a18` (`origin/main`,
+v1.8.58); der gezielte Drei-Wege-Diff vor Ruecknahme `b6271eee` stammt
+aus `3778cd43` und stellt nur die zusammengehoerige Designerbedienung wieder
+her. Neuere Erfassung und Bestandsflyer bleiben erhalten.
+62 unterschiedliche gezielte UI-Pruefungen bestehen: vier Reiter und
+Eigenschaften in sechs Designbereichen, beide Angebotsarten, kompakte
+Erfassung, Ausrichten/Undo/Speichern und gespeicherte Getraenkeaktion.
+Die erweiterten TC-F81-04 pruefen auch bei geoeffneten Eigenschaften, dass
+Auswahl und Eigenschaften nicht im Motivcontainer liegen. Telefon,
+iPad mini, Desktop und Hochformat-Tablet sind abgedeckt.
+Screenshots von Designvorgaben, Angebotsgestaltung und kompakter Erfassung
+wurden visuell geprueft. Der API-Bilddimensionen-/Persistenztest und
+JavaScript-Syntaxpruefungen bestehen. Noch nicht committed oder deployed.

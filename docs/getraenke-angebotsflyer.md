@@ -113,13 +113,20 @@ Im Getraenkeflyer- und Getraenke-Einzelflyerstandard aendert der Griff die
 **Elementbreite**, ohne die Hoehe oder Schriftgroesse mitzuaendern.
 Unter den Werkzeugen steht dazu **Elementbreite (%)** (20–200 %).
 Produktbilder bleiben unverzerrt in ihre Bildflaeche eingepasst.
-Der Knopf **Eigenschaften** am ausgewaehlten Motiv oeffnet die vorhandenen
-Schrift-, Bild- oder Preiseinstellungen auch in der reinen Motivansicht.
+Die wiederhergestellten Reiter **Look**, **Vorlagen**, **Elemente** und
+**Ansicht** verwenden die bereits freigegebene Designeroberflaeche.
+Unter **Elemente** oeffnet die Elementliste die passenden kompakten
+Eigenschaftenrahmen; Preis, Stattpreis und Ersparnismarker bleiben getrennt.
+Rechtsklick/Langdruck und **⋯** in der Zoomleiste oeffnen das Kontextmenue.
+Es gibt keine schwebenden Auswahl-/Eigenschaften-Knoepfe ueber dem Motiv,
+kein altes Element-Dropdown und keinen Link **Aktionen individuell gestalten**.
+In **Nur Motiv** liegen keine Auswahl- oder Eigenschaften-Knoepfe ueber
+dem Bild; zum Bearbeiten **Geteilt** oder **Nur Eingaben** waehlen.
 Schriftart und Schriftgroessen lassen sich dort aendern und uebernehmen;
 **Abbrechen** verwirft diese Aenderungen.
-Ein Klick auf ein Textelement zeigt automatisch **Feinabstimmung** mit
-den Schrifteinstellungen; bei Bild oder Preis erscheinen **Werkzeuge**.
-Unter **Auswählen und ausrichten** lassen sich mehrere Elemente ankreuzen
+Ein Motivklick oeffnet dieselben Eigenschaften wie die Elementliste.
+In den Werkzeugen unter **Auswählen und ausrichten** lassen sich mehrere
+Elemente ankreuzen
 und links, mittig, rechts, oben oder unten aneinander ausrichten. Am Rechner
 geht Mehrfachauswahl auch mit Strg-/Umschalt-Klick. Ab drei Elementen ist
 gleichmaessiges Verteilen horizontal und vertikal moeglich. Der Bezug ist
@@ -130,7 +137,9 @@ Die gleiche Auswahl und Ausrichtung ist in **Gestaltung** eines Angebots
 verfuegbar. Dort gilt sie nur fuer den aktuellen Entwurf und das gewaehlte
 Ausgabeziel; Standardvorlagen und andere Angebote werden nicht veraendert.
 
-Die geteilte Gestaltung reserviert mindestens die halbe sichtbare
+Die vierreitrigen Designvorgaben und gemeinsamen objektbasierten
+Angebotsworkspaces starten mit etwa 60 Prozent Werkzeugen und 40 Prozent
+Motiv. Die weiteren Plakat-Motivansichten reservieren mindestens die halbe sichtbare
 Arbeitsflaeche fuer die Vorschau. Auf dem Telefon ist sie mindestens
 halb so hoch wie das Browserfenster, neben den Werkzeugen mindestens
 halb so breit wie der Workspace. Die Trennlinie kann die Vorschau

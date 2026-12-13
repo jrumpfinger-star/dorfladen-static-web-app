@@ -204,8 +204,10 @@ def _cms_design(raw, items):
         if any(not isinstance(value, dict) for value in result[key].values()):
             raise AngeboteFehler(400, "Bitte die Artikelpositionen der Wochenvorlage prüfen.")
         for value in result[key].values():
-            if "nameWidth" in value:
-                _number(value["nameWidth"], "die Textfeldbreite", 20, 200)
+            for field, label in (("nameWidth", "die Textfeldbreite"),
+                                 ("imgWidth", "die Bildbreite"), ("imgHeight", "die Bildhöhe")):
+                if field in value:
+                    _number(value[field], label, 20, 200)
     return result
 
 

@@ -1195,9 +1195,25 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
-F81: Der gemeinsame Vorschaueditor erhaelt eine optionale Mehrfachauswahl,
-aktiviert nur im Getraenkedesigner. Checkboxen und Ausrichten stehen auch
-in der Motivansicht bereit. Gedrehte Rahmen werden als achsenparallele
+F81: Remote-Wiederherstellung des freigegebenen Designers.
+Die Wiederherstellung verwendet den gezielten inversen Frontend-/Testdiff
+von `b6271eee`, nicht einen Branch-Reset. Gemeinsame Designer-, Vorschau-
+und Aktionseditorbausteine sowie die dazugehoerigen Bildgroessenvertraege
+werden zusammen uebernommen. Neuere Erfassung, Datum und Flyergeometrie
+bleiben durch Drei-Wege-Integration erhalten. Fuer die vierreitrigen
+Designvorgaben und gemeinsamen objektbasierten Angebotsworkspaces gilt wieder
+die freigegebene 60/40-Aufteilung; die weiteren Plakat-Motivansichten
+behalten ihre Haelftenregel. Die vorlaeufige
+Symptomkorrektur wird durch den freigegebenen Designerstand ersetzt.
+Die gemeinsame Mehrfachauswahl bleibt im Getraenkedesigner und im
+Aktionseditor erhalten. Checkboxen und Ausrichten stehen in
+den vorhandenen Werkzeugen ausserhalb des Motiv-/Zoomcontainers bereit.
+Der gemeinsame Mount verwendet seine `an-direct-tools`; der freie
+Aktionseditor haengt den bestehenden Auswahlbereich bei Inspector-Neuaufbau
+wieder in die Werkzeuge ein, ohne dessen offenen Zustand zu verlieren.
+Die alten Motiv-Knoepfe entfallen wieder; Elementliste, Kontextmenue und
+Zoomleisten-Zugang verwenden die freigegebenen Eigenschaften-Callbacks.
+Gedrehte Rahmen werden als achsenparallele
 sichtbare Grenzen berechnet. Bestehende change/begin/end-Callbacks und
 Vorlagenanpassungen erhalten Positionen und transaktionale Historie.
 Keine neue API oder neues Speicherformat erforderlich.
