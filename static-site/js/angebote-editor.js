@@ -1352,6 +1352,8 @@
       label: function () { var e = selection(); return e ? (roleNames[e.type] || e.type) : 'Kein Element gewählt'; },
       count: function () { return actionSelectedIds.size; },
       hasSelection: function () { return !!selection(); },
+      toggleMulti: function (enabled) { setActionMultiMode(enabled); },
+      isMulti: function () { return actionMultiMode; },
       align: function (action) {
         if (busy || outputMode()) return;
         var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
@@ -1975,10 +1977,11 @@
       var key = chip.dataset.sheetChip;
       if (phoneSheetRest === 'peek') setRest('expanded');
       setGroup('style', true);
-      var settingKeys = { template: 'template', background: 'background', card: 'card_background', accent: 'color' };
-      var anchor = key === 'template' ? root.querySelector('#an-design-options [data-key=template]') || root.querySelector('[data-action-preset]')
-        : root.querySelector('#an-design-options [data-key="' + settingKeys[key] + '"]');
+      var settingKeys = { template: 'family', background: 'background', card: 'card_background', accent: 'color' };
+      var field = root.querySelector('#an-design-options [data-style="' + settingKeys[key] + '"]');
+      var anchor = field && (field.closest('fieldset,label') || field);
       if (!anchor) anchor = root.querySelector('#an-design-options');
+      sheetFoot.querySelectorAll('[data-sheet-chip]').forEach(function (other) { other.setAttribute('aria-pressed', String(other === chip)); });
       if (anchor) requestAnimationFrame(function () { anchor.scrollIntoView({ block: 'start' }); });
     };
     sideColumn.addEventListener('click', function (event) {

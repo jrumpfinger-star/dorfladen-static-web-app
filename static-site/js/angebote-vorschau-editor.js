@@ -148,6 +148,7 @@ window.AngeboteVorschauEditor = (function () {
       + '<div role="group" aria-label="Ausrichten">' + actions.map(function (action) {
         return '<button type="button" role="menuitem" data-cm-align="' + action[0] + '">' + action[1] + '</button>';
       }).join('') + '</div>'
+      + (options.toggleMulti ? '<button type="button" role="menuitem" data-cm-multi></button>' : '')
       + '<button type="button" role="menuitem" data-cm-props>⚙ Eigenschaften öffnen</button>';
     stage.appendChild(menu);
     var zustand = 0, expectedPops = 0, afterPop = null;   // 1 = über Verlauf offen, 2 = offen ohne Verlaufseintrag
@@ -174,6 +175,8 @@ window.AngeboteVorschauEditor = (function () {
         if (expectedPops) zustand = 2; else pushMenuHistory();
       }
       menu.querySelector('[data-cm-props]').disabled = !options.hasSelection();
+      var multiItem = menu.querySelector('[data-cm-multi]');
+      if (multiItem) { multiItem.disabled = !options.hasSelection(); multiItem.textContent = options.isMulti() ? '☐ Mehrfachauswahl beenden' : '☑ Mehrfachauswahl starten'; }
       menu.querySelectorAll('[data-cm-align]').forEach(function (button) {
         var braucht = button.dataset.cmAlign.indexOf('distribute-') === 0 ? 3 : 2;
         button.disabled = options.count() < braucht;
@@ -199,6 +202,7 @@ window.AngeboteVorschauEditor = (function () {
     menu.addEventListener('click', function (event) {
       var button = event.target.closest('button'); if (!button || button.disabled) return;
       if (button.dataset.cmAlign) { options.align(button.dataset.cmAlign); close(false); }
+      else if (button.hasAttribute('data-cm-multi')) { close(false, function () { options.toggleMulti(!options.isMulti()); }); }
       else if (button.hasAttribute('data-cm-props')) {
         close(false, options.properties);
       }
@@ -340,6 +344,8 @@ window.AngeboteVorschauEditor = (function () {
       label: function () { var entry = current(); return entry ? entry.label : 'Kein Element gewählt'; },
       count: function () { return selectedIds.size; },
       hasSelection: function () { return !!current(); },
+      toggleMulti: options.multiSelect ? setMultiMode : null,
+      isMulti: function () { return multiMode; },
       align: align,
       properties: function () { var entry = current(); if (entry && options.properties) options.properties(entry); }
     }) : null;
