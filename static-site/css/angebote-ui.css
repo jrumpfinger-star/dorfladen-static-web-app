@@ -354,7 +354,7 @@
   }
   #an-root.an-phone-design .an-sheet-chips button svg,
   #an-root.an-phone-design .an-object-mobile .an-object-tools button svg { width: 15px !important; height: 15px !important; }
-  #an-root.an-phone-design .an-object-mobile .an-object-tools { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 4px !important; padding-top: 4px !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-tools { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important; gap: 4px !important; padding-top: 4px !important; }
   #an-root.an-phone-design .an-sheet-names strong,
   #an-root.an-phone-design .an-object-mobile .an-object-inline-head strong { font-size: var(--an-ui-title) !important; }
   #an-root.an-phone-design .an-object-mobile .an-object-inline-head { min-height: 40px !important; padding-bottom: 2px !important; }
@@ -425,4 +425,42 @@
 @media (max-width: 599px) {
   #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > [data-preview-selection-list] { max-height: 24dvh !important; overflow: auto !important; }
   #an-root.an-phone-design .an-motiv-sheet-foot { z-index: 40 !important; background: #fff !important; }
+}
+
+/* Mehrfachauswahl am Handy wie im freigegebenen Mockup: Titel "N Elemente ausgewaehlt", darunter nur die gemeinsame Ausrichtung.
+   Kein Eigenschaften-/Groesse-Knopf und keine Checkbox-Liste; Elemente werden in der Vorschau angetippt. */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection:has([data-preview-multi][aria-pressed=true]) :is([data-preview-properties-for], [data-preview-selection-list], .an-selection-hint) { display: none !important; }
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-preview-selection:has([data-preview-multi][aria-pressed=true]) :is([data-preview-properties-for], .an-selection-hint) { display: none !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-sheet-names small { display: block; color: var(--an-ui-muted); font-size: var(--an-ui-min); }
+}
+
+/* Mehrfachmodus am Handy: kein altes Direktwerkzeug-Menue (Artikel/Element-Auswahl, Drehen/Skalieren) unter der Ausrichtung */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-task-fields > :not(.an-preview-selection):not(#an-selection-host):not(.an-object-inline) { display: none !important; }
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) #an-selection-host { display: block !important; }
+}
+
+/* Seiten-Blaettern (alt) gehoert nicht ins Telefon-Blatt: Seiten wechseln im Flyer-Menue */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side.an-split-tools > #an-page-tools,
+  #an-root.an-phone-design .an-cms-side.an-split-tools > .an-spread { display: none !important; }
+}
+
+/* Alte Aufklapp-Balken im Blatt entfallen am Handy: Bereichs-Chips und Stil-Taste ersetzen sie */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side .an-g-toggle { display: none !important; }
+}
+
+/* Mehrfachmodus: nur gemeinsame Ausrichtung (wie Mockup) - keine Bereichs-Chips, die dort nichts bedeuten */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-motiv-sheet-foot { display: none !important; }
+}
+
+/* Zoomleiste bleibt am oberen Rand der Vorschau stehen, auch wenn das vergroesserte Motiv gescrollt wird */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-workspace.an-phone-zoom-open[data-an-tab=phone] > .an-split-picture > .an-zoombar {
+    position: sticky !important; top: 0 !important; z-index: 12 !important;
+    background: var(--an-ui-page, #f0f3ee) !important; padding-bottom: 4px !important; margin-bottom: 0 !important;
+  }
 }

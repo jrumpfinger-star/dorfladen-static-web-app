@@ -654,7 +654,7 @@ window.AngeboteDesign = (function () {
         root.onkeydown = function (event) { historyShortcut(event, api.undo, api.redo); };
         update();
         compactActions(host);
-        if (!/^week-/.test(root.dataset.designer || '')) objectProperties(root, { history: api });
+        if (!/^week-/.test(root.dataset.designer || '')) objectProperties(root, { history: api, style: function () { if (root._designerSheetRest) root._designerSheetRest('expanded'); if (root._designerUi) root._designerUi.select(root.dataset.designerNavigation === 'objects' ? 'look' : 0); } });
       }
     };
     return api;
@@ -672,6 +672,7 @@ window.AngeboteDesign = (function () {
           ['size', 'Größe', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 4l5 5M20 20l-5-5'],
           ['font', 'Schrift', 'M4 5h16M12 5v15M8 20h8'],
           ['color', 'Farbe', 'M12 3C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-12Z'],
+          ['style', 'Stil', 'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v6H4zM13 14h7v6h-7z'],
           ['more', 'Mehr', 'M5 12h.01M12 12h.01M19 12h.01']
         ];
         function restoreMobileFields() {
@@ -833,7 +834,7 @@ window.AngeboteDesign = (function () {
           var scaleField = objectScaleField();
           panel.querySelectorAll('[data-object-tool]').forEach(function (button) {
             var tool = button.dataset.objectTool;
-            button.disabled = tool !== 'more' && !fields.some(function (field) { return toolFor(field.querySelector('input,select,textarea')) === tool; })
+            button.disabled = tool !== 'more' && tool !== 'style' && !fields.some(function (field) { return toolFor(field.querySelector('input,select,textarea')) === tool; })
               && !(tool === 'size' && scaleField);
           });
           var chosen = panel.querySelector('[data-object-tool="' + mobileTool + '"]');
@@ -932,9 +933,12 @@ window.AngeboteDesign = (function () {
             return '<button type="button" data-object-tool="' + tool[0] + '" aria-pressed="false">'
               + '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + tool[2] + '"/></svg><span>' + tool[1] + '</span></button>';
           }).join('');
+          var styleTool = toolHost.querySelector('[data-object-tool=style]');
+          if (styleTool && !options.style) styleTool.hidden = true;
           toolHost.onclick = function (event) {
             var button = event.target.closest('[data-object-tool]');
             if (!button || button.disabled) return;
+            if (button.dataset.objectTool === 'style') { close(false); if (options.style) options.style(); return; }
             mobileTool = button.dataset.objectTool; syncMobileTools();
           };
           panel.querySelectorAll('.an-object-grid').forEach(function (grid) {
@@ -1154,6 +1158,7 @@ window.AngeboteDesign = (function () {
           positions = [];
           active.querySelectorAll('.an-object-color-value').forEach(function (output) { output.remove(); });
           active.hidden = true; active = null;
+          if (options.onClose) options.onClose();
           if (root._designerSheetRest) root._designerSheetRest('peek');
           syncMobileTools();
           refresh();

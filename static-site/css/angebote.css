@@ -2723,7 +2723,7 @@ dialog.an-object-dock::backdrop{background:transparent}
     flex:1 1 auto;min-height:0;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none}
   :is([data-designer-navigation=objects],[data-designer-sheet]) .an-designer-body:has(>.an-object-inline:not([hidden])){overflow:hidden}
   :is([data-designer-navigation=objects],[data-designer-sheet]) .an-designer-settings:has(.an-object-inline:not([hidden]))>.an-designer-tabs{display:none!important}
-  :is([data-designer-navigation=objects],[data-designer-sheet]) .an-designer-body>.an-object-mobile .an-object-tools{grid-template-columns:repeat(5,minmax(0,1fr))}
+  :is([data-designer-navigation=objects],[data-designer-sheet]) .an-designer-body>.an-object-mobile .an-object-tools{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   /* Styleguide: kleine Beschriftungen, kompakte Auswahlliste, Hauptleiste mit Icon-Tasten und einer Primaeraktion */
   :is([data-designer-navigation=objects],[data-designer-sheet]) .an-split-mobile .an-designer-settings :is(label,legend,summary){font-size:12px!important}
   :is([data-designer-navigation=objects],[data-designer-sheet]) .an-designer-workspace.an-split-mobile .an-preview-selection:has([data-preview-multi][aria-pressed=true])>[data-preview-selection-list]{

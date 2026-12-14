@@ -873,6 +873,10 @@
         multiSelect: true,
         selectionScope: function () { return designTarget + ':' + page + ':' + designItemId; },
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
+        selectionMode: function (enabled) {
+          if (enabled && root._objectProperties) root._objectProperties.close(false);
+          syncMobileSelectionView();
+        },
         properties: function (entry) {
           weeklySelectedElement = entry;
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
@@ -1348,6 +1352,8 @@
       lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Seitenverhältnis fest' : 'Seitenverhältnis frei') + '</span>';
     };
     auswahlHost.appendChild(lock);
+    /* Titel des Blatts folgt jeder Aenderung der Auswahl (Anzahl, Mehrfachmodus). */
+    new MutationObserver(function () { syncSheetHead(); }).observe(auswahlHost, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-pressed'] });
     stageMenu = window.AngeboteVorschauEditor.mountContextMenu($('an-stage'), {
       label: function () { var e = selection(); return e ? (roleNames[e.type] || e.type) : 'Kein Element gewählt'; },
       count: function () { return actionSelectedIds.size; },
@@ -1410,6 +1416,8 @@
     actions.before(issues);
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
+      style: function () { var chip = root.querySelector('.an-sheet-chips [data-sheet-chip=template]'); if (chip) chip.click(); },
+      onClose: function () { syncSheetHead(); },
       open: function () {
         if (cmsPanel && cmsTabbar) {
           cmsTab = 'element'; cmsTabs();
@@ -1812,7 +1820,8 @@
     if (selectionHost) selectionHost.hidden = !hasSelection;
     if (selectionPanel) {
       var selectedCountLabel = selectionPanel.querySelector('[data-preview-selection-count]');
-      if (selectedCountLabel && !selectedCount) selectedCountLabel.textContent = hasSelection ? '1 Element ausgewählt' : '0 ausgewählt';
+      var countText = hasSelection ? '1 Element ausgewählt' : '0 ausgewählt';
+      if (selectedCountLabel && !selectedCount && selectedCountLabel.textContent !== countText) selectedCountLabel.textContent = countText;
       var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
       if (propertiesButton && !selectedCount && activeElement && activeElement.value) {
         propertiesButton.dataset.previewPropertiesFor = activeElement.value;
@@ -1822,8 +1831,11 @@
     }
     var sheetTools = head.querySelector('.an-sheet-tools');
     if (sheetTools) sheetTools.hidden = false;
-    head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
-    head.querySelector('[data-sheet-sub]').textContent = hasSelection ? '' : 'Nur Gestaltung';
+    var multiOn = !!(selectionPanel && selectionPanel.querySelector('[data-preview-multi][aria-pressed=true]'));
+    var multiCount = selectedCount || (hasSelection ? 1 : 0);
+    var objectOpen = !!root.querySelector('.an-object-inline:not([hidden])');
+    head.querySelector('[data-sheet-title]').textContent = multiOn ? multiCount + (multiCount === 1 ? ' Element' : ' Elemente') + ' ausgewählt' : (selection && objectOpen ? selection : ('Seite · ' + ziel));
+    head.querySelector('[data-sheet-sub]').textContent = multiOn ? (multiCount < 2 ? 'Weitere Elemente in der Vorschau antippen' : 'Gemeinsam ausrichten') : hasSelection ? '' : 'Nur Gestaltung';
   }
   /* Keep the selected object reachable above the sheet without covering the preview
      with a separate action toolbar. */
