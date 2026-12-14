@@ -530,6 +530,26 @@
   }
   function activeSize() { return designTarget === 'sheet' ? { w: M.W, h: M.H } : M.targetSizes[designTarget]; }
   function selection() { return elements().find(function (e) { return e.id === selected; }); }
+  function openSelectionProperties() {
+    var element = selection(); if (!element || !root._objectProperties) return;
+    var group = ['image', 'logo'].includes(element.type) ? 'image'
+      : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+    root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+  }
+  function activateSelection(id, event, moved) {
+    var stage = $('an-stage');
+    if (stage && stage._langdruckMenu) { stage._langdruckMenu = false; return; }
+    var additive = event.ctrlKey || event.metaKey || event.shiftKey;
+    if (!moved) {
+      if (additive) {
+        if (actionSelectedIds.has(id)) actionSelectedIds.delete(id); else actionSelectedIds.add(id);
+        selected = actionSelectedIds.has(id) ? id : Array.from(actionSelectedIds)[0] || '';
+      } else { selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id); }
+    }
+    syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+    if (!additive && !moved && actionSelectedIds.size === 1) openSelectionProperties();
+    if (stage) stage._dragMoved = false;
+  }
   function constrainElement(e) {
     var size = activeSize(), angle = e.rotation * Math.PI / 180;
     var cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
@@ -791,10 +811,8 @@
         mountTo: $('an-selection-host') || $('an-inspector'),
         properties: function (id) {
           selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id);
-          renderInspector(); overlay();
-          var element = selection(); if (!element || !root._objectProperties) return;
-          var group = ['image', 'logo'].includes(element.type) ? 'image' : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-          root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+          syncSelectedArticle(); renderInspector(); overlay();
+          openSelectionProperties();
         },
         choose: function (id, checked) {
           if (busy || outputMode()) return;
@@ -1158,10 +1176,7 @@
         }, true);
       },
       properties: function () {
-        var element = selection(); if (!element) return;
-        var group = element.type === 'image' || element.type === 'logo' ? 'image'
-          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-        if (root._objectProperties) root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+        openSelectionProperties();
       }
     });
     var stufe = $('an-stage');
@@ -1169,8 +1184,9 @@
     stufe.addEventListener('contextmenu', function (event) {
       var hit = event.target.closest('[data-select]'); if (!hit || busy) return;
       event.preventDefault();
-      selected = hit.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-      syncSelectedArticle(); renderInspector();
+      selected = hit.dataset.select;
+      if (!actionSelectedIds.has(selected)) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+      syncSelectedArticle(); renderInspector(); overlay();
       stageMenu.open(event.clientX, event.clientY);
     });
     var druckTimer = null, druckStart = null;
@@ -1180,8 +1196,9 @@
       druckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.select };
       clearTimeout(druckTimer);
       druckTimer = setTimeout(function () {
-        selected = druckStart.id; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-        syncSelectedArticle(); renderInspector();
+        selected = druckStart.id;
+        if (!actionSelectedIds.has(selected)) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+        syncSelectedArticle(); renderInspector(); overlay();
         stageMenu.open(druckStart.x, druckStart.y);
         stufe._langdruckMenu = true;
         if (navigator.vibrate) navigator.vibrate(15);
@@ -2266,27 +2283,8 @@
       if (outputMode()) return;
       if (b.dataset.select) {
         var stufe = $('an-stage');
-        if (stufe && stufe._langdruckMenu) { stufe._langdruckMenu = false; return; }
-        var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (zusammengesetzt) {
-          if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
-          else actionSelectedIds.add(b.dataset.select);
-          selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
-        } else if (!(stufe && stufe._dragMoved)) {
-          selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-        }
-        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
-        /* Klick aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung");
-           nach einem Ziehen bleibt nur die Auswahl. */
-        if (!zusammengesetzt && !(stufe && stufe._dragMoved)) {
-          var element = selection();
-          if (element && root._objectProperties) {
-            var gruppe = element.type === 'image' || element.type === 'logo' ? 'image'
-              : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-            root._objectProperties.open(gruppe);
-          }
-        }
-        if (stufe) stufe._dragMoved = false;
+        if (stufe && stufe._pointerDone && event.detail) { stufe._pointerDone = false; return; }
+        activateSelection(b.dataset.select, event, stufe && stufe._dragMoved);
       }
       if (b.dataset.remove) {
         var removedIndex = data.items.findIndex(function (item) { return item.id === b.dataset.remove; });
@@ -2558,16 +2556,26 @@
       liveApplying = true;
       try { root.onchange(event); } finally { liveApplying = false; }
     };
-    $('an-stage').onpointerdown = function (event) {
+    var previewStage = $('an-stage'), pointerSelection = null;
+    // Pointerdown unterdrueckt native Mausklicks; Loslassen aktiviert auch bei erneuertem Overlay.
+    previewStage.addEventListener('pointerup', function (event) {
+      var pending = pointerSelection; pointerSelection = null;
+      if (!pending || pending.pointerId !== event.pointerId || event.button !== 0) return;
+      previewStage._pointerDone = true;
+      activateSelection(pending.id, event, previewStage._dragMoved);
+    });
+    previewStage.addEventListener('pointercancel', function () { pointerSelection = null; });
+    previewStage.onpointerdown = function (event) {
       if (outputMode()) return;
-      $('an-stage')._dragMoved = false;
+      previewStage._dragMoved = false; previewStage._pointerDone = false; pointerSelection = null;
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
       var seite = event.target.closest('[data-wleft],[data-wright]');
       var seitlich = seite ? (seite.dataset.wleft ? -1 : 1) : 0;
       var hit = seite || resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
+      if (hit.dataset.select) pointerSelection = { id: hit.dataset.select, pointerId: event.pointerId };
       if (!(resize || rotate || grab || seite) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
-      /* Touch: Antippen wählt (root.onclick), Ziehen am Element scrollt die Vorschau; Verschieben, Größe
+      /* Touch: Antippen wählt beim Loslassen, Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
       if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
       event.preventDefault();
@@ -2648,7 +2656,7 @@
       function end(ev) {
         if (ev.pointerId !== event.pointerId) return;
         document.removeEventListener('pointermove', drag); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-        renderInspector(); preview().catch(M.error);
+        if (moved) { renderInspector(); preview().catch(M.error); }
       }
       document.addEventListener('pointermove', drag); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     };

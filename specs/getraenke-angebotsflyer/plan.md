@@ -2,6 +2,28 @@
 
 Spec: [spec.md](./spec.md). Status: zur Implementierung.
 
+## F81: Eigenschaften zum ausgewaehlten Angebotselement
+
+- Nativen Vorschau-Klickpfad mit offenem Bildrahmen und einem Preis in der
+  zweiten Kachel reproduzieren (TC-F81-06).
+- Elementidentitaet vom Pointerdown bis zum Loslassen erhalten; normale
+  Klickaktivierung unabhaengig von einem erneuerten Overlay behandeln.
+  Click-Doppelverarbeitung, Gruppenbewegung und abgebrochene Gesten vermeiden.
+- Vorhandene Eigenschaften-Zuordnung samt Stattpreis-/Rabatt-Untergruppen
+  in den direkt abhaengigen nativen Aufrufpfaden gemeinsam nutzen.
+- Bestehende Auswahl-, Historie- und Speicherkontrakte mit F81-03/04 und F87-04
+  abnehmen; keine API- oder Layoutaenderung.
+- Rechtsklick/Langdruck auf markierte native Elemente erhaelt die Auswahl.
+  Das gemeinsame Kontextmenue faengt seinen eigenen Verlaufs-Pop vor den
+  globalen Dialoghandlern ab, auch bei programmgesteuertem Schliessen.
+  Offenes Menue wiederverwenden; ausstehende Pops vor neuem Push abwarten.
+  Den gemeinsamen Pop-Dispatcher vor den Dialoghandlern registrieren;
+  Capture allein aendert bei window als Ereignisziel nicht die Reihenfolge.
+  Eigenschaften erst nach dem Menue-Pop oeffnen, damit ein neu geoeffnetes
+  Telefonblatt seinen eigenen Verlaufseintrag behaelt.
+  TC-F81-07 prueft Ausrichtungsaktionen, TC-F81-08 alle Menue-Schliesswege
+  im nativen und Original-CMS-Editor. TC-F81-06 umfasst echte Touchgesten.
+
 ## F81: Nachbesserung der kompakten Vorschau-Auswahl
 
 - Im gemeinsamen Vorschaueditor alle Elementgriffe auf dieselbe additive

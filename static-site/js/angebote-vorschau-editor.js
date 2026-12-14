@@ -1,5 +1,10 @@
 window.AngeboteVorschauEditor = (function () {
   'use strict';
+  var menuPopHandlers = [];
+  // Vor den Dialoghandlern registrieren: popstate hat window selbst als Ziel.
+  window.addEventListener('popstate', function (event) {
+    if (menuPopHandlers.some(function (handle) { return handle(); })) event.stopImmediatePropagation();
+  }, true);
   function handleBox(entry, width, layer) {
     if (!layer || !(entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
     var rect = layer.getBoundingClientRect();
@@ -138,21 +143,29 @@ window.AngeboteVorschauEditor = (function () {
       }).join('') + '</div>'
       + '<button type="button" role="menuitem" data-cm-props>⚙ Eigenschaften öffnen</button>';
     stage.appendChild(menu);
-    var zustand = 0;   // 1 = über Verlauf offen, 2 = offen ohne Verlaufseintrag
-    function close(viaBack) {
+    var zustand = 0, expectedPops = 0, afterPop = null;   // 1 = über Verlauf offen, 2 = offen ohne Verlaufseintrag
+    function pushMenuHistory() {
+      try { history.pushState(Object.assign({}, history.state, { anMenu: Date.now() }), ''); zustand = 1; }
+      catch (e) { console.warn('Kontextmenue ohne Zurueck-Verlauf:', e); zustand = 2; }
+    }
+    function close(viaBack, afterClose) {
       if (!openIst()) return false;
+      var ownedHistory = zustand === 1;
       menu.hidden = true; zustand = 0;
-      if (!viaBack && history.state && history.state.anMenu) history.back();
+      if (!viaBack && ownedHistory && history.state && history.state.anMenu) { expectedPops++; history.back(); }
+      if (afterClose) { if (expectedPops) afterPop = afterClose; else afterClose(); }
       return true;
     }
     function openIst() { return !menu.hidden; }
     function openAt(x, y) {
-      if (openIst()) close(true);
+      var alreadyOpen = openIst();
       var box = stage.getBoundingClientRect(), width = menu.offsetWidth || 220, height = menu.offsetHeight || 300;
       menu.style.left = Math.max(4, Math.min(x - box.left, box.width - width - 4)) + 'px';
       menu.style.top = Math.max(4, Math.min(y - box.top, box.height - height - 4)) + 'px';
       menu.hidden = false;
-      try { history.pushState({ anMenu: Date.now() }, ''); zustand = 1; } catch (e) { zustand = 2; }
+      if (!alreadyOpen) {
+        if (expectedPops) zustand = 2; else pushMenuHistory();
+      }
       menu.querySelector('[data-cm-props]').disabled = !options.hasSelection();
       menu.querySelectorAll('[data-cm-align]').forEach(function (button) {
         var braucht = button.dataset.cmAlign.indexOf('distribute-') === 0 ? 3 : 2;
@@ -163,21 +176,30 @@ window.AngeboteVorschauEditor = (function () {
       var erstes = menu.querySelector('button:not([disabled])');
       if (erstes) erstes.focus({ preventScroll: true });
     }
-    window.addEventListener('popstate', function () { if (zustand === 1) close(true); });
+    menuPopHandlers.push(function () {
+      if (expectedPops) {
+        expectedPops--;
+        if (!expectedPops) {
+          if (openIst() && zustand === 2) pushMenuHistory();
+          var action = afterPop; afterPop = null;
+          if (action) action();
+        }
+        return true;
+      }
+      if (zustand === 1) { close(true); return true; }
+      return false;
+    });
     menu.addEventListener('click', function (event) {
       var button = event.target.closest('button'); if (!button || button.disabled) return;
       if (button.dataset.cmAlign) { options.align(button.dataset.cmAlign); close(false); }
       else if (button.hasAttribute('data-cm-props')) {
-        /* Erst das Menü still schließen: der anschließende Verlaufs-Pop würde über den
-           globalen popstate-Handler jeden gerade geöffneten Dialog sofort schließen. */
-        close(true);
-        options.properties();
+        close(false, options.properties);
       }
     });
-    menu.addEventListener('keydown', function (event) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault(); event.stopPropagation(); close(false);
-    });
+    document.addEventListener('keydown', function (event) {
+      if (!openIst() || event.key !== 'Escape') return;
+      event.preventDefault(); event.stopImmediatePropagation(); close(false);
+    }, true);
     document.addEventListener('pointerdown', function (event) {
       if (!openIst() || event.target.closest('.an-context-menu')) return;
       close(false);

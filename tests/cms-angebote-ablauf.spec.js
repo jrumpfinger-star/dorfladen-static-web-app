@@ -1067,6 +1067,22 @@ async function workspaceView(root, mode) {
   if (!(await select.isVisible())) await toggle.click();
   await select.selectOption(mode);
 }
+async function previewElementPoint(hit) {
+  await hit.scrollIntoViewIfNeeded();
+  let point;
+  await expect.poll(async () => {
+    point = await hit.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      for (const y of [.5, .2, .8, .05, .95]) for (const x of [.5, .2, .8, .05, .95]) {
+        const point = { x: box.left + box.width * x, y: box.top + box.height * y };
+        if (document.elementFromPoint(point.x, point.y)?.closest('[data-select]') === node) return point;
+      }
+      return null;
+    });
+    return point;
+  }, { message: 'Erreichbare Trefferfläche des Vorschau-Elements' }).not.toBeNull();
+  return point;
+}
 /* Ausgabe ist der Standardbereich; Gestaltungsprüfungen schalten vorher um. */
 async function toDesign(page) {
   const root = page.locator('#an-root');
@@ -3904,6 +3920,150 @@ test('TC-F87-04: gespeicherte Getränkeaktion öffnet die verbesserte Vorschau o
   await page.screenshot({ path: test.info().outputPath('bestand-drinks-preisschild.png') });
   expect(JSON.stringify(state.actions.get('AKT-BESTAND'))).toBe(saved);
   expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-06: Vorschauklick wechselt zum passenden Eigenschaftenrahmen der Kachel', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 4, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const entries = await root.locator('#an-stage-canvas').evaluate(canvas => {
+    const items = [...new Set(canvas._offerElements.filter(e => e.item_id).map(e => e.item_id))];
+    return Object.fromEntries(['image', 'price', 'name', 'old_price', 'discount'].map(type => {
+      const element = canvas._offerElements.find(e => e.type === type && e.item_id === items[type === 'image' ? 0 : 1]);
+      return [type, { id: element.id, itemId: element.item_id }];
+    }));
+  });
+  async function clickElement(type, modifiers = [], gesture = 'mouse') {
+    const { id } = entries[type], hit = root.locator('[data-select="' + id + '"]');
+    const point = await previewElementPoint(hit);
+    if (gesture === 'touch') return page.touchscreen.tap(point.x, point.y);
+    if (gesture === 'cancel') {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      await session.detach();
+      return;
+    }
+    for (const modifier of modifiers) await page.keyboard.down(modifier);
+    await page.mouse.move(point.x, point.y); await page.mouse.down();
+    await page.waitForTimeout(250);
+    await page.mouse.up();
+    for (const modifier of modifiers) await page.keyboard.up(modifier);
+  }
+  const writes = state.writes.length;
+  for (const [type, group] of [['image', 'image'], ['price', 'price'], ['name', 'text'], ['old_price', 'old'], ['discount', 'marker']]) {
+    await clickElement(type);
+    await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(1);
+    await expect(root.locator('[data-select="' + entries[type].id + '"]')).toHaveClass('an-selected');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', group);
+    await expect(root.locator('#an-design-item')).toHaveValue(entries[type].itemId);
+  }
+  await clickElement('price', ['Shift']);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
+  await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'marker');
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await clickElement('image', [], 'touch');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'image');
+    await clickElement('price', [], 'touch');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+    await expect(root.locator('#an-design-item')).toHaveValue(entries.price.itemId);
+    await clickElement('name', [], 'cancel');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+    await expect(root.locator('[data-select="' + entries.price.id + '"]')).toHaveClass('an-selected');
+  }
+  expect(state.writes).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-07: Rechtsklick erhält Mehrfachauswahl und aktiviert Ausrichten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await showTab(page, 'Element');
+  const panel = root.locator('.an-preview-selection');
+  await panel.evaluate(node => { node.open = true; });
+  const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
+    ['image', 'price', 'name'].map(type => canvas._offerElements.find(e => e.type === type).id));
+  const price = root.locator('[data-select="' + ids[1] + '"]'), menu = root.locator('[role=menu]');
+  async function rightClick(hit) {
+    const point = await previewElementPoint(hit);
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+  }
+  for (const id of ids.slice(0, 2)) await panel.locator('[data-preview-check="' + id + '"]').check();
+  const checked = await panel.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+  for (const id of checked.filter(id => !ids.slice(0, 2).includes(id))) await panel.locator('[data-preview-check="' + id + '"]').uncheck();
+  await rightClick(price);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
+  await expect(menu.locator('[data-cm-align=left]')).toBeEnabled();
+  await expect(menu.locator('[data-cm-align=distribute-x]')).toBeDisabled();
+  await menu.press('Escape');
+  await expect.poll(() => page.evaluate(() => !!history.state?.anMenu)).toBe(false);
+  await panel.locator('[data-preview-check="' + ids[2] + '"]').check();
+  await rightClick(price);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  await expect(menu.locator('[data-cm-align=distribute-x]')).toBeEnabled();
+  await menu.locator('[data-cm-align=left]').click();
+  await expect(menu).toBeHidden();
+  await expect.poll(() => page.evaluate(() => !!history.state?.anMenu)).toBe(false);
+  await expect(root.locator('.an-cms-workspace')).toBeVisible();
+  await expect.poll(() => root.locator('#an-stage-canvas').evaluate((canvas, ids) => {
+    const xs = ids.map(id => canvas._offerElements.find(e => e.id === id).x);
+    return Math.max(...xs) - Math.min(...xs);
+  }, ids)).toBeLessThan(.02);
+  const otherId = await root.locator('#an-stage-canvas').evaluate((canvas, ids) =>
+    canvas._offerElements.find(e => e.type === 'price' && !ids.includes(e.id)).id, ids);
+  await rightClick(root.locator('[data-select="' + otherId + '"]'));
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(1);
+  await expect(menu.locator('[data-cm-align=left]')).toBeDisabled();
+  expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-08: Kontextmenü schließt ohne den Angebotsdialog zu verlassen', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const phone = await root.evaluate(node => node.classList.contains('an-cms-phone'));
+  const workspace = root.locator('.an-cms-workspace');
+  if (phone && await root.locator('[data-sheet-close]').isVisible()) {
+    await root.locator('[data-sheet-close]').click();
+    await expect.poll(() => page.evaluate(() => history.state?.angeboteLayer)).not.toBe('sheet');
+  }
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas =>
+    canvas._offerElements.find(e => e.type === 'price').id);
+  const hit = root.locator('[data-select="' + id + '"]'), menu = root.locator('[role=menu]');
+  for (const close of ['outside', 'escape', 'properties', 'back']) {
+    const before = await page.evaluate(() => history.state);
+    const point = await previewElementPoint(hit);
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+    await expect(menu).toBeVisible();
+    const length = await page.evaluate(() => history.length);
+    await hit.dispatchEvent('contextmenu', { button: 2, clientX: 100, clientY: 100 });
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    if (close === 'outside') await page.mouse.click(1, 1);
+    else if (close === 'escape') await menu.press('Escape');
+    else if (close === 'properties') await menu.locator('[data-cm-props]').click();
+    else await page.goBack();
+    await expect(menu).toBeHidden();
+    if (close === 'properties' && phone) {
+      await expect(workspace).toHaveClass(/an-motiv-sheet-open/);
+      await expect.poll(() => page.evaluate(() => history.state)).toEqual({ angeboteLayer: 'sheet' });
+      await page.goBack();
+      await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+    }
+    await expect.poll(() => page.evaluate(() => history.state)).toEqual(before);
+    await expect(page.locator('.an-cms-preview-modal[open]'), close).toBeVisible();
+    await expect(root.locator('.an-cms-workspace')).toBeVisible();
+    if (close === 'properties') await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+  }
+  await page.goBack();
+  await expect(page.locator('.an-cms-preview-modal[open]')).toHaveCount(0);
+  expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
 });
 
 test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: '@layout' }, async ({ page }) => {

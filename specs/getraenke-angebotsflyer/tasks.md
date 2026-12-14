@@ -1,5 +1,25 @@
 # Aufgaben
 
+## F81: Eigenschaften zum Angebotselement
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Bild-zu-Preis-Wechsel mit langsamen Vorschauklicks reproduzieren | F81-06 Spec/Plan | TC-F81-06 |
+| Native Klickaktivierung und Eigenschaften-Untergruppen korrigieren | Reproduktion | TC-F81-06 |
+| Auswahl, Ziehen, Historie und Eigenschaften auf Zielansichten abnehmen; Hilfe aktualisieren | Implementierung | TC-F81-03/04/06, TC-F87-04 |
+| Rechtsklick-Auswahl und Menue-Verlauf korrigieren; Ausserhalbklick, Escape, Eigenschaften, Ausrichten und Zurueck auf beiden Editorpfaden abnehmen | F81-07/08 Spec/Plan | TC-F81-07/08 |
+
+Abgenommen: 22 gezielte F81-06/07/08-Ausfuehrungen und 42 Regressionen
+fuer F81-01..05/F87-04 bestanden auf allen Zielansichten. Echte Touch-Taps,
+Pointerabbruch, erhaltene Mehrfachauswahl, Ausrichten, alle Menue-Schliesswege
+und anschliessendes regulaeres Zurueck bestehen. Das Telefonblatt erhaelt
+seinen eigenen Verlaufseintrag beim Oeffnen der Eigenschaften.
+Die Regressionen liefen mit zwei Workern und 120 Sekunden Testbudget,
+nachdem einzelne laengere Historie-/Speichertests mit drei Workern am
+60-Sekunden-Gesamtlimit abgebrochen waren. Keine fachliche Assertion wurde
+abgeschwaecht. Syntaxpruefung und `git diff --check` bestanden.
+Diese Eigenschaften-/Kontextmenuekorrektur ist lokal umgesetzt, noch nicht deployed.
+
 ## F81: Nachbesserung der Vorschau-Auswahl
 
 | Aufgabe | Abhaengigkeit | Testfaelle |

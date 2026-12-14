@@ -2333,6 +2333,26 @@ Angebotsseite, im CMS und Kiosk.
 
 ## F81: Mehrfachauswahl und Ausrichten im Getraenkedesigner
 
+Ein normaler Vorschauklick im nativen Angebotseditor oeffnet die Eigenschaften
+des tatsaechlich ausgewaehlten Elements, auch wenn bereits ein anderer
+Eigenschaftenrahmen offen ist oder die Vorschau zwischen Druecken und Loslassen
+neu aufgebaut wird. Bild, Text, Preis, Stattpreis und Rabatt verwenden ihre
+bestehenden Rahmen. Eine Mehrfachauswahl, Ziehen oder abgebrochene Pointergeste
+darf dagegen keinen Eigenschaftenrahmen automatisch oeffnen.
+TC-F81-06 prueft den Wechsel vom Bild zum Preis einer anderen Kachel mit
+menschlicher Klickdauer, Text-/Stattpreis-/Rabatt-Zuordnung und erhaltene
+Mehrfachauswahl ohne Schreibzugriff, auf Touchgeraeten auch Antippen und
+abgebrochene Beruehrungen.
+Rechtsklick oder Langdruck auf ein bereits markiertes Element erhaelt die
+Mehrfachauswahl und aktiviert Ausrichten ab zwei, Verteilen ab drei Elementen.
+Ein nicht markiertes Element wird weiterhin einzeln ausgewaehlt.
+Ausserhalbklick, Escape, Menueaktion und Browser-Zurueck schliessen nur das
+Kontextmenue, nicht den Angebotsdialog. Wiederholtes Oeffnen des offenen Menues
+legt keinen zusaetzlichen Verlaufseintrag an. TC-F81-07 prueft Auswahl und
+Ausrichtungsaktionen. TC-F81-08 prueft alle Menue-Schliesswege und wiederholtes
+Oeffnen im nativen und gemeinsamen Original-CMS-Editor ohne Speicherung oder
+Verlust der Gestaltung.
+
 Nachbesserung der Vorschau-Bedienung: Umschalt-/Strg-Klick waehlt auch
 an Verschiebe-, Groessen- und Drehgriffen additiv aus, statt unbemerkt
 eine Einzelbearbeitung zu starten. Ein sichtbarer Mehrfachauswahl-Schalter

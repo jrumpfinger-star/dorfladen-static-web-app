@@ -18,6 +18,19 @@ Auswahlanzahl und Ausrichten stehen vor der kompakten, separat scrollbar
 begrenzten Checkbox-Liste. **Eigenschaften** gibt es einmal für genau ein
 ausgewähltes Element. Ab zwei Elementen lässt sich ausrichten, ab drei verteilen.
 
+Ein normaler Klick oder ein Antippen in der Angebotsvorschau öffnet die
+passenden Eigenschaften des gewählten Elements und der zugehörigen Kachel,
+auch wenn zuvor ein anderes Eigenschaftenfenster offen war. Stattpreis und
+Rabatt öffnen ihre eigenen Bereiche. Mehrfachauswahl und Ziehen öffnen keine
+neuen Eigenschaften.
+
+Beim Rechtsklick auf ein bereits markiertes Element bleibt die gesamte
+Auswahl erhalten; **Ausrichten** und **Verteilen** sind entsprechend der
+Auswahlanzahl verfügbar. Rechtsklick auf ein unmarkiertes Element wählt nur
+dieses Element. Ein Klick außerhalb des Kontextmenüs, **Escape**, eine
+Menüaktion oder **Zurück** schließt nur das Menü. Der Angebotsdialog bleibt
+offen; Auswahl und Gestaltung gehen nicht verloren.
+
 ## Ein gemeinsamer CMS-Ablauf
 
 **Kiosk → Angebote**, **CMS → Angebote** und die eigenständige Angebotsseite

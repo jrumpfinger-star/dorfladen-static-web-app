@@ -3946,7 +3946,7 @@ test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengi
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F81-03 TC-F82-01: Original-CMS-Angebot richtet Elemente mit Historie und Zieltrennung aus', async ({ page }) => {
+test('TC-F81-03 TC-F82-01 TC-F81-08: Original-CMS-Angebot richtet Elemente mit Historie und Zieltrennung aus', async ({ page }) => {
   const state = await setup(page);
   const head = await seed(page, state, { kind: 'weekly' });
   const imageId = uid(); state.images.set(imageId, PHOTO); head.draft.items[0].image_id = imageId;
@@ -3975,6 +3975,24 @@ test('TC-F81-03 TC-F82-01: Original-CMS-Angebot richtet Elemente mit Historie un
     }), ids);
   const before = await snapshot();
   for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
+  const hit = surface.locator('[data-preview-select="' + ids[2] + '"]');
+  const menu = surface.locator('[role=menu]');
+  for (const close of ['outside', 'escape', 'properties', 'back']) {
+    const historyState = await page.evaluate(() => history.state);
+    await hit.click({ button: 'right' });
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-cm-align=left]')).toBeEnabled();
+    await expect(menu.locator('[data-cm-align=distribute-x]')).toBeEnabled();
+    if (close === 'outside') await page.mouse.click(1, 1);
+    else if (close === 'escape') await page.keyboard.press('Escape');
+    else if (close === 'properties') await menu.locator('[data-cm-props]').click();
+    else await page.goBack();
+    await expect(menu).toBeHidden();
+    await expect.poll(() => page.evaluate(() => history.state)).toEqual(historyState);
+    await expect(surface).toBeVisible();
+    await expect(surface.locator('.an-hit-layer .an-selected')).toHaveCount(3);
+    if (close === 'properties') await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+  }
   await panel.locator('[data-preview-align=left]').click();
   await expect.poll(async () => {
     const boxes = await snapshot(); return Math.max(...boxes.map(e => e.x)) - Math.min(...boxes.map(e => e.x));
