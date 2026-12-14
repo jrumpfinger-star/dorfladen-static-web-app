@@ -701,3 +701,32 @@ Funktionsregressionen bestanden sind.
   Artikelerfassung; ausdrueckliches Verwerfen fragt weiterhin nach.
 - JavaScript-Syntax und `git diff --check` bestanden. Keine Veroeffentlichung
   oder Bereitstellung im Rahmen dieser lokalen Abnahme.
+
+## F94/F95: Mobile Objekteigenschaften und Angebotsoberflaechen
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF196 | Playwright-Regressionen fuer isolierte Objekteigenschaften in Angebotsgestaltung und separaten Wochen-/Getraenkedesignern ergaenzen; fremde Felder aus Anzeige, Fokus und Scrollpfad ausschliessen, vorhandene Actions/Mehr dokumentieren | F94 Spec/Plan |
+| GF197 | Gemeinsames Eigenschaftenpanel isolieren und auf Reiter-/Viewportwechsel wiederherstellen; nur Objektfelder bleiben sichtbar, Navigation, Auswahl, Speichern und Undo/Redo bleiben erreichbar | GF196 |
+| GF198 | Mobile Ausgabeschritt nach Referenz umbauen: gewaehlte Aktion einmalig und schreibgeschuetzt, Bearbeiten-/Doppelkarten entfernen, flexible Vorschau und unteres Dock mit Drucken/PDF plus Ueberlauf fuer PNG/Waage; bestehende Events nutzen | F95 Spec/Plan |
+| GF199 | Eigenschaftenblatt mobil auf maximal 50dvh begrenzen; Feldinhalt oberhalb der fixierten Werkzeugreihe inhaltsabhaengig scrollbar machen, Ueberlauf anzeigen, CSS-`hidden` respektieren und kompakte Wertezeilen setzen | GF197 |
+| GF200 | Schriftarten, Schriftmasse, Farben, Icons, Abstaende, Karten, Radien und aktive Zustaende aus freigegebener Referenz in Ausgabe, Gestaltung und Designvorlagen fuer Wochenangebote/Getraenke angleichen; Desktop/Tablet erhalten | GF198, GF199 |
+| GF201 | F94/F95 auf 375x667, 768x1024, 1280x800 und 686x1095 verifizieren; Ausgabemenue, Druck/PDF, PNG, Waage, Scroll-/Dockgeometrie, Fokus, Objektfelder, Undo/Redo und Datenerhalt regressionspruefen; Screenshots visuell mit Referenz abgleichen | GF197, GF198, GF199, GF200 |
+| GF202 | Mobilen Zielwaehler in der Gestaltung als kompakte Pill mit gruppiertem, scrollbarem Auswahlblatt umsetzen und gegen den nativen Formatauswahlschalter in der Ausgabe abgrenzen | F95-06 |
+| GF203 | Mobile Gestaltung 1:1 ans Mockup angleichen: SVG-Kopfsymbole, einzelne Pill, Auswahlblatt, Blatt-Ueberlauf unter Mehr beheben, Eigenschaften mehrspaltig und ergonomisch verdichten | GF202, F95-07 |
+
+Teilabnahme der Flyer-Auswahl: TC-F95-06 fuer Wochen- und Getraenkeaktionen
+sowie TC-F95-01 und TC-F73-01..04 bestehen in 16 Ausfuehrungen auf den vier
+Zielprojekten. Die Formate besitzen unterscheidbare Symbole; das aktive
+Formatsymbol bleibt neben dem separaten Auswahlhaekchen erhalten und wird
+in der Pill nachgefuehrt. Ein aelterer Lauf scheiterte am inzwischen
+ersetzten Testzugriff auf die ausgeblendete mobile Ausgabeformatwahl.
+
+Die beiden lokalen Prototypseiten wurden neu geladen und fuer das kompakte
+Eigenschaftenblatt, unten sichtbare Werkzeuge, die 50-Prozent-Grenze,
+Scrollhinweise und Formatsymbole geprueft. Die Prototyp-Regressionen fuer
+Bearbeitung, Undo/Redo, Zieltrennung und lokale Vorlagenspeicherung bestehen.
+Das ist keine vollstaendige F95-Abnahme: Die zuletzt gezeigte kompakte
+Preisschild-Feldliste mit Vorlage, Form, Farben, Neigung und Rahmen im
+selben Blatt fehlt im Prototyp noch; Mehr oeffnet dort ein separates Menue.
+Keine Veroeffentlichung oder Bereitstellung.

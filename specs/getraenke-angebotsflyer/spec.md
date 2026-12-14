@@ -2906,7 +2906,10 @@ Die mobile Gestaltung besteht aus:
    Ausgewaehlte Elemente behalten ihre sichtbare Markierung/Griffe.
 4. Einem unteren kompakten Eigenschaftenblatt. Bei einer Auswahl zeigt es
    Anzahl/Titel und die kontextbezogenen Aktionen (Ausrichten, Groesse,
-   Eigenschaften); ohne Auswahl zeigt es die Gestaltungsbereiche. Weitere
+   Eigenschaften); ohne Auswahl zeigt es die Gestaltungsbereiche. In den
+   Objekteigenschaften scrollen die Felder oberhalb einer am unteren Blattrand
+   fixierten Werkzeugleiste. Das gesamte Blatt ist in der Hoehe inhaltsabhaengig
+   und auf maximal 50 % der sichtbaren Bildschirmhoehe begrenzt. Weitere
    Originalwerkzeuge bleiben im Blatt erreichbar, nicht entfernt.
 5. Das untere Eigenschaftenblatt behaelt den bestehenden Auswahlzustand. Das Blatt
    zeigt je nach bestehendem Auswahlzustand die produktive Werkzeugansicht;
@@ -2955,6 +2958,10 @@ Herkunft und Ruecksetzen; keine Funktion wird durch die kompakte Ansicht entfern
 Das Blatt ersetzt waehrenddessen die doppelte Auswahl-/Ausrichtungs-Kopfzeile.
 Es aendert weder Artikeldaten noch Auswahl-/Save-/Undo-Vertraege. Desktop und
 Tablets behalten die vollstaendige bisherige Feldansicht.
+Die Werkzeugkacheln bleiben am unteren Blattrand fixiert. Der aktive
+Eigenschaftenbereich darueber ist allein scrollbar; ein Fortsetzungshinweis
+erscheint nur, wenn Inhalt ueber den sichtbaren Bereich hinausgeht. Kurze
+Eigenschaftenblaetter bleiben entsprechend ihrem Inhalt niedriger.
 Die allgemeine Auswahlzeile zeigt keine pauschalen Rabattmarker-Einstellungen
 bei Texten/Bildern; diese Angaben gehoeren ausschliesslich zum Marker.
 Farbe bietet die Schnellfarben des Mockups zusaetzlich zum unveraenderten
@@ -2977,9 +2984,151 @@ Designseiten; deren Desktop-/Tabletansicht bleibt unveraendert.
   Stattpreis-/Marker-Eigenschaften; alle Ausgabeziele bleiben erreichbar.
   Schliessen und erneutes Oeffnen funktionieren ohne ueberdeckte Schaltflaechen.
 - TC-F93-10: Bei 768x1024, 686x1095 und 1280x800 bleiben alle Originalfelder
-  sichtbar und die mobile Symbolleiste verborgen, auch nach Viewportwechsel.
+  des geoeffneten Objekts sichtbar und die mobile Symbolleiste verborgen,
+  auch nach Viewportwechsel. Andere Einstellungsbereiche werden gemaess F94
+  erst nach dem Schliessen wieder angezeigt.
 - TC-F93-11: Die Groesse-Kachel skaliert das ausgewaehlte Objekt live und
   objektbezogen bei 40, 100 und 180 Prozent. 100 Prozent laesst die
   Ausgangsgeometrie unveraendert; Undo/Redo und Speichern/Wiederladen erhalten
   die Einstellung. Schriftgroessen-Automatikwerte bleiben unveraendert und
   werden nicht als Prozentwerte interpretiert.
+
+## F94: Geoeffnete Objekteigenschaften ohne fremde Einstellungsbereiche
+
+In Angebotsgestaltung und separaten Designseiten zeigt der Einstellungsbereich
+bei geoeffneten Objekteigenschaften ausschliesslich den Rahmen des gewaehlten
+Objekts. Das gilt fuer Schrift/Text, Bild, Preisschild und die vorhandenen
+Preis-Untergruppen, bei Wochenangeboten und Getraenken auf allen Zielgeraeten.
+Artikelbearbeitung, allgemeine Geometrie-/Elementwerkzeuge, andere
+Eigenschaftsgruppen, globale Ruecksetz-/Uebertragungsaktionen und leere
+Restbereiche sind waehrenddessen ausgeblendet. Sie duerfen weder durch
+Scrollen noch ueber die Tastatur erreichbar sein; blosses Abschneiden der
+Ansicht genuegt nicht.
+
+Vorschau, Auswahl am Motiv, Hauptnavigation sowie Speichern und Undo/Redo
+bleiben bedienbar. Ein Wechsel des Einstellungsreiters schliesst den Rahmen
+und zeigt den gewaehlten Bereich. Die mobile Kachel Mehr bleibt erhalten und erschliesst nur
+die zum aktuellen Objekt gehoerenden Produktionsfelder. Die Feldinhalte des
+Preisschildrahmens werden durch diese Korrektur nicht reduziert.
+
+Beim Schliessen werden die vorher zugaenglichen Einstellungsbereiche wieder
+hergestellt. Objektwechsel, Viewportwechsel und Undo/Redo duerfen keine
+versteckten Altbereiche, doppelte Felder oder verwaiste Ausblendungen
+hinterlassen. Oeffnen, Wechseln und Schliessen aendern weder Artikel- oder
+Gestaltungswerte noch den Speicherzustand und loesen keine Schreibzugriffe aus.
+F94 ersetzt die bisherige gleichzeitige Anzeige anderer Einstellungsbereiche
+waehrend eines offenen Objektblatts; ausserhalb dieses Zustands bleibt die
+Bedienoberflaeche unveraendert.
+
+- TC-F94-01: In der Angebotsgestaltung beider Aktionsarten sind bei geoeffneten
+  Text-, Bild- und Preiseigenschaften ausschliesslich die passenden
+  Eigenschaftsfelder im Einstellungsbereich sichtbar. Andere Felder und
+  Aktionen bleiben auch nach Scrollen verborgen und nicht fokussierbar.
+- TC-F94-02: Dasselbe Verhalten gilt in den separaten Designseiten fuer
+  Wochenangebote und Getraenke. Vorschau und Hauptnavigation bleiben
+  erreichbar; die mobile Kachel Mehr und die bisherigen Preisschildfelder
+  funktionieren weiterhin.
+- TC-F94-03: Schliessen stellt die normale Einstellungsansicht wieder her.
+  Wiederholtes Oeffnen, Wechsel zwischen Bild/Text/Preis, Aenderung der
+  Bildschirmgroesse und Undo/Redo erhalten Werte, Feldbestand und
+  Bedienbarkeit ohne implizite Speicherung. Die Abnahme deckt 375x667,
+  768x1024, 1280x800 und 686x1095 ab.
+
+## F95: Einheitlicher mobiler Angebots- und Gestaltungsablauf
+
+Auf Phone-Viewports verwenden Angebotsausgabe, Angebotsgestaltung und die
+separaten Designseiten fuer Wochenangebote und Getraenke dieselbe ruhige,
+kompakte Gestaltungssprache. Die Umsetzung folgt den freigegebenen Mockups
+moeglichst 1:1, einschliesslich Schriftfamilien und -groessen, Schriftgewichten,
+Farben, Abstaenden, Hoehen, Rundungen, Rahmen, Icons, aktiven Zustaenden und
+Anordnung. Vorhandene Produktivschriftarten und Symbole werden wiederverwendet;
+neue externe Font-/Icon-Abhaengigkeiten werden nicht eingefuehrt. Funktionen,
+Inhalte und Bedienablaeufe bleiben erhalten. Die bestehenden Tablet- und
+Desktoplayouts werden nicht neu gestaltet.
+
+In der Angebotsausgabe wird die bereits ausgewaehlte Aktion genau einmal als
+schreibgeschuetzter Kontext angezeigt. Eine wiederholte Aktionsliste und
+Bearbeiten-Aktionen gehoeren nicht in diesen Ausgabeschritt; Angebotsdaten
+werden im vorherigen Erfassungsschritt bearbeitet. Die redundante
+Flyer-/Aussehensangabe wird in der mobilen Ausgabe nicht angezeigt. Die
+Vorschau erhaelt den
+verfuegbaren Mittelbereich. Ausgabeaktionen liegen in einer am unteren
+Bildschirmrand fixierten Leiste: Drucken/PDF ist die primaere Aktion; weitere
+Ausgabewege, darunter Seiten-PNG, alle Seiten als PNG und Waage, bleiben ueber
+ein kompaktes Ueberlaufmenue erreichbar. Die bereits gewaehlte Ausgabeart
+wird nicht erneut zur Auswahl angeboten. Seitenwahl und Zoom bleiben sichtbar
+und bedienbar, ohne die Vorschau zu ueberlagern.
+
+In der mobilen Gestaltung wird das aktive Ausgabeziel in einer kompakten,
+abgerundeten Auswahl angezeigt. Beim Antippen oeffnet sich ein scrollbares
+Auswahlblatt mit gruppierten, beschrifteten Zielen und klar markiertem
+aktuellem Ziel. Eine Auswahl nutzt die vorhandenen Zielwechsel- und
+Speichervorgaenge; Schliessen ohne Auswahl aendert nichts.
+Sammel- und Einzelflyer, Getraenke sowie beide Waagenformate haben jeweils
+passende, unterscheidbare Symbole. Das Formatsymbol bleibt auch beim aktiven
+Ziel erhalten; ein separates Haekchen markiert die Auswahl. Die Pill zeigt
+dasselbe Symbol wie der zugehoerige Listeneintrag.
+
+Bei geoeffneten Objekteigenschaften in Angebotsgestaltung und Designseiten
+bleibt die kompakte Werkzeugleiste (Groesse, Schrift, Farbe, Mehr) am unteren
+Blattrand fixiert. Nur der Eigenschafteninhalt darueber scrollt. Das Blatt
+waechst bei kurzem Inhalt nur so weit wie noetig und ueberschreitet insgesamt
+50 % der sichtbaren Viewporthoehe nicht. Bei Ueberlauf ist ein eindeutiger
+Fortsetzungshinweis sichtbar. Feldbeschriftung und Eingabe sind kompakt
+angeordnet; Zahlenfelder beanspruchen keinen unnoetigen Vollbildplatz.
+Touch-Ziele bleiben trotz kompakter visueller Gestaltung ausreichend
+bedienbar.
+
+Ergonomie hat in der Eigenschaftenliste Vorrang vor maximaler Verdichtung:
+Unter „Mehr" stehen Felder mehrspaltig; Auswahl- und Farbfelder teilen sich
+eine Zeile, kurze Zahlenfelder im Preisschild-Panel drei pro Zeile, Schieberegler und lange
+Eintraege nutzen die volle Breite. Die Beschriftung steht klein ueber der
+Eingabe, Farbfelder zeigen Beschriftung links und Farbe rechts. Bedienelemente
+sind mindestens 40 px hoch, Farbfelder 36 x 44 px, die Werkzeugleiste 44 px.
+Die Herkunftszeile steht unter dem Titel innerhalb der Kopfhoehe, nicht in einer eigenen Zeile.
+Die Schriftgroessen sind klein (Beschriftung 11 px, Eingabe 13 px), aber
+einheitlich. Der Fortsetzungshinweis erscheint nur bei tatsaechlichem Ueberlauf.
+Eigenschaften-Kopf und -Leiste duerfen den Blattrand nicht verlassen.
+
+Der Stil gilt fuer die zusammengehoerigen mobilen Seiten der Angebotsausgabe,
+Aktionsgestaltung, Designvorlagen sowie Wochenangebots- und Getraenkedesigner.
+Er begruendet keine Aenderung an Artikeldaten, Preisen, Exportinhalten,
+Speicherformaten, API, Renderer oder Angebotsauswahl. Vorhandene Originalfelder
+und Aktionen duerfen nicht entfernt werden; sie werden kompakt angeordnet oder
+in das bestehende Ueberlaufmenue verschoben.
+
+- TC-F95-01: In der mobilen Angebotsausgabe erscheint die ausgewaehlte Aktion
+  genau einmal und ohne Bearbeiten-Schaltflaeche oder erneute Ausgabeformatwahl.
+  Seitenwahl, Vorschau, Zoom, Drucken/PDF, PNG-Exporte und Waage sind erreichbar; die
+  primaere Exportleiste bleibt am unteren Rand fixiert und verdeckt weder
+  Vorschau noch Bedienung.
+- TC-F95-02: Im mobilen Eigenschaftenblatt bleiben die Werkzeugkacheln beim
+  Scrollen am unteren Blattrand sichtbar. Das gesamte Blatt ist hoechstens
+  50 % der sichtbaren Viewporthoehe hoch, waechst bei kurzem Inhalt passend
+  und zeigt bei ueberlaufendem Inhalt einen sichtbaren Scrollhinweis.
+- TC-F95-03: Kompakte Eigenschaftszeilen und passende Feldbreiten sind in
+  Angebotsgestaltung sowie Wochenangebots- und Getraenkedesign lesbar und
+  bedienbar. Es gibt keinen horizontalen Seitenueberlauf; Werte, Live-
+  Vorschau, Undo/Redo und explizites Speichern bleiben korrekt.
+- TC-F95-04: Die freigegebene visuelle Gestaltung einschliesslich Schriftarten,
+  Symbole und Abstaende ist in Ausgabe, Gestaltung und Designvorlagen fuer
+  Wochenangebote und Getraenke konsistent umgesetzt. Die bestehenden
+  Funktionen und Feldbestaende bleiben erhalten; bei 768x1024, 686x1095 und
+  1280x800 bleiben die bisherigen nicht-mobilen Layouts und Bedienablaeufe
+  unveraendert.
+- TC-F95-05: Ueberlaufmenues und fixierte Leisten bleiben per Tastatur
+  erreichbar und werden nicht von Safe-Area, Browserleiste, Vorschau oder
+  Eigenschafteninhalt verdeckt. Die mobilen Oberflaechen passen bei
+  375x667 ohne horizontalen Seitenueberlauf.
+- TC-F95-06: In der mobilen Gestaltung ist das aktive Ausgabeziel als kompakte
+  Pill sichtbar. Antippen oeffnet ein gruppiertes, scrollbares Auswahlblatt mit
+  dem aktiven Ziel markiert. Zielwechsel nutzt den bestehenden Ablauf; Schliessen
+  ohne Auswahl laesst das Ziel unveraendert. Die mobile Ausgabe bleibt ohne
+  erneute Ausgabeformat-Auswahl. Formatsymbole sind unterscheidbar, bleiben
+  bei aktiver Auswahl sichtbar und stimmen mit der Pill ueberein.
+- TC-F95-07: Unter „Mehr" bleibt das Blatt bei 375x667 hoechstens halb so
+  hoch wie der Viewport, die Werkzeugleiste liegt vollstaendig im Viewport,
+  Auswahl-/Zahlenfelder stehen mehrspaltig in einer Zeile, Eingaben sind
+  mindestens 40 px hoch und hoechstens 13 px gross; der Fortsetzungshinweis
+  erscheint genau bei Ueberlauf. Kopfsymbole sind SVG, die Pill ist ein
+  einzelnes abgerundetes Feld ohne zweiten Rahmen.

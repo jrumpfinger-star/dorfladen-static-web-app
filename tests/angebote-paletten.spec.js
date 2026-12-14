@@ -87,6 +87,8 @@ async function selectEntry(root, id) {
   await entry.check();
 }
 async function openElementProperties(root, label) {
+  const activeProperties = root.locator('.an-object-inline:not([hidden])');
+  if (await activeProperties.isVisible()) await activeProperties.locator('[data-object-inline-close]').click();
   const panel = root.locator('.an-preview-selection');
   await panel.evaluate(node => { node.open = true; });
   const ids = await panel.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
@@ -144,12 +146,13 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await expect(root.locator('[data-preview-element]')).toBeHidden();
     await openElementProperties(root, /(?:Produktbild|Bild)(?: · 1)?$/);
     await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
+    await expect(root.locator('.an-designer-body > :not(.an-object-inline):visible')).toHaveCount(0);
+    await root.locator('[data-object-inline-close]').click();
     const transform = root.locator('[data-preview-transform=left]');
     const transformBox = await transform.boundingBox();
     expect(transformBox.width).toBeLessThanOrEqual(80);
     const touch = await page.evaluate(() => matchMedia('(pointer:coarse)').matches || innerWidth < 600);
     expect(transformBox.height).toBe(touch ? 44 : 32);
-    await root.locator('[data-object-inline-close]').click();
     const widths = root.locator('input[data-preview-width]');
     if (await widths.isVisible()) {
       const height = root.locator('[data-preview-height]');
@@ -163,6 +166,7 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
     const frame = root.locator('.an-object-inline[data-object-group=price]');
     await expect(frame).toBeVisible();
+    await expect(root.locator('.an-designer-body > :not(.an-object-inline):visible')).toHaveCount(0);
     await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
     const cmsPresetLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagPreset]') });
     const cmsShapeLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagShape]') });
@@ -174,13 +178,14 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     const space = await root.evaluate(node => {
       const workspace = node.querySelector('.an-split'), picture = workspace.querySelector('.an-split-picture').getBoundingClientRect();
       const box = workspace.getBoundingClientRect(), mobile = workspace.classList.contains('an-split-mobile');
-      const grid = node.querySelector('.an-object-grid').getBoundingClientRect(), body = node.querySelector('.an-designer-body').getBoundingClientRect();
-      return { share: mobile ? picture.height / box.height : picture.width / box.width,
-        visibleFields: Math.max(0, Math.min(grid.bottom, body.bottom) - Math.max(grid.top, body.top)) };
+      return { share: mobile ? picture.height / box.height : picture.width / box.width };
     });
     expect(space.share).toBeGreaterThanOrEqual(.35);
     expect(space.share).toBeLessThanOrEqual(.45);
-    expect(space.visibleFields).toBeGreaterThanOrEqual(80);
+    const grid = await frame.locator('.an-object-all-fields').boundingBox();
+    const body = await root.locator('.an-designer-body').boundingBox();
+    const visibleFields = Math.max(0, Math.min(grid.y + grid.height, body.y + body.height) - Math.max(grid.y, body.y));
+    expect(visibleFields).toBeGreaterThanOrEqual(80);
     const overlaps = await frame.locator('input,select').evaluateAll(nodes => {
       const controls = nodes.filter(n => n.checkVisibility()).map(n => ({ key: n.dataset.style || n.id, box: n.getBoundingClientRect() }));
       return controls.flatMap((a, i) => controls.slice(i + 1).filter(b =>
@@ -1510,7 +1515,7 @@ for (const [section, selector] of [
         await expect(root.locator('[data-style=name_size]')).toBeVisible();
       }
       else if (index === 2) await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
-      else await expect(root.locator('[data-preview-transform=larger]')).toBeVisible();
+      else await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
     }
     expect(state.writes).toEqual([]);
     expect(state.errors).toEqual([]);
@@ -1758,6 +1763,9 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
     const selection = root.locator('.an-preview-selection');
     for (const id of ['discount', 'old_price']) {
+      /* Ein offenes Objektblatt blendet fremde Bereiche aus; erst schliessen, dann das naechste Objekt waehlen. */
+      const openFrame = root.locator('.an-object-inline:not([hidden]) [data-object-inline-close]');
+      if (await openFrame.count()) await openFrame.first().click();
       await selection.evaluate(node => { node.open = true; });
       const ids = await selection.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
       for (const selectedId of ids) await selection.locator('[data-preview-check="' + selectedId + '"]').uncheck();

@@ -124,6 +124,103 @@ Spec: [spec.md](./spec.md). Status: zur Implementierung.
 - Keine Aenderung der Desktopansicht. Ein kontrollierter Phone-Breakpoint
   schliesst Tablet- und Desktop-Editor aus.
 
+## F94: Nur das geoeffnete Objekt im Einstellungsbereich
+
+- Die bestehende gemeinsame Funktion `AngeboteDesign.objectProperties`
+  beibehalten; keine zweite Eigenschaftenoberflaeche aufbauen.
+- Im Aktionseditor das aktive Panel auf allen Bildschirmgroessen ausserhalb
+  der allgemeinen `.an-task-fields` platzieren. Die bestehende Kommentar-
+  Position fuer die Rueckgabe beim Schliessen weiterverwenden; nicht mehr
+  beim Wechsel auf Tablet/Desktop ins allgemeine Feldraster zuruecksetzen.
+- In `angebote.css` bei aktivem Panel die allgemeinen Aktionsfelder sowie
+  die anderen Kinder der Designer-Feldflaeche mit `display:none` ausblenden.
+  Keine Hoehenbegrenzung als Ersatz: fremde Felder muessen auch aus Scroll-
+  und Fokuspfad verschwinden. Navigations- und Speicherleisten bleiben
+  ausserhalb dieser Ausblendung.
+- Wechsel der Einstellungsreiter im gemeinsamen Controller schliesst das
+  Objektblatt, auch bei Auswahl per Tastatur oder Werkzeug-Auswahlfeld.
+  Die vorhandenen Felder, Events, Ruecksetzen-, Undo-/Redo- und
+  Mehr-Funktionen des Objekts unveraendert erhalten.
+- Bestehende Playwright-Dateien erweitern: Angebotseditor fuer beide
+  Aktionsarten, separate Designseiten fuer Wochenangebote und Getraenke.
+  Sichtbare/fokussierbare fremde Controls, Scrollen ans Ende, Objektwechsel,
+  Schliessen und Wiederherstellung sowie Viewportwechsel pruefen.
+- Direkt abhaengige bestehende Tests waehlen ein anderes Objekt nach
+  Schliessen des Rahmens oder direkt am weiterhin bedienbaren Motiv.
+  Neue Navigation erfordert keinen API-/Modell-/Renderer-Eingriff.
+
+Betroffene Dateien: `static-site/js/angebote-design.js`,
+`static-site/css/angebote.css`, `tests/cms-angebote-ablauf.spec.js`,
+`tests/angebote-paletten.spec.js` sowie diese drei SDD-Dokumente.
+Abnahme: TC-F94-01..03 auf 375x667, 768x1024, 1280x800 und 686x1095;
+gezielte bestehende Eigenschaften-/Undo-Regressionen anschliessen.
+
+## F95: Mobiler Angebotsstil 1:1 nach freigegebenem Mockup
+
+- Die letzte freigegebene Referenz ist massgeblich: mobiles Angebotsausgabe-
+  und Eigenschaftenblatt mit Motiv im freien Mittelbereich, kompakten und
+  fixierten Funktionen unten sowie editierbarem Eigenschafteninhalt oberhalb.
+  Vor Implementierung reale Angebots-/Getraenke-/Designseiten und Mockup-
+  Screenshots bei denselben Viewports vergleichen.
+- Bestehende Fontfamilien, Groessen, Gewichte, Farben, Spacing, Radien,
+  SVG/Lucide-Icons und Zustandsfarben aus dem Projekt wiederverwenden. Keine
+  externen Schriften oder zweite Stylebibliothek einfuehren. Komponenten-
+  varianten sollen aus gemeinsamen Selektoren/Tokens hervorgehen, statt
+  eigene divergierende Mobile-Styles fuer Getraenke und Wochenangebote
+  anzulegen.
+- Die bestehende `.an-output-bar`-Funktionalitaet mit
+  Seiten-/Artikelsteuerung, Zoom, Drucken, PNG und Waage beibehalten.
+  In Phone-Ausgabeansicht die relevante Aktionsauswahl einmalig und
+  schreibgeschuetzt darstellen; Aktionsdaten-Editierleisten, redundante
+  Flyer-/Aussehensangabe und die erneute Ausgabeformat-Auswahl ausblenden.
+  Primaeres Drucken/PDF und Ueberlaufaktionen in einen Safe-Area-sicheren
+  unteren Dock legen. Vorschau
+  bleibt als flexibler Bereich frei und wird nicht ueberlagert.
+- Die gemeinsame `AngeboteDesign.objectProperties`-Ansicht und ihre
+  Originalfelder weiterverwenden. Mobile Eigenschaften als inhaltsabhaengiges
+  Blatt mit maximal 50dvh umsetzen: nur Feldinhalt scrollbar, Werkzeugreihe
+  unten fix; kurze Inhalte verkleinern das Blatt. Keine `display`-Regeln
+  duerfen `[hidden]` oder den aktiven Toolfilter ueberstimmen. Ueberlauf-
+  hinweis nur bei tatsaechlichem Scrollinhalt anzeigen.
+- Styling im Phone-Breakpoint auf Angebotsausgabe/-gestaltung sowie
+  Designvorlagen und separate Wochenangebots-/Getraenkedesigner anwenden.
+  In CMS-Erfassung nur die zur Darstellung des gewaehlten Angebots gehoerige
+  kompakte Metazeile zeigen; Bearbeitung bleibt im vorherigen Erfassungsschritt.
+  Tablet/Desktop-DOM und Layoutverhalten unveraendert lassen.
+- Die Flyer-Pill und das Auswahlblatt verwenden dieselben Formatsymbole:
+  Raster, Einzelblatt, Getraenkegebinde/-blatt, unterschiedlich proportionierte
+  Waagendisplays und Homepagekachel. Die aktive Auswahl erhaelt ein separates
+  Haekchen; ihr Formatsymbol bleibt unveraendert. F95-06 prueft beide Aktionsarten.
+- Das Eigenschaftenblatt ist ein Flex-Container mit Obergrenze 50 Prozent:
+  Panel schrumpft, nur das Feldraster scrollt, die Werkzeugleiste bleibt unten.
+  Unter „Mehr" ordnet ein 6-Spalten-Raster Auswahlfelder, Farbfelder und
+  Zahlenfelder (3, 3 bzw. 2 Spalten) in Zeilen; Schieberegler und Marker
+  nutzen die volle Breite. Das gilt fuer das allgemeine Raster und das
+  Preisschild-Panel. Kontrollen mindestens 40 px; Schrift 11/13 px.
+- Kopf: Undo/Redo/Weitere Aktionen als SVG-Symbole wie im Mockup, Pill ohne
+  Doppelrahmen, Statuszeile nur bei Warnungen. Auswahlblatt wie im Mockup mit
+  linksbuendigen Zeilen, Haekchen rechts und Schliessen oberhalb der Ueberschrift.
+  Die globale Buttonregel des Aktionseditors ueberschreiben, ohne Desktop-CSS zu aendern.
+- Bestehende Controls und Handler erhalten; DOM-Umplatzierung, falls
+  erforderlich, mit Kommentarmarkern zur robusten Rueckgabe bei Viewport-,
+  Tab- und Ausgabewechseln umsetzen. Safe-Area, Tastaturfokus, Menue-
+  Schliessung, Undo/Redo, Druck/PDF, PNG-Downloads und Waage regressions-
+  testen.
+- `cms-angebote-ablauf.spec.js` fuer F95-01..03/05 ergaenzen; `angebote-
+  paletten.spec.js` fuer gemeinsame Objektfelder auf Designerseiten erweitern.
+  Bei 375x667 konkrete Grenzen fuer Dock, Blatt (maximal halbe sichtbare
+  Viewporthoehe), Scrollcontainer, Ueberlauf und fehlenden horizontalen
+  Seitenlauf messen; Screenshots von Ausgabe, Objektwahl, Schrift/Mehr und
+  Getraenkedesigner anfertigen. Die vier Constitution-Viewports fuer
+  Verhalten und Layoutregression abdecken.
+
+Betroffene Komponenten: `static-site/js/angebote-editor.js`,
+`static-site/css/angebote.css`, bei benoetigtem Metakontext
+`static-site/js/cms-angebote.js`; Regressionen in
+`tests/cms-angebote-ablauf.spec.js` und `tests/angebote-paletten.spec.js`;
+Anforderungsnachweis in `spec.md` und `tasks.md`. Kein Modell-, Renderer-,
+API-, Artikel- oder Druckinhaltumbau.
+
 ## Constitution
 
 Spec/Testfälle vorhanden, keine offenen Klärungsmarker. Eigener Feature-Worktree,

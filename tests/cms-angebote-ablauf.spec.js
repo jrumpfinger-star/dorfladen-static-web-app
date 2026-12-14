@@ -143,6 +143,15 @@ async function selectArea(scope, value) {
     await target.click();
   }
 }
+async function choosePhoneTarget(page, value) {
+  const trigger = page.locator('[data-phone-target-select]');
+  const picker = page.locator('.an-phone-flyer-picker');
+  await trigger.click();
+  await expect(picker).toBeVisible();
+  await picker.locator('[data-phone-target-option="' + value + '"]').click();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toHaveAttribute('data-target-value', value);
+}
 
 async function fillDrink(row, index) {
   await focusRow(row);
@@ -1492,8 +1501,8 @@ test('TC-F60-03/TC-F62-02: Aktionsreiter zeigen nur ihren Inhalt und behalten Zi
   await expect(page.locator('.an-cms-style-options')).toBeHidden();
   await expect(page.locator('[data-cms-download]')).toBeVisible();
   await expect(page.locator('[data-cms-print]')).toBeVisible();
-  /* Kein leeres „Mehr": die Waage steht direkt in der Ausgabeleiste. */
-  await expect(page.locator('.an-output-more')).toHaveCount(0);
+  /* Desktop zeigt die Exportaktionen weiter direkt; das Ueberlaufmenue wird erst mobil eingeblendet. */
+  await expect(page.locator('.an-output-more>summary')).toBeHidden();
   await expect(page.locator('[data-cms-scale]')).toBeVisible();
   await expect(page.locator('[data-action-target]')).toHaveValue('card');
   await showTab(page, 'Ansicht');
@@ -1535,6 +1544,92 @@ test('TC-F66-08: Ausgabe ist ein direkter Knopf und laesst den Flyer gross sicht
   expect(metrics.visible, JSON.stringify(metrics)).toBeGreaterThan(metrics.height * .4);
   await page.locator('[data-action-area=design]').click();
   await expect(page.locator('#an-root')).toHaveAttribute('data-output-mode', 'false');
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F95-01: Mobile Ausgabe zeigt die Aktion einmalig und fixiert Exportfunktionen unten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, false, undefined, true);
+  const root = page.locator('#an-root'), bar = root.locator('.an-output-bar');
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(root.locator('.an-phone-back-button')).toBeVisible();
+  await expect(root.locator('.an-phone-title strong')).toHaveText('Ausgabe');
+  await expect(root.locator('.an-main-steps')).toBeHidden();
+  await expect(root.locator('.an-design-context')).toBeHidden();
+  await expect(bar.locator('[data-output-target]')).toBeHidden();
+  await expect(bar.locator('#an-page-tools')).toBeVisible();
+  await expect(root.locator('.an-meta-strip')).toBeVisible();
+  await expect(root.locator('.an-meta-strip [data-meta-title]')).toHaveCount(1);
+  await expect(root.locator('.an-meta-strip [data-meta-edit]')).toBeHidden();
+  await expect(bar.locator('[data-cms-print]')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const bar = document.querySelector('.an-output-bar').getBoundingClientRect();
+    const stage = document.querySelector('#an-stage').getBoundingClientRect();
+    const controls = document.querySelector('.an-output-controls').getBoundingClientRect();
+    const zoomControl = document.querySelector('.an-output-zoom>.an-zoombar>:first-child').getBoundingClientRect();
+    return { position: getComputedStyle(document.querySelector('.an-output-bar')).position,
+      bottomGap: innerHeight - bar.bottom, stageToDock: bar.top - stage.bottom,
+      zoomStartOffset: zoomControl.left - controls.left,
+      horizontalOverflow: document.documentElement.scrollWidth > innerWidth };
+  });
+  expect(geometry.position).toBe('fixed');
+  expect(Math.abs(geometry.bottomGap)).toBeLessThanOrEqual(1);
+  expect(geometry.stageToDock).toBeGreaterThanOrEqual(-1);
+  expect(Math.abs(geometry.zoomStartOffset)).toBeLessThanOrEqual(1);
+  expect(geometry.horizontalOverflow).toBe(false);
+  await page.screenshot({ path: test.info().outputPath('ausgabe-375x667.png') });
+  const more = bar.locator('.an-output-more');
+  await expect(more).toBeVisible();
+  await more.locator('summary').click();
+  for (const selector of ['[data-cms-download]', '[data-cms-all-pages]', '[data-cms-scale]']) {
+    await expect(more.locator(selector)).toBeVisible();
+  }
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['weekly', 'drinks']) test(`TC-F95-06: Mobile Flyer-Pill oeffnet gruppiertes Auswahlblatt und zeigt das aktive Ziel (${kind})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 2);
+  await choosePhoneTarget(page, 'sheet');
+
+  const trigger = page.locator('[data-phone-target-select]');
+  const picker = page.locator('.an-phone-flyer-picker');
+  const prefix = kind === 'drinks' ? 'Getränke' : 'Wochen';
+  await expect(trigger).toContainText(prefix + ' · Sammelflyer');
+  await trigger.click();
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'Flyer auswählen' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: kind === 'drinks' ? 'GETRÄNKE' : 'WOCHENANGEBOTE' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'WAAGE' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'HOMEPAGE' })).toBeVisible();
+  await expect(picker.locator('[data-phone-target-option="sheet"]')).toHaveAttribute('aria-pressed', 'true');
+  const rowLayout = await picker.locator('[data-phone-target-option]').first().evaluate(option => {
+    const row = option.getBoundingClientRect(), label = option.querySelector('strong').getBoundingClientRect();
+    const check = option.querySelector('.an-phone-flyer-check').getBoundingClientRect();
+    return { labelOffset: label.left - row.left, checkOffset: row.right - check.right, background: getComputedStyle(option).backgroundColor };
+  });
+  expect(rowLayout.labelOffset).toBeLessThan(60);
+  expect(rowLayout.checkOffset).toBeLessThan(12);
+  expect(rowLayout.background).toBe('rgb(255, 255, 255)');
+  const formatIcons = await picker.locator('[data-phone-target-option] [data-phone-target-icon]').evaluateAll(icons => icons.map(icon => icon.innerHTML));
+  expect(new Set(formatIcons).size).toBe(await picker.locator('[data-phone-target-option]').count());
+  const sheetIcon = await picker.locator('[data-phone-target-option="sheet"] [data-phone-target-icon]').innerHTML();
+  await picker.getByRole('button', { name: 'Schließen' }).click();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toHaveAttribute('data-target-value', 'sheet');
+  expect(await trigger.locator('[data-phone-target-icon]').innerHTML()).toBe(sheetIcon);
+
+  await choosePhoneTarget(page, 'single');
+  await expect(trigger).toContainText(prefix + ' · Einzelflyer');
+  await expect(page.locator('[data-action-target]')).toHaveValue('single');
+  await expect(picker.locator('[data-phone-target-option="single"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await trigger.locator('[data-phone-target-icon]').innerHTML()).toBe(await picker.locator('[data-phone-target-option="single"] [data-phone-target-icon]').innerHTML());
+  expect(await picker.locator('[data-phone-target-option="sheet"] [data-phone-target-icon]').innerHTML()).toBe(sheetIcon);
   expect(state.errors).toEqual([]);
 });
 
@@ -2279,7 +2374,7 @@ for (const kind of ['weekly', 'drinks']) {
       const markerChip = page.locator('.an-sheet-chips [data-sheet-chip=marker]');
       if (kind === 'weekly') await expect(markerChip).toBeVisible(); else await expect(markerChip).toBeHidden();
     } else {
-      await expect(page.locator('.an-cms-tabbar')).toBeVisible();
+      await expect(page.locator('[data-action-area=output]')).toBeVisible();
       await expect(page.locator('.an-cms-tabbar button')).toHaveCount(kind === 'weekly' ? 6 : 5);
     }
     await openSheet(page);
@@ -3042,7 +3137,7 @@ test('TC-F73-01..04: Mobile Zielzeile und kompaktes Eigenschaftenblatt bleiben b
   await page.locator('[data-sheet-cycle]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
   expect(await picture.boundingBox()).toEqual(before);
-  await page.locator('[data-phone-target-select]').selectOption('single');
+  await choosePhoneTarget(page, 'single');
   await expect(page.locator('[data-action-target]')).toHaveValue('single');
   expect(await page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth, y: document.documentElement.scrollHeight > innerHeight }))).toEqual({ x: false, y: false });
   expect(state.errors).toEqual([]);
@@ -3341,7 +3436,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(page.locator('[data-action-target]')).toHaveValue('scale');
     if (mobile) {
       await expect(page.locator('[data-action-target]')).toBeHidden();
-      await expect(page.locator('[data-phone-target-select]')).toHaveValue('scale');
+      await expect(page.locator('[data-phone-target-select]')).toHaveAttribute('data-target-value', 'scale');
       await openSheet(page);
       await page.goBack();
       await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
@@ -4141,8 +4236,8 @@ for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks
     for (const target of ['sheet', 'single', 'scale', 'scale_small', 'card']) {
       if (target === 'single') {
         /* Flyer-Auswahl im Kopf der Gestaltung wie im Mockup: wechselt das Ziel ohne Umweg ueber Ausgabe. */
-        await page.locator('[data-phone-target-select]').selectOption(target);
-        await expect(page.locator('[data-phone-target-select]')).toHaveValue(target);
+        await choosePhoneTarget(page, target);
+        await expect(page.locator('[data-phone-target-select]')).toHaveAttribute('data-target-value', target);
         await expect(page.locator('[data-action-target]')).toHaveValue(target);
       } else await setTarget(page, target);
       const canvas = await page.locator('.an-split-picture canvas:visible').first().boundingBox();
@@ -4170,7 +4265,7 @@ test('TC-F93-01/02: Mobile Blatt folgt dem Mockup-Stil und behaelt Auswahlaktion
   await expect(selection.locator('[data-preview-align=left]')).toHaveText('Links');
   await expect(selection.locator('[data-preview-align=center]')).toHaveText('Mittig');
   await expect(selection.locator('[data-preview-align=top]')).toHaveText('Oben');
-  await expect(selection.locator('[data-preview-properties-for]')).toHaveAttribute('aria-label', /öffnen/);
+  await expect(selection.locator('[data-preview-properties-for]')).toHaveAttribute('aria-label', /einstellen/);
   await expect(page.locator('[data-sheet-chip=template] svg')).toBeAttached();
   await expect(page.locator('[data-sheet-chip=background] svg')).toBeAttached();
   for (const [width, height] of [[320, 480], [390, 700]]) {
@@ -4230,6 +4325,7 @@ for (const kind of ['weekly', 'drinks']) {
     await page.locator(kind === 'weekly' ? '[data-preview-select="' + picked + '"]' : '[data-select="' + picked + '"]').first().click();
     const properties = page.locator('.an-object-inline:not([hidden])');
     const tools = properties.locator('.an-object-tools');
+    await expect(page.locator('.an-cms-side > .an-task-fields')).toBeHidden();
     await expect(properties).toHaveAttribute('data-object-group', 'text');
     await expect(properties.locator('[data-object-title]')).toContainText(kind === 'weekly' ? 'Bezeichnung' : 'Artikelname');
     await expect(tools.getByRole('button')).toHaveText(['Größe', 'Schrift', 'Farbe', 'Mehr']);
@@ -4240,6 +4336,9 @@ for (const kind of ['weekly', 'drinks']) {
     for (const [width, height] of [[320, 480], [375, 667], [390, 700]]) {
       await page.setViewportSize({ width, height });
       await expect(tools).toBeVisible();
+      const sheetBox = await properties.boundingBox(), toolsBox = await tools.boundingBox();
+      expect(sheetBox.height).toBeLessThanOrEqual(height * .5 + 1);
+      expect(Math.abs(sheetBox.y + sheetBox.height - toolsBox.y - toolsBox.height)).toBeLessThanOrEqual(2);
       await expect(page.locator('.an-motiv-sheet-head')).toBeHidden();
       await expect(properties.locator('[data-object-inline-close]')).toBeVisible();
       const box = await properties.boundingBox();
@@ -4279,6 +4378,7 @@ for (const kind of ['weekly', 'drinks']) {
     await page.locator('[data-phone-history=redo]').click();
     await expect(properties.locator('[data-object-scale]')).toHaveValue('180');
     await tools.locator('[data-object-tool=font]').click();
+    await expect(properties.locator('[data-object-scale-field]')).toBeHidden();
     await expect(properties.locator('.an-object-quick-fields select').first()).toBeVisible();
     await properties.locator('.an-object-quick-fields select').first().selectOption('Georgia');
     await tools.locator('[data-object-tool=color]').click();
@@ -4300,6 +4400,7 @@ for (const kind of ['weekly', 'drinks']) {
     for (const [width, height] of [[768, 1024], [686, 1095], [1280, 800]]) {
       await page.setViewportSize({ width, height });
       await expect(tools).toBeHidden();
+      await expect(page.locator('.an-cms-side > .an-task-fields')).toBeHidden();
       await expect(properties.locator('.an-object-all-fields [data-cms-config],.an-object-all-fields [data-style]').first()).toBeVisible();
       await expect(properties.locator('[data-object-range]:visible')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -4343,3 +4444,51 @@ for (const kind of ['weekly', 'drinks']) {
     expect(state.errors).toEqual([]);
   });
 }
+
+test('TC-F95-07: Mehr-Eigenschaften bleiben im halben Blatt, kompakt und mit sichtbarer Werkzeugleiste', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true);
+  await expect(page.locator('[data-phone-history]')).toHaveText(['', '']);
+  await expect(page.locator('[data-phone-history] svg')).toHaveCount(2);
+  const pill = await page.evaluate(() => {
+    const target = document.querySelector('.an-phone-target'), trigger = target.querySelector('[data-phone-target-select]');
+    const outer = getComputedStyle(target), inner = getComputedStyle(trigger), box = trigger.getBoundingClientRect();
+    return { outerBorder: parseFloat(outer.borderTopWidth), innerRadius: parseFloat(inner.borderTopLeftRadius), height: box.height };
+  });
+  expect(pill.outerBorder).toBe(0);
+  expect(pill.innerRadius).toBeGreaterThanOrEqual(20);
+  expect(pill.height).toBeGreaterThanOrEqual(44);
+  const selection = page.locator('#an-selection-host .an-preview-selection');
+  for (const [element, group] of [['Bezeichnung', 'text'], ['Preis', 'price']]) {
+    await pickElement(page, 'weekly', element);
+    await selection.locator('[data-preview-properties-for]').click();
+    const properties = page.locator('.an-object-inline:not([hidden])');
+    await expect(properties).toHaveAttribute('data-object-group', group);
+    await properties.locator('[data-object-tool=more]').click();
+    const overflowing = await properties.locator('.an-object-all-fields').evaluate(node => node.scrollHeight > node.clientHeight + 1);
+    await expect(properties.locator('.an-object-scroll-hint')).toBeVisible({ visible: overflowing });
+    const metrics = await page.evaluate(() => {
+      const panel = document.querySelector('.an-object-inline:not([hidden])').getBoundingClientRect();
+      const tools = document.querySelector('.an-object-inline:not([hidden]) .an-object-tools').getBoundingClientRect();
+      const fields = Array.from(document.querySelectorAll('.an-object-inline:not([hidden]) .an-object-all-fields label:not([hidden]), .an-object-inline:not([hidden]) .an-price-panel .an-fields>label:not([hidden])'))
+        .filter(field => field.querySelector('select,input[type=number]')).slice(0, 2).map(field => field.getBoundingClientRect());
+      const control = document.querySelector('.an-object-inline:not([hidden]) select');
+      return { vh: innerHeight, panel: panel.height, toolsBottom: tools.bottom, toolsHeight: tools.height,
+        sameRow: Math.abs(fields[0].top - fields[1].top) <= 2 && fields[1].left - fields[0].left > 100,
+        controlHeight: control.getBoundingClientRect().height, fontSize: parseFloat(getComputedStyle(control).fontSize) };
+    });
+    expect(metrics.toolsBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.vh);
+    expect(metrics.toolsHeight).toBeGreaterThanOrEqual(44);
+    expect(metrics.panel, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.vh / 2);
+    expect(metrics.sameRow, JSON.stringify(metrics)).toBe(true);
+    expect(metrics.controlHeight).toBeGreaterThanOrEqual(40);
+    expect(metrics.fontSize).toBeLessThanOrEqual(13);
+    await page.screenshot({ path: test.info().outputPath('mehr-' + group + '-375x667.png') });
+    await properties.locator('.an-object-all-fields').evaluate(node => { node.scrollTop = 140; });
+    await page.screenshot({ path: test.info().outputPath('mehr-' + group + '-gescrollt-375x667.png') });
+    await properties.locator('[data-object-inline-close]').click();
+  }
+  expect(state.errors).toEqual([]);
+});

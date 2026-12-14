@@ -22,6 +22,25 @@
     name: 'Artikelname', pack: 'Gebinde', description: 'Beschreibung', price: 'Preis',
     old_price: 'Stattpreis', discount: 'Rabatt', deposit: 'Pfand', base: 'Literpreis', image: 'Bild', logo: 'Dorfladen-Logo', text: 'Eigener Text', shape: 'Fläche' };
   var $ = function (id) { return document.getElementById(id); };
+  function phoneTargetIcon(target) {
+    var icons = {
+      sheet: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+      single: 'M14 3H5v18h14V8zM14 3v5h5M8 12h8M8 16h6',
+      drinks_sheet: 'M3 11h18v10H3zM6 11V6h3v5M6 6V3h3v3M15 11V6h3v5M15 6V3h3v3M7 15v2M12 15v2M17 15v2',
+      drinks_single: 'M14 3H5v18h14V8zM14 3v5h5M10 11h3v2l1 2v3H9v-3l1-2z',
+      scale: 'M3 4h18v13H3zM8 21h8M12 17v4M6 8h5M6 11h8',
+      scale_small: 'M3 7h18v8H3zM8 20h8M12 15v5M6 11h6',
+      card: 'M3 3h18v18H3zM3 8h18M8 8v13M12 12h5M12 16h5'
+    };
+    var name = data.kind === 'drinks' && (target === 'sheet' || target === 'single') ? 'drinks_' + target : target;
+    return '<svg data-phone-target-icon aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[name] + '"/></svg>';
+  }
+  /* Der Normalzustand „Gespeichert · …“ braucht am Telefon keinen Platz; Warnungen bleiben sichtbar. */
+  function setPhoneState(node, text) {
+    if (!node) return;
+    node.textContent = text || '';
+    node.hidden = !text || /^Gespeichert\s·/.test(text);
+  }
   function outputMode() { return cmsAction ? cmsTab === 'output' : step === 'output'; }
   function selectArticle(id) {
     if (!data.items.some(function (item) { return item.id === id; })) return;
@@ -77,9 +96,10 @@
     var allPages = root.querySelector('[data-cms-all-pages]');
     if (allPages) allPages.hidden = designTarget !== 'sheet';
     syncDesignContext();
-    var outputBar = root.querySelector('.an-output-bar'), pageTools = $('an-page-tools');
-    if (outputBar && pageTools) {
-      if (outputMode()) outputBar.prepend(pageTools);
+    var outputBar = root.querySelector('.an-output-bar'), outputControls = outputBar && outputBar.querySelector('.an-output-controls');
+    var pageTools = $('an-page-tools');
+    if (outputBar && pageTools && outputControls) {
+      if (outputMode()) outputControls.append(pageTools);
       else if (outputBar.contains(pageTools)) root.querySelector('[data-task-panel=view],[data-editor-panel=view]').prepend(pageTools);
     }
     function syncDesignContext() {
@@ -100,9 +120,20 @@
       var bar = root.querySelector('.an-output-bar'), picker = $('an-design-item-wrap');
       if (bar) {
         bar.hidden = !outputMode();
-        if (outputMode()) bar.prepend(picker);
+        if (outputMode()) bar.querySelector('.an-output-controls').append(picker);
         else if (bar.contains(picker)) root.querySelector('[data-editor-panel=element]').prepend(picker);
       }
+    }
+    var zoom = root.querySelector('.an-zoombar'), zoomDock = outputBar && outputBar.querySelector('.an-output-zoom');
+    if (zoom && zoomDock && root.classList.contains('an-cms-phone') && outputMode()) {
+      if (!zoom._outputHome) {
+        zoom._outputHome = document.createComment('output-zoom');
+        zoom.before(zoom._outputHome);
+      }
+      zoomDock.append(zoom);
+    } else if (zoom && zoom._outputHome && zoom._outputHome.isConnected) {
+      zoom._outputHome.replaceWith(zoom);
+      zoom._outputHome = null;
     }
   }
   function weeklyTarget() { return !!data.layout.cms && !M.isScaleTarget(designTarget); }
@@ -169,7 +200,7 @@
     var status = $('an-state');
     if (status) status.textContent = cmsAction ? 'Gestaltung geändert · noch nicht gespeichert' : 'Entwurf geändert · noch nicht gespeichert oder veröffentlicht';
     var phoneStatus = root.querySelector('[data-phone-state]');
-    if (phoneStatus && status) phoneStatus.textContent = status.textContent;
+    if (phoneStatus && status) setPhoneState(phoneStatus, status.textContent);
     root.querySelectorAll('[data-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
     root.querySelectorAll('[data-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
     root.querySelectorAll('[data-motiv-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
@@ -633,6 +664,8 @@
     /* F73: Am Telefon gibt es in der Gestaltung keine Reiter; alle Bereiche stehen gleichzeitig im Blatt. */
     var phone = !!cmsAction && root.classList.contains('an-cms-phone');
     root.classList.toggle('an-phone-design', phone && cmsTab !== 'output');
+    var phoneTitle = root.querySelector('.an-phone-title strong');
+    if (phoneTitle) phoneTitle.textContent = cmsTab === 'output' ? 'Ausgabe' : 'Gestaltung';
     if (phone && cmsTab !== 'output') cmsTab = 'element';
     var unified = phone && cmsTab !== 'output';
     if (!tabs.some(function (tab) { return tab[0] === cmsTab; })) cmsTab = 'output';
@@ -752,7 +785,7 @@
       }
     }
     if (outputBar && itemPicker) {
-      if (outputMode()) outputBar.prepend(itemPicker);
+      if (outputMode()) outputBar.querySelector('.an-output-controls').append(itemPicker);
       else root.querySelector('.an-task-fields').prepend(itemPicker);
       outputBar.hidden = !outputMode();
     }
@@ -1427,7 +1460,7 @@
     strip.querySelector('[data-meta-period]').textContent = metaPeriod();
     var phoneName = root.querySelector('.an-phone-title strong'); if (phoneName) phoneName.textContent = 'Gestaltung';
     var phonePeriod = root.querySelector('.an-phone-title small'); if (phonePeriod) phonePeriod.textContent = metaPeriod();
-    var phoneStatus = root.querySelector('[data-phone-state]'); if (phoneStatus && $('an-state')) phoneStatus.textContent = $('an-state').textContent;
+    var phoneStatus = root.querySelector('[data-phone-state]'); if (phoneStatus && $('an-state')) setPhoneState(phoneStatus, $('an-state').textContent);
     var note = strip.querySelector('[data-meta-note]');
     note.textContent = !data.title.trim() ? 'Bitte einen Titel eingeben.' : data.valid_from > data.valid_to ? '„Gültig bis“ liegt vor „Gültig von“.' : '';
     strip.classList.toggle('an-meta-invalid', !!note.textContent);
@@ -1506,14 +1539,45 @@
       phoneTitle.append(phoneName, phoneSubtitle); areaNav.after(phoneTitle);
       var phoneTarget = document.createElement('span'); phoneTarget.className = 'an-phone-target';
       phoneTarget.dataset.phoneTarget = '';
-      phoneTarget.innerHTML = '<select data-phone-target-select aria-label="Flyer wählen">'
-        + '<optgroup label="Flyer"><option value="sheet">' + (data.kind === 'drinks' ? 'Getränke' : 'Wochen') + ' · Sammelflyer</option><option value="single">' + (data.kind === 'drinks' ? 'Getränke' : 'Wochen') + ' · Einzelflyer</option></optgroup>'
-        + '<optgroup label="Waage"><option value="scale">Waage</option><option value="scale_small">Waage klein</option></optgroup>'
-        + '<optgroup label="Homepage"><option value="card">Homepage / Kiosk</option></optgroup></select>';
-      phoneTarget.firstChild.onchange = function () {
-        var button = root.querySelector('[data-layout-target="' + this.value + '"]');
-        if (button) button.click();
-      };
+        phoneTarget.innerHTML = '<button type="button" data-phone-target-select aria-haspopup="dialog" aria-expanded="false">'
+          + phoneTargetIcon(designTarget)
+          + '<span data-phone-target-label></span><svg class="an-phone-target-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"></path></svg></button>';
+        var phoneTargetPicker = document.createElement('dialog'); phoneTargetPicker.className = 'an-phone-flyer-picker';
+        phoneTargetPicker.setAttribute('aria-labelledby', 'an-phone-picker-title');
+        phoneTargetPicker.setAttribute('aria-describedby', 'an-phone-picker-description');
+        var flyerPrefix = data.kind === 'drinks' ? 'Getränke' : 'Wochen';
+        function targetOption(value, label, description) {
+          return '<button type="button" class="an-phone-flyer-option" data-phone-target-option="' + value + '">'
+            + phoneTargetIcon(value)
+            + '<span><strong>' + label + '</strong><small>' + description + '</small></span><span class="an-phone-flyer-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4L19 6"/></svg></span></button>';
+        }
+        phoneTargetPicker.innerHTML = '<div class="an-phone-flyer-sheet"><span class="an-phone-flyer-grip" aria-hidden="true"></span>'
+          + '<header><button type="button" data-phone-picker-close aria-label="Schließen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+          + '<h2 id="an-phone-picker-title">Flyer auswählen</h2><p id="an-phone-picker-description">Wähle die Ausgabe dieser Angebotsaktion.</p></header>'
+          + '<div class="an-phone-flyer-options"><section><h3>' + (data.kind === 'drinks' ? 'GETRÄNKE' : 'WOCHENANGEBOTE') + '</h3>'
+          + targetOption('sheet', flyerPrefix + ' · Sammelflyer', data.kind === 'drinks' ? 'Mit Gebinde, Pfand und Literpreis' : 'Vier Angebote auf einem Blatt')
+          + targetOption('single', flyerPrefix + ' · Einzelflyer', data.kind === 'drinks' ? 'A4 mit eigenem Getränkeaufbau' : 'Ein Angebot im A4-Format')
+          + '</section><section><h3>WAAGE</h3>'
+          + targetOption('scale', 'Waage · groß', 'Motiv 800 × 462 px')
+          + targetOption('scale_small', 'Waage · klein', 'Motiv 800 × 280 px')
+          + '</section><section><h3>HOMEPAGE</h3>'
+          + targetOption('card', 'Homepage / Kiosk', 'Kachel für Homepage und Kiosk')
+          + '</section></div><p class="an-phone-flyer-note">Bearbeitungen und gespeicherte Entwürfe bleiben je Flyer getrennt.</p></div>';
+        phoneTargetPicker.querySelector('[data-phone-picker-close]').onclick = function () { phoneTargetPicker.close(); };
+        phoneTargetPicker.addEventListener('close', function () { phoneTarget.querySelector('[data-phone-target-select]').setAttribute('aria-expanded', 'false'); });
+        phoneTargetPicker.addEventListener('click', function (event) {
+          var choice = event.target.closest('[data-phone-target-option]');
+          if (!choice) return;
+          var target = root.querySelector('[data-layout-target="' + choice.dataset.phoneTargetOption + '"]');
+          if (!target) throw new Error('Das gewählte Flyerziel ist nicht verfügbar.');
+          phoneTargetPicker.close();
+          target.click();
+        });
+        phoneTarget.querySelector('[data-phone-target-select]').onclick = function () {
+          if (!phoneTargetPicker.open) phoneTargetPicker.showModal();
+          this.setAttribute('aria-expanded', 'true');
+        };
+        root.appendChild(phoneTargetPicker);
       var mobileTargetRow = document.createElement('div'); mobileTargetRow.className = 'an-phone-target-row';
       mobileTargetRow.setAttribute('aria-label', 'Flyer und Vorschau');
       mobileTargetRow.appendChild(phoneTarget);
@@ -1528,11 +1592,11 @@
       };
       mobileTargetRow.appendChild(zoomToggle);
       var phoneStatus = document.createElement('span'); phoneStatus.dataset.phoneState = '';
-      phoneStatus.setAttribute('role', 'status'); phoneStatus.textContent = $('an-state').textContent;
+      phoneStatus.setAttribute('role', 'status'); setPhoneState(phoneStatus, $('an-state').textContent);
       mobileTargetRow.appendChild(phoneStatus);
       var overflow = document.createElement('details'); overflow.className = 'an-phone-overflow';
       overflow.dataset.groupReady = 'true';
-      overflow.innerHTML = '<summary aria-label="Weitere Aktionen">…</summary><div role="menu">'
+      overflow.innerHTML = '<summary aria-label="Weitere Aktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div role="menu">'
         + '<button type="button" data-phone-action="meta">Aktionsdaten ändern</button>'
         + '<button type="button" data-phone-action="design">Gestaltung</button>'
         + '<button type="button" data-phone-action="output">Ausgabe / Export</button>'
@@ -1561,18 +1625,23 @@
         overflow.open = false;
       });
       mobileTargetRow.appendChild(overflow);
-      var metaStripNode = metaStrip();
-      root.querySelector('.an-toolbar').after(metaStripNode);
+      var metaStripNode = root.querySelector('.an-meta-strip');
+      if (!metaStripNode) {
+        metaStripNode = metaStrip();
+        root.querySelector('.an-toolbar').after(metaStripNode);
+      }
       metaStripNode.after(mobileTargetRow);
       phoneTitle.querySelector('small').textContent = metaPeriod();
       var mobileBack = document.createElement('button'); mobileBack.type = 'button'; mobileBack.className = 'an-phone-back-button';
       mobileBack.setAttribute('aria-label', 'Zur Angebotsübersicht'); mobileBack.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6M9 12h12"></path></svg>';
       mobileBack.onclick = function () { $('an-overview').click(); };
       var mobileUndo = document.createElement('button'); mobileUndo.type = 'button'; mobileUndo.dataset.phoneHistory = 'undo';
-      mobileUndo.setAttribute('aria-label', 'Rückgängig'); mobileUndo.title = 'Rückgängig'; mobileUndo.textContent = '↶';
+      mobileUndo.setAttribute('aria-label', 'Rückgängig'); mobileUndo.title = 'Rückgängig';
+      mobileUndo.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L4 10l5 5M4 10h9a6 6 0 010 12"/></svg>';
       mobileUndo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=undo]'); if (target && !target.disabled) target.click(); };
       var mobileRedo = document.createElement('button'); mobileRedo.type = 'button'; mobileRedo.dataset.phoneHistory = 'redo';
-      mobileRedo.setAttribute('aria-label', 'Wiederholen'); mobileRedo.title = 'Wiederholen'; mobileRedo.textContent = '↷';
+      mobileRedo.setAttribute('aria-label', 'Wiederholen'); mobileRedo.title = 'Wiederholen';
+      mobileRedo.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l5 5-5 5M20 10h-9a6 6 0 000 12"/></svg>';
       mobileRedo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=redo]'); if (target && !target.disabled) target.click(); };
       var mobileSave = document.createElement('button'); mobileSave.type = 'button'; mobileSave.className = 'an-primary'; mobileSave.dataset.phoneSave = '';
       mobileSave.textContent = 'Speichern'; mobileSave.onclick = function () { var target = $('an-save'); if (target) target.click(); };
@@ -1581,7 +1650,7 @@
       var toolbar = root.querySelector('.an-toolbar');
       toolbar.prepend(mobileBack);
       toolbar.appendChild(mobileActions);
-      if (window.MutationObserver) new MutationObserver(function () { phoneStatus.textContent = $('an-state') ? $('an-state').textContent : ''; }).observe($('an-state'), { childList: true, characterData: true, subtree: true });
+      if (window.MutationObserver) new MutationObserver(function () { setPhoneState(phoneStatus, $('an-state') ? $('an-state').textContent : ''); }).observe($('an-state'), { childList: true, characterData: true, subtree: true });
     }
     var panel = root.querySelector('.an-work-panel');
     panel.hidden = true;
@@ -1680,7 +1749,22 @@
     var targetButton = root.querySelector('[data-layout-target][aria-pressed=true]');
     var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : targetButton ? targetButton.textContent : '';
     var phoneTarget = root.querySelector('[data-phone-target-select]');
-    if (phoneTarget) phoneTarget.value = designTarget;
+    if (phoneTarget) {
+      var flyerPrefix = data.kind === 'drinks' ? 'Getränke' : 'Wochen';
+      var targetNames = { sheet: flyerPrefix + ' · Sammelflyer', single: flyerPrefix + ' · Einzelflyer',
+        scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' };
+      phoneTarget.value = designTarget;
+      phoneTarget.dataset.targetValue = designTarget;
+      phoneTarget.setAttribute('aria-label', 'Flyer auswählen: ' + targetNames[designTarget]);
+      var targetIcon = phoneTarget.querySelector('[data-phone-target-icon]');
+      if (targetIcon) targetIcon.outerHTML = phoneTargetIcon(designTarget);
+      var targetLabel = phoneTarget.querySelector('[data-phone-target-label]');
+      if (targetLabel) targetLabel.textContent = targetNames[designTarget];
+      var picker = root.querySelector('.an-phone-flyer-picker');
+      if (picker) picker.querySelectorAll('[data-phone-target-option]').forEach(function (option) {
+        option.setAttribute('aria-pressed', String(option.dataset.phoneTargetOption === designTarget));
+      });
+    }
     var selectionPanel = root.querySelector('#an-selection-host .an-preview-selection');
     var activeElement = dockElementSource();
     var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
@@ -1890,16 +1974,16 @@
   function createOutputControls(picture) {
     var bar = document.createElement('section'); bar.className = 'an-output-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Ausgabe der Vorschau');
-    bar.innerHTML = '<label class="an-field"><span>Ausgabeformat</span><select data-output-target aria-label="Ausgabeformat">'
-      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label>'
+    bar.innerHTML = '<div class="an-output-controls"><label class="an-field"><span>Ausgabeformat</span><select data-output-target aria-label="Ausgabeformat">'
+      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label></div>'
+      + '<div class="an-output-zoom"></div>'
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
+      + '<details class="an-output-more"><summary aria-label="Weitere Ausgabeaktionen">⋯</summary><div class="an-output-menu">'
       + '<button type="button" data-cms-download>Als PNG speichern</button><button type="button" data-cms-singles>Weitere Artikel …</button>'
       + '<button type="button" data-cms-print-all hidden title="Druckt jeden Einzelflyer auf einer eigenen A4-Seite">Alle Einzelflyer drucken</button>'
-      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button></div>'
-      /* „Mehr" enthält nur die Freigabe des alten Aufgaben-Editors; in der CMS-/Kiosk-Vorschau gäbe es ein leeres Aufklappfeld. */
-      + (!cmsAction ? '<details class="an-output-more"><summary>Mehr</summary><div class="an-output-actions">'
-        + '<button type="button" data-output-publish>Für Homepage veröffentlichen</button></div></details>' : '')
-      + '<p data-export-state role="status"></p><button type="button" data-output-back>Zur Gestaltung</button>';
+      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button>'
+      + (!cmsAction ? '<button type="button" data-output-publish>Für Homepage veröffentlichen</button>' : '')
+      + '</div></details></div><p data-export-state role="status"></p><button type="button" data-output-back>Zur Gestaltung</button>';
     picture.prepend(bar);
     bar.querySelector('[data-output-target]').onchange = function () {
       root.querySelector('[data-layout-target="' + this.value + '"]').click();
