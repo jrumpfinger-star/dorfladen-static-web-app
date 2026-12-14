@@ -636,3 +636,16 @@ iPad mini, Desktop und Hochformat-Tablet sind abgedeckt.
 Screenshots von Designvorgaben, Angebotsgestaltung und kompakter Erfassung
 wurden visuell geprueft. Der API-Bilddimensionen-/Persistenztest und
 JavaScript-Syntaxpruefungen bestehen. Noch nicht committed oder deployed.
+
+## F92: Mockup-Abgleich
+- Griffueberlappung bei niedrigen Textelementen durch die bestehende
+  Mindestabstandssicherung korrigiert; TC-F78-05 prueft Seiten- und Eckgriffe.
+- Finale gezielte Abnahme: 36 Ausfuehrungen auf desktop/ansichten-mobil
+  bestanden (F78-05..07, F81-01/02/04..08, F71, F72, F92).
+  Einschliesslich Groesse, Schrift, Mehrfachauswahl/Gruppenverschieben,
+  Ausrichten/Verteilen, Historie, Speichern/Neuladen und Kontextmenue.
+  JS-Syntax und Diffpruefung bestanden.
+- [x] Funktionsmatrix in spec.md (Mockup gegen Produktion).
+- [x] TC-F92-01: kurze Handys (320x480, 390x700), alle Ziele, beide Arten; 4 Tests bestehen.
+- [x] Flyer-Auswahl im Kopf, Zoomleiste in eigener Zeile, Schnellleiste im Blatt (TC-F92-01, F71, F70, F72, F82 bestehen).
+- Hinweis: TC-F73-01..04/03b/05b, TC-F74 und TC-F75 schlagen auch ohne diese Aenderung fehl (Baseline geprueft).

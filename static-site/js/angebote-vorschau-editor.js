@@ -6,11 +6,11 @@ window.AngeboteVorschauEditor = (function () {
     if (menuPopHandlers.some(function (handle) { return handle(); })) event.stopImmediatePropagation();
   }, true);
   function handleBox(entry, width, layer) {
-    if (!layer || !(entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
+    if (!layer || !(entry.resizeWidth || entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
     var rect = layer.getBoundingClientRect();
     if (!rect.width) return entry;
     var hit = parseFloat(getComputedStyle(layer).getPropertyValue('--an-handle-hit')) || 32;
-    // Keep square hit targets apart even on small, rotated images.
+    // Keep square hit targets apart even on small, rotated elements.
     var gap = (hit * Math.SQRT2 + 4) * width / rect.width;
     var w = Math.max(entry.w, gap), h = Math.max(entry.h, gap * 2);
     return Object.assign({}, entry, { x: entry.x + (entry.w - w) / 2, y: entry.y + (entry.h - h) / 2, w: w, h: h });

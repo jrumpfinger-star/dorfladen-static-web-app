@@ -1385,7 +1385,16 @@
       var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = 'Angebot Gestaltung';
       phoneTitle.append(phoneName, phoneSubtitle); areaNav.after(phoneTitle);
       var phoneTarget = document.createElement('span'); phoneTarget.className = 'an-phone-target';
-      phoneTarget.dataset.phoneTarget = ''; phoneTitle.after(phoneTarget);
+      phoneTarget.dataset.phoneTarget = '';
+      phoneTarget.innerHTML = '<select data-phone-target-select aria-label="Flyer wählen">'
+        + '<optgroup label="Flyer"><option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option></optgroup>'
+        + '<optgroup label="Waage"><option value="scale">Waage</option><option value="scale_small">Waage klein</option></optgroup>'
+        + '<optgroup label="Homepage"><option value="card">Homepage / Kiosk</option></optgroup></select>';
+      phoneTarget.firstChild.onchange = function () {
+        var button = root.querySelector('[data-layout-target="' + this.value + '"]');
+        if (button) button.click();
+      };
+      phoneTitle.after(phoneTarget);
     }
     var panel = root.querySelector('.an-work-panel');
     panel.hidden = true;
@@ -1483,8 +1492,8 @@
     var target = root.querySelector('[data-action-target]');
     var targetButton = root.querySelector('[data-layout-target][aria-pressed=true]');
     var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : targetButton ? targetButton.textContent : '';
-    var phoneTarget = root.querySelector('[data-phone-target]');
-    if (phoneTarget) phoneTarget.textContent = ziel;
+    var phoneTarget = root.querySelector('[data-phone-target-select]');
+    if (phoneTarget) phoneTarget.value = designTarget;
     head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
     function value(selector) {
       var field = root.querySelector(selector);
@@ -1600,7 +1609,7 @@
       + '<button type="button" class="an-primary an-motiv-save" data-motiv-save>Speichern</button>';
     workspace.appendChild(bar);
     var dock = dockControls();
-    workspace.appendChild(dock); watchDock(workspace, dock);
+    head.appendChild(dock); watchDock(workspace, dock);
     /* Gruppen: aufklappbare Bereiche des Blatts. Zustand als Klasse am Workspace, damit er Neurendern überlebt. */
     var options = $('an-design-options');
     function toggle(group) {

@@ -2750,7 +2750,7 @@ test('TC-F71-01/02: Schnellleiste am Telefon bearbeitet das Motiv ohne Scrollen 
     const dock = page.locator('.an-motiv-dock');
     await expect(dock, kind).toBeVisible();
     await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
-    /* TC-F71-01: Schnellleiste liegt IN der Vorschau, alle Knoepfe 44 px hoch, kein Seitenscrollen */
+    /* TC-F71-01: Schnellleiste im Blatt, alle Knoepfe 44 px hoch, kein Seitenscrollen */
     const buttons = dock.getByRole('button');
     await expect(buttons).toHaveCount(8);
     for (const box of await buttons.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON()))) expect(box.height).toBeGreaterThanOrEqual(43.5);
@@ -2838,14 +2838,19 @@ test('TC-F71-03: Schnellleiste verdeckt beim Scrollen keinen Inhalt - unteres En
     return canvas.getBoundingClientRect().bottom <= dock.top + 1;
   });
   expect(clear).toBe(true);
-  /* Die Zoomleiste klebt nach dem Scrollen oben an der Vorschau (Sticky), nicht mittig */
-  const zoomTop = await page.evaluate(() => {
+  /* Die Zoomleiste bleibt eine eigene Zeile vor dem Motiv und schwebt beim Scrollen nicht darueber. */
+  const zoomLayout = await page.evaluate(() => {
     const picture = document.querySelector('.an-cms-workspace>.an-split-picture');
     const bar = picture.querySelector('.an-zoombar');
-    return bar.getBoundingClientRect().top - picture.getBoundingClientRect().top;
+    const canvas = picture.querySelector('canvas');
+    return {
+      position: getComputedStyle(bar).position,
+      barBottom: bar.getBoundingClientRect().bottom,
+      canvasTop: canvas.getBoundingClientRect().top
+    };
   });
-  expect(zoomTop).toBeGreaterThanOrEqual(0);
-  expect(zoomTop).toBeLessThanOrEqual(16);
+  expect(zoomLayout.position).toBe('static');
+  expect(zoomLayout.barBottom).toBeLessThanOrEqual(zoomLayout.canvasTop);
   /* F75: Auch das offene Blatt darf den unteren Motivrand nicht verdecken. */
   await page.locator('.an-sheet-chips').getByRole('button', { name: 'Stil', exact: true }).click();
   await expect(dock).toBeHidden();
@@ -3431,7 +3436,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(page.locator('[data-action-target]')).toHaveValue('scale');
     if (mobile) {
       await expect(page.locator('[data-action-target]')).toBeHidden();
-      await expect(page.locator('[data-phone-target]')).toHaveText('Waage');
+      await expect(page.locator('[data-phone-target-select]')).toHaveValue('scale');
       await openSheet(page);
       await page.goBack();
       await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
@@ -4231,6 +4236,39 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(page.locator('.an-cms-workspace')).toBeVisible();
     expect(state.writes.at(-1).items[0].name).toBe(originalName);
     expect(state.writes.at(-1).items[0].image_id).toBeTruthy();
+    expect(state.errors).toEqual([]);
+  });
+}
+
+for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks', 390, 700], ['weekly', 390, 700]]) {
+  test(`TC-F92-01: ${kind} ${w}x${h} - grosse Vorschau, Verlauf und alle Ausgabeziele am kurzen Handy`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, kind, 2);
+    await expect(page.locator('.an-motiv-sheet-head > .an-motiv-dock')).toBeVisible();
+    const zoomLayout = await page.locator('.an-split-picture > .an-zoombar').evaluate(node => ({
+      position: getComputedStyle(node).position,
+      height: node.getBoundingClientRect().height
+    }));
+    expect(zoomLayout.position).toBe('static');
+    expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
+    for (const target of ['sheet', 'single', 'scale', 'scale_small', 'card']) {
+      if (target === 'single') {
+        /* Flyer-Auswahl im Kopf der Gestaltung wie im Mockup: wechselt das Ziel ohne Umweg ueber Ausgabe. */
+        await page.locator('[data-phone-target-select]').selectOption(target);
+        await expect(page.locator('[data-phone-target-select]')).toHaveValue(target);
+        await expect(page.locator('[data-action-target]')).toHaveValue(target);
+      } else await setTarget(page, target);
+      const canvas = await page.locator('.an-split-picture canvas:visible').first().boundingBox();
+      /* Die kleine Waage ist ein flacher Streifen: dort zaehlt die genutzte Breite statt der Hoehe. */
+      if (target === 'scale_small') { expect(canvas.width, target).toBeGreaterThan(w * .8); expect(canvas.height, target).toBeGreaterThan(80); }
+      else expect(canvas.height, target).toBeGreaterThan(120);
+      expect(await page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth, y: document.documentElement.scrollHeight > innerHeight })), target).toEqual({ x: false, y: false });
+      await expect(historyButton(page, 'undo'), target).toBeVisible();
+      await expect(historyButton(page, 'redo'), target).toBeVisible();
+      await expect(saveButton(page), target).toBeVisible();
+    }
     expect(state.errors).toEqual([]);
   });
 }

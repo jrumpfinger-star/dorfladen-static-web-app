@@ -1533,3 +1533,14 @@ nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
    Felder statt drei Zweierspaltenzeilen; bei kleinerer Breite weitere Umbrueche.
    Zahlenfelder werden schmal dimensioniert; ein umbruchfaehiges Flexraster
    unter 520 px verhindert gestreckte Eingaben und erhaelt die DOM-/Tabreihenfolge.
+
+## F92: Mockup-Abgleich
+Kein Austausch des Editors: Der Prototyp-Kern hat nachgebildete Geometrie und
+laesst produktive Formate aus. Umgesetzt (auf Wunsch): Flyer-Auswahl im Kopf
+(ersetzt die reine Zielanzeige, F74-Zielwechsel unter Ausgabe bleibt), Zoomleiste
+in eigener Zeile statt schwebend, Schnellleiste in der Blattkopfzeile (Peek-Hoehe
+152 px statt 100 px). Dateien: `angebote-editor.js`, `angebote.css`, Test
+TC-F92-01.
+Bei der Funktionsabnahme: vorhandene Griffabstaende in
+`angebote-vorschau-editor.js` auch fuer `resizeWidth`-Texte anwenden;
+TC-F78-05 prueft Seiten- und Eckgriffe ohne erzwungene Klicks.

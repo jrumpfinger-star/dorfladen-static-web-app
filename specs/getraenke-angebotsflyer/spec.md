@@ -2855,3 +2855,33 @@ lesbaren Nummern und Auf-/Ab-Funktionen bleiben erhalten.
 - TC-F91-02: Auf-/Zuklappen erhaelt Titel, Zeitraum, Beschreibung und
   Strichcode sowie Fokus-/Speichermoeglichkeiten; der direkte Metadateneinstieg
   bleibt offen. Beide Arten werden auf vier Ansichten geprueft.
+
+## F92: Abgleich mit dem mobilen Mockup „Gestaltung" (Vorschau zuerst)
+
+Das Mockup (Seitensession) verlangt eine vorschauzentrierte Handy-Gestaltung.
+Der produktive Editor erfuellt dies bereits (F70-F85). Verbindlich ist daher
+der Funktionsabgleich statt eines Austauschs; kein produktives Format darf
+entfallen (Magazin, half/tag-Profile, Handy/Kiosk-Karte, image_scale,
+ausblendbare Elemente).
+
+| Mockup-Anforderung | Produktiv | Nachweis |
+|---|---|---|
+| Artikelpflege und Design getrennt | ja (Angebotsdialog / Designseite) | F18, F42 |
+| Gestaltung aendert keine Artikeldaten | ja | F81-Tests, `state.writes` |
+| Vorschau zuerst, Eigenschaften im Blatt per Antippen | ja | F70-F73, F81 |
+| Rueckgaengig/Wiederholen sichtbar | ja (Hauptleiste) | TC-F92-01 |
+| Sammel-/Einzel-/Waage gross+klein/Karte, auch Getraenke | ja | TC-F92-01 |
+| Mehrfachauswahl, Ausrichten, Zoom | ja | F81, Zoomleiste |
+| Rechtsklick/Dialog-Schliessen | ja | TC-F81-06..08 |
+| Nur Kachel 1 im Design | ja | F50 |
+| Flyer-Auswahl oben in der Gestaltung | ja: Auswahl im Kopf (Flyer / Waage / Homepage), wechselt das Ziel ohne Umweg ueber Ausgabe | TC-F92-01 |
+| Ruhige Vorschau ohne schwebende Leisten | ja: Zoomleiste in eigener Zeile ueber dem Motiv, Schnellleiste (Pfeile, Groesse, Drehen) in der Kopfzeile des Blatts, nur im eingeklappten Blatt sichtbar | TC-F71, TC-F92-01 |
+
+Breiten- und Eckgriffe bleiben auch bei niedrigen Textelementen getrennt
+anklickbar; die vorhandene Mindestabstandssicherung fuer Bilder gilt ebenso
+fuer frei skalierbare Texte (TC-F78-05).
+
+- TC-F92-01: Auf 320x480 und 390x700 bleibt fuer Getraenke und Wochenangebote
+  bei allen fuenf Zielen die Vorschau gross (Hoehe > 120 px; kleine Waage als
+  flacher Streifen: Breite > 80 % bei Hoehe > 80 px), ohne Seitenueberlauf,
+  mit sichtbarem Rueckgaengig, Wiederholen und Speichern.

@@ -1170,6 +1170,8 @@ for (const [section, selector] of [
       await tool(root, 'Werkzeuge', 5);
       await selectEntry(root, id);
       if (page.viewportSize().width < 600) await setView('picture');
+      await root.locator('.an-hit-layer [data-preview-width=left]').click({ trial: true });
+      await root.locator('.an-hit-layer [data-preview-width=right]').click({ trial: true });
       const handle = root.locator('[data-preview-resize]');
       await handle.click({ trial: true });
       const box = await handle.boundingBox();

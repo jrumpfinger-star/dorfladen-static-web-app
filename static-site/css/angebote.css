@@ -1910,8 +1910,8 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-phone-title :is(strong,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .an-phone-title strong{font-size:15px;font-weight:600}
 .an-phone-title small{font-size:13px;font-weight:400}
-.an-phone-design .an-phone-target{display:block;flex:none;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  padding:6px 10px;border-radius:999px;background:var(--karte,#fff);color:var(--gr-d,#234c38);font-size:13px;font-weight:600}
+.an-phone-design .an-phone-target{display:block;flex:none;max-width:130px;min-width:0;padding:0;border-radius:999px;background:var(--karte,#fff);color:var(--gr-d,#234c38)}
+.an-phone-target select{display:block;width:100%;min-height:44px;padding:0 24px 0 12px;border:0;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;text-overflow:ellipsis}
 .an-phone-design>.an-toolbar #an-overview{display:flex;align-items:center;justify-content:center;flex:none;width:44px;min-width:44px;padding:4px}
 .an-phone-design>.an-toolbar #an-overview>span{display:none}
 .an-phone-design>.an-toolbar>button{color:var(--ink,#24362d)}
@@ -1940,19 +1940,11 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-motiv-bar .an-article-navigation span{font-size:13px;font-weight:600;white-space:nowrap}
 .an-motiv-bar .an-article-navigation button{flex:none;width:40px;min-width:0;min-height:44px;padding:0}
 .an-motiv-bar .an-motiv-save{flex:none;min-height:44px;padding:6px 10px;font-size:14px}
-/* Schnellleiste: Überlagerung am unteren Rand der Vorschau (gleiche Gridzelle). Sie bleibt
-   immer unten und weicht nicht mehr aus – der Laufraum darunter (an-dock-spacer) hält das
-   Motiv beim Scrollen über der Leiste, ohne dass die Zoomleiste (Sticky) verrutscht. */
-.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=split]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-motiv-dock,
-.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=picture]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-motiv-dock{
-  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;min-width:0;
-  grid-row:1!important;grid-column:1!important;align-self:end;justify-self:stretch;z-index:25;
-  margin:0 8px 8px;padding:6px;box-sizing:border-box;border-radius:14px;
-  background:rgba(255,255,255,.94);border:1px solid var(--an-line,#d5dfd6);box-shadow:0 6px 24px rgba(16,40,28,.22);
-  backdrop-filter:blur(6px)}
-.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=picture]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-motiv-dock{grid-row:2!important}
-/* Im Peek schwebt die Schnellleiste über der Blattoberkante (Offset setzt der Editor). */
-.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=split]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-motiv-dock{margin-bottom:112px}
+/* Schnellleiste: Teil des Blatts (Kopfzeile), schwebt nicht mehr ueber dem Motiv. Das Blatt liegt
+   unter dem Motiv; der Laufraum darunter (an-dock-spacer) haelt das Motiv beim Scrollen frei. */
+.an-motiv-sheet-head>.an-motiv-dock{
+  display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;min-width:0;padding:0 0 6px}
+.an-motiv-sheet-open .an-motiv-sheet-head>.an-motiv-dock{display:none}
 /* Abstandshalter am Ende der scrollbaren Vorschau: schafft Laufraum, damit der Inhalt
    über die Schnellleiste hinaus gescrollt werden kann (Chromium-Padding-Bug in Flex). */
 .an-cms-phone .an-cms-workspace .an-dock-spacer{flex:none;width:100%;pointer-events:none}
@@ -1966,7 +1958,7 @@ body.an-body{margin:0;background:#f7f5ed}
   background:rgba(255,255,255,.9);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
   border-top:1px solid var(--an-line,#d5dfd6);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(16,40,28,.16);
   margin:0;padding:0 10px}
-.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=split]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-cms-side.an-split-tools{height:100px}
+.an-cms-phone .an-cms-workspace.an-motiv-first[data-workspace-view=split]:not([data-an-tab=output]):not(.an-motiv-sheet-open)>.an-cms-side.an-split-tools{height:152px}
 .an-cms-phone .an-cms-workspace.an-motiv-sheet-open[data-sheet-rest=half][data-workspace-view=split]:not([data-an-tab=output])>.an-cms-side.an-split-tools{height:46dvh}
 .an-cms-phone .an-cms-workspace.an-motiv-sheet-open[data-sheet-rest=full][data-workspace-view=split]:not([data-an-tab=output])>.an-cms-side.an-split-tools{height:66dvh}
 .an-cms-phone .an-cms-workspace.an-motiv-sheet-open[data-workspace-view=split]:not([data-an-tab=output])>.an-cms-side.an-split-tools{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
@@ -2012,14 +2004,14 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone] .an-task-fields{overflow:visible;min-height:0;flex:none}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone] .an-compact-group{background:rgba(255,255,255,.55)}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-cms-side>.an-design-context{margin:8px 0}
-/* Der Zoom schwebt platzneutral: sein Sticky-Anker bleibt am Anfang des Scrollbereichs. */
+/* Der Zoom liegt ruhig in einer eigenen Zeile ueber dem Motiv statt darueber zu schweben. */
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-split-picture>.an-zoombar{
-  position:sticky;top:0;align-self:flex-end;z-index:20;flex:none;
-  width:100%;height:0;min-height:0;margin:0;padding:0;border:0;overflow:visible;
-  display:flex;align-items:flex-start;justify-content:flex-end;gap:0;background:transparent;pointer-events:none}
+  position:static;align-self:stretch;flex:none;
+  width:100%;height:44px;min-height:44px;margin:0 0 6px;padding:0;border:0;overflow:visible;
+  display:flex;align-items:center;justify-content:center;gap:0;background:var(--an-surface,#fff)}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-split-picture>.an-zoombar>:is(button,output){
   box-sizing:border-box;min-height:44px;height:44px;min-width:44px;margin:0;padding:4px 8px;
-  border:1px solid var(--line,#d5dfd6);border-radius:0;background:var(--karte,#fff);pointer-events:auto}
+  border:1px solid var(--line,#d5dfd6);border-radius:0;background:var(--karte,#fff)}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-split-picture>.an-zoombar>button:first-child{border-radius:22px 0 0 22px}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-split-picture>.an-zoombar>button:last-child{border-radius:0 22px 22px 0}
 .an-cms-phone .an-cms-workspace[data-an-tab=phone]>.an-split-picture>.an-zoombar>output{display:flex;align-items:center;justify-content:center;font-size:13px}
