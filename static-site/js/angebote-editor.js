@@ -8,7 +8,7 @@
   var designTarget = 'sheet', designItemId = '', pendingImages = new Map(), pendingImageUrls = new Map();
   var previewMode = 'paper';
   var overviewFilter = 'all';
-  var weeklySurface = null;
+  var weeklySurface = null, weeklySelectedElement = null;
   var actionSelection = null, actionSelectedIds = new Set();
   var taskFrame = null;
   var stageMenu = null, anAspektFest = true;
@@ -106,6 +106,38 @@
     }
   }
   function weeklyTarget() { return !!data.layout.cms && !M.isScaleTarget(designTarget); }
+  function weeklyScaleValue() {
+    var entry = weeklySelectedElement;
+    if (!entry || !entry.itemId || !entry.group) return null;
+    var item = data.items.find(function (candidate) { return candidate.id === entry.itemId; });
+    if (!item) return null;
+    var defaults = M.weeklyDefaults(entry.group, data, designTarget);
+    var overrides = M.cmsFor(data, designTarget)[entry.group] || {};
+    var current = overrides[M.weeklyKey(item)];
+    var effective = Object.assign(defaults, M.clone(current || {}));
+    var fields = M.weeklyFields(effective, entry);
+    return fields && fields.scale ? Number(fields.obj[fields.scale] == null ? 100 : fields.obj[fields.scale]) : null;
+  }
+  function objectScaleValue() {
+    if (weeklyTarget()) return weeklyScaleValue();
+    var element = selection();
+    return element ? M.elementScale(data, designTarget, element, elements()) : null;
+  }
+  function setObjectScale(percent) {
+    if (weeklyTarget()) {
+      var entry = weeklySelectedElement;
+      if (!entry) throw new Error('Bitte zuerst ein einzelnes Gestaltungselement auswählen.');
+      var override = M.weeklyOverride(data, entry.itemId, entry.group, designTarget);
+      var fields = M.weeklyFields(override, entry);
+      if (!fields || !fields.scale) throw new Error('Für dieses Vorschau-Element gibt es keine Objektskalierung.');
+      fields.obj[fields.scale] = Math.max(40, Math.min(180, Number(percent)));
+    } else {
+      var element = selection();
+      if (!element) throw new Error('Bitte zuerst ein Gestaltungselement auswählen.');
+      M.setElementScale(data, designTarget, element, elements(), percent);
+    }
+    changed(); preview().catch(M.error);
+  }
   function controlLayout() {
     var layout = M.clone(data.layout);
     if (layout.cms && !M.isScaleTarget(designTarget)) layout.cms = M.clone(M.cmsFor(data, designTarget));
@@ -136,10 +168,14 @@
     dirty = true;
     var status = $('an-state');
     if (status) status.textContent = cmsAction ? 'Gestaltung geändert · noch nicht gespeichert' : 'Entwurf geändert · noch nicht gespeichert oder veröffentlicht';
+    var phoneStatus = root.querySelector('[data-phone-state]');
+    if (phoneStatus && status) phoneStatus.textContent = status.textContent;
     root.querySelectorAll('[data-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
     root.querySelectorAll('[data-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
     root.querySelectorAll('[data-motiv-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
     root.querySelectorAll('[data-motiv-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
+    root.querySelectorAll('[data-phone-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
+    root.querySelectorAll('[data-phone-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
     syncOutput();
   }
   function checkpoint() { if (objectTransaction || liveApplying) return; liveControl = null; undo.push(M.clone(data)); if (undo.length > 30) undo.shift(); redo = []; }
@@ -620,8 +656,73 @@
     root.querySelectorAll('[data-action-fields]').forEach(function (panel) {
       panel.hidden = !unified && (panel.dataset.actionFields === 'look' ? cmsTab !== 'design' : cmsTab !== 'element');
     });
-    var selectionHost = $('an-selection-host');
-    if (selectionHost) selectionHost.hidden = !unified && cmsTab !== 'element';
+    var side = workspaceNode.querySelector('.an-cms-side');
+    var selectionHost = $('an-selection-host'), sheetHead = side.querySelector('.an-motiv-sheet-head');
+    var selectionPanel = workspaceNode.querySelector('.an-split-tools .an-preview-selection') || root.querySelector('.an-preview-selection');
+    if (selectionHost) {
+      if (!selectionHost._home) {
+        selectionHost._home = document.createComment('Vorschauelement-Auswahl');
+        selectionHost.before(selectionHost._home);
+      }
+      if (phone && unified && workspaceNode.dataset.workspaceView === 'split' && sheetHead) {
+        if (selectionHost.parentElement !== sheetHead) sheetHead.appendChild(selectionHost);
+        if (selectionPanel && selectionPanel.parentElement !== selectionHost) {
+          if (!selectionPanel._phoneHome) {
+            selectionPanel._phoneHome = document.createComment('Vorschauelement-Ausrichtung');
+            selectionPanel.before(selectionPanel._phoneHome);
+          }
+          selectionHost.appendChild(selectionPanel);
+        }
+        selectionHost.hidden = false;
+        selectionPanel = selectionHost.querySelector('.an-preview-selection');
+        if (selectionPanel) {
+          if (!selectionPanel._phoneOpen) {
+            selectionPanel._phoneWasOpen = selectionPanel.open;
+            selectionPanel._phoneOpen = true;
+          }
+          selectionPanel.open = true;
+          var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
+          var selectionActions = selectionPanel.querySelector('.an-element-actions');
+          if (propertiesButton) {
+            propertiesButton.dataset.phoneOriginalLabel = propertiesButton.dataset.phoneOriginalLabel || propertiesButton.textContent;
+            if (!propertiesButton._phoneHome) {
+              propertiesButton._phoneHome = document.createComment('Eigenschaften-Aktion');
+              propertiesButton.before(propertiesButton._phoneHome);
+            }
+            propertiesButton.textContent = 'Größe';
+            if (selectionActions && propertiesButton.parentElement !== selectionActions) selectionActions.appendChild(propertiesButton);
+          }
+          var alignmentButtons = selectionPanel.querySelectorAll('[data-preview-align]');
+          alignmentButtons.forEach(function (button) {
+            if (!button.dataset.phoneOriginalLabel) button.dataset.phoneOriginalLabel = button.textContent;
+            var labels = { left: 'Links', center: 'Mittig', top: 'Oben' };
+            if (labels[button.dataset.previewAlign]) button.textContent = labels[button.dataset.previewAlign];
+          });
+        }
+      } else {
+        if (selectionPanel && selectionPanel.parentElement === selectionHost && selectionPanel._phoneHome) {
+          selectionPanel._phoneHome.after(selectionPanel);
+        }
+        if (selectionHost.parentElement !== selectionHost._home.parentElement) selectionHost._home.after(selectionHost);
+        selectionHost.hidden = !unified && cmsTab !== 'element';
+        var desktopSelection = root.querySelector('.an-preview-selection');
+        if (desktopSelection) {
+          if (desktopSelection._phoneOpen) {
+            desktopSelection.open = desktopSelection._phoneWasOpen;
+            delete desktopSelection._phoneOpen;
+            delete desktopSelection._phoneWasOpen;
+          }
+          var desktopProperties = desktopSelection.querySelector('[data-preview-properties-for]');
+          if (desktopProperties) {
+            if (desktopProperties._phoneHome && desktopProperties.parentElement !== desktopProperties._phoneHome.parentElement) desktopProperties._phoneHome.after(desktopProperties);
+            if (desktopProperties.dataset.phoneOriginalLabel) desktopProperties.textContent = desktopProperties.dataset.phoneOriginalLabel;
+          }
+          desktopSelection.querySelectorAll('[data-preview-align]').forEach(function (button) {
+            if (button.dataset.phoneOriginalLabel) button.textContent = button.dataset.phoneOriginalLabel;
+          });
+        }
+      }
+    }
     var article = $('an-cms-article');
     if (article) article.hidden = !unified && cmsTab !== 'element';
     var markerToggle = root.querySelector('[data-group=marker]');
@@ -632,7 +733,6 @@
     syncSheetHead();
     /* Bestehende Kontext- und Seitenelemente wechseln nur den Ort, nicht ihren Besitzer. */
     var designContext = root.querySelector('.an-design-context');
-    var side = workspaceNode.querySelector('.an-cms-side');
     if (designContext) {
       if (!designContext._home) {
         designContext._home = document.createComment('Gestaltungskontext');
@@ -669,7 +769,8 @@
   }
   function renderInspectorBody() {
     var host = $('an-inspector'); if (!host) return;
-    if (weeklySurface) { weeklySurface.destroy(); weeklySurface = null; }
+    var restoreWeeklyId = weeklySelectedElement && weeklySelectedElement.id;
+    if (weeklySurface) { weeklySurface.destroy(); weeklySurface = null; weeklySelectedElement = null; }
     var picture = root.querySelector('.an-weekly-picture');
     if (outputMode()) {
       if (picture) { picture.hidden = true; picture.inert = true; }
@@ -696,11 +797,13 @@
         multiSelect: true,
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
         properties: function (entry) {
+          weeklySelectedElement = entry;
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
           if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '');
         },
-        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
+        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, selectedId: restoreWeeklyId, itemId: itemId,
         select: function (entry) {
+          weeklySelectedElement = entry;
           if (entry.itemId) designItemId = entry.itemId;
           syncArticleNavigation();
           var item = data.items.find(function (item) { return item.id === designItemId; });
@@ -711,6 +814,7 @@
             field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
           });
           if (cmsAction) { cmsTab = 'element'; cmsTabs(); renderCmsArticle(); }
+          if (root._objectProperties) root._objectProperties.refresh();
         },
         begin: checkpoint,
         change: function (element, delta) { M.changeWeekly(data, element, delta, designTarget); changed(); preview().catch(M.error); },
@@ -985,6 +1089,9 @@
     preview().catch(M.error);
   }
   function renderEditor() {
+    var objectPanel = root.querySelector('.an-object-inline:not([hidden])');
+    var objectGroup = objectPanel && objectPanel.dataset.objectGroup;
+    if (root._objectProperties) root._objectProperties.close(false);
     if (!cmsAction) pushLayer('editor');
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
     root.innerHTML = header(data.title || 'Dein Angebotsflyer')
@@ -1033,6 +1140,12 @@
     if (cmsAction) cmsPreviewTools();
     else editorWorkspace();
     if (busy) lock(true);
+    if (objectGroup) {
+      var currentData = data;
+      preview().then(function () {
+        if (data === currentData && !outputMode()) root._objectProperties.open(objectGroup);
+      }).catch(M.error);
+    }
   }
   async function cmsPreview(action, mode, onClose, session) {
     try {
@@ -1241,6 +1354,11 @@
       canReset: function () { return !!data.layout.design_origin?.targets[designTarget]; },
       reset: function (group) { M.resetObject(data, designTarget, group); changed(); preview().catch(M.error); },
       values: function () { return M.objectValues(data, designTarget); },
+      objectScale: function () {
+        var value = objectScaleValue();
+        return value == null ? null : { value: Math.max(40, Math.min(180, value)) };
+      },
+      setObjectScale: setObjectScale,
       begin: function () { objectTransaction = { data: M.clone(data), dirty: dirty, undo: undo.slice(), redo: redo.slice() }; },
       end: function (commit) {
         var before = objectTransaction; objectTransaction = null;
@@ -1307,7 +1425,9 @@
   function metaRefresh(strip) {
     strip.querySelector('[data-meta-title]').textContent = data.title || 'Ohne Titel';
     strip.querySelector('[data-meta-period]').textContent = metaPeriod();
-    var phoneName = root.querySelector('.an-phone-title strong'); if (phoneName) phoneName.textContent = data.title;
+    var phoneName = root.querySelector('.an-phone-title strong'); if (phoneName) phoneName.textContent = 'Gestaltung';
+    var phonePeriod = root.querySelector('.an-phone-title small'); if (phonePeriod) phonePeriod.textContent = metaPeriod();
+    var phoneStatus = root.querySelector('[data-phone-state]'); if (phoneStatus && $('an-state')) phoneStatus.textContent = $('an-state').textContent;
     var note = strip.querySelector('[data-meta-note]');
     note.textContent = !data.title.trim() ? 'Bitte einen Titel eingeben.' : data.valid_from > data.valid_to ? '„Gültig bis“ liegt vor „Gültig von“.' : '';
     strip.classList.toggle('an-meta-invalid', !!note.textContent);
@@ -1360,7 +1480,7 @@
     root.dataset.actionNavigation = 'objects';
     var title = root.querySelector('.an-head');
     root.querySelector('.an-toolbar').prepend(title);
-    root.querySelector('.an-toolbar').after(metaStrip());
+    if (!root.querySelector('.an-meta-strip')) root.querySelector('.an-toolbar').after(metaStrip());
     $('an-state').textContent = M.savedState(data, dirty);
     $('an-save').textContent = cmsSession ? 'Aktion speichern' : 'Gestaltung speichern';
     $('an-reload-saved').hidden = !!cmsSession;
@@ -1380,21 +1500,88 @@
       var areaNav = window.CMSAngeboteForm.areaNavigation(area);
       var outputButton = areaNav.querySelector('[data-action-area=output]');
       outputButton.innerHTML = '<svg class="an-phone-back" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>' + outputButton.textContent + '</span>';
-      var phoneTitle = document.createElement('div'); phoneTitle.className = 'an-phone-title';
-      var phoneName = document.createElement('strong'); phoneName.textContent = data.title;
-      var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = 'Angebot Gestaltung';
+        var phoneTitle = document.createElement('div'); phoneTitle.className = 'an-phone-title';
+        var phoneName = document.createElement('strong'); phoneName.textContent = 'Gestaltung';
+        var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = metaPeriod();
       phoneTitle.append(phoneName, phoneSubtitle); areaNav.after(phoneTitle);
       var phoneTarget = document.createElement('span'); phoneTarget.className = 'an-phone-target';
       phoneTarget.dataset.phoneTarget = '';
       phoneTarget.innerHTML = '<select data-phone-target-select aria-label="Flyer wählen">'
-        + '<optgroup label="Flyer"><option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option></optgroup>'
+        + '<optgroup label="Flyer"><option value="sheet">' + (data.kind === 'drinks' ? 'Getränke' : 'Wochen') + ' · Sammelflyer</option><option value="single">' + (data.kind === 'drinks' ? 'Getränke' : 'Wochen') + ' · Einzelflyer</option></optgroup>'
         + '<optgroup label="Waage"><option value="scale">Waage</option><option value="scale_small">Waage klein</option></optgroup>'
         + '<optgroup label="Homepage"><option value="card">Homepage / Kiosk</option></optgroup></select>';
       phoneTarget.firstChild.onchange = function () {
         var button = root.querySelector('[data-layout-target="' + this.value + '"]');
         if (button) button.click();
       };
-      phoneTitle.after(phoneTarget);
+      var mobileTargetRow = document.createElement('div'); mobileTargetRow.className = 'an-phone-target-row';
+      mobileTargetRow.setAttribute('aria-label', 'Flyer und Vorschau');
+      mobileTargetRow.appendChild(phoneTarget);
+      var zoomToggle = document.createElement('button'); zoomToggle.type = 'button'; zoomToggle.className = 'an-phone-zoom-toggle';
+      zoomToggle.setAttribute('aria-label', 'Zoomwerkzeuge anzeigen'); zoomToggle.setAttribute('aria-expanded', 'false'); zoomToggle.title = 'Vorschau zoomen';
+      zoomToggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5M10.8 7.5v6.6M7.5 10.8h6.6"></path></svg>';
+      zoomToggle.onclick = function () {
+        var workspace = root.querySelector('.an-cms-workspace'), open = !workspace.classList.contains('an-phone-zoom-open');
+        workspace.classList.toggle('an-phone-zoom-open', open);
+        zoomToggle.setAttribute('aria-expanded', String(open));
+        zoomToggle.setAttribute('aria-label', open ? 'Zoomwerkzeuge ausblenden' : 'Zoomwerkzeuge anzeigen');
+      };
+      mobileTargetRow.appendChild(zoomToggle);
+      var phoneStatus = document.createElement('span'); phoneStatus.dataset.phoneState = '';
+      phoneStatus.setAttribute('role', 'status'); phoneStatus.textContent = $('an-state').textContent;
+      mobileTargetRow.appendChild(phoneStatus);
+      var overflow = document.createElement('details'); overflow.className = 'an-phone-overflow';
+      overflow.dataset.groupReady = 'true';
+      overflow.innerHTML = '<summary aria-label="Weitere Aktionen">…</summary><div role="menu">'
+        + '<button type="button" data-phone-action="meta">Aktionsdaten ändern</button>'
+        + '<button type="button" data-phone-action="design">Gestaltung</button>'
+        + '<button type="button" data-phone-action="output">Ausgabe / Export</button>'
+        + '<button type="button" data-phone-action="fullscreen">Vollbild</button>'
+        + '<button type="button" data-phone-action="reload">Gespeicherten Stand laden</button>'
+        + '<button type="button" data-phone-action="prev">Vorheriger Artikel</button>'
+        + '<button type="button" data-phone-action="next">Nächster Artikel</button>'
+        + '<button type="button" data-phone-action="page-prev">Vorherige Flyerseite</button>'
+        + '<button type="button" data-phone-action="page-next">Nächste Flyerseite</button></div>';
+      overflow.addEventListener('click', function (event) {
+        var action = event.target.closest('[data-phone-action]');
+        if (!action) return;
+        var targets = {
+          meta: root.querySelector('[data-meta-edit]'),
+          design: root.querySelector('[data-action-area=design]'),
+          output: root.querySelector('[data-action-area=output]'),
+          fullscreen: root.querySelector('[data-workspace-fullscreen]'),
+          reload: $('an-reload-saved'),
+          prev: root.querySelector('[data-motiv-prev]'),
+          next: root.querySelector('[data-motiv-next]'),
+          'page-prev': $('an-page-prev'),
+          'page-next': $('an-page-next')
+        };
+        var target = targets[action.dataset.phoneAction];
+        if (target && !target.disabled) target.click();
+        overflow.open = false;
+      });
+      mobileTargetRow.appendChild(overflow);
+      var metaStripNode = metaStrip();
+      root.querySelector('.an-toolbar').after(metaStripNode);
+      metaStripNode.after(mobileTargetRow);
+      phoneTitle.querySelector('small').textContent = metaPeriod();
+      var mobileBack = document.createElement('button'); mobileBack.type = 'button'; mobileBack.className = 'an-phone-back-button';
+      mobileBack.setAttribute('aria-label', 'Zur Angebotsübersicht'); mobileBack.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6M9 12h12"></path></svg>';
+      mobileBack.onclick = function () { $('an-overview').click(); };
+      var mobileUndo = document.createElement('button'); mobileUndo.type = 'button'; mobileUndo.dataset.phoneHistory = 'undo';
+      mobileUndo.setAttribute('aria-label', 'Rückgängig'); mobileUndo.title = 'Rückgängig'; mobileUndo.textContent = '↶';
+      mobileUndo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=undo]'); if (target && !target.disabled) target.click(); };
+      var mobileRedo = document.createElement('button'); mobileRedo.type = 'button'; mobileRedo.dataset.phoneHistory = 'redo';
+      mobileRedo.setAttribute('aria-label', 'Wiederholen'); mobileRedo.title = 'Wiederholen'; mobileRedo.textContent = '↷';
+      mobileRedo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=redo]'); if (target && !target.disabled) target.click(); };
+      var mobileSave = document.createElement('button'); mobileSave.type = 'button'; mobileSave.className = 'an-primary'; mobileSave.dataset.phoneSave = '';
+      mobileSave.textContent = 'Speichern'; mobileSave.onclick = function () { var target = $('an-save'); if (target) target.click(); };
+      var mobileActions = document.createElement('div'); mobileActions.className = 'an-phone-actions';
+      mobileActions.append(mobileUndo, mobileRedo, mobileSave);
+      var toolbar = root.querySelector('.an-toolbar');
+      toolbar.prepend(mobileBack);
+      toolbar.appendChild(mobileActions);
+      if (window.MutationObserver) new MutationObserver(function () { phoneStatus.textContent = $('an-state') ? $('an-state').textContent : ''; }).observe($('an-state'), { childList: true, characterData: true, subtree: true });
     }
     var panel = root.querySelector('.an-work-panel');
     panel.hidden = true;
@@ -1494,18 +1681,27 @@
     var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : targetButton ? targetButton.textContent : '';
     var phoneTarget = root.querySelector('[data-phone-target-select]');
     if (phoneTarget) phoneTarget.value = designTarget;
-    head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
-    function value(selector) {
-      var field = root.querySelector(selector);
-      return !field ? '' : field.tagName === 'SELECT' ? field.selectedOptions[0].textContent : field.value + ' %';
+    var selectionPanel = root.querySelector('#an-selection-host .an-preview-selection');
+    var activeElement = dockElementSource();
+    var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
+    var hasSelection = selectedCount > 0 || !!(activeElement && activeElement.value);
+    head.dataset.hasSelection = String(hasSelection);
+    var selectionHost = $('an-selection-host');
+    if (selectionHost) selectionHost.hidden = !hasSelection;
+    if (selectionPanel) {
+      var selectedCountLabel = selectionPanel.querySelector('[data-preview-selection-count]');
+      if (selectedCountLabel && !selectedCount) selectedCountLabel.textContent = hasSelection ? '1 Element ausgewählt' : '0 ausgewählt';
+      var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
+      if (propertiesButton && !selectedCount && activeElement && activeElement.value) {
+        propertiesButton.dataset.previewPropertiesFor = activeElement.value;
+        propertiesButton.disabled = false;
+        propertiesButton.setAttribute('aria-label', 'Größe / Eigenschaften öffnen');
+      }
     }
-    var detail = weeklyTarget()
-      ? 'Marker: ' + [value('[data-cms-config=savingsMarkerType]'), value('[data-cms-config=savingsPalette]'),
-        value('[data-cms-config=' + (designTarget === 'sheet' || designTarget === 'card' ? 'savingsScalePlakat' : 'savingsScaleFlyer') + ']')].filter(Boolean).join(' · ')
-      : 'Schrift · Preisschild · Bild';
-    head.querySelector('[data-sheet-sub]').textContent = detail;
-    head.querySelector('[data-sheet-chip=position]').hidden = !selection;
-    head.querySelector('[data-sheet-chip=marker]').hidden = !weeklyTarget();
+    var sheetTools = head.querySelector('.an-sheet-tools');
+    if (sheetTools) sheetTools.hidden = false;
+    head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
+    head.querySelector('[data-sheet-sub]').textContent = hasSelection ? 'Eigenschaften öffnen' : 'Nur Gestaltung';
   }
   /* Die Schnellleiste liegt als Überlagerung am unteren Rand der Vorschau und reserviert
      dort konstant Scrollraum in ihrer Höhe – so bleibt auch das untere Ende des Motivs
@@ -1587,7 +1783,13 @@
     return dock;
   }
   var SHEET_REST = ['peek', 'half', 'full'], SHEET_GROUPS = ['marker', 'style'];
-  var SHEET_CHIPS = [['position', 'Position'], ['marker', 'Marker'], ['text', 'Schrift'], ['price', 'Preisschild'], ['image', 'Bild'], ['style', 'Stil']];
+  var SHEET_CHIPS = [['template', 'Vorlage'], ['background', 'Hintergrund'], ['card', 'Karte'], ['accent', 'Akzent']];
+  var SHEET_CHIP_ICONS = {
+    template: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+    background: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c-3 4-6 7-6 11a6 6 0 0 0 12 0c0-4-3-7-6-11Z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>',
+    card: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>',
+    accent: '<span class="an-sheet-icon-text" aria-hidden="true">€</span>'
+  };
   var GROUP_LABELS = { style: 'Stil', marker: 'Ersparnis-Marker' };
   function phoneMotifBar(workspace, sideColumn) {
     var head = document.createElement('div'); head.className = 'an-motiv-sheet-head';
@@ -1596,7 +1798,7 @@
       + '<span class="an-sheet-names"><strong data-sheet-title>Seite</strong><small data-sheet-sub></small></span><span class="an-sheet-caret" aria-hidden="true">▲</span></button>'
       + '<button type="button" class="an-sheet-close" data-sheet-close aria-label="Eigenschaften einklappen" hidden>▼</button></div>'
       + '<div class="an-sheet-row an-sheet-tools"><div class="an-sheet-chips" role="group" aria-label="Bereiche">'
-      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + chip[1] + '</button>'; }).join('') + '</div></div>';
+      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + SHEET_CHIP_ICONS[chip[0]] + '<span>' + chip[1] + '</span></button>'; }).join('') + '</div></div>';
     sideColumn.prepend(head);
     var bar = document.createElement('div'); bar.className = 'an-motiv-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Hauptfunktionen');
@@ -1656,15 +1858,12 @@
     head.querySelector('.an-sheet-tools').onclick = function (event) {
       var chip = event.target.closest('[data-sheet-chip]'); if (!chip) return;
       var key = chip.dataset.sheetChip;
-      if (key === 'marker' && root.dataset.actionNavigation === 'objects') {
-        root._objectProperties.open('price', chip, 'marker'); return;
-      }
-      if (key === 'text' || key === 'price' || key === 'image') {
-        root._objectProperties.open(key, chip); return;
-      }
       if (phoneSheetRest === 'peek') setRest('half');
-      var anchor = key === 'position' ? $('an-inspector') : sideColumn.querySelector('[data-group=' + key + ']');
-      if (key !== 'position' && anchor) setGroup(key, true);
+      setGroup('style', true);
+      var settingKeys = { template: 'template', background: 'background', card: 'card_background', accent: 'color' };
+      var anchor = key === 'template' ? root.querySelector('#an-design-options [data-key=template]') || root.querySelector('[data-action-preset]')
+        : root.querySelector('#an-design-options [data-key="' + settingKeys[key] + '"]');
+      if (!anchor) anchor = root.querySelector('#an-design-options');
       if (anchor) requestAnimationFrame(function () { anchor.scrollIntoView({ block: 'start' }); });
     };
     sideColumn.addEventListener('click', function (event) {

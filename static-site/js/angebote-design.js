@@ -664,6 +664,173 @@ window.AngeboteDesign = (function () {
         var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', old: 'Stattpreis', marker: 'Ersparnismarker' };
         function baseGroup(group) { return group === 'old' || group === 'marker' ? 'price' : group; }
         var active = null, panel = null, positions = [], openerNode = null;
+        var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(), scaleTransaction = false;
+        var phoneMedia = window.matchMedia('(max-width:639px)');
+        var propertyTools = [
+          ['size', 'Größe', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 4l5 5M20 20l-5-5'],
+          ['font', 'Schrift', 'M4 5h16M12 5v15M8 20h8'],
+          ['color', 'Farbe', 'M12 3C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-12Z'],
+          ['more', 'Mehr', 'M5 12h.01M12 12h.01M19 12h.01']
+        ];
+        function restoreMobileFields() {
+          if (panel) panel.querySelectorAll('.an-object-color-swatches').forEach(function (palette) { palette.remove(); });
+          mobilePositions.forEach(function (entry) { entry[0].replaceWith(entry[1]); });
+          mobilePositions = [];
+        }
+        function toolFor(control) {
+          var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+          if (control.type === 'color') return 'color';
+          if (/font|weight/i.test(key) && control.tagName === 'SELECT') return 'font';
+          if (/(?:font|weight|name[_-]?size|price[_-]?size|details[_-]?size|old[_-]?price[_-]?size)/i.test(key)
+            && /^(number|range)$/.test(control.type)) return 'font';
+          if (/size|scale|priceFont/i.test(key) && /^(number|range)$/.test(control.type)) return 'more';
+          return 'more';
+        }
+        function finishScale(commit) {
+          if (!scaleTransaction) return;
+          scaleTransaction = false;
+          if (options.end) options.end(commit);
+        }
+        function objectScaleField() {
+          var info = options.objectScale && options.objectScale();
+          var field = panel.querySelector('[data-object-scale-field]');
+          if (!info) { if (field) field.remove(); return null; }
+          if (!field) {
+            field = document.createElement('label');
+            field.className = 'an-object-scale-field';
+            field.dataset.objectScaleField = '';
+            field.innerHTML = '<span>Objektgröße <output>100 %</output></span><input type="range" min="40" max="180" step="1" data-object-scale aria-label="Objektgröße in Prozent">';
+            var range = field.querySelector('[data-object-scale]');
+            function beginScale() {
+              if (!scaleTransaction) {
+                scaleTransaction = true;
+                if (options.begin) options.begin();
+              }
+            }
+            range.addEventListener('pointerdown', beginScale);
+            range.addEventListener('keydown', beginScale);
+            range.addEventListener('input', function () {
+              beginScale();
+              field.querySelector('output').value = range.value + ' %';
+              field.querySelector('output').textContent = range.value + ' %';
+              if (options.setObjectScale) options.setObjectScale(Number(range.value));
+            });
+            range.addEventListener('change', function () { finishScale(true); });
+            range.addEventListener('pointerup', function () { finishScale(true); });
+            range.addEventListener('pointercancel', function () { finishScale(false); });
+            panel.querySelector('.an-object-quick-fields').prepend(field);
+          }
+          var range = field.querySelector('[data-object-scale]');
+          if (document.activeElement !== range) range.value = String(info.value);
+          field.querySelector('output').value = range.value + ' %';
+          field.querySelector('output').textContent = range.value + ' %';
+          return field;
+        }
+        function syncMobileRanges() {
+          if (!active) return;
+          active.querySelectorAll('input[type=number]').forEach(function (control) {
+            var range = mobileRanges.get(control);
+            if (range) range.value = control.value;
+          });
+          active.querySelectorAll('.an-object-color-swatches').forEach(function (palette) {
+            var control = palette.previousElementSibling.querySelector('input[type=color]');
+            palette.querySelectorAll('button').forEach(function (button) {
+              button.setAttribute('aria-pressed', String(control.value.toLowerCase() === button.dataset.objectColor));
+            });
+          });
+        }
+        function addMobileRange(field, control) {
+          if (control.type !== 'number' || mobileRanges.has(control)) return;
+          var slider = document.createElement('span'); slider.className = 'an-object-mobile-range';
+          var range = document.createElement('input'); range.type = 'range'; range.dataset.objectRange = '';
+          range.min = control.min; range.max = control.max; range.step = control.step || '1'; range.value = control.value;
+          range.setAttribute('aria-label', (control.getAttribute('aria-label') || field.textContent.trim()) + ' · Regler');
+          ['input', 'change'].forEach(function (type) {
+            range.addEventListener(type, function (event) {
+              event.stopPropagation();
+              control.value = range.value;
+              control.dispatchEvent(new Event(type, { bubbles: true }));
+            });
+          });
+          slider.appendChild(range); field.appendChild(slider); field.classList.add('an-object-range-field');
+          mobileRanges.set(control, range);
+        }
+        function addMobileColors(field, control) {
+          var palette = document.createElement('div'); palette.className = 'an-object-color-swatches';
+          palette.setAttribute('role', 'group'); palette.setAttribute('aria-label', 'Schnellfarben');
+          [['#195b43', 'Grün'], ['#a51d2d', 'Rot'], ['#1e3a8a', 'Blau'], ['#ea580c', 'Orange'],
+            ['#111827', 'Schwarz'], ['#ffffff', 'Weiß'], ['#fff000', 'Gelb'], ['#f4f1ea', 'Creme']].forEach(function (color) {
+            var button = document.createElement('button'); button.type = 'button'; button.dataset.objectColor = color[0];
+            button.setAttribute('aria-label', color[1]); button.style.setProperty('--object-color', color[0]);
+            button.onclick = function () {
+              control.value = color[0];
+              control.dispatchEvent(new Event('input', { bubbles: true }));
+              control.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+            palette.appendChild(button);
+          });
+          field.after(palette);
+        }
+        function syncMobileTools() {
+          if (!panel) return;
+          restoreMobileFields();
+          var phone = !!active && phoneMedia.matches;
+          panel.classList.toggle('an-object-mobile', phone);
+          root.classList.toggle('an-mobile-properties', phone);
+          if (!phone) {
+            var oldScaleField = panel.querySelector('[data-object-scale-field]');
+            if (oldScaleField) oldScaleField.remove();
+            if (active) panel.querySelector('[data-object-title]').textContent = labels[active.dataset.objectGroup] + ' einstellen';
+            if (panelHome && panelHome.isConnected) { panelHome.replaceWith(panel); panelHome = null; }
+            return;
+          }
+          var side = root.querySelector('.an-cms-side');
+          if (side && panel.parentElement !== side) {
+            panelHome = document.createComment('object-panel');
+            panel.replaceWith(panelHome); side.prepend(panel);
+          }
+          var grid = panel.querySelector('.an-object-all-fields');
+          var element = root.querySelector('.an-weekly-tools [data-preview-element],#an-select-element,.an-designer-direct [data-preview-element]');
+          var selectedLabel = element && element.selectedOptions[0] && element.selectedOptions[0].textContent;
+          var titleParts = selectedLabel ? selectedLabel.split(' · ') : [];
+          var objectTitle = element && element.id === 'an-select-element' ? titleParts.slice(1).join(' · ') : titleParts[0];
+          if (!objectTitle && titleParts.length) objectTitle = titleParts[0];
+          if (panel.dataset.objectGroup === 'marker' || panel.dataset.objectGroup === 'old') objectTitle = labels[panel.dataset.objectGroup];
+          panel.querySelector('[data-object-title]').textContent = (objectTitle || labels[panel.dataset.objectGroup]) + ' gestalten';
+          var fields = Array.from(grid.querySelectorAll('label')).filter(function (field) {
+            var controls = field.querySelectorAll('input:not([data-object-range]),select,textarea');
+            return controls.length === 1 && !field.hidden && field.dataset.priceAlias == null
+              && field.dataset.objectUnavailable !== 'true'
+              && (!panel.dataset.priced || priceSubgroup(controls[0]) === panel.dataset.objectGroup);
+          });
+          var scaleField = objectScaleField();
+          panel.querySelectorAll('[data-object-tool]').forEach(function (button) {
+            var tool = button.dataset.objectTool;
+            button.disabled = tool !== 'more' && !fields.some(function (field) { return toolFor(field.querySelector('input,select,textarea')) === tool; })
+              && !(tool === 'size' && scaleField);
+          });
+          var chosen = panel.querySelector('[data-object-tool="' + mobileTool + '"]');
+          if (!chosen || chosen.disabled) mobileTool = 'more';
+          panel.dataset.objectTool = mobileTool;
+          panel.querySelectorAll('[data-object-tool]').forEach(function (button) {
+            button.setAttribute('aria-pressed', String(button.dataset.objectTool === mobileTool));
+          });
+          if (mobileTool !== 'more') fields.forEach(function (field) {
+            var control = field.querySelector('input,select,textarea');
+            if (toolFor(control) !== mobileTool) return;
+            var marker = document.createComment('mobile-object-field');
+            field.replaceWith(marker); mobilePositions.push([marker, field]);
+            panel.querySelector('.an-object-quick-fields').appendChild(field);
+            if (mobileTool === 'size') addMobileRange(field, control);
+            if (mobileTool === 'color') addMobileColors(field, control);
+          });
+          if (scaleField) {
+            scaleField.hidden = mobileTool !== 'size';
+            if (mobileTool === 'size') panel.querySelector('.an-object-quick-fields').prepend(scaleField);
+          }
+          syncMobileRanges();
+        }
+        phoneMedia.addEventListener('change', syncMobileTools);
         function classify(control) {
           var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
           return M.propertyGroup(key);
@@ -695,7 +862,19 @@ window.AngeboteDesign = (function () {
             + '<small data-object-origin></small>'
             + '<button type="button" data-object-inline-reset aria-label="Auf Vorlagenwert zurücksetzen">↺</button>'
             + '<button type="button" data-object-inline-close aria-label="Objekt-Eigenschaften schließen">✕</button></header>'
-            + '<div class="an-object-grid"></div>';
+            + '<div class="an-object-tools" role="group" aria-label="Eigenschaftsbereiche"></div>'
+            + '<div class="an-object-grid an-object-quick-fields"></div>'
+            + '<div class="an-object-grid an-object-all-fields"></div>';
+          var toolHost = panel.querySelector('.an-object-tools');
+          toolHost.innerHTML = propertyTools.map(function (tool) {
+            return '<button type="button" data-object-tool="' + tool[0] + '" aria-pressed="false">'
+              + '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + tool[2] + '"/></svg><span>' + tool[1] + '</span></button>';
+          }).join('');
+          toolHost.onclick = function (event) {
+            var button = event.target.closest('[data-object-tool]');
+            if (!button || button.disabled) return;
+            mobileTool = button.dataset.objectTool; syncMobileTools();
+          };
           panel.querySelector('[data-object-inline-close]').onclick = function () { close(false); };
           panel.querySelector('[data-object-inline-reset]').onclick = function () {
             if (!options.reset || !active) return;
@@ -710,7 +889,7 @@ window.AngeboteDesign = (function () {
           ['input', 'change'].forEach(function (type) {
             panel.addEventListener(type, function () {
               queueMicrotask(function () {
-                refreshColors(); refreshColorValues(root);
+                refreshColors(); refreshColorValues(root); syncMobileRanges();
                 if (active && active.dataset.priced) refreshPricePanel(root);
               });
             });
@@ -775,11 +954,13 @@ window.AngeboteDesign = (function () {
             var reset = active.querySelector('[data-object-inline-reset]');
             if (reset) { reset.disabled = !options.canReset || !options.canReset(); reset.hidden = !options.reset; }
           }
+          syncMobileTools();
         }
         function syncValues() {
           if (!options.values) return;
           var values = options.values();
           (active || root.querySelector('.an-price-panel') || root).querySelectorAll('input,select').forEach(function (control) {
+            if (control.hasAttribute('data-object-range')) return;
             var key = control.dataset.cmsConfig ? 'cms.' + control.dataset.cmsConfig : control.dataset.style;
             if (!Object.prototype.hasOwnProperty.call(values, key)) {
               if (control.type === 'checkbox') control.checked = false;
@@ -791,6 +972,7 @@ window.AngeboteDesign = (function () {
             if (control.type === 'checkbox') control.checked = values[key]; else control.value = values[key];
           });
           refreshPricePanel(root);
+          syncMobileRanges();
         }
         function openPriceTab(focusHint) {
           close(false);
@@ -853,7 +1035,7 @@ window.AngeboteDesign = (function () {
           if (priced) ziel.dataset.priced = 'true'; else delete ziel.dataset.priced;
           ziel.setAttribute('aria-label', labels[group] + ' einstellen');
           ziel.querySelector('[data-object-title]').textContent = labels[group] + ' einstellen';
-          var raster = ziel.querySelector('.an-object-grid');
+          var raster = ziel.querySelector('.an-object-all-fields');
           /* Mockup: Preis-Rahmen zeigen das gruppierte Preisschild-Panel komplett,
              damit Vorlage, Farben und Maße mit ihren Überschriften zusammen bleiben. */
           var panelSection = priced ? root.querySelector('.an-price-panel') : null;
@@ -877,12 +1059,14 @@ window.AngeboteDesign = (function () {
             section.hidden = !section.querySelector('input,select,textarea');
           });
           active = ziel;
+          mobileTool = 'size';
           ziel.hidden = false;
           refreshColors();
           refresh();
           if (priced) refreshPricePanel(root);
           var erster = group === 'marker' && raster.querySelector('.an-marker-picker [aria-pressed=true]')
-            || Array.from(raster.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+            || Array.from(ziel.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
+          if (ziel.classList.contains('an-object-mobile')) erster = ziel.querySelector('[data-object-tool][aria-pressed=true]');
           ziel.scrollIntoView({ block: 'start', inline: 'nearest' });
           if (erster) {
             erster.focus({ preventScroll: true });
@@ -891,10 +1075,17 @@ window.AngeboteDesign = (function () {
         }
         function close(fokus) {
           if (!active) return;
+          finishScale(true);
+          restoreMobileFields();
+          active.querySelectorAll('.an-object-mobile-range').forEach(function (slider) {
+            var field = slider.closest('label'), control = field.querySelector('input[type=number]');
+            mobileRanges.delete(control); field.classList.remove('an-object-range-field'); slider.remove();
+          });
           positions.forEach(function (entry) { entry[1].hidden = entry[2]; entry[0].replaceWith(entry[1]); });
           positions = [];
           active.querySelectorAll('.an-object-color-value').forEach(function (output) { output.remove(); });
           active.hidden = true; active = null;
+          syncMobileTools();
           refresh();
           if (fokus !== false && openerNode && openerNode.isConnected) openerNode.focus({ preventScroll: true });
           openerNode = null;

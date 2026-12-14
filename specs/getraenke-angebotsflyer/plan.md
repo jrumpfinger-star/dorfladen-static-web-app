@@ -42,6 +42,88 @@ Spec: [spec.md](./spec.md). Status: zur Implementierung.
   Klickmodus, langsamer Griff-Umschaltklick, erreichbare Aktionen sowie
   einseitiger Canvas-Text ohne Seitenzahl bei erhaltenem Pflichttext.
 
+## F93: Mobile Huelle nach freigegebenem Mockup
+
+### Vorgehen
+
+- Die bestehende CMS-Vorschau, Auswahl, Zielwechsel, Renderer, Historie und
+  Speichern beibehalten; keine Demo-Adapter oder Prototypdaten integrieren.
+- Auf Phone-Viewports die vorhandenen Aktionen in eine obere Kopfzeile
+  (Zurueck, Titel/Zeitraum, Undo, Redo, Speichern) und eine separate Ziel-/
+  Zoom-/Statuszeile umordnen. Keine doppelte Kopf- oder Fussleiste.
+- Die bestehende Vorschau flexibel zwischen Zielzeile und kompaktem
+  Eigenschaftenblatt ausfuellen lassen. Zoom bleibt in einer eigenen Zeile
+  ausserhalb der Vorschau; keine Schnellleiste ueber dem Motiv.
+- Das mobile Blatt zeigt bei Elementauswahl die bereits vorhandenen
+  Auswahlaktionen zuerst (Auswahlzahl, Ausrichten, Groesse, Eigenschaften).
+  Ohne Auswahl zeigt es kurze Designbereichs-Einstiege (Vorlage, Hintergrund,
+  Karte, Akzent) und darunter weiterhin alle Originalcontrols/Dialoge.
+- Die bestehende Auswahl- und Inhaltslogik bleibt unangetastet. Blattflaechen,
+  Typografie, Abstaende, Karten/Chips, Rundungen und aktive Zustaende werden
+  anhand des Mockups visuell angeglichen; keine neue vorausgewaehlte Ansicht.
+- Desktop-Layout und den vorhandenen Nicht-Phone-Arbeitsansichtsmodus
+  unveraendert lassen; CSS/DOM-Anpassungen an `.an-cms-phone` begrenzen.
+- Tests auf 320x480, 390x700, Tablet/Desktop verifizieren Struktur, Fokus,
+  Ueberlauf, Zielwechsel, Auswahlaktionen, Undo/Redo, Speichern und
+  Artikeldaten-/Write-Invarianten.
+- Kompakte Objekteigenschaften: `AngeboteDesign.objectProperties` ergaenzt
+  SVG-Bereichskacheln Groesse/Schrift/Farbe/Mehr. Die Originalfelder bleiben
+  erhalten. Groesse bietet zusaetzlich eine separate Objektskalierung von
+  40 bis 180 Prozent, Standard 100 Prozent; sie aendert weder Schriftgroesse
+  noch Automatikwerte.
+- Waehrend ein Objektblatt offen ist, entfaellt mobil die doppelte
+  Auswahlkopfzeile. Herkunft/Ruecksetzen stehen unter Mehr. Nicht passende
+  Bereiche sind deaktiviert; Desktop/Tablet ignorieren den mobilen Filter.
+- Den pauschalen Markerhinweis in `syncSheetHead` entfernen. Markerfelder
+  bleiben im passenden Objektbereich erhalten.
+- Zahlenfelder behalten ihren Typ und ihre Modellschluessel. Zusaetzliche
+  mobile Regler und Schnellfarben delegieren an die Originalevents. Beim
+  Schliessen/Viewportwechsel werden verschobene Felder zurueckgestellt.
+- Die Objektskalierung nutzt vorhandene per-Objekt-Skalierungen, wo
+  verfuegbar (Wochen-CMS-Overrides und Ziel-Adjustments). Freie Elemente
+  muessen einen stabilen, speicherbaren 100-Prozent-Ausgangspunkt erhalten.
+  Canvas, Auswahlrahmen, Undo/Redo und gespeicherter Entwurf muessen dieselbe
+  effektive Geometrie abbilden. Insbesondere bleibt `nameSize: 0` als
+  CMS-Automatikwert unveraendert.
+- Ein DOM-Neuaufbau nach Undo/Redo schliesst zuerst das alte Objektblatt und
+  oeffnet dessen Gruppe erst nach Aufbau der frischen Vorschau erneut;
+  keine veralteten Feld-Nodes in den neuen Editor verschieben.
+- Die gemeinsame Eigenschaftenfunktion auf separaten Designseiten mitpruefen:
+  mobile Bereichswahl, Marker/Stattpreis unter Mehr und unveraenderter
+  Vollzugriff auf beiden Tablets und Desktop.
+- Die neue mobile Aktionsliste nicht als Einstellungsgruppe automatisch
+  aufklappen. Im offenen allgemeinen Blatt scrollt der Auswahlkopf mit,
+  damit er den Markerzugang nicht ueberlagert.
+
+### Betroffene Komponenten
+
+- `static-site/js/angebote-editor.js`: mobile Toolbar-/Zielzeilen und
+  Bottom-Sheet-Reihenfolge; Ereignisse an vorhandene Controls delegieren.
+- `static-site/css/angebote.css`: Phone-Layout fuer Kopf, Zielzeile,
+  Vorschau und Sheet; vorhandene Desktopselektoren nicht aendern.
+- `static-site/js/angebote-design.js`: gemeinsame kompakte Objektleiste,
+  Klassifikation der vorhandenen Felder und mobile Skalensteuerung.
+- `static-site/js/angebote-modell.js` und bei Bedarf
+  `static-site/js/wochenangebote-renderer.js`: Objekt-Skalierung und
+  effektive Geometrie konsistent auf Vorschau, Auswahlrahmen und Persistenz
+  anwenden.
+- `tests/cms-angebote-ablauf.spec.js`: TC-F93-01..11 als gezielte
+  Struktur-/Funktions-/Viewportabnahme.
+- `tests/angebote-paletten.spec.js`: TC-F78-06/08 bedienen auf Telefonen die
+  passenden Bereiche; bestehende Desktop-Fokus- und Live-Rendererpruefungen
+  bleiben erhalten.
+- `specs/getraenke-angebotsflyer/spec.md` und `tasks.md`: Korrektur des
+  vorigen falschen Status „visuell bereits mockupgetreu“ und Nachweise.
+
+### Nicht-Ziele / Sicherheitsgrenzen
+
+- Keine Aenderung an Artikeldaten, Preisen, API-Vertrag oder Artikel-/
+  Bildpflege. Gespeicherte Objektskalierung ist Gestaltung, nicht Produktinhalt.
+- Keine Reduktion der bestehenden Felder/Designprofile auf die im Mockup
+  sichtbaren Schnellaktionen; diese sind Einstieg, nicht Funktionsersatz.
+- Keine Aenderung der Desktopansicht. Ein kontrollierter Phone-Breakpoint
+  schliesst Tablet- und Desktop-Editor aus.
+
 ## Constitution
 
 Spec/Testfälle vorhanden, keine offenen Klärungsmarker. Eigener Feature-Worktree,

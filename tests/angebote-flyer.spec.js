@@ -3601,9 +3601,14 @@ test('TC-F52-01/02/03: kompakte Eigenschaften sind live, verwerfbar und ein Gest
 });
 
 const templatePanel = async (page) => {
-  const phone = page.locator('[data-sheet-chip=style]');
-  if (await phone.isVisible()) await phone.click();
-  else await page.locator('[data-editor-panel-tab=design]').click();
+  const phone = page.locator('[data-sheet-chip=template]');
+  if (await phone.isVisible()) { await phone.click(); return; }
+  const sheet = page.locator('.an-motiv-sheet-head [data-sheet-cycle]');
+  if (await sheet.isVisible()) {
+    await sheet.click();
+    await expect(phone).toBeVisible();
+    await phone.click();
+  } else await page.locator('[data-editor-panel-tab=design]').click();
 };
 const stepTab = (page, name) => page.locator('.an-steps [data-step=' + name + ']').click();
 const openEditor = async (page, head) => {

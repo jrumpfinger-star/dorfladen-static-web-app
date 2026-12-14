@@ -436,6 +436,8 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   const root = page.locator('#an-design-root');
   async function sendInput(selector, value) {
     const dialog = await pricePanel(root);
+    const tools = dialog.locator('.an-object-tools');
+    if (await tools.isVisible()) await tools.locator('[data-object-tool=' + (selector.includes('color') ? 'color' : 'size') + ']').click();
     const control = dialog.locator(selector);
     const before = await control.inputValue();
     const count = await root.locator('[data-style]').count();
@@ -454,9 +456,7 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   await sendInput('[data-style=color]', '#123456');
   await sendInput('[data-style="decoration.price_scale"]', '125');
 
-  const picker = root.locator('[data-preview-element]');
-  const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
-  await root.locator('[data-preview-select="' + nameId + '"]').click();
+  await openElementProperties(root, /(?:^| )Artikelname(?: · 1)?$/);
   const inline = root.locator('.an-object-inline[data-object-group=text]');
   await expect(inline).toBeVisible();
   const number = inline.locator('[data-style=name_size]');
@@ -1236,8 +1236,11 @@ for (const [section, selector] of [
       await expect(inline).toBeVisible();
     };
     await oeffnen();
+    const mobileTools = inline.locator('.an-object-tools');
+    if (await mobileTools.isVisible()) await mobileTools.locator('[data-object-tool=font]').click();
     await inline.locator('[data-style=font]').selectOption('Georgia');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+    if (await mobileTools.isVisible()) await mobileTools.locator('[data-object-tool=size]').click();
     await inline.locator('[data-style=name_size]').fill('40');
     await inline.locator('[data-style=name_size]').dispatchEvent('change');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
@@ -1765,10 +1768,14 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
       const group = id === 'discount' ? 'marker' : 'old';
       const frame = root.locator('.an-object-inline[data-object-group=' + group + ']');
       await expect(frame).toBeVisible();
+      const mobileTools = frame.locator('.an-object-tools');
+      const mobile = await mobileTools.isVisible();
+      if (mobile) await mobileTools.locator('[data-object-tool=more]').click();
       await expect(frame.locator('input:visible,select:visible,.an-marker-picker button:visible').first()).toBeVisible();
       if (id === 'discount') {
         await expect(frame.locator('.an-marker-picker').first()).toBeVisible();
-        await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
+        if (mobile) await expect(mobileTools.locator('[data-object-tool=more]')).toBeFocused();
+        else await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
       }
     }
     expect(state.errors).toEqual([]);

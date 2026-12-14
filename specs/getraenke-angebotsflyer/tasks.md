@@ -649,3 +649,55 @@ JavaScript-Syntaxpruefungen bestehen. Noch nicht committed oder deployed.
 - [x] TC-F92-01: kurze Handys (320x480, 390x700), alle Ziele, beide Arten; 4 Tests bestehen.
 - [x] Flyer-Auswahl im Kopf, Zoomleiste in eigener Zeile, Schnellleiste im Blatt (TC-F92-01, F71, F70, F72, F82 bestehen).
 - Hinweis: TC-F73-01..04/03b/05b, TC-F74 und TC-F75 schlagen auch ohne diese Aenderung fehl (Baseline geprueft).
+
+## F93: Mobile Ansicht moeglichst 1:1 nach Mockup
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF189 | Mockup-Hierarchie in der produktiven Phone-Oberflaeche spezifizieren; visuelle Behauptung in F92 korrigieren | F93 Spec/Plan |
+| GF190 | Kopfzeile und Ziel-/Zoom-/Statuszeile aus vorhandenen nativen Controls aufbauen; keine doppelten Navigations-/Speicherleisten | GF189 |
+| GF191 | Vorschau flexibel vergroessern; Bottom-Sheet visuell an Mockup-Flaechen, Typografie, Abstaende, Karten und aktive Zustaende angleichen; Inhalte und Auswahlverhalten beibehalten, alle Originalwerkzeuge erreichbar lassen | GF190 |
+| GF192 | 320x480, 390x700, Tablet/Desktop in Auswahl- und Designzustand visuell vergleichen; Auswahl, Zielwechsel, Undo/Redo, Speichern, Artikeldaten-/Write-Invarianten und Rendererpruefung abnehmen | GF190, GF191 |
+| GF193 | Kompaktes Objektblatt mit SVG-Kacheln, Originalfeldern je Bereich und vollstaendigem Mehr-Zugang integrieren; irrelevanten Markerhinweis entfernen | GF189, GF191 |
+| GF194 | TC-F93-07..10 pruefen: echte Eigenschaften-Screenshots, kurze Handys, Feldbestand, Live-Aenderungen, Undo, keine Artikel-/Speicherwrites und Desktop/Tablet einschliesslich Viewportwechsel | GF193 |
+| GF195 | Objektbezogene Groesse-Kachel als echte 40-180-%-Skalierung mit Standard 100 % umsetzen; Schriftgroessen-Automatikwerte erhalten und 40/100/180 %, Live-Vorschau, Auswahlrahmen, Undo/Redo sowie Speichern/Wiederladen pruefen | GF193 |
+
+Verifikationskriterien TC-F93-01..06 aus `spec.md`. Keine Produktions-
+Abnahme behaupten, solange die tatsächlichen Playwright-Screenshots der
+Produktionsoberflaeche nicht mit dem freigegebenen Mockup verglichen und die
+Funktionsregressionen bestanden sind.
+
+### Abnahme GF193/GF194
+
+- Kompaktes Objektblatt, aktive SVG-Kacheln und Schnellfarben sind umgesetzt.
+  Originalfelder, freie Farbauswahl und zusaetzliche Eigenschaften bleiben
+  unter den passenden Bereichen beziehungsweise Mehr erhalten. Der vorherige
+  Testnachweis deckt die neue echte Objektskalierung noch nicht ab.
+- Echte Motivklicks, Groesse/Schrift/Farbe, Live-Canvas, Undo/Redo,
+  explizites Speichern und unveraenderte Artikel-Payloads sind geprueft.
+  Kein implizites Speichern durch Bereichs- oder Zielwechsel.
+- TC-F70/71/72/73, TC-F92/F93, TC-F66-03 und TC-F78-06/08:
+  39 Test-/Ansichtskombinationen geprueft. Der breite Lauf bestand 38/39;
+  der verbleibende mobile Alt-Test wurde auf sichtbare Bereiche und die
+  vorhandene Auswahlliste umgestellt. Sein anschliessender Vier-Ansichten-
+  Lauf einschliesslich beider Aktionsarten bestand 6/6. Kein offener Fehler
+  in diesen geprueften Faellen.
+- Aktionseditor: 320x480, 375x667, 390x700 sowie Wechsel auf 768x1024,
+  686x1095 und 1280x800. Gemeinsame Eigenschaften in den separaten
+  Designseiten auf allen vier Zielprojekten geprueft; Marker/Stattpreis
+  bleiben ueber Mehr erreichbar.
+- Tatsaechliche lokale Produktionsoberflaeche mit Testartikeln aufgenommen,
+  Groesse/Schrift/Farbe/Mehr angesehen und das Groessenblatt bei 390x800
+  direkt neben der Referenz verglichen. Kacheln, Symbole, aktive Kontur,
+  Flaechen und Kopfaufbau sind angeglichen. Nicht pixelidentisch sind die
+  benoetigten Originalbeschriftungen, editierbaren Originalwerte und die
+  daraus folgende Inhaltshoehe. Insbesondere bedeutet 0 weiter „Vorlage“,
+  nicht 100 Prozent; die neue Skalierung muss diesen Automatikwert getrennt
+  davon erhalten. Die echte 40-180-%-Objektskalierung und ihr Rendererabgleich
+  sind noch offen. Keine Demo-Geometrie uebernommen.
+- Bei der Abnahme gefundene Bedienfehler behoben: Aktionsliste wird nicht
+  automatisch als Einstellungsgruppe aufgeklappt; geoeffneter Blattkopf
+  verdeckt den Markerzugang nicht. Zurueck erhaelt Aenderungen in der
+  Artikelerfassung; ausdrueckliches Verwerfen fragt weiterhin nach.
+- JavaScript-Syntax und `git diff --check` bestanden. Keine Veroeffentlichung
+  oder Bereitstellung im Rahmen dieser lokalen Abnahme.

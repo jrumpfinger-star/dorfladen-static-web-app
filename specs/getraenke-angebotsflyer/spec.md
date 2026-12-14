@@ -2859,10 +2859,11 @@ lesbaren Nummern und Auf-/Ab-Funktionen bleiben erhalten.
 ## F92: Abgleich mit dem mobilen Mockup „Gestaltung" (Vorschau zuerst)
 
 Das Mockup (Seitensession) verlangt eine vorschauzentrierte Handy-Gestaltung.
-Der produktive Editor erfuellt dies bereits (F70-F85). Verbindlich ist daher
-der Funktionsabgleich statt eines Austauschs; kein produktives Format darf
+Der Funktionsabgleich aus F70-F85 erhaelt alle Produktionsfunktionen, belegt
+aber noch keine visuelle Gleichwertigkeit. Der produktive Aufbau ist daher
+nicht als bereits mockupgetreu abzunehmen. Kein produktives Format darf
 entfallen (Magazin, half/tag-Profile, Handy/Kiosk-Karte, image_scale,
-ausblendbare Elemente).
+ausblendbare Elemente); die mobile Huelle wird in F93 visuell angeglichen.
 
 | Mockup-Anforderung | Produktiv | Nachweis |
 |---|---|---|
@@ -2874,8 +2875,8 @@ ausblendbare Elemente).
 | Mehrfachauswahl, Ausrichten, Zoom | ja | F81, Zoomleiste |
 | Rechtsklick/Dialog-Schliessen | ja | TC-F81-06..08 |
 | Nur Kachel 1 im Design | ja | F50 |
-| Flyer-Auswahl oben in der Gestaltung | ja: Auswahl im Kopf (Flyer / Waage / Homepage), wechselt das Ziel ohne Umweg ueber Ausgabe | TC-F92-01 |
-| Ruhige Vorschau ohne schwebende Leisten | ja: Zoomleiste in eigener Zeile ueber dem Motiv, Schnellleiste (Pfeile, Groesse, Drehen) in der Kopfzeile des Blatts, nur im eingeklappten Blatt sichtbar | TC-F71, TC-F92-01 |
+| Flyer-Auswahl oben in der Gestaltung | teilweise: Zielauswahl vorhanden, Position und visuelle Hierarchie entsprechen nicht dem Mockup | TC-F92-01, F93 |
+| Ruhige Vorschau ohne schwebende Leisten | teilweise: nicht schwebende Leisten allein entsprechen nicht dem Mockup-Aufbau | TC-F71, F93 |
 
 Breiten- und Eckgriffe bleiben auch bei niedrigen Textelementen getrennt
 anklickbar; die vorhandene Mindestabstandssicherung fuer Bilder gilt ebenso
@@ -2885,3 +2886,100 @@ fuer frei skalierbare Texte (TC-F78-05).
   bei allen fuenf Zielen die Vorschau gross (Hoehe > 120 px; kleine Waage als
   flacher Streifen: Breite > 80 % bei Hoehe > 80 px), ohne Seitenueberlauf,
   mit sichtbarem Rueckgaengig, Wiederholen und Speichern.
+
+## F93: Mobile Angebotsgestaltung visuell nach freigegebenem Mockup
+
+Auf schmalen Viewports wird die Produktionsoberflaeche der Angebotsgestaltung
+moeglichst 1:1 an den freigegebenen Mockup-Aufbau angepasst. Die Aenderung
+betrifft ausschliesslich die mobile Huelle des vorhandenen Editors; Produktiv-
+Renderer, Artikeldaten, API, Save-/Dirty-/Undo-Vertraege und die Desktop-
+Oberflaeche bleiben unveraendert. Der Mockup ist eine visuelle Referenz und
+keine Berechtigung, Produktionsformate oder Funktionen zu entfernen.
+
+Die mobile Gestaltung besteht aus:
+
+1. Einer einzigen kompakten oberen Aktionszeile mit Zurueck, Titel/Zeitraum,
+   Rueckgaengig, Wiederholen und Speichern.
+2. Einer eigenen Zielzeile mit Flyer-/Ausgabeauswahl, Zoomzugang und
+   Entwurfsstatus. Die Zeile bleibt ausserhalb des Motivs.
+3. Einer grossen, flexiblen Live-Vorschau ohne schwebende Werkzeugleisten.
+   Ausgewaehlte Elemente behalten ihre sichtbare Markierung/Griffe.
+4. Einem unteren kompakten Eigenschaftenblatt. Bei einer Auswahl zeigt es
+   Anzahl/Titel und die kontextbezogenen Aktionen (Ausrichten, Groesse,
+   Eigenschaften); ohne Auswahl zeigt es die Gestaltungsbereiche. Weitere
+   Originalwerkzeuge bleiben im Blatt erreichbar, nicht entfernt.
+5. Das untere Eigenschaftenblatt behaelt den bestehenden Auswahlzustand. Das Blatt
+   zeigt je nach bestehendem Auswahlzustand die produktive Werkzeugansicht;
+   visueller Aufbau und Oberflaechenstil folgen dem Mockup. Auswahlverhalten
+   und Inhalte bleiben unveraendert.
+
+Der Desktop behält seinen bestehenden Aufbau. Zielwechsel aendert nur die
+Vorschau und darf weder Artikelwerte noch persistenten Zustand speichern.
+Getraenke, Wochenangebote, Sammel-/Einzelflyer, beide Waagenformate sowie
+Homepage/Kiosk muessen weiterhin mit ihren produktiven Elementen und
+Originalgeometrien funktionieren.
+
+- TC-F93-01: Bei 320x480 und 390x700 folgt die mobile Huelle dem Mockup-Stil:
+  ruhige Blattflaechen, klare Typografie, passende Abstaende, kompakte Karten
+  und ein klar erkennbarer aktiver Zustand. Vorhandene Inhalte und
+  Auswahlzustaende bleiben erhalten; Kopfzeile wird nicht dupliziert und es
+  gibt keinen horizontalen Seitenueberlauf.
+- TC-F93-02: Bei ausgewaehltem Element zeigt das untere Blatt Anzahl,
+  Links/Mittig/Oben-Ausrichten, Groesse und Eigenschaften; Aktionen arbeiten
+  auf der bestehenden Auswahl und erhalten Undo/Redo.
+- TC-F93-03: Ohne Auswahl sind Vorlagen, Hintergrund, Karte und Akzent im
+  kompakten Blatt direkt erreichbar; die vorhandenen vollstaendigen Felder,
+  Dialoge und Speicheraktionen bleiben erreichbar.
+- TC-F93-04: Die Vorschau belegt den uebrigen Raum, das Zoomwerkzeug liegt
+  ausserhalb des Motivs, und Auswahlrahmen/Griffe werden nicht von einer
+  schwebenden Leiste verdeckt.
+- TC-F93-05: Zielwechsel und mobile Huelle erzeugen keine Schreibzugriffe,
+  aendern keine Artikeldaten und lassen Renderer-/Exportgeometrie unveraendert.
+- TC-F93-06: Die Desktopansicht behaelt ihre bisherige Struktur und
+  Bedienbarkeit; die mobilen Aenderungen gelten nur unterhalb des bestehenden
+  Phone-Breakpoints.
+
+### Kompakte Objekteigenschaften nach Mockup
+
+Ein geoeffnetes mobiles Eigenschaftenblatt zeigt einen einzelnen Objekt-Titel,
+einen Schliessen-Knopf und die Symbol-Kacheln Groesse, Schrift, Farbe, Mehr.
+Die aktive Kachel hat eine gruene Kontur und helle gruene Flaeche. Darunter
+stehen nur die passenden vorhandenen Produktionsfelder. Die Kachel Groesse
+bietet zusaetzlich eine echte Objektskalierung von 40 bis 180 Prozent; 100
+Prozent ist unveraendert. Diese Skalierung betrifft das ausgewaehlte Objekt und
+ist von Schriftgroessenfeldern getrennt. Ein bestehender CMS-Automatikwert
+(z. B. `nameSize: 0`) bleibt dabei unveraendert und bedeutet weiterhin, dass
+die Vorlage die Schriftgroesse bestimmt. Nicht passende Kacheln sind nicht
+waehlbar. Mehr erschliesst saemtliche bisherigen Objektfelder,
+Herkunft und Ruecksetzen; keine Funktion wird durch die kompakte Ansicht entfernt.
+Das Blatt ersetzt waehrenddessen die doppelte Auswahl-/Ausrichtungs-Kopfzeile.
+Es aendert weder Artikeldaten noch Auswahl-/Save-/Undo-Vertraege. Desktop und
+Tablets behalten die vollstaendige bisherige Feldansicht.
+Die allgemeine Auswahlzeile zeigt keine pauschalen Rabattmarker-Einstellungen
+bei Texten/Bildern; diese Angaben gehoeren ausschliesslich zum Marker.
+Farbe bietet die Schnellfarben des Mockups zusaetzlich zum unveraenderten
+freien Farbeingabefeld. Jede Farbschaltflaeche hat einen zugaenglichen Namen
+und eine mindestens 44x44 px grosse Trefferflaeche. Die gemeinsame
+Eigenschaftenfunktion behaelt diese mobile Bedienung auch in den separaten
+Designseiten; deren Desktop-/Tabletansicht bleibt unveraendert.
+
+- TC-F93-07: Bei Auswahl eines einzelnen Objekts oeffnet sich das mobile
+  Eigenschaftenblatt direkt. Es zeigt bei 320x480, 375x667 und 390x700 Titel,
+  Schliessen und echte SVG-Symbole.
+  Aktiver Bereich und seine Felder sind sichtbar, andere Bereiche verdecken
+  weder Vorschau noch Bedienung; kein horizontaler Seitenueberlauf.
+- TC-F93-08: Groesse, Schrift und Farbe verwenden vorhandene Felder samt
+  Live-Vorschau, Originalgrenzen und Undo/Redo. Mehr bietet alle urspruenglichen
+  Objektfelder und Ruecksetzen. Tabwechsel selbst schreibt/speichert nichts.
+  Eine Schnellfarbe aendert die echte Vorschau; explizites Speichern erhaelt
+  Schrift/Farbe und laesst saemtliche Artikeldaten unveraendert.
+- TC-F93-09: Wochenangebote und Getraenke behalten Text-, Bild-, Preis-,
+  Stattpreis-/Marker-Eigenschaften; alle Ausgabeziele bleiben erreichbar.
+  Schliessen und erneutes Oeffnen funktionieren ohne ueberdeckte Schaltflaechen.
+- TC-F93-10: Bei 768x1024, 686x1095 und 1280x800 bleiben alle Originalfelder
+  sichtbar und die mobile Symbolleiste verborgen, auch nach Viewportwechsel.
+- TC-F93-11: Die Groesse-Kachel skaliert das ausgewaehlte Objekt live und
+  objektbezogen bei 40, 100 und 180 Prozent. 100 Prozent laesst die
+  Ausgangsgeometrie unveraendert; Undo/Redo und Speichern/Wiederladen erhalten
+  die Einstellung. Schriftgroessen-Automatikwerte bleiben unveraendert und
+  werden nicht als Prozentwerte interpretiert.

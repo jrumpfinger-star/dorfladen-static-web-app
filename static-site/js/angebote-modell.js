@@ -889,6 +889,35 @@ window.AngeboteModel = (function () {
     value.rotation = ((value.rotation + (delta.rotation || 0) + 540) % 360) - 180;
     layout.adjustments[key] = value;
   }
+  function elementScale(data, target, element, elements) {
+    if (!element) return 100;
+    var value = data.layout.adjustments && data.layout.adjustments[adjustmentKey(data, target, element, elements)];
+    return Math.round(value && Number.isFinite(value.scale) ? value.scale * 100 : 100);
+  }
+  function setElementScale(data, target, element, elements, percent) {
+    var scale = Number(percent) / 100;
+    if (!element || !Number.isFinite(scale) || scale < .4 || scale > 1.8) throw problem('Die Objektgröße muss zwischen 40 und 180 Prozent liegen.');
+    var key = adjustmentKey(data, target, element, elements);
+    if (!data.layout.adjustments) data.layout.adjustments = {};
+    var value = data.layout.adjustments[key] || { dx: 0, dy: 0, scale: 1, rotation: 0 };
+    if (!value.base) {
+      var previousScale = Number.isFinite(value.scale) && value.scale > 0 ? value.scale : 1;
+      var centerX = element.x + element.w / 2, centerY = element.y + element.h / 2;
+      var baseWidth = element.w / previousScale, baseHeight = element.h / previousScale;
+      value.base = {
+        x: centerX - baseWidth / 2, y: centerY - baseHeight / 2,
+        w: baseWidth, h: baseHeight,
+        font_size: Number.isFinite(element.font_size) ? element.font_size / previousScale : null
+      };
+    }
+    value.scale = scale;
+    element.w = Math.max(8, value.base.w * scale);
+    element.h = Math.max(8, value.base.h * scale);
+    element.x = value.base.x + (value.base.w - element.w) / 2;
+    element.y = value.base.y + (value.base.h - element.h) / 2;
+    if (value.base.font_size != null) element.font_size = value.base.font_size * scale;
+    data.layout.adjustments[key] = value;
+  }
   function adjustElements(data, target, elements, width, height) {
     var decoration = styleFor(data.layout, target).decoration || {};
     elements.forEach(function (element) {
@@ -1896,7 +1925,7 @@ window.AngeboteModel = (function () {
     return Array.from(new Uint8Array(bytes), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, length);
   }
   return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
-    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment,
+    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment, elementScale: elementScale, setElementScale: setElementScale,
     adoptWeekly: adoptWeekly, weeklyKey: weeklyKey, weeklySnapshot: weeklySnapshot,
     changeWeekly: changeWeekly,
     litres: litres, millilitres: millilitres, base: base, pack: pack, date: date,

@@ -115,7 +115,8 @@ window.AngeboteVorschauEditor = (function () {
         list.appendChild(row); existing.delete(entry.id);
       });
       existing.forEach(function (label) { label.remove(); });
-      panel.querySelector('[data-preview-selection-count]').textContent = selectedIds.size + ' ausgewählt';
+      panel.querySelector('[data-preview-selection-count]').textContent = selectedIds.size
+        + (selectedIds.size === 1 ? ' Element ausgewählt' : ' Elemente ausgewählt');
       var properties = panel.querySelector('[data-preview-properties-for]');
       if (properties) {
         var selected = entries.find(function (entry) { return selectedIds.has(entry.id); });
@@ -707,11 +708,16 @@ window.AngeboteVorschauEditor = (function () {
         width = logicalWidth; height = logicalHeight; entries = elements;
         selectedIds.forEach(function (id) { if (!entries.some(function (entry) { return entry.id === id; })) selectedIds.delete(id); });
         if (pending && elements.some(function (entry) { return entry.id === pending; })) { chosen = pending; pending = ''; }
+        if (options.selectedId && elements.some(function (entry) { return entry.id === options.selectedId; })) {
+          chosen = options.selectedId; selectedIds.clear(); selectedIds.add(chosen); options.selectedId = '';
+        }
         if (!entries.some(function (entry) { return entry.id === chosen; })) {
           var candidates = options.itemId ? entries.filter(function (entry) { return entry.itemId === options.itemId; }) : entries;
           var first = candidates.find(function (entry) { return entry.type === 'image' || entry.ovKey === 'img'; }) || candidates[0] || entries[0];
           chosen = first && (!options.toolsHost || options.selectFirst) ? first.id : '';
         }
+        var selectedEntry = entries.find(function (entry) { return entry.id === chosen; });
+        if (selectedEntry && options.select) options.select(selectedEntry);
         if (canvas.isConnected) {
           var displayed = document.createElement('canvas'); displayed.width = canvas.width; displayed.height = canvas.height;
           displayed.getContext('2d').drawImage(canvas, 0, 0); canvas = displayed;
