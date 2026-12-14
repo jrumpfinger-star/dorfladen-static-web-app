@@ -3132,3 +3132,80 @@ in das bestehende Ueberlaufmenue verschoben.
   mindestens 40 px hoch und hoechstens 13 px gross; der Fortsetzungshinweis
   erscheint genau bei Ueberlauf. Kopfsymbole sind SVG, die Pill ist ein
   einzelnes abgerundetes Feld ohne zweiten Rahmen.
+
+## F96: Durchgaengige Gestaltung und Auswahl nach dem freigegebenen Mockup
+
+Das bereits freigegebene Konzept gilt gleichermassen fuer Angebotsgestaltung
+und Designvorlagen: Wochen- und Getraenke-Sammel-/Einzelflyer, Waage gross/klein
+und Homepage. Es entsteht kein weiterer konkurrierender Mockup und keine
+zweite Editoranwendung. Bestehende Renderer, Daten, Speicherwege und
+Desktop-/Tabletlayouts bleiben erhalten.
+
+Mobil verwenden die Designseiten denselben ruhigen Kopf mit Zurueck und Titel,
+die Flyer-Pill, eine freie Vorschau und ein
+inhaltsabhaengiges unteres Blatt wie die Angebotsgestaltung. Das Blatt waechst
+vom Kopf nach oben nur so hoch wie seine Eigenschaften es erfordern und
+hoechstens bis 50 Prozent der sichtbaren Hoehe; bei Aenderungen am Inhalt oder
+Viewport wird die Hoehe dynamisch angepasst.
+Die Eigenschaften scrollen unabhaengig; Bereichs-Chips bleiben am unteren
+Blattrand direkt ueber der dauerhaft sichtbaren Hauptleiste. Einzelauswahl
+zeigt sofort nur die Eigenschaften des gewaehlten Objekts. Ohne Auswahl bleiben Vorlage,
+Hintergrund, Karte und Akzent erreichbar. Alte Paletten-/Seitenbereiche
+duerfen bei Objekt- oder Mehrfachauswahl nicht durchscheinen.
+Eine schwebende Objekt-Aktionsleiste darf die Vorschau nicht ueberdecken;
+Verschieben, Groesse und Drehung werden direkt in den passenden
+Eigenschaftsgruppen angeboten.
+Eigenschaftsbeschriftungen und -werte sind kompakt nebeneinander angeordnet;
+Position, Groesse und Drehung verwenden Inline-Stepper. Redundante Statuszeilen
+werden vermieden, Touch-Ziele bleiben mindestens 44 px.
+
+Mehrfachauswahl ist bei allen genannten Flyern per Shift-Klick und per
+sichtbarem Schalter moeglich, auch aus offenen Objekteigenschaften heraus.
+Weiteres Antippen fuegt Elemente hinzu oder entfernt sie. Eine Mehrfachauswahl
+zeigt die Anzahl und passende gemeinsame Ausrichtungswerkzeuge statt
+Eigenschaften eines einzelnen Objekts. Gemeinsam ziehen und Ausrichten
+erhalten die bestehende Undo-/Redo- und Speichersemantik. Schliessen und
+Zielwechsel hinterlassen keine verdeckten aktiven Objektfelder.
+
+Feldwerte fuer Position, Groesse und Drehung folgen Maus-/Touch-Aenderungen
+live; ein gerade bearbeitetes Eingabefeld wird dabei nicht ueberschrieben.
+
+Der neue Styleguide `ui-styleguide.md` wird zuerst anhand von
+`mockups/ui-styleguide-approval.html` visuell freigegeben. Vor der ausdruecklichen
+Freigabe sind Styleguide und Mockup Entwurf; produktive Tokens und Shell-
+Komponenten duerfen nicht auf dieser Grundlage eingefuehrt werden. Nach
+Freigabe verwenden Angebot und Design dieselben Komponenten und Tokens; alte
+Layouts und `dl-design.css`-Varianten sind keine Quelle fuer dieses UI.
+Fachmodule behalten ihre bestehenden Eventhandler und Datenwege und liefern
+sie als Slots an die gemeinsame Shell.
+
+- TC-F96-01: Alle fuenf Ausgabeziele beider Aktionsarten unterstuetzen
+  Shift-Klick und den sichtbaren Mehrfachschalter; Antippen toggelt die
+  Auswahl, Anzahl und Ausrichten stimmen, fremde Eigenschaften sind verborgen.
+- TC-F96-02: Alle sieben Designbereiche besitzen dieselbe Mehrfachauswahl,
+  einschliesslich Waage und Homepage. Aus offenen Eigenschaften ist der
+  Mehrfachmodus erreichbar; gemeinsame Aenderungen sind rueckgaengig machbar.
+- TC-F96-03: Mobile Designseiten folgen Kopf, Pill, Vorschau und unterem Blatt
+  der Referenz. Bei 375x667 und 320x480 passt sich das Blatt dynamisch an den
+  Eigenschaftsinhalt an und bleibt innerhalb der 50-Prozent-Grenze; die
+  Bereichs-Chips bleiben unten fixiert, waehrend nur bei Bedarf der
+  Eigenschafteninhalt intern scrollt. Positions-/Groessen-
+  controls stehen inline statt in vertikalen Beschriftungs- und Knopfbloecken;
+  Transformationsfelder nutzen ab ausreichender Breite zwei kompakte Spalten,
+  Werte und Bedienelemente liegen eng beieinander;
+  Verschieben, Skalieren und Drehen sind in den Eigenschaften verfuegbar,
+  ohne schwebende Aktionsleiste ueber der Vorschau;
+  die Shell passt zur Viewport-Hoehe, Hauptleiste und Werkzeuge sind erreichbar,
+  kein horizontaler oder aeusserer vertikaler Ueberlauf. Seltene Aktionen
+  bleiben ueber das Mehr-Menue verfuegbar.
+  Angebot und Design verwenden dieselben Shell-Komponenten und Tokens;
+  globale mobile Reiterleisten fehlen. Tablet/Desktop behalten ihre bisherigen
+  Arbeitsbereiche.
+- TC-F96-04: Einzelauswahl, Mehrfachauswahl, Schliessen und Zielwechsel zeigen
+  ausschliesslich passende Felder. Rotation und Skalierung fuehren offene
+  Werte nach; explizites Speichern und Neuladen erhalten die Aenderungen.
+- TC-F95-09: Ausgabe/Gestaltung sind im mobilen Kopf direkt umschaltbar.
+- TC-F95-10: Das Auswahlblatt ist kompakt und zeigt die Elementliste nur im
+  Mehrfachmodus, ohne alte Rahmenkaesten und fremde Seitenbereiche.
+- TC-F95-11: Mausrotation fuehrt die gewaehlte Objekt-Drehung nach und
+  ueberlebt explizites Speichern.

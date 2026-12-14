@@ -76,12 +76,16 @@ window.AngeboteVorschauEditor = (function () {
     var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
       ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
       ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
-    panel.innerHTML = '<summary>Auswählen und ausrichten</summary>'
+    panel.innerHTML = '<summary>Auswahl</summary>'
       + '<div class="an-selection-toolbar"><strong data-preview-selection-count>0 ausgewählt</strong>'
-      + (options.toggleMulti ? '<button type="button" data-preview-multi aria-pressed="false">Mehrfachauswahl</button>' : '')
-      + (options.properties ? '<button type="button" data-preview-properties-for="" disabled>Eigenschaften</button>' : '') + '</div>'
+      + (options.toggleMulti ? '<button type="button" data-preview-multi aria-label="Mehrfachauswahl umschalten" aria-pressed="false">Mehrfach</button>' : '')
+      + (options.properties ? '<button type="button" data-preview-properties-for="" disabled>'
+        + '<span class="an-properties-label-full">Eigenschaften</span><span class="an-properties-label-short">Details</span></button>' : '') + '</div>'
       + '<div class="an-element-actions">' + actions.map(function (action) {
-        return '<button type="button" data-preview-align="' + action[0] + '">' + action[1] + '</button>';
+        return '<button type="button" data-preview-align="' + action[0] + '" aria-label="' + action[1] + '" title="' + action[1] + '">'
+          + '<span class="an-align-label-full">' + action[1] + '</span><span class="an-align-label-short">'
+          + ({ left: 'Links', center: 'Mitte', right: 'Rechts', top: 'Oben', middle: 'V-Mitte', bottom: 'Unten',
+            'distribute-x': 'X verteilen', 'distribute-y': 'Y verteilen' }[action[0]]) + '</span></button>';
       }).join('') + '</div>'
       + '<p class="an-selection-hint">Shift + Klick: mehrere Elemente wählen · markierte Elemente gemeinsam ziehen</p>'
       + '<div data-preview-selection-list></div>';
@@ -100,7 +104,7 @@ window.AngeboteVorschauEditor = (function () {
       if (properties && options.properties) options.properties(properties.dataset.previewPropertiesFor);
     };
     (options.mountTo || stage).appendChild(panel);
-    return { element: panel, update: function (entries, selectedIds) {
+    return { element: panel, update: function (entries, selectedIds, multiMode) {
       var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.closest('.an-selection-row')]; }));
       entries.forEach(function (entry) {
         var row = existing.get(entry.id);
@@ -117,6 +121,8 @@ window.AngeboteVorschauEditor = (function () {
       existing.forEach(function (label) { label.remove(); });
       panel.querySelector('[data-preview-selection-count]').textContent = selectedIds.size
         + (selectedIds.size === 1 ? ' Element ausgewählt' : ' Elemente ausgewählt');
+      var multi = panel.querySelector('[data-preview-multi]');
+      if (multi) multi.setAttribute('aria-pressed', String(!!multiMode));
       var properties = panel.querySelector('[data-preview-properties-for]');
       if (properties) {
         var selected = entries.find(function (entry) { return selectedIds.has(entry.id); });
@@ -292,6 +298,13 @@ window.AngeboteVorschauEditor = (function () {
       };
     }
     var selectedIds = new Set(), selectionPanel = null, multiMode = false;
+    var selectionScope = options.selectionScope ? options.selectionScope() : null;
+    function setMultiMode(enabled) {
+      if (!options.multiSelect) return;
+      multiMode = !!enabled;
+      if (options.selectionMode) options.selectionMode(multiMode);
+      overlay();
+    }
     /* Overlay-Aufbau im Pointer-Klick-Pfad aufs nächste Bild verschieben: synchron würde
        layer.replaceChildren() den Button unterm Zeiger zwischen pointerdown und mousedown
        entfernen, der Browser retargetet dann mousedown auf die Ebene und der click-Event
@@ -310,11 +323,7 @@ window.AngeboteVorschauEditor = (function () {
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
           overlay();
         }, align: align,
-        toggleMulti: options.multiSelect ? function (enabled) {
-          multiMode = enabled;
-          if (options.selectionMode) options.selectionMode(enabled);
-          overlaySoon();
-        } : null,
+        toggleMulti: options.multiSelect ? setMultiMode : null,
         properties: objectNavigation && options.properties ? function (id) {
           choose(id, false); overlay();
           var entry = current();
@@ -322,7 +331,10 @@ window.AngeboteVorschauEditor = (function () {
           if (entry) options.properties(entry);
         } : null
       });
-      if (objectNavigation) { selectionPanel.element.open = true; tools.prepend(selectionPanel.element); }
+      if (objectNavigation) {
+        selectionPanel.element.open = true;
+        if (!options.selectionMountTo) tools.prepend(selectionPanel.element);
+      }
     }
     var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
       label: function () { var entry = current(); return entry ? entry.label : 'Kein Element gewählt'; },
@@ -363,7 +375,7 @@ window.AngeboteVorschauEditor = (function () {
         layer.appendChild(button);
       });
       var selected = current();
-      if (selectionPanel) selectionPanel.update(entries, selectedIds);
+      if (selectionPanel) selectionPanel.update(entries, selectedIds, multiMode);
       if (selected) {
         sizeHandles(layer, selected, entries, width);
         var points = handlePoints(selected, width, height, layer);
@@ -563,7 +575,10 @@ window.AngeboteVorschauEditor = (function () {
       var bewegt = stage._dragMoved;
       var neu = id !== chosen || options.multiSelect && !selectedIds.has(id);
       /* Touch wählt erst hier (pointerdown überspringt Touch); die Maus hat bereits über pointerdown gewählt. */
-      if (neu || zusammengesetzt && !bewegt) { choose(id, zusammengesetzt); overlaySoon(); }
+      if (neu || zusammengesetzt && !bewegt) {
+        choose(id, zusammengesetzt && (multiMode || selectedIds.size !== 1 || !selectedIds.has(id)));
+        overlaySoon();
+      }
       else if (!bewegt && selectedIds.size > 1) { choose(id, false); overlaySoon(); }
       stage._dragMoved = false;
       var entry = current(); if (entry && options.select) options.select(entry);
@@ -705,6 +720,12 @@ window.AngeboteVorschauEditor = (function () {
     };
     return {
       update: function (canvas, elements, logicalWidth, logicalHeight) {
+        var nextScope = options.selectionScope ? options.selectionScope() : selectionScope;
+        if (nextScope !== selectionScope) {
+          selectionScope = nextScope;
+          selectedIds.clear(); chosen = ''; multiMode = false;
+          if (options.selectionMode) options.selectionMode(false);
+        }
         width = logicalWidth; height = logicalHeight; entries = elements;
         selectedIds.forEach(function (id) { if (!entries.some(function (entry) { return entry.id === id; })) selectedIds.delete(id); });
         if (pending && elements.some(function (entry) { return entry.id === pending; })) { chosen = pending; pending = ''; }
@@ -733,6 +754,8 @@ window.AngeboteVorschauEditor = (function () {
         entries.forEach(function (entry) { var option = document.createElement('option'); option.value = entry.id; option.textContent = entry.label; select.appendChild(option); });
         overlay();
       },
+      setMultiMode: setMultiMode,
+      isMultiMode: function () { return multiMode; },
       destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); }
     };
   }

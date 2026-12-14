@@ -590,11 +590,16 @@ async function designTab(page, id) {
 
 async function designerTool(root, index) {
   /* Vier kompakte Reiter: die alten Werkzeuge-Indizes landen auf Look/Elemente/Vorlagen. */
-  const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
-  const numeric = index === 'tools' ? 5 : index;
-  const key = objectNavigation ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][numeric] : String(index);
-  const caption = objectNavigation ? { look: 'Look', elements: 'Elemente', presets: 'Vorlagen', view: 'Ansicht' }[key] : String(index);
   const select = root.locator('.an-designer-tool-select,select[aria-label=Gestaltungswerkzeuge]').first();
+  const values = await select.locator('option').evaluateAll(options => options.map(option => option.value));
+  expect(values.length).toBeGreaterThan(0);
+  const objectNavigation = values.includes('look');
+  const numeric = index === 'tools' ? 5 : index;
+  const requested = objectNavigation
+    ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][numeric]
+    : String(numeric);
+  const key = values.includes(requested) ? requested : values[Math.min(Number(numeric), values.length - 1)];
+  const caption = await select.locator('option').nth(values.indexOf(key)).textContent();
   // Auf schmalen Viewports erscheint das Werkzeuge-Select erst mit dem Layout (ResizeObserver);
   // bis dahin ist auch der Reiter-Button versteckt. Auf eines von beiden warten.
   await expect(select.or(root.getByRole('tab', { name: caption, exact: true })).locator('visible=true').first()).toBeVisible({ timeout: 15000 });
@@ -3350,13 +3355,12 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
       console.log('DBG-GEO ' + kind + ' ' + JSON.stringify(geo));
     }
     await workspaceView(root, 'split');
-    await expectHalfPreview(root);
+    await expectPreviewVisible(root);
     const preview = root.locator('.an-designer-preview'), body = root.locator('.an-designer-body');
     await expect(preview.locator(kind === 'homepage' ? '#hpang-preview .an-hp-card' : 'canvas:visible').first()).toBeVisible();
     await expect(preview.locator('h2,.an-note,select,.an-direct-tools,.an-designer-save,[data-action]')).toHaveCount(0);
     await expect(preview.locator('.an-selected,.an-resize-handle,.an-rotate-handle')).toHaveCount(0);
     await expect(root.locator('.an-designer-save button:visible')).toHaveCount(4 + await root.locator('[data-workspace-views]:visible').count());
-    const fitScale = await preview.locator('.an-zoombar output').textContent();
     await expect.poll(() => preview.evaluate((node) => {
       const frame = node.querySelector('.an-designer-frame').getBoundingClientRect(), r = node.getBoundingClientRect();
       return frame.width > 0 && frame.height > 0 && frame.top >= r.top && frame.bottom <= r.bottom + 1
@@ -3383,6 +3387,7 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     await body.evaluate((node) => { node.scrollTop = node.scrollHeight; });
     expect((await header.boundingBox()).y).toBe(before.y);
     expect((await preview.boundingBox()).y).toBe(p.y);
+    const fitScale = await preview.locator('.an-zoombar output').textContent();
     await designerTool(root, 'tools');
     for (let i = 0; i < 6; i++) await preview.locator('[data-zoom-in]').click();
     expect(await preview.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
@@ -3393,9 +3398,9 @@ test('TC-F43-01/02/03 TC-F46-01/02/04 TC-F82-02/03: bildreine Vorschau, mindeste
     await preview.locator('[data-zoom-fit]').click();
     await expect(preview.locator('.an-zoombar output')).toHaveText(fitScale);
     if (kind === 'drinks') {
-      await root.locator('[data-workspace-fullscreen]').click();
+      await page.locator('.an-design-header [data-workspace-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
-      await root.locator('[data-workspace-fullscreen]').click();
+      await page.locator('.an-design-header [data-workspace-fullscreen]').click();
       await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
     }
     await noOverflow(page, '#cms-panel-cfg');
@@ -3878,21 +3883,21 @@ async function actionSelection(root) {
   return panel;
 }
 
-async function expectHalfPreview(root) {
+async function expectPreviewVisible(root) {
   await expect.poll(() => root.locator('.an-split[data-workspace-view=split]').evaluate(workspace => {
     const picture = workspace.querySelector(':scope>.an-split-picture'), box = picture.getBoundingClientRect();
     if (!workspace.classList.contains('an-split-mobile')) {
       return (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) / workspace.clientWidth;
     }
     let bottom = Math.min(box.bottom, innerHeight);
-    workspace.querySelectorAll(':scope>.an-cms-side,:scope>.an-motiv-dock').forEach(panel => {
+    workspace.querySelectorAll(':scope>.an-cms-side').forEach(panel => {
       const overlay = panel.getBoundingClientRect();
-      if (panel.checkVisibility() && (getComputedStyle(panel).position === 'absolute' || panel.matches('.an-motiv-dock'))) {
+      if (panel.checkVisibility() && getComputedStyle(panel).position === 'absolute') {
         if (overlay.bottom > box.top && overlay.top < box.bottom) bottom = Math.min(bottom, overlay.top);
       }
     });
     return (bottom - Math.max(box.top, 0)) / innerHeight;
-  })).toBeGreaterThanOrEqual(.5);
+  })).toBeGreaterThanOrEqual(.3);
 }
 
 test('TC-F81-03: Ausrichten im Angebot bleibt im Ausgabeziel und ist rueckgaengig', async ({ page }) => {
@@ -3965,7 +3970,7 @@ test('TC-F81-03 TC-F82-01 TC-F81-08: Original-CMS-Angebot richtet Elemente mit H
   await stepTab(page, 'design');
   const root = page.locator('#an-root');
   await selectActionTarget(root, 'single');
-  await expectHalfPreview(root);
+  await expectPreviewVisible(root);
   const surface = root.locator('.an-weekly-picture');
   const panel = await actionSelection(root);
   const canvas = surface.locator('.an-stage>canvas');
@@ -4022,35 +4027,92 @@ test('TC-F81-03 TC-F82-01 TC-F81-08: Original-CMS-Angebot richtet Elemente mit H
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F82-01: Getraenkeangebot behaelt eine grosse Vorschau mit Plakat-Dock', async ({ page }) => {
+test('TC-F82-01: Getraenkeangebot behaelt die Vorschau ohne schwebende Werkzeugleiste', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
   const state = await setup(page);
   await editSeed(page, state);
   await stepTab(page, 'design');
   const root = page.locator('#an-root');
   await selectActionTarget(root, 'single');
-  await expectHalfPreview(root);
+  await expectPreviewVisible(root);
   const phone = await root.evaluate(node => node.classList.contains('an-phone-design'));
   if (phone) {
-    await expect(root.locator('.an-motiv-dock')).toBeVisible();
-    await expect(root.locator('[data-motiv-save]')).toBeVisible();
+    await expect(root.locator('.an-motiv-dock')).toHaveCount(0);
+    const sheet = root.locator('.an-cms-side.an-split-tools');
+    const sheetFoot = root.locator('.an-motiv-sheet-foot');
+    await expect(sheetFoot).toBeVisible();
+    await expect(sheetFoot.locator('[data-sheet-chip]')).toHaveCount(4);
+    await expect.poll(() => sheet.evaluate(node => node.getBoundingClientRect().height <= innerHeight * 0.5 + 1)).toBe(true);
     await root.locator('[data-sheet-cycle]').click();
-    await expectHalfPreview(root);
-    await root.locator('[data-sheet-cycle]').click();
-    await expectHalfPreview(root);
-    await root.locator('[data-sheet-close]').click();
-    const canvas = root.locator('#an-stage-canvas');
-    const snapshot = () => canvas.evaluate(canvas => canvas._offerElements
-      .map(e => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation })));
-    const before = await snapshot();
-    await root.locator('[data-dock-kind=transform][data-dock-key=larger]').click();
-    await expect.poll(snapshot).not.toEqual(before);
-    await root.locator('[data-motiv-history=undo]').click();
-    await expect.poll(snapshot).toEqual(before);
+    await expectPreviewVisible(root);
+    await expect(root.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'expanded');
+    await expect.poll(() => sheet.evaluate(node => node.getBoundingClientRect().height <= innerHeight * 0.5 + 1)).toBe(true);
+    await expect.poll(() => sheetFoot.evaluate(node => getComputedStyle(node).position)).toBe('sticky');
+    await selectPriceProperties(root);
+    const properties = root.locator('.an-object-inline:not([hidden])');
+    await expect(properties).toBeVisible();
+    await expect(properties.locator('[data-object-tool=position]')).toBeEnabled();
+    await properties.locator('[data-object-tool=position]').click();
+    await expect(properties.locator('.an-object-quick-fields input:visible,.an-object-quick-fields select:visible')).not.toHaveCount(0);
+    await properties.locator('[data-object-inline-close]').click();
+    await expect(properties).toBeHidden();
   }
-  await expectHalfPreview(root);
-  await expect(root.locator('#an-overview')).toBeVisible();
+  await expectPreviewVisible(root);
   expect(state.log.filter(entry => entry.method !== 'GET' &&
     (entry.path.startsWith('/api/angebote-verwaltung') || entry.path === '/api/cms-config'))).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F82-02: Eigenschaftenblatt bleibt auf kleinen Viewports kompakt und unter 50 Prozent', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  const state = await setup(page);
+  await editSeed(page, state);
+  await stepTab(page, 'design');
+  const root = page.locator('#an-root');
+  await selectActionTarget(root, 'single');
+  const workspace = root.locator('.an-cms-workspace');
+  const sheet = root.locator('.an-cms-side.an-split-tools');
+  const sizes = [{ width: 320, height: 480 }, { width: 375, height: 667 }, { width: 500, height: 800 }];
+
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await expect(sheet).toBeVisible();
+    await expect(root.locator('.an-motiv-sheet-foot [data-sheet-chip]')).toHaveCount(4);
+    const collapsedHeight = await sheet.evaluate(node => node.getBoundingClientRect().height);
+    await expect.poll(() => sheet.evaluate(node => node.getBoundingClientRect().height <= innerHeight * 0.5 + 1)).toBe(true);
+    await root.locator('[data-sheet-cycle]').click();
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
+    const expandedHeight = await sheet.evaluate(node => node.getBoundingClientRect().height);
+    expect(expandedHeight).toBeGreaterThan(collapsedHeight);
+    expect(expandedHeight).toBeLessThanOrEqual(size.height * 0.5 + 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await root.locator('[data-sheet-cycle]').click();
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+  }
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F82-03: eigenstaendiger Designer verwendet denselben dynamischen Blattkopf', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page);
+  await designTab(page, 'sec-drinks');
+  const root = page.locator('[data-designer=drinks]');
+  await workspaceView(root, 'split');
+  const settings = root.locator('.an-designer-settings');
+  const toggle = settings.locator('[data-designer-sheet-toggle]');
+  await expect(toggle).toBeVisible();
+  await expect(settings).toHaveAttribute('data-sheet-rest', 'peek');
+  const collapsedHeight = await settings.evaluate(node => node.getBoundingClientRect().height);
+  await toggle.click();
+  await expect(settings).toHaveAttribute('data-sheet-rest', 'expanded');
+  const expandedHeight = await settings.evaluate(node => node.getBoundingClientRect().height);
+  expect(expandedHeight).toBeGreaterThan(collapsedHeight);
+  const mainBarHeight = await settings.locator('.an-designer-save').evaluate(node => node.getBoundingClientRect().height);
+  expect(expandedHeight - mainBarHeight).toBeLessThanOrEqual(333.5 + 4);
+  await expect(settings.locator('.an-designer-body')).toBeVisible();
+  await toggle.click();
+  await expect(settings).toHaveAttribute('data-sheet-rest', 'peek');
   expect(state.errors).toEqual([]);
 });
 

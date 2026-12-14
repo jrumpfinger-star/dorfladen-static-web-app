@@ -223,6 +223,45 @@ API-, Artikel- oder Druckinhaltumbau.
 
 ## Constitution
 
+### F96: Gemeinsame mobile Gestaltung statt abweichender Designer
+
+- Zuerst ein visuelles Abnahme-Mockup aus dem freigegebenen neuen Layout
+  erstellen. Die verbindliche Styleguide-/Komponentenimplementierung beginnt
+  erst nach ausdruecklicher Nutzerfreigabe des Mockups.
+- Im interaktiven Mockup die kontextbezogenen Bereichs-Chips unten im Eigenschaftenblatt
+  fixieren; der Eigenschaftsinhalt waechst nach oben und scrollt innerhalb der
+  Hoehengrenze von 50 Prozent. Die Blattgroesse passt sich dynamisch dem
+  tatsaechlichen Eigenschafteninhalt an. Keine schwebende Objekt-Aktionsleiste
+  ueber der Vorschau; Verschieben, Skalieren und Drehen liegen in den
+  passenden Eigenschaften. Transformationsfelder werden in kompakten Spalten
+  statt ueber die gesamte Blattbreite verteilt.
+- `specs/getraenke-angebotsflyer/ui-styleguide.md` ist die ausschliessliche
+  mobile UI-Referenz nach der Freigabe und beschreibt Tokens, Komponenten,
+  Anordnung und Abnahme anhand des freigegebenen Angebotsmockups. Alte Layouts
+  sind keine Quelle.
+- `angebote-ui.js` und `angebote-ui.css`: gemeinsame Mobile-Shell und
+  Design-Tokens einmal definieren; Angebot und Designer verwenden dieselben
+  Kopf-, Kontext-, Vorschau-, Blatt- und Hauptleisten-Komponenten.
+- `angebote-vorschau-editor.js`: Auswahlzustand und Mehrfachschalter gemeinsam
+  verwalten; Auswahlanzahl und Modus am Editor bekanntmachen. Bei mehreren
+  Elementen Einzel-Eigenschaften schliessen; Shift und Touch gleich behandeln.
+- `angebote-editor.js`: Getraenke-/Waagen-Overlay mit demselben Mehrfachmodus
+  verbinden. Aus offenen Eigenschaften zum Mehrfachmodus wechseln, ohne
+  Aktionsdaten zu veraendern. Wochen-Objekttransformationen im vorhandenen
+  Eigenschaftenblatt als Original-Controls anbieten und live synchronisieren.
+- `angebote-design.js`: alle mobilen Flyerdesigner durch die vorhandene
+  Workspace-Funktion mit Kopf, Flyer-Pill und unterem Blatt ausstatten.
+  Originalfelder und Handler umplatzieren und bei Viewportwechsel
+  wiederherstellen. Eigenschaftenfilter und Mehrfachschalter teilen.
+- `cms.js`: Wochen- und Homepage-Vorschausurfaces ebenfalls mit Mehrfachauswahl
+  verbinden; kein Umbau der Speicher- oder Rendererfunktionen.
+- `angebote.css`: Fachlayout fuer Angebot und Designer; wiederverwendbare
+  Shell-Darstellung liegt ausschliesslich in `angebote-ui.css`.
+- Bestehende Playwright-Dateien um TC-F96-01..04 erweitern. Echte
+  Zeigerinteraktionen fuer alle Ziele, vier Constitution-Viewports und kurze
+  Handys pruefen; Browser-Screenshots direkt mit dem vorhandenen Mockup
+  vergleichen. Keine Veroeffentlichung ohne ausdruecklichen Auftrag.
+
 Spec/Testfälle vorhanden, keine offenen Klärungsmarker. Eigener Feature-Worktree,
 keine Secrets im Repository, keine fremden Assets. Bestehende Vanilla-JS-,
 Azure-Functions- und Playwright-Struktur beibehalten. Vier Viewports testen.
@@ -1275,10 +1314,11 @@ sind im geteilten Telefonlayout unsichtbar. Der Gestaltungskontext wird mit
 seinen bestehenden Nodes in das Blatt verschoben und bei anderen Ansichten
 an seinen urspruenglichen Platz zurueckgesetzt.
 Aufklappzustaende fuer Stil und Marker liegen als Klassen `an-g-*` am
-Workspace. `data-sheet-rest=peek|half|full` steuert ausschliesslich das Blatt;
+Workspace. `data-sheet-rest=peek|expanded` steuert ausschliesslich das Blatt;
 `phoneSheetOpen` bleibt als „Rast ungleich Peek" erhalten (Zurueck-Ebene
-`sheet`, Dock nur im Peek). Der Kopf `.an-motiv-sheet-head` folgt dem
-Mockup (Titel, Zustandszusammenfassung, ▲/▼, horizontale Chips). Schrift,
+`sheet`, keine schwebende Werkzeugleiste). Der gemeinsame Kopf
+`.an-ui-sheet-head` verwendet eine dynamische Inhaltsgroesse bis maximal
+50dvh; Titel, Umschalter und Bereichs-Chips bleiben erreichbar. Schrift,
 Preisschild und Bild delegieren an `root._objectProperties.open`, ohne
 neue Datenadapter oder verlorene Transaktionen. Kein neues Ziel-Menue.
 Die Zoomleiste liegt platzneutral ueber der Vorschau; Bestandszoom und

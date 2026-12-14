@@ -1054,12 +1054,12 @@ const showTab = async (page, name) => {
    bedienen, ziehen es zuerst auf Halb. */
 const sheetRest = (page) => page.locator('.an-cms-workspace').getAttribute('data-sheet-rest');
 const setSheetRest = async (page, rest) => {
-  for (let step = 0; step < 3 && await sheetRest(page) !== rest; step++) await page.locator('[data-sheet-cycle]').click();
+  for (let step = 0; step < 2 && await sheetRest(page) !== rest; step++) await page.locator('[data-sheet-cycle]').click();
   await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', rest);
 };
 const openSheet = async (page) => {
   if (!(await page.locator('.an-motiv-sheet-head').isVisible().catch(() => false))) return;
-  if (await sheetRest(page) === 'peek') await setSheetRest(page, 'half');
+  if (await sheetRest(page) === 'peek') await setSheetRest(page, 'expanded');
 };
 /* Am Telefon wird das Gestaltungsziel ausschliesslich unter Ausgabe gewaehlt. */
 const setTarget = async (page, value) => {
@@ -1555,11 +1555,12 @@ test('TC-F95-01: Mobile Ausgabe zeigt die Aktion einmalig und fixiert Exportfunk
   const root = page.locator('#an-root'), bar = root.locator('.an-output-bar');
   await expect(root).toHaveAttribute('data-output-mode', 'true');
   await expect(root.locator('.an-phone-back-button')).toBeVisible();
-  await expect(root.locator('.an-phone-title strong')).toHaveText('Ausgabe');
+  await expect(root.locator('.an-phone-modes [data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(root.locator('.an-phone-modes [data-phone-mode=design]')).toHaveAttribute('aria-pressed', 'false');
   await expect(root.locator('.an-main-steps')).toBeHidden();
   await expect(root.locator('.an-design-context')).toBeHidden();
   await expect(bar.locator('[data-output-target]')).toBeHidden();
-  await expect(bar.locator('#an-page-tools')).toBeVisible();
+  await expect(bar.locator('#an-page-tools')).toBeHidden();
   await expect(root.locator('.an-meta-strip')).toBeVisible();
   await expect(root.locator('.an-meta-strip [data-meta-title]')).toHaveCount(1);
   await expect(root.locator('.an-meta-strip [data-meta-edit]')).toBeHidden();
@@ -1567,17 +1568,24 @@ test('TC-F95-01: Mobile Ausgabe zeigt die Aktion einmalig und fixiert Exportfunk
   const geometry = await page.evaluate(() => {
     const bar = document.querySelector('.an-output-bar').getBoundingClientRect();
     const stage = document.querySelector('#an-stage').getBoundingClientRect();
-    const controls = document.querySelector('.an-output-controls').getBoundingClientRect();
     const zoomControl = document.querySelector('.an-output-zoom>.an-zoombar>:first-child').getBoundingClientRect();
+    const print = document.querySelector('[data-cms-print]').getBoundingClientRect();
+    const dialog = document.querySelector('.an-cms-preview-modal').getBoundingClientRect();
     return { position: getComputedStyle(document.querySelector('.an-output-bar')).position,
-      bottomGap: innerHeight - bar.bottom, stageToDock: bar.top - stage.bottom,
-      zoomStartOffset: zoomControl.left - controls.left,
+      bottomGap: innerHeight - bar.bottom, stageToDock: bar.top - stage.bottom, dockHeight: bar.height,
+      zoomStartOffset: zoomControl.left - bar.left, sameRow: Math.abs(zoomControl.top - print.top) <= 8, printHeight: print.height,
+      dialogWidth: dialog.width, dialogHeight: dialog.height,
       horizontalOverflow: document.documentElement.scrollWidth > innerWidth };
   });
   expect(geometry.position).toBe('fixed');
   expect(Math.abs(geometry.bottomGap)).toBeLessThanOrEqual(1);
   expect(geometry.stageToDock).toBeGreaterThanOrEqual(-1);
-  expect(Math.abs(geometry.zoomStartOffset)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geometry.zoomStartOffset - 12), JSON.stringify(geometry)).toBeLessThanOrEqual(3);
+  expect(geometry.sameRow, JSON.stringify(geometry)).toBe(true);
+  expect(geometry.printHeight).toBeLessThanOrEqual(44);
+  expect(geometry.dockHeight, JSON.stringify(geometry)).toBeLessThanOrEqual(80);
+  expect(geometry.dialogWidth).toBe(375);
+  expect(geometry.dialogHeight).toBe(667);
   expect(geometry.horizontalOverflow).toBe(false);
   await page.screenshot({ path: test.info().outputPath('ausgabe-375x667.png') });
   const more = bar.locator('.an-output-more');
@@ -1586,6 +1594,72 @@ test('TC-F95-01: Mobile Ausgabe zeigt die Aktion einmalig und fixiert Exportfunk
   for (const selector of ['[data-cms-download]', '[data-cms-all-pages]', '[data-cms-scale]']) {
     await expect(more.locator(selector)).toBeVisible();
   }
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F95-08: Mehrseitige Ausgabe zeigt die Seitenwahl, einseitige nicht; Dock bleibt flach und ohne Rahmenkaesten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 7, false, undefined, true);
+  const bar = page.locator('#an-root .an-output-bar');
+  await expect(bar.locator('#an-page-tools')).toBeVisible();
+  await expect(page.locator('#an-page-label')).toHaveText('Seite 1 / 2');
+  const dock = await page.evaluate(() => {
+    const boxes = ['.an-output-bar', '#an-page-tools', '.an-output-zoom', '[data-cms-print]', '.an-output-more>summary']
+      .map(selector => document.querySelector(selector).getBoundingClientRect());
+    const styled = ['#an-page-tools button', '.an-output-zoom [data-zoom-out]', '.an-output-more>summary'].map(selector => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return { selector, border: parseFloat(style.borderTopWidth), shadow: style.boxShadow, height: document.querySelector(selector).getBoundingClientRect().height };
+    });
+    return { dockHeight: boxes[0].height, controlsAbove: boxes[1].bottom <= boxes[2].top + 1, rowAligned: Math.abs(boxes[2].top - boxes[3].top) <= 8, styled };
+  });
+  expect(dock.dockHeight, JSON.stringify(dock)).toBeLessThanOrEqual(112);
+  expect(dock.controlsAbove).toBe(true);
+  expect(dock.rowAligned).toBe(true);
+  for (const control of dock.styled) {
+    expect(control.border, control.selector).toBe(0);
+    expect(control.shadow, control.selector).toBe('none');
+    expect(control.height, control.selector).toBeLessThanOrEqual(44);
+  }
+  await page.locator('#an-page-next').click();
+  await expect(page.locator('#an-page-label')).toHaveText('Seite 2 / 2');
+  expect(state.errors).toEqual([]);
+});
+
+for (const [w, h] of [[375, 667], [320, 480]]) test(`TC-F95-09: Umschalter Ausgabe/Gestaltung im Kopf wechselt in beide Richtungen (${w}x${h})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 4, false, undefined, true);
+  const root = page.locator('#an-root'), modes = root.locator('.an-phone-modes');
+  const header = () => page.evaluate(() => {
+    const toolbar = document.querySelector('#an-root>.an-toolbar'), box = toolbar.getBoundingClientRect();
+    const visible = Array.from(toolbar.querySelectorAll('button')).filter(b => b.getBoundingClientRect().width > 0);
+    const rights = visible.map(b => b.getBoundingClientRect().right), lefts = visible.map(b => b.getBoundingClientRect().left);
+    const modesBox = document.querySelector('.an-phone-modes').getBoundingClientRect();
+    return { overflow: Math.max(...rights) - innerWidth, minLeft: Math.min(...lefts), modesWidth: modesBox.width, height: box.height,
+      small: visible.filter(b => b.getBoundingClientRect().height < 40).map(b => b.className + '/' + b.textContent.trim()) };
+  });
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(modes.locator('[data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'true');
+  let geometry = await header();
+  expect(geometry.overflow, JSON.stringify(geometry)).toBeLessThanOrEqual(0);
+  expect(geometry.small, JSON.stringify(geometry)).toEqual([]);
+  await modes.locator('[data-phone-mode=design]').click();
+  await expect(root).toHaveAttribute('data-output-mode', 'false');
+  await expect(modes.locator('[data-phone-mode=design]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes.locator('[data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(root.locator('.an-phone-actions [data-phone-save]')).toBeVisible();
+  geometry = await header();
+  expect(geometry.overflow, JSON.stringify(geometry)).toBeLessThanOrEqual(0);
+  expect(geometry.modesWidth, JSON.stringify(geometry)).toBeGreaterThanOrEqual(w <= 320 ? 100 : 130);
+  expect(geometry.small, JSON.stringify(geometry)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('kopf-gestaltung-' + w + '.png') });
+  await modes.locator('[data-phone-mode=output]').click();
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(root.locator('.an-output-bar [data-cms-print]')).toBeVisible();
   expect(state.writes).toHaveLength(1);
   expect(state.errors).toEqual([]);
 });
@@ -1990,6 +2064,31 @@ test('TC-F19-04: Original-Wochenvorschau mit Seitenleiste und frei ziehbarem Dre
   const overrides = Object.values(state.writes.at(-1).layout.cms.plakat_article_overrides)[0];
   const part = (await tools.locator('[data-preview-element]').inputValue()).split(':').pop();
   expect(Math.abs(overrides[part + 'Rot'])).toBeGreaterThan(60);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F95-11: Drehen mit der Maus fuehrt die geoeffneten Eigenschaftsfelder nach', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 1, true);
+  await pickElement(page, 'weekly', 'Produktbild');
+  await page.locator('#an-selection-host .an-preview-selection [data-preview-properties-for]').click();
+  const properties = page.locator('.an-object-inline:not([hidden])');
+  await properties.locator('[data-object-tool=more]').click();
+  const field = properties.locator('[data-cms-override=imgRot]');
+  await expect(field).toBeVisible();
+  const before = Number(await field.inputValue());
+  const surface = page.locator('.an-weekly-surface');
+  const turn = await middle(surface.locator('[data-preview-rotate]')), center = await middle(surface.locator('.an-selected'));
+  await drag(page, turn, { x: center.x + 70, y: center.y });
+  await expect.poll(async () => Number(await field.inputValue()), { timeout: 5000 }).not.toBe(before);
+  const shown = Number(await field.inputValue());
+  await page.locator('[data-phone-save]').click();
+  await expect.poll(() => state.writes.length).toBeGreaterThan(1);
+  const overrides = Object.values(state.writes.at(-1).layout.cms.plakat_article_overrides)[0];
+  const rotations = Object.entries(overrides).filter(([key]) => /Rot$/.test(key)).map(([, value]) => value);
+  expect(rotations).toContain(shown);
   expect(state.errors).toEqual([]);
 });
 
@@ -2918,7 +3017,7 @@ test('TC-F71-03: Mobile Zoomleiste steht oberhalb des Motivs und das Blatt bleib
   expect(zoomLayout.position).toBe('static');
   expect(zoomLayout.bottom).toBeLessThanOrEqual(zoomLayout.stageTop);
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   expect(await picture.boundingBox()).toEqual(before);
   await page.locator('[data-sheet-close]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
@@ -3069,7 +3168,7 @@ test('TC-F72-02: Zurueck-Taste schliesst Blatt und Gestaltung ohne Datenverlust;
   await touchGesture(page, '#an-hit-layer [data-move]', 20, 12);
   await expect(page.locator('[data-phone-history=undo]')).toBeEnabled();
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.goBack();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await expect(modal).toHaveCount(1);
@@ -3104,9 +3203,9 @@ test('TC-F70-01..03: Mobile Shell, Blatt-Rastpunkte, Artikelnavigation und Ausga
   await expect(page.locator('.an-motiv-dock')).toBeHidden();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'full');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-close]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   const position = page.locator('[data-motiv-position]');
@@ -3135,7 +3234,7 @@ test('TC-F73-01..04: Mobile Zielzeile und kompaktes Eigenschaftenblatt bleiben b
   await expect(selection.locator('[data-preview-properties-for]')).toHaveAttribute('aria-label', /einstellen/);
   const picture = page.locator('.an-split-picture'), before = await picture.boundingBox();
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   expect(await picture.boundingBox()).toEqual(before);
   await choosePhoneTarget(page, 'single');
   await expect(page.locator('[data-action-target]')).toHaveValue('single');
@@ -3181,14 +3280,14 @@ test('TC-F73-05: Android-Zurueck - Blatt, Editor; schnelle Folgen zerstoeren den
   const modal = page.locator('.an-cms-preview-modal'), workspace = page.locator('.an-cms-workspace');
   /* Blatt auf Halb; Zurueck klappt es auf Peek, ein weiteres Zurueck erreicht den Editor */
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.goBack();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await expect(modal).toHaveCount(1);
   /* Schnelle Folgen: Peek und Halb wechseln rasch, ohne den Verlauf zu zerstoeren */
   for (let i = 0; i < 3; i++) {
     await page.locator('[data-sheet-cycle]').click();
-    await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
     await page.locator('[data-sheet-close]').click();
     await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   }
@@ -4286,7 +4385,7 @@ test('TC-F93-01/02: Mobile Blatt folgt dem Mockup-Stil und behaelt Auswahlaktion
     expect(sheetStyle).toEqual({
       radius: '22px',
       background: 'rgb(255, 255, 255)',
-      actionBackground: 'rgb(241, 245, 240)',
+      actionBackground: 'rgb(255, 255, 255)',
       actionRadius: '11px',
       chipBackground: 'rgb(241, 245, 240)',
       chipRadius: '11px'
@@ -4444,6 +4543,61 @@ for (const kind of ['weekly', 'drinks']) {
     expect(state.errors).toEqual([]);
   });
 }
+
+for (const [w, h] of [[375, 667], [320, 480]]) for (const kind of ['weekly', 'drinks']) test(`TC-F95-10: Auswahlblatt ist schlicht, passt auf den Schirm und listet Elemente nur im Mehrfachmodus (${kind} ${w}x${h})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 4, true);
+  await pickElement(page, kind, kind === 'weekly' ? 'Produktbild' : 'Bild');
+  await page.locator('[data-sheet-cycle]').click();
+  const head = page.locator('.an-motiv-sheet-head');
+  await expect(head.locator('.an-sheet-caret')).toHaveCount(0);
+  await expect(head.locator('[data-sheet-sub]')).not.toContainText('Eigenschaften öffnen');
+  await expect(head.locator('[data-sheet-close] svg')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const side = document.querySelector('.an-cms-side.an-split-tools').getBoundingClientRect();
+    const rows = Array.from(document.querySelectorAll('.an-selection-row')).filter(row => row.getBoundingClientRect().height > 0);
+    const clip = (selector) => { const node = document.querySelector(selector); if (!node || !node.getClientRects().length) return null; const box = node.getBoundingClientRect(); return { left: box.left, right: box.right }; };
+    return { vh: innerHeight, sideHeight: side.height, sideBottom: side.bottom, visibleRows: rows.length,
+      lock: clip('#an-aspect-lock'), multi: clip('[data-preview-multi]'), overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  expect(geometry.sideHeight, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.vh * .5 + 1);
+  expect(geometry.sideBottom).toBeLessThanOrEqual(geometry.vh + 1);
+  expect(geometry.visibleRows, JSON.stringify(geometry)).toBe(0);
+  expect(geometry.overflow).toBeLessThanOrEqual(0);
+  for (const control of kind === 'weekly' ? [geometry.lock, geometry.multi] : [geometry.lock]) {
+    expect(control, JSON.stringify(geometry)).not.toBeNull();
+    expect(control.left).toBeGreaterThanOrEqual(0);
+    expect(control.right).toBeLessThanOrEqual(w);
+  }
+  if (kind === 'weekly') {
+    await page.locator('[data-preview-multi]').click();
+    await expect(page.locator('.an-selection-row').first()).toBeVisible();
+    const rowStyle = await page.locator('.an-selection-row').first().evaluate(row => ({ border: parseFloat(getComputedStyle(row).borderTopWidth), radius: parseFloat(getComputedStyle(row).borderTopLeftRadius) }));
+    expect(rowStyle).toEqual({ border: 0, radius: 0 });
+  }
+  await head.locator('[data-sheet-close]').click();
+  await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
+  expect(state.errors).toEqual([]);
+});
+
+test('TMP-DIAG', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 4, true);
+  await pickElement(page, 'weekly', 'Produktbild');
+  await page.locator('[data-sheet-cycle]').click();
+  await page.locator('.an-cms-side.an-split-tools').evaluate(node => { node.scrollTop = 0; });
+  console.log('DIAG', JSON.stringify(await page.evaluate(() => {
+    const side = document.querySelector('.an-cms-side.an-split-tools');
+    const info = (n) => ({ t: n.tagName.toLowerCase() + '.' + String(n.className).slice(0, 40) + (n.id ? '#' + n.id : ''), h: Math.round(n.getBoundingClientRect().height), vis: n.getClientRects().length > 0, buttons: Array.from(n.querySelectorAll('button')).filter(b => b.getClientRects().length).map(b => (b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 18)).slice(0, 14) });
+    const out = [];
+    side.querySelectorAll(':scope > *').forEach(n => { out.push(info(n)); if (n.classList.contains('an-motiv-sheet-head')) n.querySelectorAll(':scope > *').forEach(c => out.push(['  head>', info(c)])); });
+    return out;
+  })));
+});
 
 test('TC-F95-07: Mehr-Eigenschaften bleiben im halben Blatt, kompakt und mit sichtbarer Werkzeugleiste', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);

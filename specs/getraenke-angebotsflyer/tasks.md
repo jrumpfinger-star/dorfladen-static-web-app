@@ -730,3 +730,16 @@ Das ist keine vollstaendige F95-Abnahme: Die zuletzt gezeigte kompakte
 Preisschild-Feldliste mit Vorlage, Form, Farben, Neigung und Rahmen im
 selben Blatt fehlt im Prototyp noch; Mehr oeffnet dort ein separates Menue.
 Keine Veroeffentlichung oder Bereitstellung.
+
+## F96: Konsequente Umsetzung in Angebot und Design
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF208 | Interaktives, aufloesungsabhaengiges Abnahme-Mockup fuer den neuen Styleguide erstellen; Blatt dynamisch bis maximal 50 % waechst, Bereichs-Chips unten fixieren, kompakte Transformationsfelder in Eigenschaften statt schwebender Leiste, Zoom aus Motivflaeche nehmen; bei 320x480/375x667/500x800 pruefen; explizite Freigabe einholen; keine Produktions-UI vor Freigabe | F96 Spec |
+| GF204 | Gemeinsamen Auswahlzustand, erreichbaren Mehrfachschalter, Shift-/Touch-Toggle und Eigenschaften-Isolation fuer alle Aktionsziele umsetzen; TC-F96-01/04 | F96 Spec/Plan |
+| GF209 | Nach Freigabe gemeinsame UI-Tokens und Shell-Komponenten fuer Angebot/Design implementieren und visuell abgleichen; TC-F96-03 | GF208 |
+| GF205 | Mobile Designer-Huelle nach vorhandener Referenz fuer Wochen, Getraenke, Waage und Homepage integrieren; Mehrfachauswahl auch bei Waage/Homepage; TC-F96-02/03 | GF204, GF209 |
+| GF206 | Live-Transformationsfelder und kompakte gemeinsame Eigenschaften vollstaendig nachfuehren; TC-F95-11, TC-F96-04 | GF204, GF209 |
+| GF207 | TC-F95/96 und gekoppelte Auswahl-/Eigenschaftenregressionen auf vier Zielansichten sowie 320x480 pruefen; reale Screenshots mit Referenz vergleichen und Anwenderhilfe nachfuehren | GF205, GF206, GF209 |
+
+GF204..207 sind erst nach bestandenem zugeordnetem Testnachweis abgeschlossen.

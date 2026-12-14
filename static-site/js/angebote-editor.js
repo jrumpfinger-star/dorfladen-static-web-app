@@ -9,7 +9,7 @@
   var previewMode = 'paper';
   var overviewFilter = 'all';
   var weeklySurface = null, weeklySelectedElement = null;
-  var actionSelection = null, actionSelectedIds = new Set();
+  var actionSelection = null, actionSelectedIds = new Set(), actionMultiMode = false;
   var taskFrame = null;
   var stageMenu = null, anAspektFest = true;
   var objectTransaction = null;
@@ -74,10 +74,13 @@
     root.querySelectorAll('[data-motiv-next]').forEach(function (node) { node.disabled = atEnd; });
     if ($('an-cms-item')) $('an-cms-item').value = designItemId;
     syncOutput();
-    syncDock();
+    syncMobileSelectionView();
   }
   function syncOutput() {
     root.dataset.outputMode = String(outputMode());
+    root.querySelectorAll('[data-phone-mode]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String((button.dataset.phoneMode === 'output') === outputMode()));
+    });
     var status = root.querySelector('[data-export-state]');
     if (status) {
       status.textContent = dirty ? 'Ungespeicherte Gestaltung · zum Sichern zurück zur Gestaltung.' : '';
@@ -597,8 +600,30 @@
   }
   function activeSize() { return designTarget === 'sheet' ? { w: M.W, h: M.H } : M.targetSizes[designTarget]; }
   function selection() { return elements().find(function (e) { return e.id === selected; }); }
+  function bindSelectionMode(surface) {
+    if (!root._objectProperties) return;
+    root._objectProperties.setSelectionMode(surface ? {
+      isEnabled: function () { return surface.isMultiMode ? surface.isMultiMode() : actionMultiMode; },
+      toggle: function () {
+        if (surface.setMultiMode) surface.setMultiMode(!surface.isMultiMode());
+        else setActionMultiMode(!actionMultiMode);
+      }
+    } : null);
+  }
+  function setActionMultiMode(enabled) {
+    actionMultiMode = !!enabled;
+    if (!actionMultiMode && actionSelectedIds.size > 1) {
+      var keep = actionSelectedIds.has(selected) ? selected : actionSelectedIds.values().next().value;
+      actionSelectedIds.clear();
+      if (keep) actionSelectedIds.add(keep);
+      selected = keep || '';
+    }
+    if (actionMultiMode && root._objectProperties) root._objectProperties.close(false);
+    renderInspector(); overlay(); syncMobileSelectionView();
+  }
   function openSelectionProperties() {
     var element = selection(); if (!element || !root._objectProperties) return;
+    bindSelectionMode(weeklyTarget() ? weeklySurface : actionSelection);
     var group = ['image', 'logo'].includes(element.type) ? 'image'
       : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
     root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
@@ -606,14 +631,14 @@
   function activateSelection(id, event, moved) {
     var stage = $('an-stage');
     if (stage && stage._langdruckMenu) { stage._langdruckMenu = false; return; }
-    var additive = event.ctrlKey || event.metaKey || event.shiftKey;
+    var additive = actionMultiMode || event.ctrlKey || event.metaKey || event.shiftKey;
     if (!moved) {
       if (additive) {
         if (actionSelectedIds.has(id)) actionSelectedIds.delete(id); else actionSelectedIds.add(id);
         selected = actionSelectedIds.has(id) ? id : Array.from(actionSelectedIds)[0] || '';
       } else { selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id); }
     }
-    syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+    syncSelectedArticle(); renderInspector(); overlay(); syncMobileSelectionView();
     if (!additive && !moved && actionSelectedIds.size === 1) openSelectionProperties();
     if (stage) stage._dragMoved = false;
   }
@@ -826,37 +851,51 @@
             }).join('') + '</div>' : '') + '</details>';
       if (!picture) { picture = document.createElement('div'); picture.className = 'an-weekly-picture an-weekly-surface'; $('an-stage').after(picture); }
       picture.hidden = false;
+      /* Drehen, Skalieren und Verschieben mit Maus oder Touch müssen die offenen Eigenschaftsfelder nachführen. */
+      var overrideSyncQueued = false;
+      function syncOverrideFields() {
+        var item = data.items.find(function (candidate) { return candidate.id === designItemId; });
+        var defaults = M.weeklyDefaults(group, data, designTarget);
+        var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
+        root.querySelectorAll('[data-cms-override]').forEach(function (field) {
+          if (document.activeElement === field) return;
+          field.dataset.cmsItem = designItemId;
+          field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
+        });
+        if (root._objectProperties) root._objectProperties.refresh();
+      }
+      function queueOverrideSync() {
+        if (overrideSyncQueued) return;
+        overrideSyncQueued = true;
+        requestAnimationFrame(function () { overrideSyncQueued = false; if (weeklySurface) syncOverrideFields(); });
+      }
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
         multiSelect: true,
+        selectionScope: function () { return designTarget + ':' + page + ':' + designItemId; },
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
         properties: function (entry) {
           weeklySelectedElement = entry;
           var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
-          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '');
+          bindSelectionMode(weeklySurface);
+          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '', roleNames[entry.type] || entry.label);
         },
         toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, selectedId: restoreWeeklyId, itemId: itemId,
         select: function (entry) {
           weeklySelectedElement = entry;
           if (entry.itemId) designItemId = entry.itemId;
           syncArticleNavigation();
-          var item = data.items.find(function (item) { return item.id === designItemId; });
-          var defaults = M.weeklyDefaults(group, data, designTarget);
-          var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
-          host.querySelectorAll('[data-cms-override]').forEach(function (field) {
-            field.dataset.cmsItem = designItemId;
-            field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
-          });
+          syncOverrideFields();
           if (cmsAction) { cmsTab = 'element'; cmsTabs(); renderCmsArticle(); }
           if (root._objectProperties) root._objectProperties.refresh();
         },
         begin: checkpoint,
-        change: function (element, delta) { M.changeWeekly(data, element, delta, designTarget); changed(); preview().catch(M.error); },
+        change: function (element, delta) { M.changeWeekly(data, element, delta, designTarget); changed(); queueOverrideSync(); preview().catch(M.error); },
         override: function (entry) { return M.weeklyOverride(data, entry.itemId, entry.group, designTarget); },
         fields: M.weeklyFields, newCopy: M.weeklyNewCopy,
         mutate: function (entry, fn, quiet) {
           if (!quiet) checkpoint();
           var id = fn(M.weeklyOverride(data, entry.itemId, entry.group, designTarget));
-          changed(); preview().catch(M.error); return id;
+          changed(); queueOverrideSync(); preview().catch(M.error); return id;
         },
         reset: function (entry, scope) {
           run(async function () {
@@ -957,6 +996,7 @@
           else { actionSelectedIds.delete(id); if (selected === id) selected = Array.from(actionSelectedIds)[0] || ''; }
           renderInspector(); overlay();
         },
+        toggleMulti: function (enabled) { setActionMultiMode(enabled); },
         align: function (action) {
           if (busy || outputMode()) return;
           var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
@@ -975,7 +1015,7 @@
     if (visible.some(function (e) { return e.id === selected && !e.hidden; })) actionSelectedIds.add(selected);
     actionSelection.update(visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return { id: e.id, label: roleNames[e.type] };
-    }), actionSelectedIds);
+    }), actionSelectedIds, actionMultiMode);
     host.innerHTML = visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return '<button type="button" data-select="' + e.id + '" data-preview-item="' + M.esc(e.item_id || '') + '" class="' + (actionSelectedIds.has(e.id) ? 'an-selected' : '') + '" aria-label="Element auswählen: ' + roleNames[e.type]
         + '" style="left:' + e.x / size.w * 100 + '%;top:' + e.y / size.h * 100 + '%;width:' + e.w / size.w * 100 + '%;height:' + e.h / size.h * 100
@@ -1082,6 +1122,7 @@
     $('an-page-prev').disabled = designTarget !== 'sheet' || page === 0;
     $('an-page-next').disabled = designTarget !== 'sheet' || page >= data.layout.pages.length - 1;
     $('an-page-tools').hidden = designTarget !== 'sheet';
+    $('an-page-tools').dataset.singlePage = String(data.layout.pages.length < 2);
     $('an-design-item-wrap').hidden = designTarget === 'sheet' && outputMode();
     if ($('an-design-item')) $('an-design-item').value = designItemId;
     syncArticleNavigation();
@@ -1294,14 +1335,17 @@
        das Auswahl-Panel liegt in der Werkzeugspalte, Eigenschaften öffnen über
        Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
     var auswahlHost = document.createElement('div'); auswahlHost.className = 'an-selection-host'; auswahlHost.id = 'an-selection-host';
-    var inspectorNode = $('an-inspector'); inspectorNode.before(auswahlHost);
+    var inspectorNode = $('an-inspector'), taskFields = inspectorNode.closest('.an-task-fields');
+    if (taskFields) taskFields.before(auswahlHost);
+    else inspectorNode.before(auswahlHost);
     var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
-    lock.setAttribute('aria-pressed', 'true'); lock.textContent = '🔗 Seitenverhältnis fest';
+    var linkIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
+    lock.setAttribute('aria-pressed', 'true'); lock.innerHTML = linkIcon + '<span>Seitenverhältnis fest</span>';
     lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
     lock.onclick = function () {
       anAspektFest = !anAspektFest;
       lock.setAttribute('aria-pressed', String(anAspektFest));
-      lock.textContent = anAspektFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
+      lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Seitenverhältnis fest' : 'Seitenverhältnis frei') + '</span>';
     };
     auswahlHost.appendChild(lock);
     stageMenu = window.AngeboteVorschauEditor.mountContextMenu($('an-stage'), {
@@ -1374,7 +1418,7 @@
         }
       },
       canvas: function () { return $('an-stage-canvas'); },
-      reveal: function () { placeDock(true); },
+      reveal: function () { placeSelectionAboveSheet(true); },
       priceReveal: function () {
         if (cmsPanel && cmsTabbar) { cmsTab = 'design'; cmsTabs(); }
         var workspace = root.querySelector('.an-cms-workspace');
@@ -1445,7 +1489,7 @@
       bar.hidden = !phone;
       if (!phone) bar._motivSetOpen(false);
       select(activePanel);
-      layout._splitView.resize(); syncDock();
+      layout._splitView.resize(); syncMobileSelectionView();
     }
     var observer = new ResizeObserver(resize); observer.observe(root);
     var destroy = taskFrame.destroy;
@@ -1537,6 +1581,15 @@
         var phoneName = document.createElement('strong'); phoneName.textContent = 'Gestaltung';
         var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = metaPeriod();
       phoneTitle.append(phoneName, phoneSubtitle); areaNav.after(phoneTitle);
+      var phoneModes = document.createElement('div'); phoneModes.className = 'an-phone-modes';
+      phoneModes.setAttribute('role', 'group'); phoneModes.setAttribute('aria-label', 'Ansicht');
+      phoneModes.innerHTML = '<button type="button" data-phone-mode="output">Ausgabe</button><button type="button" data-phone-mode="design">Gestaltung</button>';
+      phoneModes.onclick = function (event) {
+        var modeButton = event.target.closest('[data-phone-mode]'); if (!modeButton) return;
+        var modeTarget = root.querySelector('[data-action-area=' + modeButton.dataset.phoneMode + ']');
+        if (modeTarget && !modeTarget.disabled) modeTarget.click();
+      };
+      phoneTitle.after(phoneModes);
       var phoneTarget = document.createElement('span'); phoneTarget.className = 'an-phone-target';
       phoneTarget.dataset.phoneTarget = '';
         phoneTarget.innerHTML = '<button type="button" data-phone-target-select aria-haspopup="dialog" aria-expanded="false">'
@@ -1644,7 +1697,9 @@
       mobileRedo.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l5 5-5 5M20 10h-9a6 6 0 000 12"/></svg>';
       mobileRedo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=redo]'); if (target && !target.disabled) target.click(); };
       var mobileSave = document.createElement('button'); mobileSave.type = 'button'; mobileSave.className = 'an-primary'; mobileSave.dataset.phoneSave = '';
-      mobileSave.textContent = 'Speichern'; mobileSave.onclick = function () { var target = $('an-save'); if (target) target.click(); };
+      mobileSave.setAttribute('aria-label', 'Speichern'); mobileSave.title = 'Speichern';
+      mobileSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/></svg><span>Speichern</span>';
+      mobileSave.onclick = function () { var target = $('an-save'); if (target) target.click(); };
       var mobileActions = document.createElement('div'); mobileActions.className = 'an-phone-actions';
       mobileActions.append(mobileUndo, mobileRedo, mobileSave);
       var toolbar = root.querySelector('.an-toolbar');
@@ -1712,38 +1767,19 @@
     });
     renderCmsArticle(); cmsLayout();
   }
-  /* F70-F73 Motiv zuerst am Telefon. Das Eigenschaften-Blatt unter der Vorschau hat die Rastpunkte Peek,
-     Halb und Voll (Kopf mit Auswahlname, Ziel-Menü und Kurzwahl-Chips statt Reitern); auf der Vorschau liegt
-     die Schnellleiste (Element, Verschieben, Größe, Drehen); unten bleibt immer die Hauptleiste mit
-     Rückgängig, Wiederholen, Artikelwechsel und Speichern.
-     Die Schnellleiste löst die Knöpfe der vorhandenen Werkzeugspalte aus – die Logik bleibt an einer Stelle. */
-  var DOCK_ACTIONS = [
-    ['nudge', 'links', '←', 'Element nach links schieben'], ['nudge', 'oben', '↑', 'Element nach oben schieben'],
-    ['nudge', 'unten', '↓', 'Element nach unten schieben'], ['nudge', 'rechts', '→', 'Element nach rechts schieben'],
-    ['transform', 'smaller', '−', 'Element verkleinern'], ['transform', 'larger', '+', 'Element vergrößern'],
-    ['transform', 'left', '↺', 'Element nach links drehen'], ['transform', 'right', '↻', 'Element nach rechts drehen']];
-  function dockTarget(kind, key) {
-    var tools = root.querySelector('.an-split-tools'); if (!tools) return null;
-    return kind === 'transform'
-      ? tools.querySelector('[data-transform="' + key + '"],[data-preview-transform="' + key + '"]')
-      : tools.querySelector('[data-nudge][aria-label$="nach ' + key + '"],[data-preview-nudge][aria-label$="nach ' + key + '"]');
-  }
-  function dockElementSource() {
+  /* The selected element stays visible above the property sheet while its controls
+     live in the Position property group rather than on a floating toolbar. */
+  function selectedElementSource() {
     return root.querySelector('.an-split-tools [data-preview-element], .an-split-tools #an-select-element');
   }
-  function syncDock() {
-    var dock = root.querySelector('.an-motiv-dock'); if (!dock) return;
-    dock.querySelectorAll('[data-dock-kind]').forEach(function (button) {
-      var target = dockTarget(button.dataset.dockKind, button.dataset.dockKey);
-      button.disabled = !target || target.disabled;
-    });
-    placeDock(true);
+  function syncMobileSelectionView() {
+    placeSelectionAboveSheet(true);
     syncSheetHead();
   }
   /* F73: Kopf des Eigenschaften-Blatts – Auswahlname bzw. „Seite · Ziel", Zielzeile und Bereichs-Chips. */
   function syncSheetHead() {
     var head = root.querySelector('.an-motiv-sheet-head'); if (!head) return;
-    var source = dockElementSource();
+    var source = selectedElementSource();
     var selection = source && source.value && source.selectedOptions[0] ? source.selectedOptions[0].textContent : '';
     var target = root.querySelector('[data-action-target]');
     var targetButton = root.querySelector('[data-layout-target][aria-pressed=true]');
@@ -1766,7 +1802,7 @@
       });
     }
     var selectionPanel = root.querySelector('#an-selection-host .an-preview-selection');
-    var activeElement = dockElementSource();
+    var activeElement = selectedElementSource();
     var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
     var hasSelection = selectedCount > 0 || !!(activeElement && activeElement.value);
     head.dataset.hasSelection = String(hasSelection);
@@ -1785,40 +1821,34 @@
     var sheetTools = head.querySelector('.an-sheet-tools');
     if (sheetTools) sheetTools.hidden = false;
     head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
-    head.querySelector('[data-sheet-sub]').textContent = hasSelection ? 'Eigenschaften öffnen' : 'Nur Gestaltung';
+    head.querySelector('[data-sheet-sub]').textContent = hasSelection ? '' : 'Nur Gestaltung';
   }
-  /* Die Schnellleiste liegt als Überlagerung am unteren Rand der Vorschau und reserviert
-     dort konstant Scrollraum in ihrer Höhe – so bleibt auch das untere Ende des Motivs
-     über der Leiste erreichbar, ohne dass die Leiste den Inhalt beim Scrollen verdeckt.
-     Das gewählte Element wird gegebenenfalls über die Leiste hinaus gescrollt
-     (scrollIntoView), statt dass die Leiste nach oben ausweicht: Ein pendelnder Ausgleich
-     ließ die Zoomleiste „mittig" kleben (Sticky-Anker unter dem Padding) und die Vorschau
-     flackern. Chromium erzeugt in Flex-Scrollcontainern keinen Laufbereich unter dem Inhalt
-     (Padding-Bug) – deshalb ein echter Abstandshalter am Ende des Containers. */
-  function dockSpacer(picture) {
-    var spacer = picture.querySelector(':scope>.an-dock-spacer');
+  /* Keep the selected object reachable above the sheet without covering the preview
+     with a separate action toolbar. */
+  function sheetScrollSpacer(picture) {
+    var spacer = picture.querySelector(':scope>.an-sheet-spacer');
     if (!spacer) {
-      spacer = document.createElement('div'); spacer.className = 'an-dock-spacer';
+      spacer = document.createElement('div'); spacer.className = 'an-sheet-spacer';
       spacer.setAttribute('aria-hidden', 'true');
       picture.appendChild(spacer);
     }
     return spacer;
   }
-  function reserveDockSpace(picture, height) {
-    var spacer = dockSpacer(picture);
+  function reserveSheetScrollSpace(picture, height) {
+    var spacer = sheetScrollSpacer(picture);
     if (spacer.style.height !== height + 'px') spacer.style.height = height + 'px';
   }
-  function placeDock(adjust) {
-    var dock = root.querySelector('.an-motiv-dock'), picture = root.querySelector('.an-cms-workspace>.an-split-picture');
-    if (!dock || !picture) return;
-    if (!root.classList.contains('an-phone-design')) { reserveDockSpace(picture, 0); return; }
+  function placeSelectionAboveSheet(adjust) {
+    var picture = root.querySelector('.an-cms-workspace>.an-split-picture');
+    if (!picture) return;
+    if (!root.classList.contains('an-phone-design')) { reserveSheetScrollSpace(picture, 0); return; }
     var area = picture.getBoundingClientRect(), limit = area.bottom;
-    root.querySelectorAll('.an-motiv-dock,.an-cms-side,.an-phone-object[open]').forEach(function (panel) {
+    root.querySelectorAll('.an-cms-side,.an-phone-object[open]').forEach(function (panel) {
       if (!panel.getClientRects().length) return;
       var box = panel.getBoundingClientRect();
       if (box.bottom > area.top && box.top < area.bottom) limit = Math.min(limit, box.top);
     });
-    reserveDockSpace(picture, Math.max(0, area.bottom - limit) + 8);
+    reserveSheetScrollSpace(picture, Math.max(0, area.bottom - limit) + 8);
     if (!adjust) return;
     var selectedBox = picture.querySelector('.an-selected');
     if (!selectedBox) return;
@@ -1832,41 +1862,18 @@
     var delta = top < ceiling || bottom - top > limit - ceiling ? top - ceiling : Math.max(0, bottom - limit);
     picture.scrollTop = Math.max(0, Math.min(picture.scrollHeight - picture.clientHeight, picture.scrollTop + delta));
   }
-  function watchDock(workspace, dock) {
+  function watchSheetScroll(workspace, sideColumn) {
     var picture = workspace.querySelector('.an-split-picture'), frame = 0;
-    /* Beimnutzer-Scrollen nur den Laufraum pflegen; das gewählte Element nur nach
-       Auswahl- oder Layout-Änderungen über die Leiste schieben, nie gegen das Scrollen. */
-    function later(adjust) { cancelAnimationFrame(frame); frame = requestAnimationFrame(function () { placeDock(adjust); }); }
+    function later(adjust) { cancelAnimationFrame(frame); frame = requestAnimationFrame(function () { placeSelectionAboveSheet(adjust); }); }
     picture.addEventListener('scroll', function () { later(false); }, { passive: true });
-    if (window.ResizeObserver) new ResizeObserver(function () { later(true); }).observe(picture);
-    if (window.MutationObserver) new MutationObserver(function () { later(false); }).observe(picture, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
-    dock.addEventListener('transitionend', function () { later(true); });
-  }
-  function dockControls() {    var dock = document.createElement('div'); dock.className = 'an-motiv-dock'; dock.setAttribute('role', 'toolbar');
-    dock.setAttribute('aria-label', 'Schnellwerkzeuge für das gewählte Element');
-    dock.innerHTML = DOCK_ACTIONS.map(function (action) {
-      return '<button type="button" data-dock-kind="' + action[0] + '" data-dock-key="' + action[1] + '" aria-label="' + action[3] + '">' + action[2] + '</button>';
-    }).join('');
-    function fire(button) {
-      var target = dockTarget(button.dataset.dockKind, button.dataset.dockKey);
-      if (target && !target.disabled) target.click();
+    if (window.ResizeObserver) {
+      var observer = new ResizeObserver(function () { later(true); });
+      observer.observe(picture); observer.observe(sideColumn);
     }
-    var delay = 0, repeat = 0;
-    function stop() { clearTimeout(delay); clearInterval(repeat); }
-    dock.addEventListener('pointerdown', function (event) {
-      var button = event.target.closest('[data-dock-kind]');
-      if (!button || button.disabled || event.button > 0) return;
-      event.preventDefault(); stop(); fire(button);
-      delay = setTimeout(function () { repeat = setInterval(function () { fire(button); }, 160); }, 420);
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) { dock.addEventListener(name, stop); });
-    dock.addEventListener('click', function (event) {
-      var button = event.target.closest('[data-dock-kind]');
-      if (button && event.detail === 0) fire(button);
-    });
-    return dock;
+    if (window.MutationObserver) new MutationObserver(function () { later(false); }).observe(picture, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    sideColumn.addEventListener('transitionend', function () { later(true); });
   }
-  var SHEET_REST = ['peek', 'half', 'full'], SHEET_GROUPS = ['marker', 'style'];
+  var SHEET_REST = ['peek', 'expanded'], SHEET_GROUPS = ['marker', 'style'];
   var SHEET_CHIPS = [['template', 'Vorlage'], ['background', 'Hintergrund'], ['card', 'Karte'], ['accent', 'Akzent']];
   var SHEET_CHIP_ICONS = {
     template: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
@@ -1876,14 +1883,35 @@
   };
   var GROUP_LABELS = { style: 'Stil', marker: 'Ersparnis-Marker' };
   function phoneMotifBar(workspace, sideColumn) {
-    var head = document.createElement('div'); head.className = 'an-motiv-sheet-head';
-    head.innerHTML = '<div class="an-sheet-row">'
-      + '<button type="button" class="an-sheet-cycle" data-sheet-cycle aria-expanded="false"><span class="an-sheet-grip" aria-hidden="true"></span>'
-      + '<span class="an-sheet-names"><strong data-sheet-title>Seite</strong><small data-sheet-sub></small></span><span class="an-sheet-caret" aria-hidden="true">▲</span></button>'
-      + '<button type="button" class="an-sheet-close" data-sheet-close aria-label="Eigenschaften einklappen" hidden>▼</button></div>'
-      + '<div class="an-sheet-row an-sheet-tools"><div class="an-sheet-chips" role="group" aria-label="Bereiche">'
-      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + SHEET_CHIP_ICONS[chip[0]] + '<span>' + chip[1] + '</span></button>'; }).join('') + '</div></div>';
+    var sheetHeader = window.AngeboteUI.createSheetHeader({
+      wrapperTag: 'div',
+      className: 'an-motiv-sheet-head',
+      gripClass: 'an-sheet-grip',
+      title: 'Seite',
+      titleTag: 'strong',
+      subtitle: '',
+      toggleClass: 'an-sheet-cycle',
+      toggleAttribute: 'data-sheet-cycle',
+      collapsedLabel: 'Blatt erweitern',
+      expandedLabel: 'Blatt verkleinern',
+      collapsedText: '⌃',
+      expandedText: '⌄'
+    });
+    var head = sheetHeader.element;
+    var closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'an-sheet-close';
+    closeButton.dataset.sheetClose = '';
+    closeButton.setAttribute('aria-label', 'Blatt schließen');
+    closeButton.hidden = true;
+    closeButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    sheetHeader.row.appendChild(closeButton);
     sideColumn.prepend(head);
+    var sheetFoot = document.createElement('div');
+    sheetFoot.className = 'an-sheet-row an-sheet-tools an-motiv-sheet-foot an-ui-sheet-foot';
+    sheetFoot.innerHTML = '<div class="an-sheet-chips" role="group" aria-label="Bereiche">'
+      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + SHEET_CHIP_ICONS[chip[0]] + '<span>' + chip[1] + '</span></button>'; }).join('') + '</div>';
+    sideColumn.appendChild(sheetFoot);
     var bar = document.createElement('div'); bar.className = 'an-motiv-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Hauptfunktionen');
     bar.innerHTML = '<button type="button" data-motiv-history="undo" aria-label="Rückgängig" title="Rückgängig"' + (undo.length ? '' : ' disabled') + '>↶</button>'
@@ -1894,8 +1922,7 @@
       + '<button type="button" data-motiv-next aria-label="Nächster Artikel">→</button></div>'
       + '<button type="button" class="an-primary an-motiv-save" data-motiv-save>Speichern</button>';
     workspace.appendChild(bar);
-    var dock = dockControls();
-    head.appendChild(dock); watchDock(workspace, dock);
+    watchSheetScroll(workspace, sideColumn);
     /* Gruppen: aufklappbare Bereiche des Blatts. Zustand als Klasse am Workspace, damit er Neurendern überlebt. */
     var options = $('an-design-options');
     function toggle(group) {
@@ -1922,12 +1949,16 @@
     }
     if (window.ResizeObserver) new ResizeObserver(applySheetOffset).observe(bar);
     function applyRest() {
-      workspace.dataset.sheetRest = phoneSheetRest;
-      workspace.classList.toggle('an-motiv-sheet-open', phoneSheetOpen);
-      head.querySelector('[data-sheet-cycle]').setAttribute('aria-expanded', String(phoneSheetOpen));
-      head.querySelector('.an-sheet-caret').textContent = phoneSheetRest === 'full' ? '▼' : '▲';
+      phoneSheetOpen = window.AngeboteUI.setSheetState(workspace, sheetHeader.toggle, phoneSheetRest, {
+        collapsedState: 'peek',
+        openClass: 'an-motiv-sheet-open',
+        collapsedLabel: 'Blatt erweitern',
+        expandedLabel: 'Blatt verkleinern',
+        collapsedText: '⌃',
+        expandedText: '⌄'
+      });
       head.querySelector('[data-sheet-close]').hidden = !phoneSheetOpen;
-      applySheetOffset(); placeDock(true);
+      applySheetOffset(); placeSelectionAboveSheet(true);
     }
     function setRest(next) {
       if (next === phoneSheetRest) return;
@@ -1939,10 +1970,10 @@
       setRest(SHEET_REST[(SHEET_REST.indexOf(phoneSheetRest) + 1) % SHEET_REST.length]);
     };
     head.querySelector('[data-sheet-close]').onclick = function () { setRest('peek'); };
-    head.querySelector('.an-sheet-tools').onclick = function (event) {
+    sheetFoot.onclick = function (event) {
       var chip = event.target.closest('[data-sheet-chip]'); if (!chip) return;
       var key = chip.dataset.sheetChip;
-      if (phoneSheetRest === 'peek') setRest('half');
+      if (phoneSheetRest === 'peek') setRest('expanded');
       setGroup('style', true);
       var settingKeys = { template: 'template', background: 'background', card: 'card_background', accent: 'color' };
       var anchor = key === 'template' ? root.querySelector('#an-design-options [data-key=template]') || root.querySelector('[data-action-preset]')
@@ -1965,7 +1996,7 @@
       var target = root.querySelector('.an-split-tools [data-history="' + button.dataset.motivHistory + '"]');
       if (target && !target.disabled) target.click();
     });
-    bar._motivSetOpen = function (open) { setRest(open ? (phoneSheetRest === 'peek' ? 'half' : phoneSheetRest) : 'peek'); };
+    bar._motivSetOpen = function (open) { setRest(open ? (phoneSheetRest === 'peek' ? 'expanded' : phoneSheetRest) : 'peek'); };
     /* Das Flag gilt für alle Aktionen; der Splitter verschiebt den Ansichtsknopf erst danach in die Leiste. */
     workspace.classList.add('an-motiv-first');
     if (workspace._splitView) workspace._splitView.resize();
@@ -1978,7 +2009,7 @@
       + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label></div>'
       + '<div class="an-output-zoom"></div>'
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
-      + '<details class="an-output-more"><summary aria-label="Weitere Ausgabeaktionen">⋯</summary><div class="an-output-menu">'
+      + '<details class="an-output-more"><summary aria-label="Weitere Ausgabeaktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div class="an-output-menu">'
       + '<button type="button" data-cms-download>Als PNG speichern</button><button type="button" data-cms-singles>Weitere Artikel …</button>'
       + '<button type="button" data-cms-print-all hidden title="Druckt jeden Einzelflyer auf einer eigenen A4-Seite">Alle Einzelflyer drucken</button>'
       + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button>'
@@ -2816,7 +2847,7 @@
       if (target.id === 'an-design-item') { selectArticle(target.value); return; }
       if (target.id === 'an-select-element') {
         selected = target.value; actionSelectedIds.clear(); if (selected) actionSelectedIds.add(selected);
-        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+        syncSelectedArticle(); renderInspector(); overlay(); syncMobileSelectionView();
       }
       if (target.dataset.elementProp && selection()) {
         var e = selection();
@@ -2866,7 +2897,7 @@
       var hit = seite || resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
       if (hit.dataset.select) pointerSelection = { id: hit.dataset.select, pointerId: event.pointerId };
-      if (!(resize || rotate || grab || seite) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      if (!(resize || rotate || grab || seite) && (actionMultiMode || event.ctrlKey || event.metaKey || event.shiftKey)) return;
       /* Touch: Antippen wählt beim Loslassen, Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
       if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
