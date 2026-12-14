@@ -667,6 +667,10 @@ window.AngeboteDesign = (function () {
         var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(), scaleTransaction = false;
         var selectionMode = null, currentLabel = '';
         var phoneMedia = window.matchMedia('(max-width:639px)');
+        /* Kompakte Eigenschaften (Werkzeugleiste unten, ein Bereich zur Zeit) gelten auf dem Telefon und in Angebotseditor/Designer auch auf dem Desktop. */
+        function compact() {
+          return phoneMedia.matches || root.dataset.actionNavigation === 'objects' || root.dataset.designerNavigation === 'objects' || root.dataset.designerSheet === 'true';
+        }
         var propertyTools = [
           ['position', 'Position', 'M4 12h16M12 4v16M7 7l10 10M17 7 7 17'],
           ['size', 'Größe', 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 4l5 5M20 20l-5-5'],
@@ -791,7 +795,7 @@ window.AngeboteDesign = (function () {
         function syncMobileTools() {
           if (!panel) return;
           restoreMobileFields();
-          var phone = !!active && phoneMedia.matches;
+          var phone = !!active && compact();
           panel.classList.toggle('an-object-mobile', phone);
           root.classList.toggle('an-mobile-properties', phone);
           if (!active) {
@@ -819,7 +823,7 @@ window.AngeboteDesign = (function () {
           }
           var grid = panel.querySelector('.an-object-all-fields');
           var element = currentLabel ? null : root.querySelector('.an-weekly-tools [data-preview-element],#an-select-element,.an-designer-direct [data-preview-element]');
-          var selectedLabel = element && element.selectedOptions[0] && element.selectedOptions[0].textContent;
+          var selectedLabel = element && element.value && element.selectedOptions[0] && element.selectedOptions[0].textContent;
           var titleParts = currentLabel ? [currentLabel.split(' · ')[0]] : selectedLabel ? selectedLabel.split(' · ') : [];
           var objectTitle = element && element.id === 'an-select-element' ? titleParts.slice(1).join(' · ') : titleParts[0];
           if (!objectTitle && titleParts.length) objectTitle = titleParts[0];
@@ -2338,6 +2342,7 @@ window.AngeboteDesign = (function () {
     hint.textContent = info.preset
       ? 'Speichern aktualisiert nur die Vorlage „' + info.preset + '“. Der Standard für neue Angebote bleibt unverändert.'
       : 'Als Standard speichern: gilt für neue Angebote, bestehende Aktionen bleiben unverändert.';
+    hint.hidden = true; status.title = hint.textContent;
     var standardSave = status.parentElement.querySelector('[data-design-save-standard]');
     if (!standardSave) {
       standardSave = document.createElement('button'); standardSave.type = 'button';

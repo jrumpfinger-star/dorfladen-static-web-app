@@ -739,7 +739,8 @@ window.AngeboteVorschauEditor = (function () {
           chosen = options.selectedId; selectedIds.clear(); selectedIds.add(chosen); options.selectedId = '';
         }
         if (!entries.some(function (entry) { return entry.id === chosen; })) {
-          var candidates = options.itemId ? entries.filter(function (entry) { return entry.itemId === options.itemId; }) : entries;
+          var wantedItem = typeof options.itemId === 'function' ? options.itemId() : options.itemId;
+          var candidates = wantedItem ? entries.filter(function (entry) { return entry.itemId === wantedItem; }) : entries;
           var first = candidates.find(function (entry) { return entry.type === 'image' || entry.ovKey === 'img'; }) || candidates[0] || entries[0];
           chosen = first && (!options.toolsHost || options.selectFirst) ? first.id : '';
         }

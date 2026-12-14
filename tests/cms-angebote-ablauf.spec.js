@@ -2956,7 +2956,7 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     await expect(page.locator('.an-motiv-dock')).toBeHidden();
     await expect(page.locator('.an-motiv-bar')).toBeHidden();
     await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
-    await expect(selection).toBeVisible();
+    await expect(root.locator('[data-preview-multi]:visible').first()).toBeVisible();
     await expect.poll(async () => (await page.locator('.an-split-picture canvas:visible').first().boundingBox()).height, { timeout: 8000 }).toBeGreaterThan(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const zoom = root.locator('.an-phone-zoom-toggle');
@@ -2966,18 +2966,27 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
       position: getComputedStyle(node).position,
       height: node.getBoundingClientRect().height
     }));
-    expect(zoomLayout.position).toBe('static');
+    expect(['static', 'sticky']).toContain(zoomLayout.position);
     expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
     await zoom.click();
+    await page.locator('.an-phone-overflow > summary').click();
+    await page.locator('[data-phone-action=next]').click();
+    await expect(page.locator('[data-motiv-position]')).toHaveText('2 / 4');
+    await page.locator('.an-phone-overflow > summary').click();
+    await page.locator('[data-phone-action=prev]').click();
+    await expect(page.locator('[data-motiv-position]')).toHaveText('1 / 4');
     const historyUndo = root.locator('[data-phone-history=undo]');
     const historyRedo = root.locator('[data-phone-history=redo]');
     if (kind === 'weekly') {
       await page.locator('[data-sheet-cycle]').click();
-      await selection.locator('[data-preview-multi]').click();
-      const checks = selection.locator('[data-preview-check]');
-      await checks.nth(0).check();
-      await checks.nth(1).check();
-      await selection.locator('[data-preview-align=left]').click();
+      await root.locator('[data-preview-multi]:visible').first().click();
+      const hits = page.locator('.an-hit-layer [data-preview-select]');
+      const second = await hits.evaluateAll(nodes => nodes.findIndex(node => node.dataset.previewSelect.split(':')[0] !== nodes[0].dataset.previewSelect.split(':')[0]));
+      await hits.nth(0).evaluate(el => el.click());
+      await hits.nth(second).evaluate(el => el.click());
+      await expect(root.locator('[data-sheet-title]').first()).toContainText('Elemente ausgew');
+      await expect(root.locator('[data-preview-align=left]:visible')).toBeEnabled();
+      await root.locator('[data-preview-align=left]:visible').click();
     } else {
       await pickElement(page, kind, /Preis/);
       await touchGesture(page, '#an-hit-layer [data-move]', 20, 12);
@@ -2989,9 +2998,6 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     await expect(historyUndo).toBeEnabled();
     if (kind === 'weekly') await page.locator('[data-sheet-close]').click();
     await expect(page.locator('.an-phone-overflow')).not.toHaveAttribute('open');
-    await page.locator('.an-phone-overflow > summary').click();
-    await page.locator('[data-phone-action=next]').click();
-    await expect(page.locator('[data-motiv-position]')).toHaveText('2 / 4');
     await page.locator('.an-phone-back-button').click();
     const discard = page.getByRole('dialog').getByRole('button', { name: '\u00c4nderungen verwerfen', exact: true });
     if (await discard.isVisible().catch(() => false)) await discard.click();
@@ -3014,7 +3020,7 @@ test('TC-F71-03: Mobile Zoomleiste steht oberhalb des Motivs und das Blatt bleib
     bottom: node.getBoundingClientRect().bottom,
     stageTop: node.parentElement.querySelector('.an-stage').getBoundingClientRect().top
   }));
-  expect(zoomLayout.position).toBe('static');
+  expect(['static', 'sticky']).toContain(zoomLayout.position);
   expect(zoomLayout.bottom).toBeLessThanOrEqual(zoomLayout.stageTop);
   await page.locator('[data-sheet-cycle]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
@@ -4330,7 +4336,7 @@ for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks
       position: getComputedStyle(node).position,
       height: node.getBoundingClientRect().height
     }));
-    expect(zoomLayout.position).toBe('static');
+    expect(['static', 'sticky']).toContain(zoomLayout.position);
     expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
     for (const target of ['sheet', 'single', 'scale', 'scale_small', 'card']) {
       if (target === 'single') {

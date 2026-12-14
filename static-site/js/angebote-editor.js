@@ -44,7 +44,7 @@
   function outputMode() { return cmsAction ? cmsTab === 'output' : step === 'output'; }
   function selectArticle(id) {
     if (!data.items.some(function (item) { return item.id === id; })) return;
-    designItemId = id; selected = '';
+    designItemId = id; selected = ''; weeklySelectedElement = null;
     if (designTarget === 'sheet') {
       var index = data.layout.pages.findIndex(function (entry) { return entry.elements.some(function (element) { return element.item_id === id; }); });
       if (index >= 0) page = index;
@@ -883,7 +883,7 @@
           bindSelectionMode(weeklySurface);
           if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '', roleNames[entry.type] || entry.label);
         },
-        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, selectedId: restoreWeeklyId, itemId: itemId,
+        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, selectedId: restoreWeeklyId, itemId: function () { return designItemId || itemId; },
         select: function (entry) {
           weeklySelectedElement = entry;
           if (entry.itemId) designItemId = entry.itemId;

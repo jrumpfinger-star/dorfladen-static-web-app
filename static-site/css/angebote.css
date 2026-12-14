@@ -2460,6 +2460,7 @@ dialog.an-object-dock::backdrop{background:transparent}
     display:flex!important;flex-direction:column;overflow:hidden!important}
   .an-phone-design.an-mobile-properties .an-cms-side.an-split-tools>:not(.an-object-mobile){display:none!important}
   .an-phone-design.an-mobile-properties .an-cms-side.an-split-tools{scrollbar-gutter:auto}
+}
   .an-object-inline.an-object-mobile:not([hidden]){
     display:flex!important;position:relative;flex:0 1 auto;max-height:100%;height:auto;min-height:0;margin:0;padding:13px 0 0;
     border:0;border-radius:0;background:#fff;box-shadow:none;color:#173c30;overflow:hidden}
@@ -2567,6 +2568,7 @@ dialog.an-object-dock::backdrop{background:transparent}
   .an-task-editor .an-object-mobile .an-price-panel input[type=color]{width:44px!important;height:36px;min-height:36px!important}
   .an-object-mobile .an-price-panel>details{margin:0;border-top:0}
   .an-object-mobile .an-price-panel>details>summary{min-height:44px;padding:6px 0;border-bottom:1px solid #edf1ec;font-size:12px;font-weight:600}
+@media(max-width:639px){
   .an-task-editor.an-cms-preview.an-cms-phone[data-output-mode=true] .an-cms-workspace[data-an-tab=output]>.an-cms-canvas{
     position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;border:0;border-radius:0;padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
   .an-task-editor.an-cms-preview.an-cms-phone[data-output-mode=true] #an-preview{border-radius:0}
