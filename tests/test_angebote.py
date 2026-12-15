@@ -866,6 +866,16 @@ class HttpTests(unittest.TestCase):
                                        body=json.dumps(body).encode() if body is not None else b"")
         return handle(request, area, store_factory=lambda: self.store)
 
+    def test_missing_blob_sdk_returns_readable_503_instead_of_crashing(self):
+        from shared.angebote_http import handle
+        request = self.func.HttpRequest(method="GET", url="http://localhost/api/test", params={},
+                                       headers={"X-CMS-Auth": "test-auth"}, route_params={}, body=b"")
+        with patch("shared.angebote_store.BlobServiceClient", None), \
+                patch("shared.angebote_store._SDK_FEHLER", "ImportError: test"):
+            response = handle(request, "admin")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("ImportError: test", json.loads(response.get_body())["error"])
+
     def test_TC_F4_01_auth_is_not_optional(self):
         with patch.dict(os.environ, {"CMS_AUTH_ENFORCE": "false"}):
             self.assertEqual(self.call(auth=False).status_code, 401)

@@ -7,9 +7,17 @@ import re
 
 from azure.core import MatchConditions
 from azure.core.exceptions import ResourceExistsError, ResourceModifiedError, ResourceNotFoundError
-from azure.storage.blob import BlobServiceClient, ContentSettings
-
 from shared.angebote import AngeboteFehler, kennung
+
+# Das Blob-SDK wird tolerant geladen: Fehlt es zur Laufzeit, soll die Funktion
+# trotzdem starten und einen lesbaren Fehler melden statt mit HTTP 500 zu sterben.
+try:
+    from azure.storage.blob import BlobServiceClient, ContentSettings
+    _SDK_FEHLER = None
+except Exception as exc:  # noqa: BLE001
+    BlobServiceClient = ContentSettings = None
+    _SDK_FEHLER = "%s: %s" % (type(exc).__name__, exc)
+    logging.exception("[angebote] azure.storage.blob konnte nicht geladen werden")
 
 
 def namespace():
@@ -25,6 +33,8 @@ def scale_enabled():
 
 class BlobStore:
     def __init__(self):
+        if BlobServiceClient is None:
+            raise AngeboteFehler(503, "Der Angebotsspeicher ist nicht verfügbar (" + str(_SDK_FEHLER) + ").")
         self.namespace = namespace()
         connection = os.environ.get("STORAGE_CONN", "").strip()
         if not connection:
