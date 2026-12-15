@@ -1017,8 +1017,9 @@ body.an-body{margin:0;background:#f7f5ed}
 .an-designer-settings .an-template-picker[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
 .an-designer-settings .an-template-picker>summary small{font-size:13px;margin:0}
 .an-designer-settings .an-template-current{flex:0 0 26px;height:36px}
-:is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choices{grid-template-columns:1fr;gap:8px}
+:is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choices{gap:8px}
 :is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;min-width:0}
+:is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice strong{overflow-wrap:anywhere}
 :is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice input[type=radio]{position:static;flex:none;width:16px;height:16px;min-height:16px!important;opacity:1;margin:0;accent-color:var(--an-green)}
 :is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice-body,:is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice:hover .an-choice-body,:is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice input:checked+.an-choice-body{display:flex;flex-direction:row;flex-wrap:wrap;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:transparent;text-align:left;font:inherit}
 :is(.an-designer-settings,.an-task-editor) .an-density-choice .an-choice-active{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
