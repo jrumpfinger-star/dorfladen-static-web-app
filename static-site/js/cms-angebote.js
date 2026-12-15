@@ -20,12 +20,20 @@ window.CMSAngebote = (function () {
     }
     async function overview() {
       root.innerHTML = '<p role="status">Die Angebote werden geladen …</p>';
-      try { list = await A.load(); render(); }
+      try { list = await A.load(); loadedAt = Date.now(); render(); }
       catch (error) {
         root.innerHTML = '<p class="an-status an-error" role="alert">Die Angebote konnten nicht geladen werden.</p><button data-retry>Erneut versuchen</button>';
         root.querySelector('[data-retry]').onclick = overview;
         await M.error(error);
       }
+    }
+    /* Rückweg aus Vorschau/Bearbeitung: die Liste wird nur neu geladen, wenn sich
+       seit dem letzten Laden Daten geändert haben können (Speichern/Löschen oder
+       Editor-Rückkehr ohne Sitzung). Sonst genügt das Neu-Zeichnen. */
+    var loadedAt = 0;
+    async function refreshOverview(result) {
+      if (!result || result.dirty || A.lastWrite > loadedAt || !list.length) { await overview(); return; }
+      render();
     }
     function render() {
       root.classList.add('an-cms-overview');
@@ -112,7 +120,7 @@ window.CMSAngebote = (function () {
               await M.error(error); await overview();
             } finally { b.disabled = false; }
           })().catch(M.error);
-        } else options.preview(action, b.dataset.scaleAction ? 'scale' : b.dataset.shareAction ? 'share' : 'preview', overview);
+        } else options.preview(action, b.dataset.scaleAction ? 'scale' : b.dataset.shareAction ? 'share' : 'preview', refreshOverview);
       };
       root.onkeydown = function (event) {
         if (event.target.matches('[data-cms-toggle],[data-help-topic]') && (event.key === 'Enter' || event.key === ' ')) {
@@ -731,7 +739,7 @@ window.CMSAngebote = (function () {
               return;
             }
             // Der Editor hat die Übersicht im Hintergrund ersetzt; sie muss für den Rückweg wieder stehen.
-            await overview();
+            await refreshOverview(result || {});
             // Im eingebetteten CMS kann das Schließen des Editors den Capture-Dialog mit schließen.
             if (dlg.isConnected && !dlg.open) dlg.showModal();
             (area.checkVisibility() ? area : top.querySelector('[data-action-area=articles]')).focus();
