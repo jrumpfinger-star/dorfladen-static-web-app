@@ -768,7 +768,14 @@ window.CMSAngebote = (function () {
         if (dirty && !(await M.dialog('Änderungen verwerfen?', 'Nicht gespeicherte Eingaben gehen verloren.', 'Änderungen verwerfen'))) return;
         close();
       }
-      dlg.addEventListener('cancel', function (event) { event.preventDefault(); cancel().catch(M.error); });
+      var pickerOpened = 0;
+      dlg.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        /* Cancel-Events kurz nach dem Öffnen des Datei-Dialogs stammen vom
+           abgebrochenen Datei-Picker, nicht vom Schließenwunsch des Nutzers. */
+        if (Date.now() - pickerOpened < 2000) return;
+        cancel().catch(M.error);
+      });
       dlg.addEventListener('input', mark);
       dlg.addEventListener('change', function (event) {
         var row = event.target.closest('.cms-ang-row');
@@ -914,7 +921,11 @@ window.CMSAngebote = (function () {
         if (cmd === 'loadBildSharePoint') find(row).catch(M.error);
         if (cmd === 'uploadBildSP') {
           var fileInput = document.createElement('input'); fileInput.type = 'file'; fileInput.accept = 'image/png,image/jpeg,image/webp';
-          fileInput.onchange = function () { if (!fileInput.files.length) return; try { setFile(row, fileInput.files[0]); } catch (error) { M.error(error); } }; fileInput.click();
+          fileInput.onchange = function () { if (!fileInput.files.length) return; try { setFile(row, fileInput.files[0]); } catch (error) { M.error(error); } };
+          /* Der Abbruch des nativen Datei-Dialogs feuert in Chromium ein cancel-Event
+             auf dem offenen modalen Dialog und würde die Erfassung schließen. */
+          pickerOpened = Date.now();
+          fileInput.click();
         }
         if (cmd === 'pasteBildSP') {
           pasteRow = row;
