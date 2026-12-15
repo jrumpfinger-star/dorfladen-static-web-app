@@ -8,7 +8,10 @@ tzdata
 PyJWT
 bcrypt
 Pillow
-cryptography
+# Ab 44.0.1 liefert pip ein manylinux_2_34-Wheel (GLIBC 2.33+); die
+# Production-Laufzeit der Static Web App hat ein aelteres glibc, der Import
+# von azure.storage.blob scheitert dann. 44.0.0 hat nur Wheels bis manylinux_2_28.
+cryptography==44.0.0
 # Baecker-Bestellung: PDF-Formular fuer Martin's Backstube erzeugen (fpdf2)
 # und Rechnungs-PDFs auslesen (pypdf). Beide reines Python, keine
 # Systembibliotheken - wichtig fuer den Linux-Consumption-Plan.
