@@ -88,14 +88,22 @@
     }
     var download = root.querySelector('[data-cms-download]'), printButton = root.querySelector('[data-cms-print]');
     if (download) download.textContent = designTarget === 'sheet' ? 'Seite als PNG' : 'Als PNG speichern';
-    if (printButton) printButton.textContent = designTarget === 'single' ? 'Artikel drucken / PDF'
-      : designTarget === 'sheet' && data.layout.pages.length > 1 ? 'Drucken / PDF (' + data.layout.pages.length + ' Seiten)' : 'Drucken / PDF';
+    if (printButton) printButton.textContent = designTarget === 'single' ? 'Diesen Artikel drucken / PDF'
+      : designTarget === 'sheet' && data.layout.pages.length > 1 ? 'Drucken / PDF (alle ' + data.layout.pages.length + ' Seiten)' : 'Drucken / PDF';
     var outputTarget = root.querySelector('[data-output-target]');
     if (outputTarget) outputTarget.value = designTarget;
     var batch = root.querySelector('[data-cms-singles]');
     if (batch) batch.hidden = designTarget !== 'single';
+    var printPage = root.querySelector('[data-cms-print-page]');
+    if (printPage) {
+      printPage.hidden = designTarget !== 'sheet' || data.layout.pages.length < 2;
+      printPage.textContent = 'Nur diese Seite drucken (Seite ' + (page + 1) + ')';
+    }
     var printAll = root.querySelector('[data-cms-print-all]');
-    if (printAll) printAll.hidden = designTarget !== 'single' || data.items.length < 2;
+    if (printAll) {
+      printAll.hidden = designTarget !== 'single' || data.items.length < 2;
+      printAll.textContent = 'Alle ' + data.items.length + ' Einzelflyer drucken';
+    }
     var allPages = root.querySelector('[data-cms-all-pages]');
     if (allPages) allPages.hidden = designTarget !== 'sheet';
     syncDesignContext();
@@ -2235,6 +2243,7 @@
       + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label></div>'
       + '<div class="an-output-zoom"></div>'
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
+      + '<button type="button" data-cms-print-page hidden>Nur diese Seite drucken</button>'
       + '<details class="an-output-more"><summary aria-label="Weitere Ausgabeaktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div class="an-output-menu">'
       + '<button type="button" data-cms-download>Als PNG speichern</button><button type="button" data-cms-singles>Weitere Artikel …</button>'
       + '<button type="button" data-cms-print-all hidden title="Druckt jeden Einzelflyer auf einer eigenen A4-Seite">Alle Einzelflyer drucken</button>'
@@ -2248,6 +2257,7 @@
     bar.querySelector('[data-cms-download]').onclick = function () { run(function () { return exportOutput('png'); }); };
     bar.querySelector('[data-cms-all-pages]').onclick = function () { run(function () { return exportOutput('png', null, true); }); };
     bar.querySelector('[data-cms-print]').onclick = function () { run(function () { return exportOutput('print'); }); };
+    bar.querySelector('[data-cms-print-page]').onclick = function () { run(function () { return exportOutput('print', null, 'current'); }); };
     bar.querySelector('[data-cms-print-all]').onclick = function () {
       run(function () { return exportOutput('print', data.items.map(function (item) { return item.id; })); });
     };
@@ -2259,6 +2269,14 @@
       if (cmsAction) { cmsTab = 'element'; renderInspector(); preview().catch(M.error); }
       else setStep('design');
     };
+    /* Auf dem Desktop stehen alle Aktionen sichtbar in der Leiste; der Chromium-Bug
+       mit display:contents auf geschlossenem details erfordert open=true.
+       Am Telefon bleibt das Menue zu und oeffnet per ⋯. */
+    var wide = matchMedia('(min-width:600px) and (pointer:fine)');
+    var more = bar.querySelector('.an-output-more');
+    function syncMore() { more.open = wide.matches; }
+    if (wide.addEventListener) wide.addEventListener('change', syncMore); else wide.addListener(syncMore);
+    syncMore();
     syncOutput();
   }
   function choosePrintArticles() {
@@ -2293,7 +2311,8 @@
     var ids = itemIds ? itemIds.slice() : [designItemId], names = [], canvases = [];
     if (!draft.items.length) throw M.problem('Bitte zuerst einen Artikel erfassen.');
     if (target === 'sheet') {
-      var pages = method === 'print' || allPages ? draft.layout.pages.map(function (_, index) { return index; }) : [currentPage];
+      var pages = allPages === 'current' ? [currentPage]
+        : method === 'print' || allPages ? draft.layout.pages.map(function (_, index) { return index; }) : [currentPage];
       for (var n of pages) {
         var rendered = await M.render(draft, n, 2);
         if (rendered.errors.length) throw M.problem(rendered.errors[0]);

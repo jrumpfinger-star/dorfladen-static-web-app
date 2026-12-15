@@ -29,10 +29,11 @@ window.CMSAngebote = (function () {
     }
     /* Rückweg aus Vorschau/Bearbeitung: die Liste wird nur neu geladen, wenn sich
        seit dem letzten Laden Daten geändert haben können (Speichern/Löschen oder
-       Editor-Rückkehr ohne Sitzung). Sonst genügt das Neu-Zeichnen. */
+       unsauberer Editor-Zustand). Sonst genügt das Neu-Zeichnen aus dem Cache. */
     var loadedAt = 0;
     async function refreshOverview(result) {
-      if (!result || result.dirty || A.lastWrite > loadedAt || !list.length) { await overview(); return; }
+      var changed = A.lastWrite > loadedAt || !!(result && result.dirty);
+      if (changed || !list.length) { await overview(); return; }
       render();
     }
     function render() {
@@ -734,7 +735,7 @@ window.CMSAngebote = (function () {
             dlg.classList.remove('an-capture-suspended');
             if (result && result.returnToOverview) {
               await cancel();
-              if (!dlg.isConnected) await overview();
+              if (!dlg.isConnected) await refreshOverview(result);
               else top.querySelector('[data-action-area=articles]').focus();
               return;
             }
