@@ -270,7 +270,7 @@
     if (!(await discard())) return;
     dropLayer('editor');
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design', 'an-desktop-design'); root.style.removeProperty('height');
     data = null; record = null; dirty = false; paint++;
     root.innerHTML = header('Angebote. Gemeinsam gestalten.') + '<p role="status">Die Angebote werden geladen …</p>';
     var result = await M.request('/api/angebote-verwaltung');
@@ -626,7 +626,7 @@
     bindSelectionMode(weeklyTarget() ? weeklySurface : actionSelection);
     var group = ['image', 'logo'].includes(element.type) ? 'image'
       : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-    root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+    root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '', roleNames[element.type]);
   }
   function activateSelection(id, event, moved) {
     var stage = $('an-stage');
@@ -664,6 +664,7 @@
       + '<label class="an-field"><span>Statt €</span><input data-cms-article="old_price_cents" inputmode="decimal" value="' + (item.old_price_cents == null ? '' : M.money(item.old_price_cents)) + '"></label></div></details>';
   }
   function renderInspector() {
+    if (root.classList.contains('an-desktop-design') && root._objectProperties) root._objectProperties.close(false);
     renderInspectorBody(); renderCmsArticle(); cmsLayout();
     if (taskFrame) {
       D.compactHelp($('an-inspector'), taskFrame.help);
@@ -671,6 +672,181 @@
       $('an-inspector').querySelectorAll('[data-history]').forEach(function (button) { button.parentElement.remove(); });
     }
     syncArticleNavigation();
+    if (root.classList.contains('an-desktop-design') && selection() && !actionMultiMode && actionSelectedIds.size <= 1) openSelectionProperties();
+  }
+  function desktopLayout() {
+    var workspace = root.querySelector('.an-cms-workspace');
+    if (!workspace) return;
+    var desktop = root.classList.contains('an-desktop-design');
+    var side = workspace.querySelector('.an-cms-side'), fields = side.querySelector('.an-task-fields');
+    if (!fields) return;
+    var toolbar = root.querySelector('.an-toolbar'), footer = root.querySelector('.an-action-footer');
+    workspace._desktopMoved = (workspace._desktopMoved || []).filter(function (node) {
+      if (node._desktopHome.isConnected) return true;
+      node.remove(); delete node._desktopHome; return false;
+    });
+    function move(node, host, before) {
+      if (!node || !host || node.parentElement === host) return;
+      if (!node._desktopHome) {
+        node._desktopHome = document.createComment('desktop-control'); node.before(node._desktopHome);
+        (workspace._desktopMoved || (workspace._desktopMoved = [])).push(node);
+      }
+      host.insertBefore(node, before || null);
+    }
+    function targetLabel() { return { sheet: 'Sammelflyer', single: 'Einzelflyer', scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' }[designTarget]; }
+    function group(host, key, label) {
+      var details = host.querySelector('[data-desktop-group="' + key + '"]');
+      if (!details) {
+        details = document.createElement('details'); details.dataset.desktopGroup = key; details.dataset.groupReady = 'true';
+        details.className = 'an-desktop-group';
+        var summary = document.createElement('summary'); summary.textContent = label;
+        var content = document.createElement('div'); content.className = 'an-desktop-group-fields';
+        details.append(summary, content); host.appendChild(details);
+      }
+      return details.lastElementChild;
+    }
+    if (!desktop) {
+      (workspace._desktopMoved || []).forEach(function (node) {
+        if (node._desktopHome.isConnected) node._desktopHome.replaceWith(node);
+        delete node._desktopHome;
+      });
+      workspace._desktopMoved = [];
+      var oldSelection = root.querySelector('.an-preview-selection');
+      if (oldSelection) { oldSelection.hidden = false; oldSelection.querySelector('summary').textContent = 'Auswahl'; }
+      root.querySelectorAll('[data-desktop-shell]').forEach(function (node) { node.remove(); });
+      return;
+    }
+    move(footer, workspace);
+    move($('an-design-item-wrap'), footer, $('an-state')); move($('an-page-tools'), footer, $('an-state'));
+    var head = side.querySelector('.an-desktop-sheet-head');
+    if (!head) {
+      head = document.createElement('div'); head.className = 'an-desktop-sheet-head'; head.dataset.desktopShell = '';
+      head.innerHTML = '<div><strong data-desktop-title>Seite</strong><small data-desktop-subtitle>Nur Gestaltung</small></div>'
+        + '<button type="button" data-desktop-clear aria-label="Auswahl aufheben">' + window.AngeboteVorschauEditor.handleIcon('rotate').replace(/<path[^>]*\/>/, '<path d="M6 6l12 12M18 6L6 18"/>') + '</button>'
+        + '<nav aria-label="Bereiche" class="an-desktop-chips"><button type="button" data-desktop-jump="look">Look</button><button type="button" data-desktop-jump="presets">Vorlagen</button>'
+        + '<button type="button" data-desktop-select="discount">Marker</button><button type="button" data-desktop-select="name">Schrift</button><button type="button" data-desktop-select="price">Preisschild</button><button type="button" data-desktop-select="image">Bild</button></nav>'
+        + '<div class="an-desktop-add" role="group" aria-label="Element hinzufügen"><button type="button" data-add-element="image">+ Bild</button><button type="button" data-add-element="text">+ Text</button><button type="button" data-add-element="shape">+ Fläche</button><button type="button" data-add-element="logo">+ Logo</button></div>';
+      side.prepend(head);
+      head.onclick = function (event) {
+        var jump = event.target.closest('[data-desktop-jump]');
+        if (jump) {
+          var section = fields.querySelector('[data-desktop-section="' + jump.dataset.desktopJump + '"]');
+          var details = section && section.querySelector('details');
+          if (details) { details.open = true; details.scrollIntoView({ block: 'start' }); }
+        }
+        var choose = event.target.closest('[data-desktop-select]');
+        if (choose) {
+          var select = root.querySelector('#an-select-element,.an-weekly-tools [data-preview-element]');
+          var type = choose.dataset.desktopSelect, expression = { discount: /Ersparnis|Marker/i, name: /Artikelname|Bezeichnung/i, price: /^Preis|Preisschild/i, image: /Produktbild|Bild/i }[type];
+          var option = select && Array.from(select.options).find(function (entry) { return expression.test(entry.textContent); });
+          if (option) { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        if (event.target.closest('[data-desktop-clear]')) {
+          if (root._objectProperties) root._objectProperties.close(false);
+          if (weeklySurface) { weeklySurface.setMultiMode(false); weeklySurface.clearSelection(); weeklySelectedElement = null; }
+          else { selected = ''; actionSelectedIds.clear(); actionMultiMode = false; renderInspector(); overlay(); }
+          desktopLayout();
+        }
+      };
+    }
+    head.querySelectorAll('[data-add-element]').forEach(function (button) { button.hidden = weeklyTarget() && button.dataset.addElement !== 'image'; });
+    var current = weeklyTarget() ? weeklySelectedElement : selection();
+    var selectionPanel = root.querySelector('.an-preview-selection');
+    var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
+    var multiple = selectedCount > 1 || !!root.querySelector('[data-preview-multi][aria-pressed=true]');
+    var count = root.querySelector('[data-preview-selection-count]');
+    head.querySelector('[data-desktop-title]').textContent = multiple ? count.textContent : current ? (current.label || roleNames[current.type]) : 'Seite · ' + targetLabel();
+    head.querySelector('[data-desktop-subtitle]').textContent = multiple ? 'Gemeinsam ausrichten' : current ? data.items.find(function (item) { return item.id === (current.itemId || current.item_id); })?.name || '' : 'Nur Gestaltung';
+    head.querySelector('[data-desktop-clear]').hidden = !current && !multiple;
+    if (multiple && root._objectProperties) root._objectProperties.close(false);
+    if (selectionPanel) {
+      selectionPanel.hidden = !multiple;
+      if (multiple) { move(selectionPanel, fields, fields.firstChild); selectionPanel.open = true; selectionPanel.querySelector('summary').textContent = 'Gemeinsam ausrichten'; }
+      else if (selectionPanel._desktopHome && selectionPanel._desktopHome.isConnected) selectionPanel._desktopHome.after(selectionPanel);
+    }
+    var look = fields.querySelector('[data-desktop-section=look]');
+    if (!look) {
+      look = document.createElement('section'); look.dataset.desktopShell = ''; look.dataset.desktopSection = 'look';
+      look.innerHTML = '<h3 class="an-desktop-section-title">Look</h3>'; fields.appendChild(look);
+    }
+    var groups = {};
+    [['style', 'Stil'], ['background', 'Hintergrund'], ['card', 'Karte'], ['accent', '€ Akzent'], ['deco', 'Deko & Extras'], ['fine', 'Deko · Feinabstimmung'], ['gradients', 'Verläufe']].forEach(function (entry) { groups[entry[0]] = group(look, entry[0], entry[1]); });
+    Array.from(cmsPanel.querySelectorAll('.an-style-families,.an-palette-group,.an-style-variant,.an-density-choice')).forEach(function (node) { if (!node.closest('.an-object-inline')) move(node, groups.style); });
+    Array.from(cmsPanel.querySelectorAll('label')).forEach(function (field) {
+      if (field.closest('.an-object-inline,.an-price-panel,.an-choice-group') || field.hidden || field.dataset.objectUnavailable === 'true') return;
+      var control = field.querySelector('[data-style],[data-cms-config]'); if (!control) return;
+      var key = control.dataset.style || control.dataset.cmsConfig;
+      if (M.propertyGroup(key)) return;
+      var destination = /gradient|color2|direction|pct$|_c2$/.test(key) ? 'gradients' : /card/i.test(key) ? 'card'
+        : /^(background)$|decoBgColor|bgColor$/i.test(key) ? 'background' : /title|header|accent|date_color|divider/i.test(key) ? 'accent'
+        : /show_|texture|border_width/.test(key) ? 'deco' : 'fine';
+      move(field, groups[destination]);
+    });
+    var presets = fields.querySelector('[data-desktop-section=presets]');
+    if (!presets) {
+      presets = document.createElement('section'); presets.dataset.desktopShell = ''; presets.dataset.desktopSection = 'presets';
+      presets.innerHTML = '<h3 class="an-desktop-section-title">Vorlagen</h3>'; fields.appendChild(presets);
+    }
+    var presetContent = group(presets, 'presets', 'Vorlagen');
+    move(fields.querySelector('[data-task-panel=presets]'), presetContent);
+    move($('an-defaults'), presetContent); move($('an-reload-saved'), presetContent);
+    var presetActions = presetContent.querySelector('.an-desktop-preset-actions');
+    if (!presetActions) {
+      presetActions = document.createElement('div'); presetActions.className = 'an-desktop-preset-actions';
+      presetActions.innerHTML = '<label><span>Vorlagenname</span><input maxlength="80" data-desktop-preset-name></label><button type="button" data-desktop-preset-save>Als Vorlage speichern</button><p role="status" data-desktop-preset-status></p>';
+      presetActions.onclick = function (event) { if (event.target.closest('[data-desktop-preset-save]')) run(saveOwnPreset); };
+      presetContent.appendChild(presetActions);
+    }
+    presetActions.hidden = !data.layout.cms || M.isScaleTarget(designTarget);
+    var lock = $('an-aspect-lock'), viewbar = workspace.querySelector('.an-workspace-view');
+    move(lock, viewbar);
+    if (!groups.style.querySelector('[data-desktop-ratio]')) {
+      var ratio = document.createElement('div'); ratio.className = 'an-desktop-ratio'; ratio.dataset.desktopRatio = '';
+      ratio.innerHTML = '<span>Verhältnis</span><button type="button" data-ratio-value="true">Fest</button><button type="button" data-ratio-value="false">Frei</button>';
+      ratio.onclick = function (event) { var choice = event.target.closest('[data-ratio-value]'); if (choice && (choice.dataset.ratioValue === 'true') !== anAspektFest) lock.click(); };
+      groups.style.prepend(ratio);
+    }
+    groups.style.querySelectorAll('[data-ratio-value]').forEach(function (button) { button.setAttribute('aria-pressed', String((button.dataset.ratioValue === 'true') === anAspektFest)); });
+    var mode = viewbar.querySelector('.an-desktop-mode');
+    if (!mode) {
+      mode = document.createElement('div'); mode.className = 'an-desktop-mode'; mode.dataset.desktopShell = ''; mode.setAttribute('role', 'group'); mode.setAttribute('aria-label', 'Arbeitsansicht');
+      mode.innerHTML = '<button type="button" data-desktop-mode="split">Geteilt</button><button type="button" data-desktop-mode="picture">Nur Motiv</button>';
+      mode.onclick = function (event) { var button = event.target.closest('[data-desktop-mode]'); if (!button) return; var select = workspace.querySelector('select[aria-label=Arbeitsansicht]'); select.value = button.dataset.desktopMode; select.dispatchEvent(new Event('change', { bubbles: true })); };
+      viewbar.prepend(mode);
+    }
+    mode.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(workspace.dataset.workspaceView === button.dataset.desktopMode)); });
+    var zoom = workspace.querySelector('.an-zoombar'); move(zoom, viewbar); move(root.querySelector('[data-workspace-fullscreen]'), zoom);
+    var menu = toolbar.querySelector('.an-desktop-target');
+    if (!menu) {
+      menu = document.createElement('details'); menu.className = 'an-desktop-target'; menu.dataset.desktopShell = ''; menu.dataset.groupReady = 'true';
+      menu.innerHTML = '<summary aria-label="Gestalten für"><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></summary><div role="menu">'
+        + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage · groß'], ['scale_small', 'Waage · klein'], ['card', 'Homepage / Kiosk']].map(function (entry) { return '<button type="button" role="menuitemradio" data-desktop-target="' + entry[0] + '">' + entry[1] + '</button>'; }).join('')
+        + '<hr><button type="button" data-desktop-standard>Standard-Gestaltung laden</button><button type="button" data-desktop-presets>Eigene Vorlage laden …</button><button type="button" data-desktop-reload>Gespeicherten Stand laden</button></div>';
+      toolbar.appendChild(menu);
+      workspace.addEventListener('pointerdown', function () { menu.open = false; });
+      toolbar.addEventListener('pointerdown', function (event) { if (!menu.contains(event.target)) menu.open = false; });
+      menu.addEventListener('keydown', function (event) { if (event.key === 'Escape') { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); } });
+      menu.onclick = function (event) {
+        var target = event.target.closest('[data-desktop-target]');
+        if (target) { menu.open = false; root.querySelector('[data-layout-target="' + target.dataset.desktopTarget + '"]').click(); }
+        if (event.target.closest('[data-desktop-standard]')) { menu.open = false; $('an-defaults').click(); }
+        if (event.target.closest('[data-desktop-reload]')) { menu.open = false; $('an-reload-saved').click(); }
+        if (event.target.closest('[data-desktop-presets]')) { menu.open = false; presetContent.parentElement.open = true; presetContent.scrollIntoView({ block: 'start' }); }
+      };
+    }
+    menu.querySelector('summary span').textContent = targetLabel();
+    menu.querySelectorAll('[data-desktop-target]').forEach(function (button) { button.setAttribute('aria-checked', String(button.dataset.desktopTarget === designTarget)); });
+    if (!workspace._desktopAccordion) {
+      workspace._desktopAccordion = true;
+      function collapse(details) {
+        fields.querySelectorAll('.an-desktop-group[open],[data-desktop-property][open],.an-preview-selection[open]').forEach(function (other) { if (other !== details) other.open = false; });
+      }
+      fields.addEventListener('click', function (event) {
+        var summary = event.target.closest('summary'), details = summary && summary.parentElement;
+        if (root.classList.contains('an-desktop-design') && details && details.matches('.an-desktop-group,[data-desktop-property],.an-preview-selection') && !details.open) collapse(details);
+      });
+      fields.addEventListener('toggle', function (event) { if (root.classList.contains('an-desktop-design') && event.target.isConnected && event.target.open && event.target.matches('.an-desktop-group,[data-desktop-property],.an-preview-selection')) collapse(event.target); }, true);
+    }
   }
   function cmsLayout() {
     if (!cmsAction || !cmsDialog) return;
@@ -692,7 +868,8 @@
     var phoneTitle = root.querySelector('.an-phone-title strong');
     if (phoneTitle) phoneTitle.textContent = cmsTab === 'output' ? 'Ausgabe' : 'Gestaltung';
     if (phone && cmsTab !== 'output') cmsTab = 'element';
-    var unified = phone && cmsTab !== 'output';
+    var unified = cmsTab !== 'output';
+    root.classList.toggle('an-desktop-design', unified && !phone);
     if (!tabs.some(function (tab) { return tab[0] === cmsTab; })) cmsTab = 'output';
     var wanted = tabs.map(function (tab) { return tab[0]; }).join();
     if (cmsTabbar.dataset.tabs !== wanted) {
@@ -704,10 +881,10 @@
       button.setAttribute('aria-pressed', String(active)); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
     });
     var workspaceNode = root.querySelector('.an-cms-workspace');
-    workspaceNode.dataset.anTab = unified ? 'phone' : cmsTab;
+    workspaceNode.dataset.anTab = unified ? (phone ? 'phone' : 'desktop') : cmsTab;
     if (workspaceNode._splitView) workspaceNode._splitView.resize();
     root.querySelectorAll('[data-task-panel]').forEach(function (panel) {
-      panel.hidden = unified ? panel.dataset.taskPanel === 'output' : panel.dataset.taskPanel !== cmsTab;
+      panel.hidden = unified ? panel.dataset.taskPanel === 'output' || panel.dataset.taskPanel === 'view' : panel.dataset.taskPanel !== cmsTab;
     });
     $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab !== 'element') || cmsTab === 'output';
     cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'element';
@@ -782,7 +959,7 @@
       }
     }
     var article = $('an-cms-article');
-    if (article) article.hidden = !unified && cmsTab !== 'element';
+    if (article) article.hidden = root.classList.contains('an-desktop-design') || !unified && cmsTab !== 'element';
     var markerToggle = root.querySelector('[data-group=marker]');
     if (markerToggle) markerToggle.hidden = !weeklyTarget();
     var outputBar = root.querySelector('.an-output-bar'), itemPicker = $('an-design-item-wrap');
@@ -819,6 +996,7 @@
     var hits = $('an-hit-layer');
     if (hits) { hits.hidden = outputMode(); hits.inert = outputMode(); }
     syncOutput();
+    desktopLayout();
     var area = root.querySelector('.an-workspace-area');
     if (area) {
       area.value = cmsTab === 'output' ? 'output' : 'design';
@@ -871,19 +1049,21 @@
       }
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
         multiSelect: true,
+        aspectLocked: function () { return anAspektFest; },
         selectionScope: function () { return designTarget + ':' + page + ':' + designItemId; },
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
+        selectionChanged: function () { if (root.classList.contains('an-desktop-design')) desktopLayout(); },
         selectionMode: function (enabled) {
           if (enabled && root._objectProperties) root._objectProperties.close(false);
           syncMobileSelectionView();
         },
         properties: function (entry) {
           weeklySelectedElement = entry;
-          var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
+          var group = /^(img|customImg)$/.test(entry.ovKey) ? 'image' : /^(name|details|gebinde|pack|text)$/.test(entry.ovKey) ? 'text' : 'price';
           bindSelectionMode(weeklySurface);
           if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '', roleNames[entry.type] || entry.label);
         },
-        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, selectedId: restoreWeeklyId, itemId: function () { return designItemId || itemId; },
+        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: !root.classList.contains('an-desktop-design'), selectedId: restoreWeeklyId, itemId: function () { return designItemId || itemId; },
         select: function (entry) {
           weeklySelectedElement = entry;
           if (entry.itemId) designItemId = entry.itemId;
@@ -911,7 +1091,8 @@
               var fields = M.weeklyFields(ov, entry);
               if (fields) ['dx', 'dy', 'scale', 'rot', 'width', 'height'].forEach(function (name) {
                 if (!fields[name]) return;
-                fields.obj[fields[name]] = entry.ovKey === 'copy' ? (name === 'scale' ? 100 : 0) : (defaults[fields[name]] != null ? defaults[fields[name]] : (name === 'scale' ? 100 : 0));
+                var initial = /^(scale|width|height)$/.test(name) ? 100 : 0;
+                fields.obj[fields[name]] = entry.ovKey === 'copy' ? initial : (defaults[fields[name]] != null ? defaults[fields[name]] : initial);
               });
             }
             changed(); await preview();
@@ -923,6 +1104,7 @@
             checkpoint();
             var ov = M.weeklyOverride(data, entry.itemId, entry.group, designTarget);
             ov.customImg = url; ov.customImgDx = 0; ov.customImgDy = 0; ov.customImgScale = 100; ov.customImgRot = 0;
+            ov.customImgWidth = 100; ov.customImgHeight = 100;
             if (ov.customImgAlpha == null) ov.customImgAlpha = 100;
             changed(); await preview();
           });
@@ -933,7 +1115,7 @@
     var compact = root.dataset.actionNavigation === 'objects';
     var nativeOpen = !!host.querySelector('.an-native-tools[open]');
     var expanded = !compact && (step === 'design' || !!(host.querySelector('details') && host.querySelector('details').open));
-    if (!selection()) {
+    if (!selection() && !root.classList.contains('an-desktop-design')) {
       var candidates = designTarget === 'sheet' && designItemId ? elements().filter(function (e) { return e.item_id === designItemId; }) : elements();
       var first = candidates.find(function (e) { return e.type === 'image' && !e.hidden; }) || candidates[0];
       selected = first ? first.id : '';
@@ -962,11 +1144,11 @@
       + '<details class="an-more-tools"' + (expanded ? ' open' : '') + '><summary>Weitere Werkzeuge · Position, Text und Ebenen</summary>'
       + '<div class="an-element-actions"><button data-add-element="text">+ Text</button><button data-add-element="shape">+ Fläche</button><button data-add-element="logo">+ Dorfladen-Logo</button></div>'
       + (current ? '<div class="an-fields">' + [
-        ['x', 'Position X', 0, size.w], ['y', 'Position Y', 0, size.h], ['w', 'Breite', 8, size.w], ['h', 'Höhe', 8, size.h],
+        ['x', 'Position X', 0, size.w], ['y', 'Position Y', 0, size.h],
         ['font_size', 'Schriftgröße', 10, 160], ['rotation', 'Drehung', -180, 180]
       ].map(function (p) { return '<label class="an-field"><span>' + p[1] + '</span><input type="number" data-element-prop="' + p[0] + '" value="'
           + current[p[0]] + '" min="' + p[2] + '" max="' + p[3] + '" step="1"></label>'; }).join('') + '</div>'
-        + '<div class="an-pair"><label class="an-field"><span>Schrift</span><select data-element-prop="font">' + ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'].map(function (font) { return '<option' + (current.font === font ? ' selected' : '') + '>' + font + '</option>'; }).join('') + '</select></label>'
+        + '<div class="an-pair"><label class="an-field"><span>Schrift</span><select data-element-prop="font">' + M.fonts.map(function (font) { return '<option' + (current.font === font ? ' selected' : '') + '>' + font + '</option>'; }).join('') + '</select></label>'
         + '<label class="an-field"><span>Ausrichtung</span><select data-element-prop="align">' + [['left', 'Links'], ['center', 'Zentriert'], ['right', 'Rechts']].map(function (p) { return '<option value="' + p[0] + '"' + (current.align === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label></div>'
         + (current.type === 'text' ? '<label class="an-field"><span>Eigener Text</span><textarea data-element-prop="text" maxlength="2000">' + M.esc(current.text) + '</textarea></label>' : '')
         + (current.type === 'shape' ? '<label class="an-field"><span>Form</span><select data-element-prop="shape">' + [['rect', 'Rechteck'], ['round', 'Abgerundet'], ['ellipse', 'Oval']].map(function (p) { return '<option value="' + p[0] + '"' + (current.shape === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' : '')
@@ -1020,13 +1202,14 @@
     actionSelection.update(visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return { id: e.id, label: roleNames[e.type] };
     }), actionSelectedIds, actionMultiMode);
+    if (root.classList.contains('an-desktop-design')) desktopLayout();
     host.innerHTML = visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return '<button type="button" data-select="' + e.id + '" data-preview-item="' + M.esc(e.item_id || '') + '" class="' + (actionSelectedIds.has(e.id) ? 'an-selected' : '') + '" aria-label="Element auswählen: ' + roleNames[e.type]
         + '" style="left:' + e.x / size.w * 100 + '%;top:' + e.y / size.h * 100 + '%;width:' + e.w / size.w * 100 + '%;height:' + e.h / size.h * 100
         + '%;transform:rotate(' + e.rotation + 'deg)"></button>';
     }).join('');
     var current = visible.find(function (element) { return element.id === selected; });
-    if (current && !current.hidden) {
+    if (current && !current.hidden && !actionMultiMode && actionSelectedIds.size <= 1) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
       var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h, host);
       var griffe = '<button type="button" class="an-resize-handle" data-resize="' + current.id
@@ -1049,6 +1232,9 @@
           + kanten.right.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.right.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>';
       }
       host.insertAdjacentHTML('beforeend', griffe);
+      host.querySelectorAll('.an-resize-handle,.an-rotate-handle,.an-move-handle,.an-side-handle').forEach(function (handle) {
+        handle.innerHTML = window.AngeboteVorschauEditor.handleIcon(handle.classList.contains('an-rotate-handle') ? 'rotate' : handle.classList.contains('an-move-handle') ? 'move' : handle.classList.contains('an-side-handle') ? 'side' : 'resize');
+      });
     }
   }
   async function preview() {
@@ -1290,7 +1476,7 @@
   function cmsCleanup() {
     if (cmsObserver) { cmsObserver.disconnect(); cmsObserver = null; }
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design', 'an-desktop-design'); root.style.removeProperty('height');
     delete root.dataset.actionNavigation;
     cmsPanel = null; cmsTabbar = null;     cmsNarrow = null; phoneSheetOpen = false; phoneSheetRest = 'peek';
   }
@@ -1350,6 +1536,7 @@
       anAspektFest = !anAspektFest;
       lock.setAttribute('aria-pressed', String(anAspektFest));
       lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Seitenverhältnis fest' : 'Seitenverhältnis frei') + '</span>';
+      desktopLayout();
     };
     auswahlHost.appendChild(lock);
     /* Titel des Blatts folgt jeder Aenderung der Auswahl (Anzahl, Mehrfachmodus). */
@@ -1375,6 +1562,30 @@
       },
       properties: function () {
         openSelectionProperties();
+      },
+      quickFields: function () {
+        var e = selection(); if (!e || actionSelectedIds.size > 1) return [];
+        var fields = Array.from(root.querySelectorAll('[data-element-prop]')).filter(function (control) {
+          var key = control.dataset.elementProp;
+          return key === 'rotation' && control.type === 'range' || key === 'opacity' || key === 'fill'
+            || e.type === 'text' && /^(font|font_size|align)$/.test(key)
+            || e.type === 'shape' && key === 'shape';
+        });
+        if (['price', 'old_price', 'discount'].includes(e.type)) {
+          var key = e.type === 'old_price' ? 'old_price_strike' : e.type === 'discount' ? 'marker_type' : 'price_shape';
+          var control = root.querySelector('[data-style="' + key + '"]'); if (control) fields.push(control);
+        }
+        return fields;
+      },
+      actions: function () {
+        var e = selection(); if (!e || actionSelectedIds.size > 1) return [];
+        var actions = [['copy', 'Duplizieren'], ['ghost', 'Ghost hinzufügen'], ['forward', 'Ebene nach vorn'], ['back', 'Ebene zurück'], ['delete', 'Element entfernen']].map(function (entry) {
+          return { label: entry[1], run: function () { var button = root.querySelector('[data-element-action="' + entry[0] + '"]'); if (button) button.click(); } };
+        });
+        var hidden = root.querySelector('[data-element-prop=hidden]');
+        if (hidden) actions.push({ label: hidden.checked ? 'Einblenden' : 'Ausblenden', run: function () { hidden.checked = !hidden.checked; hidden.dispatchEvent(new Event('change', { bubbles: true })); } });
+        if (e.type === 'image') actions.push({ label: 'Bild ersetzen', run: function () { var button = root.querySelector('[data-replace-image]'); if (button) button.click(); } });
+        return actions;
       }
     });
     var stufe = $('an-stage');
@@ -2496,6 +2707,23 @@
     picker.hidden = !list.length;
     if (note) note.textContent = list.length ? '' : 'Noch keine eigenen Vorlagen für dieses Ausgabeziel gespeichert.';
   }
+  async function saveOwnPreset() {
+    var field = root.querySelector('[data-desktop-preset-name]'), name = field.value.trim();
+    var status = root.querySelector('[data-desktop-preset-status]'); status.textContent = '';
+    if (!name) { field.setCustomValidity('Bitte einen Vorlagennamen eingeben.'); field.reportValidity(); field.oninput = function () { field.setCustomValidity(''); }; return; }
+    var result = await M.request('/api/cms-config');
+    if (!result.data || typeof result.data !== 'object') throw M.problem('Die eigenen Vorlagen konnten nicht geladen werden.');
+    var all = M.clone(result.data.design_presets || {}), kind = designTarget === 'single' ? 'flyer' : 'plakat';
+    var list = all[kind] || (all[kind] = []), index = list.findIndex(function (entry) { return entry.name === name; });
+    if (index >= 0 && !(await M.dialog('Vorlage ersetzen?', '„' + name + '“ wird durch die aktuelle Gestaltung ersetzt.', 'Vorlage ersetzen'))) return;
+    var design = M.clone(M.cmsFor(data, designTarget).config); delete design.design_provenance;
+    var entry = { name: name, data: design, ts: Date.now() };
+    if (index < 0) list.push(entry); else list[index] = entry;
+    await M.request('/api/cms-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'design_presets', wert: all }) });
+    presetCache = all; delete root.querySelector('[data-action-preset]').dataset.key;
+    field.value = ''; await refreshPresetPicker();
+    status.textContent = 'Vorlage „' + name + '“ gespeichert.';
+  }
   async function loadOwnPreset(picker) {
     var list = presetCache && presetCache[designTarget === 'single' ? 'flyer' : 'plakat'] || [], entry = list[Number(picker.value)];
     picker.value = ''; if (!entry) return;
@@ -2657,6 +2885,18 @@
       }
       if (b.dataset.addElement || b.hasAttribute('data-replace-image')) {
         var type = b.dataset.addElement, imageId = '';
+        if (weeklyTarget()) {
+          if (type === 'image') {
+            var select = root.querySelector('.an-weekly-tools [data-preview-element]');
+            if (!select.value) {
+              var item = designItemId || data.items[0].id;
+              var option = Array.from(select.options).find(function (entry) { return entry.value === item + ':img'; });
+              if (option) { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
+            }
+            root.querySelector('[data-x-image]').click();
+          }
+          return;
+        }
         if (type === 'image' || b.hasAttribute('data-replace-image')) {
           var replace = b.hasAttribute('data-replace-image') ? selection() : null;
           var input = document.createElement('input'); input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';

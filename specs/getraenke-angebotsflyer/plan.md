@@ -2,6 +2,18 @@
 
 Spec: [spec.md](./spec.md). Status: zur Implementierung.
 
+## F97: Freigegebener Desktop-Umbau
+
+- Bestehende Controls in benannte, exklusiv geoeffnete Abschnitte umordnen;
+  Desktop-Auswahl zuerst, mobile Shell unveraendert.
+- Originale Eigenschaftsfelder und Aktionshandler verwenden; nur exakte
+  Objekt-Breite/Hoehe entfernen. Gebinde und Stattpreis getrennt zuordnen.
+- Gemeinsames Kontextmenue um direkte objektspezifische Controls ergaenzen;
+  vorhandene Historie/Schliesswege und Ghost-Semantik erhalten.
+- Filigrane SVG-Griffe und globales Fest/Frei fuer beide Vorschaupfade.
+- TC-F97 sowie betroffene Auswahl-/Gesten-/Speicherregressionen pruefen.
+  Browserabnahme lokal mit isolierten API-Fixtures, keine Produktionswrites.
+
 ## F81: Eigenschaften zum ausgewaehlten Angebotselement
 
 - Nativen Vorschau-Klickpfad mit offenem Bildrahmen und einem Preis in der

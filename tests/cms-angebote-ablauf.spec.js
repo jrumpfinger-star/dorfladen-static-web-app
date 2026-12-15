@@ -95,7 +95,11 @@ async function create(page, kind) {
 }
 
 async function focusRow(row) {
-  if (await row.isVisible()) return;
+  const toggle = row.locator('[data-row-toggle]');
+  if (await row.isVisible()) {
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    return;
+  }
   const dlg = row.locator('xpath=ancestor::dialog'), id = await row.getAttribute('id');
   const back = dlg.locator('[data-capture-back]');
   if (await back.isVisible()) await back.click();
@@ -103,9 +107,8 @@ async function focusRow(row) {
     /* Handy-Listenansicht: die Zeile steckt hinter ihrer Karte. */
     await dlg.locator('[data-capture-item="' + id + '"]').click();
   } else {
-    /* Desktop: alle Zeilen sind direkt sichtbar - die Zeile erscheint mit
-       dem Aufbau des Dialogs und braucht nur etwas Zeit. */
     await expect(row).toBeVisible({ timeout: 15000 });
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
   }
 }
 
@@ -127,6 +130,8 @@ async function showMeta(dlg) {
   await expect(dlg.locator('[data-meta=title]')).toBeVisible();
 }
 async function selectArea(scope, value) {
+  const active = scope.locator('[data-action-area=' + value + '][aria-pressed=true]');
+  if (await active.count()) return;
   const select = scope.getByLabel('Aktionsbereich', { exact: true });
   if (await select.isVisible()) await select.selectOption(value);
   else {
@@ -203,7 +208,8 @@ for (const kind of ['drinks', 'weekly']) {
         return { left: r.left - b.left, right: b.right - r.right, height: r.height };
       });
     });
-    expect(geometry.every(b => b.left >= 0 && b.right >= -1 && b.height >= 40)).toBe(true);
+    const minimum = (await compactMouse(page)) ? 32 : 40;
+    expect(geometry.every(b => b.left >= 0 && b.right >= -1 && b.height >= minimum)).toBe(true);
     if (page.viewportSize().width >= 1100) {
       const fields = await rows.first().locator(kind === 'drinks'
         ? '[data-f=units],[data-f=volume_ml],[data-f=packaging],[data-f=deposit_mode]' : '[data-f=details]')
@@ -216,7 +222,7 @@ for (const kind of ['drinks', 'weekly']) {
     expect(state.writes).toHaveLength(1);
     const original = structuredClone(state.writes[0].items);
     if (kind === 'drinks') expect(original.map(it => [it.units, it.deposit_cents])).toEqual([[20, 310], [12, 200]]);
-    await page.locator('#an-overview').click();
+    await page.reload();
     await allWeeks(page);
     await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     const reopened = page.getByRole('dialog', { name: kind === 'drinks' ? 'Getränkeaktion erfassen' : 'Sonderaktion erfassen', exact: true });
@@ -1046,6 +1052,15 @@ const showTab = async (page, name) => {
     }
     return;
   }
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    const section = root.locator('[data-desktop-section="' + (name === 'Vorlagen' ? 'presets' : 'look') + '"]');
+    if (['Vorlage', 'Look', 'Vorlagen'].includes(name)) {
+      const group = section.locator('[data-desktop-group]').first();
+      if (!(await group.evaluate(node => node.open))) await group.locator('summary').click();
+      await group.scrollIntoViewIfNeeded();
+    }
+    return;
+  }
   const key = { Element: 'element', Elemente: 'element', Artikel: 'element', Vorlage: 'design',
     Look: 'design', Vorlagen: 'presets', Marker: 'element', Ansicht: 'view' }[name];
   await root.locator('[data-cms-tab="' + key + '"]').click();
@@ -1071,6 +1086,12 @@ const setTarget = async (page, value) => {
     if (designing) await selectArea(root, 'design');
     return;
   }
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    const menu = root.locator('.an-desktop-target');
+    if (!(await menu.evaluate(node => node.open))) await menu.locator('summary').click();
+    await menu.locator('[data-desktop-target="' + value + '"]').click();
+    return;
+  }
   const select = page.locator('[data-action-target]');
   await select.scrollIntoViewIfNeeded();
   await select.selectOption(value);
@@ -1078,24 +1099,32 @@ const setTarget = async (page, value) => {
 // Mausbedienung ab 600 px: 32 px hohe Kontrollen; Touch und Telefone behalten mindestens 44 px.
 const compactMouse = (page) => page.evaluate(() => innerWidth >= 600 && matchMedia('(hover:hover) and (pointer:fine)').matches && !matchMedia('(any-pointer:coarse)').matches);
 async function workspaceView(root, mode) {
-  const select = root.locator('[aria-label=Arbeitsansicht]');
+  const desktop = await root.evaluate(node => node.closest('#an-root').classList.contains('an-desktop-design'));
+  if (desktop && mode === 'inputs') mode = 'split';
+  if (await root.getAttribute('data-workspace-view') === mode) return;
+  if (desktop) {
+    await root.locator('[data-desktop-mode="' + mode + '"]').click();
+    await expect(root).toHaveAttribute('data-workspace-view', mode);
+    return;
+  }
+  const select = root.locator('select[aria-label=Arbeitsansicht]');
   const toggle = root.locator('[data-workspace-views]');
   await expect(select.or(toggle).locator('visible=true').first()).toBeVisible();
   if (!(await select.isVisible())) await toggle.click();
   await select.selectOption(mode);
 }
-async function previewElementPoint(hit) {
+async function previewElementPoint(hit, selector = '[data-select]') {
   await hit.scrollIntoViewIfNeeded();
   let point;
   await expect.poll(async () => {
-    point = await hit.evaluate(node => {
+    point = await hit.evaluate((node, selector) => {
       const box = node.getBoundingClientRect();
       for (const y of [.5, .2, .8, .05, .95]) for (const x of [.5, .2, .8, .05, .95]) {
         const point = { x: box.left + box.width * x, y: box.top + box.height * y };
-        if (document.elementFromPoint(point.x, point.y)?.closest('[data-select]') === node) return point;
+        if (document.elementFromPoint(point.x, point.y)?.closest(selector) === node) return point;
       }
       return null;
-    });
+    }, selector);
     return point;
   }, { message: 'Erreichbare Trefferfläche des Vorschau-Elements' }).not.toBeNull();
   return point;
@@ -3521,18 +3550,28 @@ for (const kind of ['drinks', 'weekly']) {
     const dlg = page.locator('.an-cms-capture'), nav = dlg.locator('.an-capture-nav');
     await expect(nav).toBeVisible();
     const mobile = await dlg.evaluate(n => n.classList.contains('an-capture-phone'));
-    const boxes = await dlg.locator('.an-dialog-top button').evaluateAll(nodes => nodes.map(n => {
-      const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
-    }));
-    expect(boxes).toHaveLength(5);
-    expect(boxes.every(b => b.width >= 44 && b.height >= (mobile ? 44 : 32)
-      && Math.abs(b.y - boxes[0].y) <= 1 && b.x >= 0 && b.x + b.width <= page.viewportSize().width)).toBe(true);
+    const areaButtons = dlg.locator('.an-dialog-top [data-action-area]'), titleButtons = dlg.locator('.an-capture-titlebar button');
+    await expect(areaButtons).toHaveCount(3);
+    await expect(nav.locator('.an-step-label')).toHaveText(['Artikel', 'Gestaltung', 'Ausgabe']);
+    await expect(titleButtons).toHaveCount(2);
+    await expect(dlg.locator('.an-capture-titlebar [data-meta-toggle]')).toBeVisible();
+    await expect(dlg.locator('.an-capture-titlebar').getByRole('button', { name: 'Zur Angebotsübersicht', exact: true })).toBeVisible();
+    const minimum = (await compactMouse(page)) ? 32 : 44;
+    for (const group of [areaButtons, titleButtons]) {
+      const boxes = await group.evaluateAll(nodes => nodes.map(n => {
+        const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }));
+      expect(boxes.every(b => b.width >= minimum && b.height >= minimum
+        && Math.abs(b.y - boxes[0].y) <= 1 && b.x >= 0 && b.x + b.width <= page.viewportSize().width)).toBe(true);
+      expect(boxes.every((b, index) => boxes.slice(index + 1).every(c => b.x + b.width <= c.x || c.x + c.width <= b.x))).toBe(true);
+      if (group === titleButtons) boxes.forEach(box => expect(box).toMatchObject({ width: minimum, height: minimum }));
+    }
     const labels = await nav.locator('.an-step-label').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').length);
     expect(labels).toBe(mobile ? 1 : 3);
-    await dlg.locator('[data-meta-toggle]').click();
+    await dlg.locator('.an-capture-titlebar [data-meta-toggle]').click();
     await expect(dlg.locator('[data-meta=title]')).toBeVisible();
-    await dlg.locator('[data-meta-toggle]').click();
-    if (mobile) await expect(dlg.locator('[data-meta=title]')).toBeHidden();
+    await dlg.locator('.an-capture-titlebar [data-meta-toggle]').click();
+    await expect(dlg.locator('[data-meta=title]')).toBeHidden();
     await page.screenshot({ path: test.info().outputPath('navigation-capture-' + kind + '.png') });
     await selectArea(dlg, 'output');
     await expect(page.locator('[data-output-target]')).toBeVisible();
@@ -3782,7 +3821,7 @@ test('TC-F74-02: Markierung der Aktionsbereiche folgt Ausgabe und Gestaltung', a
   const state = await setup(page);
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'weekly', 2);
-  await page.locator('#an-overview').click();
+  await page.reload();
   await allWeeks(page);
   await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
   const root = page.locator('#an-root'), nav = root.locator('.an-main-steps');
@@ -4039,7 +4078,11 @@ test('TC-F81-06: Vorschauklick wechselt zum passenden Eigenschaftenrahmen der Ka
   }
   await clickElement('price', ['Shift']);
   await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
-  await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'marker');
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveCount(0);
+    await expect(root.locator('.an-preview-selection')).toBeVisible();
+    await expect(root.locator('.an-preview-selection [data-preview-align=left]')).toBeEnabled();
+  } else await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'marker');
   if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
     await clickElement('image', [], 'touch');
     await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'image');
@@ -4061,25 +4104,28 @@ test('TC-F81-07: Rechtsklick erhält Mehrfachauswahl und aktiviert Ausrichten', 
   const root = page.locator('#an-root');
   await workspaceView(root.locator('.an-cms-workspace'), 'split');
   await showTab(page, 'Element');
-  const panel = root.locator('.an-preview-selection');
-  await panel.evaluate(node => { node.open = true; });
   const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
     ['image', 'price', 'name'].map(type => canvas._offerElements.find(e => e.type === type).id));
-  const price = root.locator('[data-select="' + ids[1] + '"]'), menu = root.locator('[role=menu]');
+  const price = root.locator('[data-select="' + ids[1] + '"]'), menu = root.locator('.an-context-menu');
   async function rightClick(hit) {
     const point = await previewElementPoint(hit);
     await page.mouse.click(point.x, point.y, { button: 'right' });
   }
-  for (const id of ids.slice(0, 2)) await panel.locator('[data-preview-check="' + id + '"]').check();
-  const checked = await panel.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
-  for (const id of checked.filter(id => !ids.slice(0, 2).includes(id))) await panel.locator('[data-preview-check="' + id + '"]').uncheck();
+  async function mark(id, additive = false) {
+    const point = await previewElementPoint(root.locator('[data-select="' + id + '"]'));
+    if (additive) await page.keyboard.down('Shift');
+    await page.mouse.click(point.x, point.y);
+    if (additive) await page.keyboard.up('Shift');
+  }
+  await mark(ids[0]);
+  await mark(ids[1], true);
   await rightClick(price);
   await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
   await expect(menu.locator('[data-cm-align=left]')).toBeEnabled();
   await expect(menu.locator('[data-cm-align=distribute-x]')).toBeDisabled();
   await menu.press('Escape');
   await expect.poll(() => page.evaluate(() => !!history.state?.anMenu)).toBe(false);
-  await panel.locator('[data-preview-check="' + ids[2] + '"]').check();
+  await mark(ids[2], true);
   await rightClick(price);
   await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
   await expect(menu.locator('[data-cm-align=distribute-x]')).toBeEnabled();
@@ -4096,6 +4142,7 @@ test('TC-F81-07: Rechtsklick erhält Mehrfachauswahl und aktiviert Ausrichten', 
   await rightClick(root.locator('[data-select="' + otherId + '"]'));
   await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(1);
   await expect(menu.locator('[data-cm-align=left]')).toBeDisabled();
+  await expect(menu.locator('[data-cm-more]')).toBeHidden();
   expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
 });
 
@@ -4113,7 +4160,7 @@ test('TC-F81-08: Kontextmenü schließt ohne den Angebotsdialog zu verlassen', {
   }
   const id = await root.locator('#an-stage-canvas').evaluate(canvas =>
     canvas._offerElements.find(e => e.type === 'price').id);
-  const hit = root.locator('[data-select="' + id + '"]'), menu = root.locator('[role=menu]');
+  const hit = root.locator('[data-select="' + id + '"]'), menu = root.locator('.an-context-menu');
   for (const close of ['outside', 'escape', 'properties', 'back']) {
     const before = await page.evaluate(() => history.state);
     const point = await previewElementPoint(hit);
@@ -4140,7 +4187,701 @@ test('TC-F81-08: Kontextmenü schließt ohne den Angebotsdialog zu verlassen', {
   }
   await page.goBack();
   await expect(page.locator('.an-cms-preview-modal[open]')).toHaveCount(0);
+  if (!phone) await expect(root).not.toHaveClass(/an-desktop-design/);
   expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
+});
+
+test('TC-F97-01: Desktop folgt dem Mockup mit exklusiven Objektgruppen und kompakten Menüs', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root'), workspace = root.locator('.an-cms-workspace');
+  await expect(root).toHaveClass(/an-desktop-design/);
+  await workspaceView(workspace, 'split');
+  await expect(root.locator('.an-cms-tabbar')).toBeHidden();
+  await expect(root.locator('.an-preview-selection')).toBeHidden();
+  const side = await workspace.locator('.an-split-tools').boundingBox(), whole = await workspace.boundingBox();
+  expect(side.width).toBeLessThanOrEqual(whole.width / 2);
+  const modes = workspace.locator('[data-desktop-mode]');
+  await expect(modes).toHaveCount(2);
+  await expect(modes.first()).toBeVisible();
+  await expect(modes.last()).toBeVisible();
+  const modeBoxes = await modes.evaluateAll(buttons => buttons.map(button => {
+    const box = button.getBoundingClientRect(); return { y: box.y, height: box.height };
+  }));
+  expect(modeBoxes[0]).toEqual(modeBoxes[1]);
+  const targets = root.locator('.an-desktop-target');
+  await targets.locator('summary').click();
+  await expect(targets.locator('[data-desktop-target]')).toHaveCount(5);
+  const rows = await targets.locator('div button').evaluateAll(buttons => buttons.map(button => {
+    const style = getComputedStyle(button); return { align: style.textAlign, justify: style.justifyContent, shadow: style.boxShadow };
+  }));
+  expect(rows.every(row => row.align === 'left' && row.justify === 'flex-start' && row.shadow === 'none')).toBe(true);
+  await targets.locator('[data-desktop-target=sheet]').click();
+  await expect(targets).not.toHaveAttribute('open', '');
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas => canvas._offerElements.find(element => element.type === 'old_price').id);
+  const hit = root.locator('[data-select="' + id + '"]');
+  let point = await previewElementPoint(hit);
+  await page.mouse.click(point.x, point.y);
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'old');
+  await expect(panel.locator('[data-desktop-property]').first()).toHaveAttribute('data-desktop-property', 'object');
+  await expect(panel.locator('[data-desktop-property=object]')).toHaveAttribute('open', '');
+  const opened = root.locator('.an-desktop-group[open],[data-desktop-property][open]');
+  await expect(opened).toHaveCount(1);
+  await root.locator('[data-desktop-jump=look]').click();
+  await expect(root.locator('[data-desktop-group=style]')).toHaveAttribute('open', '');
+  await expect(opened).toHaveCount(1);
+  point = await previewElementPoint(hit);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-context-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-cm-more]')).toBeHidden();
+  const menuBox = await menu.boundingBox();
+  expect(menuBox.width).toBeLessThanOrEqual(300);
+  expect(await menu.evaluate(node => getComputedStyle(node).fontSize)).toBe('13px');
+  const controls = await menu.locator('input,select,button').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => ({
+    tag: node.tagName, text: node.textContent.trim(), type: node.type,
+    height: node.getBoundingClientRect().height, font: getComputedStyle(node).fontSize
+  })));
+  expect(controls.length).toBeGreaterThan(0);
+  expect.soft(controls.filter(control => control.height > 32 || control.font !== (control.tag === 'BUTTON' ? '12px' : '13px'))).toEqual([]);
+  await menu.locator('[data-cm-props]').click();
+  await expect(menu).toBeHidden();
+  await expect(panel.locator('[data-desktop-property=object]')).toHaveAttribute('open', '');
+  await expect(opened).toHaveCount(1);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['drinks', 'weekly']) test(`TC-F97-05: Schriftliste und Segoe UI bleiben nach Speichern und Laden erhalten (${kind})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 2, true, kind === 'drinks' ? 4 : undefined);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const fonts = ['Arial', 'Segoe UI', 'Calibri', 'Aptos', 'Georgia', 'Verdana', 'Trebuchet MS'];
+  expect(await page.evaluate(() => window.AngeboteModel.fonts)).toEqual(fonts);
+  async function selectText() {
+    const id = await root.locator('#an-stage-canvas').evaluate((canvas, kind) => kind === 'weekly'
+      ? canvas._weeklyElements.find(entry => entry.ovKey === 'name').id
+      : canvas._offerElements.find(entry => entry.type === 'name').id, kind);
+    const selector = kind === 'weekly' ? '[data-preview-select]' : '[data-select]';
+    const hit = root.locator(selector.slice(0, -1) + '="' + id + '"]');
+    const point = await previewElementPoint(hit, selector);
+    await page.mouse.click(point.x, point.y);
+  }
+  await selectText();
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'text');
+  const allFonts = await root.locator('select[data-style=font],select[data-style=old_price_font],select[data-cms-config$=nameFont],select[data-element-prop=font]')
+    .evaluateAll(selects => selects.map(select => Array.from(select.options, option => option.value)));
+  expect(allFonts.length).toBeGreaterThan(0);
+  for (const options of allFonts) expect(options).toEqual(fonts);
+  const font = panel.locator(kind === 'weekly' ? 'select[data-cms-config=plakat_nameFont]' : 'select[data-style=font]');
+  await expect(font).toBeVisible();
+  const canvas = root.locator('#an-stage-canvas'), initial = await canvas.evaluate(node => node.toDataURL());
+  await font.selectOption('Segoe UI');
+  await expect(font).toHaveValue('Segoe UI');
+  await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(initial);
+  await saveDesign(page);
+  await expect.poll(() => state.writes.length).toBe(2);
+  const saved = state.writes.at(-1);
+  expect(kind === 'weekly' ? saved.layout.cms.config.plakat_nameFont : saved.layout.font).toBe('Segoe UI');
+  await page.reload();
+  await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await selectText();
+  await expect(font).toBeVisible();
+  await expect(font).toHaveValue('Segoe UI');
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F97-06: Eigene Desktop-Vorlage speichert, ersetzt und meldet API-Fehler ohne Erfolg', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  const initialPresets = {
+    flyer: [{ name: 'Erhaltener Einzelflyer', ts: 1, data: { flyer_nameFont: 'Georgia', flyer_nameColor: '#345678' } }],
+    plakat: [{ name: 'Erhaltenes Plakat', ts: 2, data: { plakat_nameFont: 'Verdana', plakat_decoBgColor: '#234567' } }]
+  };
+  let presets = structuredClone(initialPresets), failPost = false;
+  const posts = [], reads = [];
+  await page.route('**/api/cms-config', async route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      reads.push(structuredClone(presets));
+      return route.fulfill({ json: { success: true, data: {
+        feature_flags: { kiosk_werbebilder: true }, design_config: {}, design_presets: structuredClone(presets)
+      } } });
+    }
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON(); posts.push(structuredClone(body));
+      if (body.name !== 'design_presets' || !body.wert || !Array.isArray(body.wert.flyer) || !Array.isArray(body.wert.plakat))
+        return route.fulfill({ status: 400, json: { success: false, error: 'Ungültige Vorlagenstruktur' } });
+      if (failPost) return route.fulfill({ status: 503, json: { success: false, error: 'Vorlagen-Dienst nicht erreichbar' } });
+      presets = structuredClone(body.wert);
+      return route.fulfill({ json: { success: true } });
+    }
+    return route.fulfill({ status: 405, json: { success: false, error: 'Unzulässige Methode' } });
+  });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await setTarget(page, 'sheet');
+  await root.locator('[data-desktop-jump=presets]').click();
+  const name = root.locator('[data-desktop-preset-name]'), save = root.locator('[data-desktop-preset-save]');
+  const status = root.locator('[data-desktop-preset-status]'), picker = root.locator('[data-action-preset]');
+  await expect(name).toBeVisible();
+  await name.fill('   '); await save.click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(await name.evaluate(field => field.checkValidity())).toBe(false);
+  expect(posts).toHaveLength(0);
+  expect(presets).toEqual(initialPresets);
+  const expectedConfig = structuredClone(state.writes[0].layout.cms.config);
+  delete expectedConfig.design_provenance;
+  await name.fill('  Meine aktuelle Vorlage  '); await save.click();
+  await expect(status).toHaveText('Vorlage „Meine aktuelle Vorlage“ gespeichert.');
+  await expect(name).toHaveValue('');
+  expect(posts).toHaveLength(1);
+  expect(Object.keys(posts[0]).sort()).toEqual(['name', 'wert']);
+  expect(posts[0].name).toBe('design_presets');
+  expect(posts[0].wert.flyer).toEqual(initialPresets.flyer);
+  expect(posts[0].wert.plakat[0]).toEqual(initialPresets.plakat[0]);
+  expect(posts[0].wert.plakat[1]).toEqual({ name: 'Meine aktuelle Vorlage', ts: expect.any(Number), data: expectedConfig });
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  const readsBeforeReload = reads.length;
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await root.locator('[data-desktop-jump=presets]').click();
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  expect(reads.length).toBeGreaterThan(readsBeforeReload);
+  expect(reads.at(-1)).toEqual(posts[0].wert);
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas => canvas._weeklyElements.find(entry => entry.ovKey === 'name').id);
+  const hit = root.locator('[data-preview-select="' + id + '"]');
+  const point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await root.locator('.an-object-inline:not([hidden]) select[data-cms-config=plakat_nameFont]').selectOption('Segoe UI');
+  await root.locator('[data-desktop-jump=presets]').click();
+  await name.fill('Meine aktuelle Vorlage'); await save.click();
+  const replacement = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Vorlage ersetzen?', exact: true }) });
+  await expect(replacement).toBeVisible();
+  expect(posts).toHaveLength(1);
+  await replacement.getByRole('button', { name: 'Vorlage ersetzen', exact: true }).click();
+  await expect(status).toHaveText('Vorlage „Meine aktuelle Vorlage“ gespeichert.');
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(posts).toHaveLength(2);
+  expect(presets.plakat).toHaveLength(2);
+  expect(presets.plakat.filter(entry => entry.name === 'Meine aktuelle Vorlage')).toHaveLength(1);
+  expect(presets.flyer).toEqual(initialPresets.flyer);
+  expect(presets.plakat[0]).toEqual(initialPresets.plakat[0]);
+  expect(presets.plakat[1].data).toEqual({ ...expectedConfig, plakat_nameFont: 'Segoe UI' });
+  const beforeFailure = structuredClone(presets);
+  failPost = true;
+  await name.fill('Fehlversuch'); await save.click();
+  const error = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Das hat leider nicht geklappt', exact: true }) });
+  await expect(error).toBeVisible();
+  await expect(error).toContainText('Die Angebote konnten nicht geladen oder gespeichert werden.');
+  expect(posts).toHaveLength(3);
+  expect(posts[2].name).toBe('design_presets');
+  expect(posts[2].wert.plakat.at(-1)).toEqual({ name: 'Fehlversuch', ts: expect.any(Number), data: { ...expectedConfig, plakat_nameFont: 'Segoe UI' } });
+  expect(presets).toEqual(beforeFailure);
+  await expect(name).toHaveValue('Fehlversuch');
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  await expect(status).not.toContainText(/gespeichert/i);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['drinks', 'weekly']) {
+  test(`TC-F98-01: ${kind} klappt ganze Artikel ohne Neuaufbau auf und erhält Maus-/Touch-Größen`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    const dlg = page.locator('.an-cms-capture'), rows = dlg.locator('.cms-ang-row');
+    await expect(dlg).toBeVisible();
+    const initialCount = await rows.count();
+    expect(initialCount).toBeGreaterThanOrEqual(2);
+    for (let index = 0; index < initialCount; index++) {
+      const row = rows.nth(index), id = await row.getAttribute('id');
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-controls', id + '-body');
+      await expect(row.locator('.an-capture-row-body')).toHaveAttribute('id', id + '-body');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+      await expect(row.locator('[data-row-title]')).toHaveText('Artikel ' + (index + 1));
+    }
+    const phone = await dlg.evaluate(node => node.classList.contains('an-capture-phone'));
+    if (phone) await expect(dlg.locator('[data-capture-item]')).toHaveCount(initialCount);
+    const first = rows.first();
+    await focusRow(first);
+    await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    await expect(rows.nth(1).locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    const originalNodes = await first.evaluateHandle(node => ({ body: node.querySelector('.an-capture-row-body'), product: node.querySelector('[data-f=produkt]') }));
+    if (kind === 'drinks') await fillDrink(first, 1);
+    else {
+      await showRowDetails(first);
+      await first.locator('[data-f=produkt]').fill('Sonderartikel 1');
+      await first.locator('[data-f=preis]').fill('2,49');
+    }
+    const name = kind === 'drinks' ? 'Getränk 1 aktualisiert' : 'Sonderartikel 1 aktualisiert';
+    await first.locator('[data-f=produkt]').fill(name);
+    await first.locator('[data-f=details]').fill('Beschreibung bleibt beim Aufklappen');
+    await first.locator('[data-f=artikelnummer]').fill('F98-1');
+    await expect(first.locator('[data-row-title]')).toHaveText(name);
+    await first.locator('[data-row-toggle]').click();
+    await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(first.locator('.an-capture-row-body')).toBeHidden();
+    await expect(first.locator('[data-row-title]')).toHaveText(name);
+    if (phone) {
+      await expect(dlg.locator('[data-capture-back]')).toBeHidden();
+      await expect(dlg.locator('[data-capture-item]').first()).toContainText(name);
+    }
+    await focusRow(first);
+    await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    await expect(first.locator('[data-f=produkt]')).toHaveValue(name);
+    await expect(first.locator('[data-f=preis]')).toHaveValue(kind === 'drinks' ? '12,49' : '2,49');
+    await expect(first.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt beim Aufklappen');
+    await expect(first.locator('[data-f=artikelnummer]')).toHaveValue('F98-1');
+    expect(await first.evaluate((node, original) => node.querySelector('.an-capture-row-body') === original.body && node.querySelector('[data-f=produkt]') === original.product, originalNodes)).toBe(true);
+    if (kind === 'drinks') {
+      await expect(first.locator('[data-f=units]')).toHaveValue('20');
+      await expect(first.locator('[data-f=volume_ml]')).toHaveValue('0,5');
+      await expect(first.locator('[data-f=deposit_cents]')).toHaveValue('3,10');
+    }
+    const second = rows.nth(1);
+    await focusRow(second);
+    await expect(second.locator('.an-capture-row-body')).toBeVisible();
+    if (phone) {
+      await expect(first.locator('.an-capture-row-body')).toBeHidden();
+      await dlg.locator('[data-capture-back]').click();
+      await expect(second.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(second.locator('.an-capture-row-body')).toBeHidden();
+      await expect(dlg.locator('[data-capture-item]')).toHaveCount(initialCount);
+    } else {
+      await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    }
+    await dlg.getByRole('button', { name: '+ Artikel', exact: true }).click();
+    await expect(rows).toHaveCount(initialCount + 1);
+    await expect(rows.last().locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(rows.last().locator('.an-capture-row-body')).toBeHidden();
+    await expect(rows.last().locator('[data-row-title]')).toHaveText('Artikel ' + (initialCount + 1));
+    if (!phone) await expect(second.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    await focusRow(first);
+    await expect(first.locator('[data-f=produkt]')).toHaveValue(name);
+    expect(await first.evaluate((node, original) => node.querySelector('.an-capture-row-body') === original.body && node.querySelector('[data-f=produkt]') === original.product, originalNodes)).toBe(true);
+    const geometry = await first.evaluate(node => {
+      const size = el => ({ name: el.dataset.f || el.getAttribute('aria-label') || el.textContent.trim(), height: el.getBoundingClientRect().height, font: getComputedStyle(el).fontSize });
+      return { buttons: [...node.querySelectorAll('.an-capture-row-head button')].filter(el => el.getClientRects().length).map(size),
+        inputs: [...node.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].filter(el => el.getClientRects().length).map(size),
+        labels: [...node.querySelectorAll('.an-field>span')].filter(el => el.getClientRects().length).map(el => getComputedStyle(el).fontSize) };
+    });
+    expect(geometry.buttons.length).toBeGreaterThanOrEqual(4);
+    expect(geometry.inputs.length).toBeGreaterThanOrEqual(2);
+    if (await compactMouse(page)) {
+      expect(geometry.buttons.filter(control => control.height !== 32 || control.font !== '12px')).toEqual([]);
+      expect(geometry.inputs.filter(control => control.height !== 32 || control.font !== '13px')).toEqual([]);
+      expect(geometry.labels.every(font => font === '12px')).toBe(true);
+    } else {
+      expect(geometry.buttons.filter(control => control.height < 44)).toEqual([]);
+      expect(geometry.inputs.filter(control => control.height < 44)).toEqual([]);
+    }
+    expect(state.writes).toHaveLength(0);
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F98-02: ${kind} bearbeitet gespeicherte Artikel zugeklappt und erhält Reihenfolge und Details`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.route('**/api/werbebilder?sharepoint=1', async route => {
+      const body = route.request().postDataJSON();
+      if (!Array.isArray(body.articles) || body.articles.some(item => !['F98-1', 'F98-2'].includes(item.artikelnummer))) {
+        return route.fulfill({ status: 400, json: { error: 'Unbekannter Artikel in der isolierten Bildsuche' } });
+      }
+      state.imageLookups.push(...body.articles);
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(BASE + '/angebote.html');
+    let dlg = await create(page, kind), rows = dlg.locator('.cms-ang-row');
+    for (let index = 0; index < 2; index++) {
+      const row = rows.nth(index);
+      await focusRow(row);
+      if (kind === 'drinks') await fillDrink(row, index + 1);
+      else {
+        await showRowDetails(row);
+        await row.locator('[data-f=produkt]').fill('Sonderartikel ' + (index + 1));
+        await row.locator('[data-f=preis]').fill(index ? '2,99' : '1,49');
+      }
+      await row.locator('[data-f=details]').fill('Erhaltene Beschreibung ' + (index + 1));
+      await row.locator('[data-f=artikelnummer]').fill('F98-' + (index + 1));
+    }
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(1);
+    const original = structuredClone(state.writes[0].items);
+    expect(original).toHaveLength(2);
+    expect(original.map(item => [item.description, item.barcode])).toEqual([['Erhaltene Beschreibung 1', 'F98-1'], ['Erhaltene Beschreibung 2', 'F98-2']]);
+    await page.reload(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); rows = dlg.locator('.cms-ang-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('[data-row-title]')).toHaveText(original.map(item => item.name));
+    for (const row of await rows.all()) {
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+      await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    }
+    const first = rows.first(), phone = await dlg.evaluate(node => node.classList.contains('an-capture-phone'));
+    if (phone) await focusRow(first);
+    await first.locator('[data-row-down]').click();
+    if (phone) await dlg.locator('[data-capture-back]').click();
+    await expect(rows.locator('[data-row-title]')).toHaveText([original[1].name, original[0].name]);
+    for (const row of await rows.all()) await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    const moved = rows.first();
+    await focusRow(moved); await showRowDetails(moved);
+    await expect(moved.locator('[data-f=produkt]')).toHaveValue(original[1].name);
+    await expect(moved.locator('[data-f=details]')).toHaveValue('Erhaltene Beschreibung 2');
+    await expect(moved.locator('[data-f=artikelnummer]')).toHaveValue('F98-2');
+    await moved.locator('[data-row-details-toggle]').click();
+    await expect(moved.locator('.an-capture-row-details')).toBeHidden();
+    await moved.locator('[data-row-toggle]').click();
+    await expect(moved.locator('.an-capture-row-body')).toBeHidden();
+    await focusRow(moved); await showRowDetails(moved);
+    await expect(moved.locator('[data-f=details]')).toHaveValue('Erhaltene Beschreibung 2');
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1].items).toEqual([original[1], original[0]]);
+    const reorderedLayout = structuredClone(state.writes[1].layout);
+    await page.reload(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); rows = dlg.locator('.cms-ang-row');
+    await expect(rows.locator('[data-row-title]')).toHaveText([original[1].name, original[0].name]);
+    for (const row of await rows.all()) {
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+    }
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(3);
+    expect(state.writes[2].items).toEqual([original[1], original[0]]);
+    // Template-Seiten erhalten beim Speichern neue Element-IDs; Artikel- und Ziel-IDs bleiben unverändert.
+    const comparableLayout = layout => {
+      const result = structuredClone(layout);
+      if (result.mode === 'template') {
+        const ids = result.pages.flatMap(entry => entry.elements.map(element => element.id));
+        expect(ids.every(id => typeof id === 'string' && id.length > 0)).toBe(true);
+        expect(new Set(ids).size).toBe(ids.length);
+        result.pages.forEach((entry, pageIndex) => entry.elements.forEach((element, elementIndex) => {
+          element.id = 'template-' + pageIndex + '-' + elementIndex;
+        }));
+      }
+      return result;
+    };
+    expect(comparableLayout(state.writes[2].layout)).toEqual(comparableLayout(reorderedLayout));
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F98-03: ${kind} zeigt zentrierte Artikelbilder und ein ungekapptes linksbündiges Bildmenü`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    const dlg = page.locator('.an-cms-capture'), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg).toBeVisible(); await focusRow(row); await showRowDetails(row);
+    await row.locator('[data-f=artikelnummer]').fill('ART1');
+    const trigger = row.getByRole('button', { name: 'Produktbild bearbeiten', exact: true }), image = row.locator('.cms-bild-preview');
+    await trigger.click();
+    await row.getByRole('button', { name: /Bild im Bestand suchen/ }).click();
+    await expect(image).toBeVisible();
+    await expect(trigger).toHaveClass(/an-has-image/);
+    const compact = await compactMouse(page);
+    const thumbnail = await trigger.evaluate(node => {
+      const rect = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      return { trigger: rect(node), image: rect(node.querySelector('img')) };
+    });
+    expect(thumbnail.trigger).toMatchObject(compact ? { w: 80, h: 96 } : { w: 112, h: 128 });
+    expect(thumbnail.image).toMatchObject(compact ? { w: 68, h: 60 } : { w: 96, h: 88 });
+    expect(Math.abs(thumbnail.trigger.x + thumbnail.trigger.w / 2 - thumbnail.image.x - thumbnail.image.w / 2)).toBeLessThanOrEqual(1);
+    expect(thumbnail.image.y).toBeGreaterThanOrEqual(thumbnail.trigger.y);
+    expect(thumbnail.image.y + thumbnail.image.h).toBeLessThanOrEqual(thumbnail.trigger.y + thumbnail.trigger.h);
+    await trigger.click();
+    const menu = row.locator('.an-capture-image-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-offer-action]:visible')).toHaveCount(4);
+    await expect(menu.locator('[data-offer-action] strong')).toHaveText(['Bild im Bestand suchen', 'Bilddatei auswählen', 'Aus Zwischenablage einfügen', 'Bildzuordnung entfernen']);
+    const controls = await menu.locator('[data-offer-action]').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node), box = node.getBoundingClientRect();
+      const strong = node.querySelector('strong'), small = node.querySelector('small'), title = strong.getBoundingClientRect(), hint = small.getBoundingClientRect();
+      const fits = rect => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom;
+      return { name: strong.textContent, align: style.textAlign, items: style.alignItems, direction: style.flexDirection,
+        radius: style.borderRadius, border: style.borderTopWidth, shadow: style.boxShadow, height: box.height,
+        titleFont: getComputedStyle(strong).fontSize, hintFont: getComputedStyle(small).fontSize,
+        fits: fits(title) && fits(hint) && hint.top >= title.bottom,
+        clipped: node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1 };
+    }));
+    for (const control of controls) {
+      expect(control, control.name).toMatchObject({ align: 'left', items: 'flex-start', direction: 'column', radius: '0px', border: '0px', shadow: 'none',
+        titleFont: compact ? '12px' : '13px', hintFont: '11px', fits: true, clipped: false });
+      expect(control.height, control.name).toBeGreaterThanOrEqual(44);
+    }
+    await menu.locator('[data-image-close]').click();
+    await expect(menu).toBeHidden();
+    await expect(image).toBeVisible();
+    expect(state.imageLookups.map(item => item.artikelnummer)).toEqual(['ART1', 'ART1']);
+    expect(state.images).toBe(0);
+    expect(state.writes).toHaveLength(0);
+    expect(state.errors).toEqual([]);
+  });
+}
+
+test('TC-F98-04: Sonderangebote fügt über das Bild-Kontextmenü eine auswählbare gespeicherte Ghost-Kopie hinzu', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true, undefined, false, photo);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  const original = await canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img'));
+  expect(original).toBeTruthy();
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'copy'))).toHaveLength(0);
+  const hit = root.locator('[data-preview-select="' + original.id + '"]');
+  let point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'image');
+  const rotation = panel.locator('[data-x-rot]');
+  await expect(rotation).toBeVisible();
+  expect(await rotation.evaluate(node => !!node.closest('#an-root') && !node.closest('.an-weekly-tools'))).toBe(true);
+  const initialRotation = Number(await rotation.inputValue());
+  for (let index = 0; index < 15; index++) await rotation.press('ArrowRight');
+  const rotated = Number(await rotation.inputValue());
+  expect(rotated).toBe(initialRotation + 15);
+  expect([-1, 1]).toContain(original.rotationSign);
+  const renderedRotation = original.rotation + (rotated - initialRotation) * original.rotationSign;
+  expect(renderedRotation).not.toBe(original.rotation);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  await expect(menu).toBeHidden();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), original.itemId);
+  await expect.poll(copies, { message: 'Ghost hinzufügen muss eine tatsächliche weekly Canvas-Kopie erzeugen' }).toHaveLength(1);
+  const copy = (await copies())[0];
+  expect(copy).toMatchObject({ itemId: original.itemId, group: original.group, ovKey: 'copy', copyIdx: 0 });
+  expect(copy.id).not.toBe(original.id);
+  expect(copy.w).toBeGreaterThan(0); expect(copy.h).toBeGreaterThan(0);
+  const copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await expect(hit).not.toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(copy.id);
+  await expect(historyButton(page, 'undo')).toBeEnabled();
+  await historyButton(page, 'undo').click();
+  await expect.poll(copies).toHaveLength(0);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  await expect(historyButton(page, 'redo')).toBeEnabled();
+  await historyButton(page, 'redo').click();
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  const savedOverrides = Object.values(state.writes[1].layout.cms[original.group]);
+  const savedCopies = savedOverrides.flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35, scale: 100 });
+  expect(savedOverrides.find(override => override.copies.length === 1).imgRot).toBe(rotated);
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await expect.poll(copies).toHaveLength(1);
+  const reloaded = (await copies())[0];
+  expect(reloaded).toMatchObject({ ovKey: 'copy', copyIdx: 0, itemId: original.itemId });
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  const reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(reloaded.id);
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+for (const template of ['classic-red', 'modern-magazine']) test(`TC-F98-05: Ghost-Eckgriff ändert freie Proportionen, hält feste Proportionen und erhält beide Dimensionen beim Laden (${template})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true, undefined, false, photo);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await showTab(page, 'Vorlage');
+  const look = root.locator('[data-desktop-section=look]');
+  const families = look.locator('.an-style-families:has([data-cms-kind=plakat])').first();
+  const family = families.locator('[data-cms-family="' + (template === 'classic-red' ? 'classic' : 'magazine') + '"][data-cms-kind=plakat]');
+  await expect(family).toHaveCount(1);
+  await expect(family.locator('..')).toBeVisible();
+  if (!(await family.isChecked())) await family.locator('..').click();
+  await expect(family).toBeChecked();
+  await expect.poll(() => canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img').rotationSign)).toBe(template === 'classic-red' ? -1 : 1);
+  const diagnoseMovedFamilies = async phase => console.log('DESKTOP-MOVED ' + template + ' ' + phase + ' ' + JSON.stringify(await look.locator('.an-style-families').evaluateAll(nodes => nodes.map((node, index) => ({ index, kinds: [...new Set([...node.querySelectorAll('[data-cms-kind]')].map(input => input.dataset.cmsKind))], homePresent: !!node._desktopHome, homeConnected: node._desktopHome?.isConnected, nodeConnected: node.isConnected, visible: node.getClientRects().length > 0, homeParent: node._desktopHome?.parentElement?.className, tracked: (node.closest('#an-root').querySelector('.an-cms-workspace')._desktopMoved || []).includes(node) })))));
+  await diagnoseMovedFamilies('after-template');
+  const original = await canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img'));
+  expect(original).toBeTruthy();
+  expect(original.rotationSign).toBe(template === 'classic-red' ? -1 : 1);
+  const originalHit = root.locator('[data-preview-select="' + original.id + '"]');
+  let point = await previewElementPoint(originalHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  point = await previewElementPoint(originalHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), original.itemId);
+  await expect.poll(copies).toHaveLength(1);
+  const copy = (await copies())[0], copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await diagnoseMovedFamilies('after-ghost-selection');
+  const metric = async () => { const entry = (await copies())[0]; return { w: entry.w, h: entry.h }; };
+  const initial = await metric(), lock = root.locator('#an-aspect-lock');
+  await expect(lock).toBeVisible();
+  if (await lock.getAttribute('aria-pressed') === 'true') await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  const corner = root.locator('[data-preview-resize="' + copy.id + '"]');
+  await slowDrag(page, corner, 28, 4);
+  await expect.poll(async () => { const value = await metric(); return Math.abs(value.w / value.h - initial.w / initial.h); },
+    { message: 'Ein freier Ghost-Eckgriff muss Breite und Höhe unabhängig ändern' }).toBeGreaterThan(.02);
+  const free = await metric();
+  expect(free.w).toBeGreaterThan(initial.w + 1);
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await slowDrag(page, corner, 14, 2);
+  await expect.poll(async () => (await metric()).w).toBeGreaterThan(free.w + 1);
+  const fixed = await metric();
+  expect(fixed.w / fixed.h).toBeCloseTo(free.w / free.h, 4);
+  expect(fixed.h).toBeGreaterThan(free.h + 1);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].layout.cms.config.plakatTemplate).toBe(template);
+  const savedCopies = Object.values(state.writes[1].layout.cms[original.group]).flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35 });
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(metric).toEqual(fixed);
+  const reloaded = (await copies())[0], reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+for (const template of ['classic-red', 'modern-magazine']) test(`TC-F98-06: Oberes + Bild erzeugt ohne Originalbild ein eigenes Bild mit auswählbarer gespeicherter Ghost-Kopie (${template})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, false);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await showTab(page, 'Vorlage');
+  const families = root.locator('[data-desktop-section=look] .an-style-families:has([data-cms-kind=plakat])').first();
+  const family = families.locator('[data-cms-family="' + (template === 'classic-red' ? 'classic' : 'magazine') + '"][data-cms-kind=plakat]');
+  await expect(family).toHaveCount(1);
+  await expect(family.locator('..')).toBeVisible();
+  if (!(await family.isChecked())) await family.locator('..').click();
+  await expect(family).toBeChecked();
+  await expect(root.locator('[data-desktop-section=look] [data-cms-config=plakatTemplate]').first()).toHaveValue(template);
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'img'))).toHaveLength(0);
+  const add = root.locator('.an-desktop-add [data-add-element=image]');
+  await expect(add).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await add.click();
+  await (await chooser).setFiles({ name: 'eigenes-motiv.png', mimeType: 'image/png', buffer: Buffer.from(photo.split(',')[1], 'base64') });
+  const customImages = () => canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'customImg'));
+  await expect.poll(customImages).toHaveLength(1);
+  const custom = (await customImages())[0];
+  expect(custom.w).toBeGreaterThan(0); expect(custom.h).toBeGreaterThan(0);
+  const customHit = root.locator('[data-preview-select="' + custom.id + '"]');
+  let point = await previewElementPoint(customHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(customHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'image');
+  point = await previewElementPoint(customHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), custom.itemId);
+  await expect.poll(copies, { message: 'Ghost aus eigenem Bild ohne Original muss tatsächlich im Canvas erscheinen' }).toHaveLength(1);
+  const copy = (await copies())[0];
+  expect(copy).toMatchObject({ itemId: custom.itemId, group: custom.group, ovKey: 'copy', copyIdx: 0 });
+  expect(copy.id).not.toBe(custom.id);
+  expect(copy.w / copy.h).toBeCloseTo(custom.w / custom.h, 3);
+  const copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await expect(customHit).not.toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(copy.id);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].layout.cms.config.plakatTemplate).toBe(template);
+  const savedOverrides = Object.values(state.writes[1].layout.cms[custom.group]), savedCopies = savedOverrides.flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35 });
+  const source = savedCopies[0].source;
+  expect(source.image).toMatch(/^data:image\/png;base64,/);
+  expect(source.w).toBeGreaterThan(0); expect(source.h).toBeGreaterThan(0);
+  expect([source.x, source.y, source.w, source.h, source.rotation].every(Number.isFinite)).toBe(true);
+  expect(savedOverrides.find(override => override.copies.length === 1).customImg).toMatch(/^data:image\/(png|jpeg);base64,/);
+  expect(state.writes[1].items.every(item => !item.image_id)).toBe(true);
+  expect(state.images).toBe(0);
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await expect.poll(customImages).toHaveLength(1);
+  await expect.poll(copies).toHaveLength(1);
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'img'))).toHaveLength(0);
+  const reloaded = (await copies())[0], reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  expect(reloaded).toMatchObject({ ovKey: 'copy', copyIdx: 0, itemId: custom.itemId });
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(reloaded.id);
+  expect(state.writes).toHaveLength(2);
+  expect(state.images).toBe(0);
+  expect(state.errors).toEqual([]);
 });
 
 test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: '@layout' }, async ({ page }) => {
@@ -4194,7 +4935,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(page.locator('.an-cms-workspace')).toBeVisible();
     expect(state.writes.at(-1)).toMatchObject({ title: 'Kompakte Artikelaktion',
       items: [expect.objectContaining({ description: 'Beschreibung bleibt erhalten', barcode: 'ART1' })] });
-    await page.locator('#an-overview').click(); await allWeeks(page);
+    await page.reload(); await allWeeks(page);
     await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     dlg = page.locator('.an-cms-capture'); row = dlg.locator('.cms-ang-row').first();
     await expect(dlg.locator('.an-capture-meta')).toBeHidden();
@@ -4216,7 +4957,8 @@ for (const kind of ['drinks', 'weekly']) {
       });
       if (layout.width >= 340 && layout.width <= 520) expect(layout.rows).toBe(2);
       if (layout.width > 520) expect(layout.rows).toBe(1);
-      layout.heights.forEach(height => expect(height).toBeGreaterThanOrEqual(44));
+      const minimum = (await compactMouse(page)) ? 32 : 44;
+      layout.heights.forEach(height => expect(height).toBeGreaterThanOrEqual(minimum));
       layout.numbers.forEach((field, index) => {
         expect(field.width).toBeLessThanOrEqual([72, 88, 104][index]); expect(field.fits).toBe(true);
       });
@@ -4249,12 +4991,13 @@ for (const kind of ['drinks', 'weekly']) {
         imageColumn: rect(first.querySelector('.cms-ang-row-img')), content: rect(first.querySelector('.cms-ang-fields')) };
     });
     expect(geometry.overflow).toBe(false);
-    expect(geometry.number.w).toBeGreaterThanOrEqual(32); expect(geometry.number.h).toBe(32);
-    expect(geometry.numberFont).toBe('16px'); expect(geometry.contrast).toBeGreaterThanOrEqual(4.5);
-    expect(geometry.image).toMatchObject({ w: 112, h: 128 });
+    const compact = await compactMouse(page), minimum = compact ? 32 : 44;
+    expect(geometry.number.w).toBeGreaterThanOrEqual(compact ? 24 : 32); expect(geometry.number.h).toBe(compact ? 24 : 32);
+    expect(geometry.numberFont).toBe(compact ? '12px' : '16px'); expect(geometry.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(geometry.image).toMatchObject(compact ? { w: 80, h: 96 } : { w: 112, h: 128 });
     expect(new Set(geometry.fonts.map(f => JSON.stringify(f))).size).toBe(1);
-    expect(geometry.fonts[0][1]).toBe(await dlg.evaluate(el => el.classList.contains('an-capture-phone') ? '16px' : '15px'));
-    expect(geometry.tabs.every(t => t.h === 44)).toBe(true);
+    expect(geometry.fonts[0][1]).toBe(compact ? '13px' : await dlg.evaluate(el => el.classList.contains('an-capture-phone') ? '16px' : '15px'));
+    expect(geometry.tabs.every(t => t.h === minimum)).toBe(true);
     expect(new Set(geometry.tabs.map(t => Math.round(t.y))).size).toBe(1);
     expect(new Set(geometry.tabs.map(t => JSON.stringify(t.font))).size).toBe(1);
     for (const field of geometry.fields) {
@@ -4263,8 +5006,8 @@ for (const kind of ['drinks', 'weekly']) {
       expect(field.x + field.w).toBeLessThanOrEqual(geometry.frame.x + geometry.frame.w + 1);
     }
     if (geometry.content.x > geometry.imageColumn.x + 10) {
-      expect(geometry.content.x - geometry.imageColumn.x - geometry.imageColumn.w).toBeGreaterThanOrEqual(16);
-    } else expect(geometry.content.y - geometry.imageColumn.y - geometry.imageColumn.h).toBeGreaterThanOrEqual(16);
+      expect(geometry.content.x - geometry.imageColumn.x - geometry.imageColumn.w).toBeGreaterThanOrEqual(compact ? 12 : 16);
+    } else expect(geometry.content.y - geometry.imageColumn.y - geometry.imageColumn.h).toBeGreaterThanOrEqual(compact ? 12 : 16);
     await dlg.screenshot({ path: test.info().outputPath('dialog-' + kind + '.png') });
     if (page.viewportSize().width < 600) {
       await page.setViewportSize({ width: 320, height: 568 });
@@ -4303,7 +5046,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(rows.first().locator('[data-f=produkt]')).toHaveValue(originalName);
     await expect(rows.first().locator('[data-row-up]')).toBeDisabled();
     await expect(rows.last().locator('[data-row-down]')).toBeDisabled();
-    await expect(rows.first().locator('[data-row-title]')).toHaveText('Artikel 1');
+    await expect(rows.first().locator('[data-row-title]')).toHaveText(originalName);
     await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
     await expect(page.locator('.an-cms-workspace')).toBeVisible();
     expect(state.writes.at(-1).items[0].name).toBe(originalName);

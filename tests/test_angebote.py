@@ -107,6 +107,30 @@ class AngeboteTests(unittest.TestCase):
         duplicate = self.service.duplicate(head["id"])
         self.assertEqual(duplicate["draft"]["layout"]["cms"], head["draft"]["layout"]["cms"])
 
+    def test_TC_F98_06_independent_image_copies_survive_publication(self):
+        data = draft("weekly")
+        key = data["items"][0]["name"].lower().replace(" ", "_")
+        source = {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7l8AAAAASUVORK5CYII=",
+                  "x": 60, "y": 70, "w": 100, "h": 150, "rotation": 15}
+        snapshot = {"config": {"plakatTemplate": "classic-red", "flyerTemplate": "modern-magazine"},
+                    "plakat_article_overrides": {key: {"copies": [{"type": "ghost", "alpha": .35,
+                        "width": 120, "height": 85, "source": source}]}}, "flyer_article_overrides": {}}
+        data["layout"]["cms"] = {**copy.deepcopy(snapshot), "targets": {"card": copy.deepcopy(snapshot)}}
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        self.assertEqual(self.service.public()[0]["data"]["layout"]["cms"], data["layout"]["cms"])
+        for target in ("sheet", "card"):
+            for invalid in ({**source, "image": "https://example.invalid/image.png"},
+                            {**source, "image": "data:image/svg+xml;base64,AAAA"},
+                            {**source, "image": None}, {**source, "x": True}, {**source, "w": 0}):
+                with self.subTest(target=target, fields=list(invalid)):
+                    changed = copy.deepcopy(data)
+                    cms = changed["layout"]["cms"]
+                    if target == "card":
+                        cms = cms["targets"]["card"]
+                    cms["plakat_article_overrides"][key]["copies"][0]["source"] = invalid
+                    self.error(400, normalize, changed)
+
     def test_TC_F14_03_invalid_weekly_design_rejected(self):
         for config in ({"plakatTemplate": "land", "flyerTemplate": "classic-red"},
                        {"plakatTemplate": "classic-red", "flyerTemplate": "classic-red", "secret": "no"}):

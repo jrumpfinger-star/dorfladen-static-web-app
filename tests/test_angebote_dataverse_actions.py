@@ -133,6 +133,26 @@ def parse_batch_request(raw, content_type):
 
 
 class DataverseActionsTests(unittest.TestCase):
+    def test_TC_F98_06_copied_images_validate_in_all_targets(self):
+        source = {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7l8AAAAASUVORK5CYII=",
+                  "x": 60, "y": 70, "w": 100, "h": 150, "rotation": 15}
+        for target in ("sheet", "card", "single"):
+            snapshot = {"plakat_article_overrides": {"article": {"copies": [
+                {"type": "ghost", "alpha": .35, "width": 120, "height": 85, "source": source}]}}}
+            layout = {"cms": snapshot if target == "sheet" else {"targets": {target: snapshot}}}
+            self.assertEqual(angebote._validate_layout(layout), layout)
+            for invalid in ({**source, "image": "https://example.invalid/image.png"},
+                            {**source, "image": "data:image/svg+xml;base64,AAAA"},
+                            {**source, "image": "data:image/png;base64," + "A" * 700001},
+                            {**source, "image": None}, {**source, "x": True},
+                            {**source, "w": 0}, {**source, "h": "150"},
+                            {key: value for key, value in source.items() if key != "rotation"}):
+                with self.subTest(target=target, fields=list(invalid)):
+                    snapshot["plakat_article_overrides"]["article"]["copies"][0]["source"] = invalid
+                    with self.assertRaises(angebote.ActionRequestError) as cm:
+                        angebote._validate_layout(layout)
+                    self.assertEqual(cm.exception.status, 400)
+
     def setUp(self):
         self.headers = {"Authorization": "Bearer test"}
         self.base_url = "https://dv.example"

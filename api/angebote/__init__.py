@@ -145,16 +145,36 @@ def _validate_layout(layout):
     if cms is not None:
         if not isinstance(cms, dict):
             raise ActionRequestError(400, "layout.cms must be an object")
-        for group in ("plakat_article_overrides", "flyer_article_overrides"):
-            overrides = cms.get(group, {})
-            if not isinstance(overrides, dict):
-                raise ActionRequestError(400, f"layout.cms.{group} must be an object")
-            for override in overrides.values():
-                image = override.get("customImg") if isinstance(override, dict) else None
-                if image is not None and (
-                        not isinstance(image, str) or len(image) > 700000
-                        or not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+", image)):
-                    raise ActionRequestError(400, "layout custom image must be an inline png, jpeg or webp image")
+        targets = cms.get("targets", {})
+        if not isinstance(targets, dict) or any(not isinstance(target, dict) for target in targets.values()):
+            raise ActionRequestError(400, "layout.cms.targets must map targets to objects")
+        for snapshot in [cms, *targets.values()]:
+            for group in ("plakat_article_overrides", "flyer_article_overrides"):
+                overrides = snapshot.get(group, {})
+                if not isinstance(overrides, dict):
+                    raise ActionRequestError(400, f"layout.cms.{group} must be an object")
+                for override in overrides.values():
+                    if not isinstance(override, dict):
+                        raise ActionRequestError(400, "layout article override must be an object")
+                    images = [override.get("customImg")]
+                    copies = override.get("copies", [])
+                    if not isinstance(copies, list) or any(not isinstance(copy, dict) for copy in copies):
+                        raise ActionRequestError(400, "layout image copies must be an array of objects")
+                    for copy in copies:
+                        if "source" not in copy:
+                            continue
+                        source = copy["source"]
+                        if (not isinstance(source, dict)
+                                or any(isinstance(source.get(key), bool) or not isinstance(source.get(key), (int, float))
+                                       for key in ("x", "y", "w", "h", "rotation"))
+                                or source["w"] <= 0 or source["h"] <= 0 or not isinstance(source.get("image"), str)):
+                            raise ActionRequestError(400, "layout copied image source must include image and geometry")
+                        images.append(source["image"])
+                    for image in images:
+                        if image is not None and (
+                                not isinstance(image, str) or len(image) > 700000
+                                or not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+", image)):
+                            raise ActionRequestError(400, "layout custom image must be an inline png, jpeg or webp image")
     image_refs = layout.get("image_refs")
     if image_refs is not None:
         if not isinstance(image_refs, dict) or len(image_refs) > 99:

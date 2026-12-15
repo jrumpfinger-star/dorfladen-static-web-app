@@ -195,10 +195,17 @@ window.CMSAngebote = (function () {
       area.innerHTML = '<option value="articles">Artikel / Bilder</option><option value="design">Gestaltung</option><option value="output">Ausgabe</option>';
       top.appendChild(area);
       var areaNav = window.CMSAngeboteForm.areaNavigation(area);
+      var availabilityNote = document.createElement('small'); availabilityNote.className = 'an-capture-area-note';
+      availabilityNote.id = 'an-capture-area-note'; availabilityNote.textContent = 'Gestaltung und Ausgabe: zuerst die Aktion speichern.';
+      top.after(availabilityNote);
       function syncAreaAvailability() {
         var locked = isNew;
+        availabilityNote.hidden = !locked;
         areaNav.querySelectorAll('[data-action-area]').forEach(function (button) {
           button.disabled = locked && button.dataset.actionArea !== 'articles';
+          button.title = button.disabled ? 'Zuerst die Aktion speichern, um Gestaltung und Ausgabe zu öffnen.' : button.dataset.actionArea === 'articles' ? 'Artikel und Bilder' : button.textContent;
+          if (button.disabled) button.setAttribute('aria-describedby', availabilityNote.id);
+          else button.removeAttribute('aria-describedby');
         });
         Array.from(area.options).forEach(function (option) {
           option.disabled = locked && option.value !== 'articles';
@@ -210,7 +217,7 @@ window.CMSAngebote = (function () {
       areaNav.querySelectorAll('button').forEach(function (button) {
         button.setAttribute('aria-label', button.textContent);
         var value = button.dataset.actionArea, label = value === 'articles' ? 'Artikel' : area.querySelector('[value=' + value + ']').textContent;
-        button.title = value === 'articles' ? 'Artikel und Bilder' : label;
+        button.title = button.disabled ? 'Zuerst die Aktion speichern, um Gestaltung und Ausgabe zu öffnen.' : value === 'articles' ? 'Artikel und Bilder' : label;
         button.innerHTML = window.CMSAngeboteForm.icon({ articles: 'list', design: 'palette', output: 'printer' }[value])
           + '<span class="an-step-label">' + label + '</span>';
       });
@@ -306,7 +313,7 @@ window.CMSAngebote = (function () {
       function renumber() {
         Array.from(host.children).forEach(function (row, index) {
           row.querySelector('.cms-ang-row-num').textContent = index + 1;
-          row.querySelector('[data-row-title]').textContent = 'Artikel ' + (index + 1);
+          row.querySelector('[data-row-title]').textContent = input(row, 'produkt').value.trim() || 'Artikel ' + (index + 1);
           row.querySelector('[data-row-up]').disabled = index === 0;
           row.querySelector('[data-row-down]').disabled = index === host.children.length - 1;
         });
@@ -331,7 +338,10 @@ window.CMSAngebote = (function () {
         metaBar.querySelector('[data-meta-bar-period]').textContent = metaFrom && metaTo ? M.date(metaFrom) + ' – ' + M.date(metaTo) : 'Zeitraum wählen';
         metaBar.querySelector('button').setAttribute('aria-expanded', metaToggle.getAttribute('aria-expanded'));
         mobileList.hidden = !narrow || !!selectedRow; stepper.hidden = !narrow || !selectedRow;
-        rows.forEach(function (row) { row.hidden = narrow && row !== selectedRow; });
+        rows.forEach(function (row, index) {
+          row.hidden = narrow && row !== selectedRow;
+          row.querySelector('[data-row-title]').textContent = input(row, 'produkt').value.trim() || 'Artikel ' + (index + 1);
+        });
         if (selectedRow) {
           var index = rows.indexOf(selectedRow);
           stepper.querySelector('[data-capture-count]').textContent = (index + 1) + ' / ' + rows.length;
@@ -349,8 +359,15 @@ window.CMSAngebote = (function () {
           button.onclick = function () { selectRow(row); }; mobileList.appendChild(button);
         });
       }
+      function setRowOpen(row, open) {
+        if (!open) row.querySelectorAll('[popover]').forEach(hideLayer);
+        row.querySelector('.an-capture-row-body').hidden = !open;
+        row.querySelector('[data-row-toggle]').setAttribute('aria-expanded', String(open));
+      }
       function selectRow(row) {
         layerAnchors.forEach(function (anchor, layer) { hideLayer(layer); });
+        if (selectedRow && selectedRow !== row) setRowOpen(selectedRow, false);
+        if (row) setRowOpen(row, true);
         selectedRow = row; metaToggle.setAttribute('aria-expanded', 'false'); renderMobile();
         dlg.querySelector('.an-capture-body').scrollTop = 0;
         if (row) input(row, 'produkt').focus({ preventScroll: true });
@@ -479,9 +496,17 @@ window.CMSAngebote = (function () {
             + '<output class="an-muted" data-base-price></output>');
         }
         var head = document.createElement('header'); head.className = 'an-capture-row-head';
-        var heading = document.createElement('div'); heading.className = 'an-capture-row-heading';
+        var heading = document.createElement('button'); heading.type = 'button'; heading.className = 'an-capture-row-heading';
+        heading.dataset.rowToggle = ''; heading.setAttribute('aria-expanded', 'false');
+        heading.setAttribute('aria-controls', row.id + '-body');
         var rowTitle = document.createElement('strong'); rowTitle.dataset.rowTitle = '';
+        heading.innerHTML = window.CMSAngeboteForm.icon('chevron-down');
         heading.append(row.querySelector('.cms-ang-row-num'), rowTitle);
+        heading.onclick = function () {
+          var open = heading.getAttribute('aria-expanded') !== 'true';
+          if (phone.matches && !open) selectRow(null);
+          else setRowOpen(row, open);
+        };
         var order = document.createElement('div'); order.className = 'an-capture-row-order';
         var orderLabel = document.createElement('span'); orderLabel.textContent = 'Reihenfolge';
         var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'cms-ang-drag';
@@ -498,6 +523,11 @@ window.CMSAngebote = (function () {
           if (row.nextElementSibling) { host.insertBefore(row.nextElementSibling, row); changedRows = true; mark(); renumber(); }
         };
         var body = document.createElement('div'); body.className = 'an-capture-row-body';
+        body.id = row.id + '-body'; body.hidden = true;
+        body.addEventListener('invalid', function (event) {
+          setRowOpen(row, true);
+          if (optional.contains(event.target)) { optional.hidden = false; detailsToggle.setAttribute('aria-expanded', 'true'); }
+        }, true);
         var content = document.createElement('div'); content.className = 'an-capture-row-content';
         var optional = document.createElement('div'); optional.className = 'an-capture-row-details'; optional.hidden = true;
         optional.id = row.id + '-details'; optional.append(details, barcode);
@@ -586,7 +616,7 @@ window.CMSAngebote = (function () {
           if (it.name) return true;
           var hasValue = Array.from(row.querySelectorAll('input:not([type=hidden]),select')).some(function (field) { return field.value.trim() !== ''; });
           if (hasValue || pending.has(row) || it.image_id || it.article_number) {
-            if (phone.matches) selectRow(row);
+            if (phone.matches) selectRow(row); else setRowOpen(row, true);
             throw M.problem('Bitte für jede ausgefüllte Zeile einen Produktnamen eingeben oder die Zeile entfernen.');
           }
           return false;
@@ -599,7 +629,7 @@ window.CMSAngebote = (function () {
         for (var row of host.children) {
           var oldPrice = input(row, 'statt_preis');
           if (oldPrice.value.trim() && M.cents(oldPrice.value) == null) {
-            if (phone.matches) selectRow(row);
+            if (phone.matches) selectRow(row); else setRowOpen(row, true);
             throw M.problem('Bitte einen gültigen Stattpreis eingeben oder das Feld leer lassen.');
           }
         }
@@ -637,6 +667,11 @@ window.CMSAngebote = (function () {
       }
       async function persist() {
         if (!(await prepareDraft())) return null;
+        var issue = M.dataIssues(draft)[0];
+        if (issue && issue.item_id) {
+          var invalidRow = Array.from(host.children).find(function (row) { return states.get(row).id === issue.item_id; });
+          if (invalidRow) { if (phone.matches) selectRow(invalidRow); else setRowOpen(invalidRow, true); }
+        }
         M.validate(draft);
         for (var entry of pending) {
           var it = states.get(entry[0]); if (!draft.items.includes(it)) continue;
@@ -862,7 +897,7 @@ window.CMSAngebote = (function () {
             close(); await capture(fresh);
           })().catch(M.error); return;
         }
-        if (b.hasAttribute('data-add')) { var added = add(); changedRows = true; mark(); if (phone.matches) selectRow(added); return; }
+        if (b.hasAttribute('data-add')) { add(); changedRows = true; mark(); if (phone.matches) selectRow(null); return; }
         var row = b.closest('.cms-ang-row'), cmd = b.dataset.offerAction;
         if (cmd === 'removeAngRow') {
           row.querySelectorAll('[popover]').forEach(hideLayer);

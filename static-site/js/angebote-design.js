@@ -53,7 +53,7 @@ window.AngeboteDesign = (function () {
   var definitions = [
     ['template', 'Vorlage als Startpunkt', M.templateOptions],
     ['density', 'Artikel je Vorlagenseite', [['4', '4 · großzügig'], ['6', '6 · kompakt']]],
-    ['font', 'Schrift', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS']],
+    ['font', 'Schrift', M.fonts],
     ['price_shape', 'Preis-Hintergrundform', [['rect', 'Rechteck'], ['round', 'Abgerundet'], ['ellipse', 'Oval'],
       ['pill', 'Kapsel'], ['circle', 'Kreis'], ['banner', 'Fahne'], ['star', 'Stern'], ['hexagon', 'Sechseck'],
       ['diamond', 'Raute'], ['ticket', 'Ticket'], ['explosion', 'Zacken'], ['trapez', 'Trapez']]],
@@ -72,7 +72,7 @@ window.AngeboteDesign = (function () {
     ['marker_palette', 'Ersparnis-Farbwelt', markerPalettes],
     ['marker_scale', 'Ersparnis-Marker Größe %', 'number', 80, 180],
     ['old_price_size', 'Stattpreis · Größe %', 'number', 60, 160],
-    ['old_price_font', 'Stattpreis · Schrift', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS']],
+    ['old_price_font', 'Stattpreis · Schrift', M.fonts],
     ['old_price_strike', 'Stattpreis · Durchstreich-Stil', [['single', 'Einfach durchgestrichen'], ['double', 'Doppelt durchgestrichen'], ['none', 'Ohne Durchstreichung']]]
   ].concat([
     ['price_preset', 'Preisschild-Farbvorlage', [['', 'Manuell'], ['classic-red-rect', 'Classic Rot'],
@@ -295,7 +295,7 @@ window.AngeboteDesign = (function () {
             + paletteButtons(cmsPaletteState(cfg, kind), kind) + '</fieldset><div class="an-fields">'
             + select(kind + '_tagPreset', label + ' · Preisschild', 'Vorlage', definitions.find(function (def) { return def[0] === 'price_preset'; })[2])
             + select(kind + '_tagShape', label + ' · Preisschild', 'Form', shapeLabels)
-            + select(kind + '_nameFont', label, 'Bezeichnung · Schrift', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'].map(function (font) { return [font, font]; }))
+            + select(kind + '_nameFont', label, 'Bezeichnung · Schrift', M.fonts.map(function (font) { return [font, font]; }))
             + number(kind + '_nameSize', 'Bezeichnung · Größe (0 = Vorlage)', 0, 100)
             + weightSelect(kind + '_nameWeight', label, 'Bezeichnung · Schriftstärke', '900')
             + weightSelect(kind + '_detailsWeight', label, 'Zusatztext · Schriftstärke', '600')
@@ -665,7 +665,7 @@ window.AngeboteDesign = (function () {
         function baseGroup(group) { return group === 'old' || group === 'marker' ? 'price' : group; }
         var active = null, panel = null, positions = [], openerNode = null;
         var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(), scaleTransaction = false;
-        var selectionMode = null, currentLabel = '';
+        var selectionMode = null, currentLabel = '', desktopOpen = 'object';
         var phoneMedia = window.matchMedia('(max-width:639px)');
         /* Kompakte Eigenschaften (Werkzeugleiste unten, ein Bereich zur Zeit) gelten auf dem Telefon und in Angebotseditor/Designer auch auf dem Desktop. */
         function compact() {
@@ -683,6 +683,7 @@ window.AngeboteDesign = (function () {
           if (panel) panel.querySelectorAll('.an-object-color-swatches').forEach(function (palette) { palette.remove(); });
           mobilePositions.forEach(function (entry) { entry[0].replaceWith(entry[1]); });
           mobilePositions = [];
+          if (panel) panel.querySelectorAll('[data-desktop-property]').forEach(function (section) { section.remove(); });
         }
         function toolFor(control) {
           var key = [control.dataset.style, control.dataset.cmsConfig, control.dataset.cmsOverride, control.id]
@@ -792,10 +793,73 @@ window.AngeboteDesign = (function () {
             && content.scrollTop + content.clientHeight < content.scrollHeight - 2;
           if (hint) hint.hidden = !overflow;
         }
+        function desktopTools() {
+          var side = root.querySelector('.an-cms-side .an-task-fields');
+          if (side && panel.parentElement !== side) {
+            if (!panelHome) { panelHome = document.createComment('object-panel'); panel.replaceWith(panelHome); }
+            side.prepend(panel);
+          }
+          panel.classList.add('an-object-desktop');
+          panel.querySelector('[data-object-title]').textContent = (currentLabel || labels[active.dataset.objectGroup]) + ' gestalten';
+          var raster = panel.querySelector('.an-object-all-fields');
+          var sections = {};
+          [['object', currentLabel || labels[active.dataset.objectGroup]], ['position', 'Position & Drehung'], ['actions', 'Objektaktionen']].forEach(function (entry) {
+            var section = document.createElement('details'); section.dataset.desktopProperty = entry[0]; section.dataset.groupReady = 'true';
+            var summary = document.createElement('summary'); summary.textContent = entry[1];
+            var content = document.createElement('div'); content.className = 'an-desktop-property-fields';
+            section.append(summary, content); raster.appendChild(section); sections[entry[0]] = section;
+            section.addEventListener('toggle', function () { if (section.isConnected && section.open) desktopOpen = entry[0]; });
+          });
+          function moveField(field, target) {
+            var marker = document.createComment('desktop-object-field'); field.replaceWith(marker); mobilePositions.push([marker, field]);
+            sections[target].lastElementChild.appendChild(field);
+          }
+          Array.from(raster.querySelectorAll('label')).filter(function (field) {
+            return !field.closest('[data-desktop-property]') && !field.hidden && field.dataset.objectUnavailable !== 'true'
+              && (!panel.dataset.priced || priceSubgroup(field.querySelector('input,select,textarea')) === panel.dataset.objectGroup);
+          }).forEach(function (field) {
+            var control = field.querySelector('input,select,textarea');
+            if (control && field.querySelectorAll('input:not([data-object-range]),select,textarea').length === 1) moveField(field, toolFor(control) === 'position' ? 'position' : 'object');
+          });
+          var native = root.querySelector('#an-inspector .an-direct-tools');
+          if (native) {
+            Array.from(native.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.querySelector('#an-select-element'); }).forEach(function (field) {
+              var control = field.querySelector('input,select,textarea'); if (!control) return;
+              var key = control.dataset.elementProp || '';
+              if (key === 'rotation' && control.type === 'number') return;
+              moveField(field, /^(x|y|rotation)$/.test(key) ? 'position' : 'object');
+            });
+            Array.from(native.querySelectorAll('.an-element-actions,.an-quick-nudge')).forEach(function (actions) { moveField(actions, 'actions'); });
+          }
+          var weekly = root.querySelector('.an-weekly-tools .an-direct-tools');
+          if (weekly) {
+            Array.from(weekly.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.closest('.an-element-actions,[hidden]') && !field.querySelector('[data-preview-element]'); }).forEach(function (field) {
+              var control = field.querySelector('input,select'); if (!control) return;
+              moveField(field, control.hasAttribute('data-x-rot') ? 'position' : 'object');
+            });
+            Array.from(weekly.querySelectorAll('.an-element-actions,[data-x-copies]')).forEach(function (actions) { moveField(actions, 'actions'); });
+          }
+          var reset = panel.querySelector('[data-object-inline-reset]');
+          if (reset && !reset.hidden) moveField(reset, 'actions');
+          var scale = objectScaleField();
+          if (scale) { scale.hidden = false; sections.object.lastElementChild.appendChild(scale); }
+          Object.keys(sections).forEach(function (key) {
+            var section = sections[key]; section.hidden = !section.lastElementChild.children.length;
+          });
+          if (!sections[desktopOpen] || sections[desktopOpen].hidden) desktopOpen = 'object';
+          sections[desktopOpen].open = true;
+          panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = true; });
+          syncSelectionModeControl();
+        }
         function syncMobileTools() {
           if (!panel) return;
+          var opened = panel.querySelector('[data-desktop-property][open]');
+          if (opened) desktopOpen = opened.dataset.desktopProperty;
           restoreMobileFields();
-          var phone = !!active && compact();
+          panel.classList.remove('an-object-desktop');
+          panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = false; });
+          var desktop = root.classList.contains('an-desktop-design');
+          var phone = !!active && compact() && !desktop;
           panel.classList.toggle('an-object-mobile', phone);
           root.classList.toggle('an-mobile-properties', phone);
           if (!active) {
@@ -807,6 +871,7 @@ window.AngeboteDesign = (function () {
             syncSelectionModeControl();
             return;
           }
+          if (desktop) { desktopTools(); return; }
           var side = root.dataset.designer ? null : root.querySelector('.an-cms-side');
           if (side && panel.parentElement !== side) {
             panelHome = document.createComment('object-panel');
@@ -868,7 +933,7 @@ window.AngeboteDesign = (function () {
           if (!panel) return;
           var head = panel.querySelector('.an-object-inline-head');
           var button = head && head.querySelector('[data-object-multi]');
-          if (!active || !selectionMode) {
+          if (!active || !selectionMode || root.classList.contains('an-desktop-design')) {
             if (button) button.remove();
             return;
           }
@@ -1035,6 +1100,7 @@ window.AngeboteDesign = (function () {
           (active || root.querySelector('.an-price-panel') || root).querySelectorAll('input,select').forEach(function (control) {
             if (control.hasAttribute('data-object-range')) return;
             var key = control.dataset.cmsConfig ? 'cms.' + control.dataset.cmsConfig : control.dataset.style;
+            if (!key) return;
             if (!Object.prototype.hasOwnProperty.call(values, key)) {
               if (control.type === 'checkbox') control.checked = false;
               else if (control.type !== 'radio' && !control.dataset.cmsConfig) {
@@ -1096,8 +1162,9 @@ window.AngeboteDesign = (function () {
           if (active) close(false);
           refresh();
           var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
-          if (priced && !nodes.length) { openPriceTab(focusHint); return; }
-          if (!nodes.length) return;
+          var desktop = root.classList.contains('an-desktop-design');
+          if (priced && !nodes.length && !desktop) { openPriceTab(focusHint); return; }
+          if (!nodes.length && !desktop) return;
           if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
           /* In der reinen Vorschau-Ansicht ist das Einstellungsblatt ausgeblendet:
              Eigenschaften öffnen schaltet auf „Geteilt" um, damit das Panel sichtbar wird. */
@@ -1137,6 +1204,7 @@ window.AngeboteDesign = (function () {
           active = ziel;
           if (root._designerSheetRest) root._designerSheetRest('expanded');
           mobileTool = 'size';
+          desktopOpen = 'object';
           ziel.hidden = false;
           refreshColors();
           refresh();
@@ -1145,7 +1213,11 @@ window.AngeboteDesign = (function () {
             || Array.from(ziel.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
           if (ziel.classList.contains('an-object-mobile')) erster = ziel.querySelector('[data-object-tool][aria-pressed=true]');
           ziel.scrollIntoView({ block: 'start', inline: 'nearest' });
-          if (erster) {
+          if (desktop) {
+            var scroll = root.querySelector('.an-cms-side .an-task-fields');
+            if (scroll) scroll.scrollTop = 0;
+          }
+          if (erster && !desktop) {
             erster.focus({ preventScroll: true });
             erster.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           }
@@ -1220,7 +1292,7 @@ window.AngeboteDesign = (function () {
     if (root._splitView) return root._splitView;
     root.classList.add('an-split'); left.classList.add('an-split-tools'); right.classList.add('an-split-picture');
     var objectNavigation = !!root.closest('[data-designer-navigation=objects],[data-action-navigation=objects]');
-    var handle = document.createElement('div'), ratio = objectNavigation ? .4 : .5, dragging = false, explicitView = false;
+    var handle = document.createElement('div'), ratio = objectNavigation ? .4 : .5, dragging = false, explicitView = false, widthChanged = false;
     var viewbar = document.createElement('div');
     viewbar.className = 'an-workspace-view';
     viewbar.innerHTML = '<span class="an-workspace-context"></span><select aria-label="Arbeitsansicht">'
@@ -1255,8 +1327,11 @@ window.AngeboteDesign = (function () {
       var shallow = width >= 480 && innerHeight < 480 && width / innerHeight > 1.4;
       root.classList.toggle('an-split-mobile', mobile && !shallow);
       root.classList.toggle('an-split-shallow', shallow);
-      if (!explicitView) view.value = 'split';
+      var desktop = !!root.closest('.an-desktop-design');
+      view.querySelector('[value=inputs]').hidden = desktop;
+      if (!explicitView || desktop && view.value === 'inputs') view.value = 'split';
       root.dataset.workspaceView = view.value;
+      root.querySelectorAll('[data-desktop-mode]').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.desktopMode === view.value)); });
       var global = root.classList.contains('an-designer-workspace');
       viewButton.hidden = (!mobile && !global) || !actions;
       viewButton.setAttribute('aria-label', 'Arbeitsansicht: ' + view.selectedOptions[0].textContent);
@@ -1272,7 +1347,7 @@ window.AngeboteDesign = (function () {
       if (mobile || !width) return;
       var maximum = width / 2 - 12;
       var minimum = Math.min(262, maximum);
-      var tools = Math.max(minimum, Math.min(maximum, (width - 12) * ratio));
+      var tools = Math.max(minimum, Math.min(maximum, desktop && !widthChanged ? 440 : (width - 12) * ratio));
       root.style.setProperty('--an-tools-width', tools + 'px');
       handle.setAttribute('aria-valuemin', Math.round(minimum));
       handle.setAttribute('aria-valuemax', Math.round(maximum));
@@ -1284,13 +1359,14 @@ window.AngeboteDesign = (function () {
     };
     handle.onpointermove = function (event) {
       if (!dragging) return;
-      var box = root.getBoundingClientRect(); ratio = (event.clientX - box.left) / (box.width - 12);
+      var box = root.getBoundingClientRect(); widthChanged = true; ratio = (event.clientX - box.left) / (box.width - 12);
       resize();
     };
     handle.onpointerup = handle.onpointercancel = function () { dragging = false; };
     handle.onkeydown = function (event) {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
+      widthChanged = true;
       ratio = event.key === 'Home' ? 0 : event.key === 'End' ? (objectNavigation ? 1 : .5)
         : (Number(handle.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? 20 : -20)) / (root.clientWidth - 12);
       resize();

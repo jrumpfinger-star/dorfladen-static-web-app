@@ -12,6 +12,33 @@
 
 ---
 
+## Angebote – Desktop-Gestaltung F97
+
+Testdatei: `cms-angebote-ablauf.spec.js`. Lokale isolierte API-Fixtures,
+keine Produktionsdaten oder echten Backend-Schreibzugriffe.
+
+| Testfall | Aktion / Prüfung | Erwartung |
+| --- | --- | --- |
+| TC-F97-01 | Desktop beider Aktionsarten, Look/Vorlagen und Auswahl öffnen | Keine Reiter, genau eine Eigenschaftsgruppe offen, Auswahl zuerst, keine Artikeldaten-/Breite-/Hoehefelder |
+| TC-F97-02 | Gebinde, Stattpreis und alle anderen Elemente anklicken | Passende eigene Eigenschaften und erhaltene Mehrfachauswahl |
+| TC-F97-03 | Rechtsklick, Drehung und Ghost, Undo/Redo, Speichern/Neuladen | Direkte objektspezifische Controls, dauerhafte 35%-Kopie, keine Artikeldatenänderung |
+| TC-F97-04 | Filigrane Griffe und globalen Verhältniswechsel benutzen | Echte Gesten beider Vorschaupfade; mobile Shell bleibt erhalten |
+| TC-F97-05 | Schriftliste und Segoe UI für Getränke und Sonderangebote ändern, speichern und erneut laden | Arial, Segoe UI, Calibri, Aptos, Georgia, Verdana und Trebuchet MS sind wählbar; Vorschau und gespeicherte Gestaltung behalten die Schrift |
+| TC-F97-06 | Eigene Vorlage speichern, erneut laden, ersetzen und API-Fehler auslösen | Echte Konfiguration gespeichert; andere Vorlagen erhalten; bei Fehler keine alte Erfolgsmeldung |
+
+## Angebote – Kompakte Artikeldialoge F98
+
+Lokale isolierte API-Fixtures; keine Produktionsdaten.
+
+| Testfall | Aktion / Prüfung | Erwartung |
+| --- | --- | --- |
+| TC-F98-01 | Getränke und Sonderangebote anlegen, Artikel öffnen/füllen/schließen | Default geschlossen; Live-Produktname; Felder/Bilder erhalten; Maus 32 px und 12/13 px Schrift, Touch 44 px |
+| TC-F98-02 | Gespeicherte Aktion bearbeiten, Artikel umordnen, erneut speichern | Geschlossene Artikel zeigen Produktnamen; Reihenfolge und Zusatzfelder unverändert erhalten |
+| TC-F98-03 | Bildmenü und Vorschaubild prüfen | Linksbündige rahmenlose Menüzeilen ohne Textbeschnitt; zentriertes Bild |
+| TC-F98-04 | Bild auswählen, verschobene Eigenschaften drehen, dann Kontextmenü-Ghost; Undo/Redo und Neuladen | Separat wählbare, gespeicherte Kopie mit 35 Prozent Deckkraft; Drehung bleibt erhalten |
+| TC-F98-05 | Classic/Magazin: Ghost mit asymmetrischem Eckgriff frei und danach fest skalieren, speichern/neuladen | Frei verändert das Verhältnis; Fest erhält das aktuelle Verhältnis; beide Maße bleiben exakt gespeichert |
+| TC-F98-06 | Classic/Magazin: oberes + Bild ohne Produktbild, Kontext-Ghost und getrennte Auswahl, speichern/neuladen | Eigenständige sichtbare 35%-Kopie mit eigener Bildquelle und Geometrie; Python-Verträge prüfen Persistenz und sichere Inline-Bildvalidierung in allen Zielen |
+
 ## Inventur-Mockup und Handy-Vorschau
 
 Vertrag: [Spec](../specs/inventur-mockup/spec.md),

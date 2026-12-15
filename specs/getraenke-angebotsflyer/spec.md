@@ -2781,6 +2781,9 @@ zusaetzlich "Kiste"; ein Stammwert mit "Kiste" wird beim Uebernehmen erkannt.
 
 ## F90: Freigegebener Erfassungsdialog fuer beide Angebotsarten
 
+F98 ersetzt die hier genannten Mausmasse, Bildgroessen und offenen
+Artikelkoepfe; die Touchmasse und fachlichen Funktionen bleiben erhalten.
+
 Getraenke- und normale Sonderangebote verwenden den freigegebenen Dialog:
 Titelzeile mit Schliessen, darunter gleich ausgerichtete Reiter Artikel,
 Gestaltung und Ausgabe. Einheitliche Feldschrift (15 px Desktop/Tablet,
@@ -2818,6 +2821,9 @@ Die mobile Artikelliste und ihre Navigation bleiben erhalten.
   bestehende Menue, Entfernen/Speichern/Abbrechen arbeiten wie bisher.
 
 ## F91: Artikeldaten vor Metadaten, kompakte Erfassung
+
+F98 ersetzt die anfangs sichtbaren Hauptfelder durch geschlossene Artikel
+und verdichtet Mauscontrols; nach dem Oeffnen gilt weiterhin dieses Raster.
 
 Fuer beide Angebotsarten sind Aktionsdaten standardmaessig eingeklappt,
 auch bei neuen Aktionen. Eine kompakte Titel-/Zeitraumzeile und
@@ -3132,6 +3138,97 @@ in das bestehende Ueberlaufmenue verschoben.
   mindestens 40 px hoch und hoechstens 13 px gross; der Fortsetzungshinweis
   erscheint genau bei Ueberlauf. Kopfsymbole sind SVG, die Pill ist ein
   einzelnes abgerundetes Feld ohne zweiten Rahmen.
+
+## F97: Freigegebene Desktop-Gestaltung ohne Reiter
+
+Am 15.12.2026 wurde `mockups/angebote-gestaltung-desktop-mockup.html`
+ausdruecklich zur Umsetzung freigegeben. Das Konzept gilt fuer Getraenke und
+Sonderangebote in allen vorhandenen Ausgabezielen. Die bestehende mobile
+Shell, Renderer, Modelle, Historie, Bilder und expliziten Speicherwege bleiben.
+
+Desktop/Tablet zeigen links eine klar strukturierte Eigenschaftsspalte und
+rechts mindestens die halbe Arbeitsbreite als Vorschau. Keine Gestaltungsreiter:
+Look und Vorlagen bleiben benannte Abschnitte. Die ausgewaehlten Eigenschaften
+stehen zuerst; Auswahlwechsel setzt deren Scrollposition zurueck. Genau eine
+Eigenschaftsgruppe ist offen. Felder nutzen je verfuegbarer Breite mehrere
+Spalten. Gebinde und Stattpreis sind eigenstaendig waehlbar; Stattpreis oeffnet
+nicht die Preisschild-Eigenschaften. Artikeldaten werden ausschliesslich in
+„Artikel und Bilder“ bearbeitet, nicht in Gestaltung.
+
+Alle bestehenden Funktionen bleiben erhalten, ausser exakten numerischen
+Objektfeldern fuer Breite/Hoehe. Prozentgroesse und direkte Skaliergriffe bleiben.
+Ein globales Fest/Frei-Verhaeltnis steht im Stilabschnitt und kann ueber einen
+Vorschau-Toggle aktiviert/deaktiviert werden; keine Verhaeltnis-Karte im Motiv.
+Geteilt/Nur Motiv, Zoom/Vollbild, getrennte Artikel-/Seitennavigation,
+Undo/Redo, Ausgabeziele, Standard/eigene Vorlagen und Speichern bleiben erreichbar.
+
+Ghost ist eine dauerhafte Kopie mit 35 Prozent Deckkraft. Verschieben, Skalieren
+und freies Drehen nutzen die echten Editor-Gesten mit filigranen sichtbaren
+Griffen und grossen unsichtbaren Trefferflaechen. Rechtsklick zeigt ein
+objektabhaengiges Menue mit direkten passenden Einstellungen, Ghost/Duplikat
+und weiteren Aktionen; Ausrichten/Verteilen gelten nur fuer markierte Objekte.
+Escape, Ausserhalbklick und Zurueck behalten den vorhandenen Menue-Verlauf.
+
+Die Schriftwahl bietet Arial, Segoe UI, Calibri, Aptos, Georgia, Verdana und
+Trebuchet MS einheitlich fuer Text-, Stattpreis- und native Objektfelder.
+Systemschriften benoetigen eine Installation auf dem rendernden Geraet;
+sie werden nicht extern geladen oder als Schriftdateien eingebettet.
+
+- TC-F97-01: Desktop beider Aktionsarten ohne Reiter; Look/Vorlagen erreichbar,
+  genau eine offene Gruppe, Auswahl zuerst, keine Artikeldaten-/Breite-/Hoehefelder.
+- TC-F97-02: Alle Objekttypen einschliesslich Gebinde/Stattpreis waehlbar;
+  korrektes Eigenschaftenpanel und Mehrfachauswahl ohne fremde Aenderungen.
+- TC-F97-03: Objektmenue bietet passende Live-Einstellungen und persistente
+  Ghost-Kopie; Undo/Redo und Speichern/Neuladen erhalten die Aenderungen.
+- TC-F97-04: Filigrane Griffe drehen/skalierten das echte Objekt; globaler
+  Verhaeltniswechsel wirkt auf beide Editorpfade. Mobile Shell bleibt erhalten.
+- TC-F97-05: Alle sieben Schriftarten sind in den Angebote-Feldern waehlbar;
+  Segoe UI aendert die Vorschau und bleibt fuer Getraenke und Sonderangebote
+  nach Speichern, Neuladen und erneutem Oeffnen ausgewaehlt.
+
+## F98: Klappbare Artikel und einheitliche kompakte Dialoge
+
+Bei Anlage und Bearbeitung von Getraenken und Sonderangeboten starten alle
+Artikel zugeklappt. Der Kopf zeigt den vorhandenen Produktnamen, sonst
+„Artikel N“. Er ist per Tastatur bedienbar und weist den Zustand ueber
+aria-expanded aus. Auf-/Zuklappen behaelt dieselben Felder, Werte und Bilder;
+mehrere Artikel duerfen gleichzeitig offen sein. Die mobile Artikelliste
+und deren Einzelartikel-Navigation bleiben erhalten. Neue Artikel starten
+auch dort in der Liste. Fehler beim Speichern oeffnen die betroffene Zeile.
+
+Die vom Nutzer gezeigte Angebotsuebersicht ist die Referenz fuer die
+Dialogtypografie: system-ui/Segoe UI, 12 px Buttons und 32 px Bedienhoehe
+bei Mausbedienung, 13 px Eingabetext. Touch-Flaechen bleiben mindestens
+44 px hoch. Bildvorschauen sind mit ihrer Beschriftung zentriert. Bildmenues
+zeigen linksbuendige, rahmenlose Zeilen statt Pills; zweizeilige Hilfstexte
+werden nicht auf die einzeilige Buttonhoehe begrenzt.
+
+Gestaltung und Ausgabe bleiben vor dem ersten erfolgreichen Speichern
+bewusst gesperrt. Ein direkt sichtbarer Hinweis und die Buttonbeschreibung
+nennen den Grund. Nach erfolgreichem Speichern sind beide Bereiche bedienbar.
+
+- TC-F98-01: Beide Aktionsarten mit geschlossenen Artikeln anlegen, mehrere
+  oeffnen, Produktnamen aendern und ohne Feld-/Bildverlust wieder zuklappen;
+  kompakte Mausmasse und unveraenderte Touch-Flaechen pruefen.
+- TC-F98-02: Gespeicherte Artikel mit Produktnamen geschlossen oeffnen;
+  Reihenfolge, Zusatzfelder und erneutes Speichern erhalten die Daten.
+- TC-F98-03: Bildmenue ohne Pills und abgeschnittene Hilfstexte;
+  Bild und Beschriftung mittig im Bildbereich.
+- TC-F98-04: Wochenbild zuerst auswaehlen und Eigenschaften oeffnen,
+  Drehung im verschobenen Eigenschaftenfeld aendern, dann Ghost aus dem
+  Kontextmenue hinzufuegen. Die 35%-Kopie ist separat waehlbar; Drehung,
+  Rueckgaengig/Wiederholen und Speichern/Neuladen bleiben funktionsfaehig.
+- TC-F98-05: Classic und Magazin mit echtem Ghost-Eckgriff pruefen. Frei
+  veraendert Breite und Hoehe getrennt; Fest behaelt das aktuelle Verhaeltnis
+  auch nach vorheriger Verzerrung. Speichern/Neuladen behaelt beide Masse.
+- TC-F98-06: Ueber das obere „+ Bild“ ein eigenes Bild ohne Produktbild
+  hinzufuegen; daraus Ghost erstellen, getrennt auswaehlen und speichern.
+  Classic und Magazin rendern die Kopie auch nach Neuladen. Kopien eigener
+  Bilder speichern ihre eigene PNG-Bildquelle und die Ausgangsgeometrie;
+  Duplizieren einer solchen Kopie behaelt das gewaehlte Motiv. Die Bildquelle
+  wird serverseitig als Inline-PNG/JPEG/WebP mit hoechstens 700000 Zeichen
+  geprueft, auch in getrennten Zielgestaltungen. Remote-Bilder, SVG und
+  unvollstaendige oder ungueltige Geometrien werden abgewiesen.
 
 ## F96: Durchgaengige Gestaltung und Auswahl nach dem freigegebenen Mockup
 

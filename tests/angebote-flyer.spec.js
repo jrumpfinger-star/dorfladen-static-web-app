@@ -2399,7 +2399,10 @@ test('TC-F11-08: Ziel direkt drehen, skalieren, Bilder einfügen und per Maus/To
     await page.getByLabel('Gestaltungselement').selectOption(original.id);
     await openDetails(page.locator('#an-inspector .an-more-tools'));
     await expect(page.getByLabel('Drehung', { exact: true })).toHaveValue('15');
-    await expect(page.getByLabel('Breite', { exact: true })).toHaveValue(String(changed.w));
+    await expect.poll(() => page.locator('#an-stage-canvas').evaluate((canvas, id) => {
+      const element = canvas._offerElements.find(candidate => candidate.id === id);
+      return { w: element.w, h: element.h };
+    }, original.id)).toEqual({ w: changed.w, h: changed.h });
     await noOverflow(page);
     await phoneView(page, 'picture');
     await page.locator('#an-preview').screenshot({ path: test.info().outputPath('direkte-gestaltung-' + target + '.png') });

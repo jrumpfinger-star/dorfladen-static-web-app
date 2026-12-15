@@ -1,5 +1,23 @@
 # Aufgaben
 
+## F97: Desktop-Gestaltung
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Freigegebenes Mockup in bestehende Desktop-Shell integrieren | Freigabe 15.12.2026 | TC-F97-01/02 |
+| Objektmenue, globale Ratio und filigrane Griffe integrieren | Shell | TC-F97-03/04 |
+| Betroffene Regressionen und echte lokale Browserbedienung abnehmen | Implementierung | TC-F97, TC-F81, TC-F95 |
+
+## F98: Kompakte Artikel und Dialoge
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Ganze Artikel default geschlossen, Live-Produktname und erhaltene Eingaben | Nutzerkorrektur 15.12.2026 | TC-F98-01/02 |
+| Dialogmasse der Uebersicht, zentrierte Bilder und Menuezeilen ohne Pills | Nutzerreferenz 15.12.2026 | TC-F98-03, TC-F90/F91 |
+| Ghost nach geoeffneten Bildeigenschaften, Drehung und Bereichswechsel pruefen | Kontextmenue und Speicherweg | TC-F98-04, TC-F74-02/03, TC-F76-04 |
+| Fest/Frei fuer Ghost, Duplikat, Kopien und eigene Bilder in allen Renderwegen erhalten | Unabhaengige Breiten-/Hoehenprozente und aktuelle Proportion | TC-F98-05 |
+| Eigene Bildkopien ohne Produktbild zeichnen, speichern und serverseitig pruefen | Bild-Snapshot, alle Zielgestaltungen, sichere Inline-Bildquelle | TC-F98-06 |
+
 ## F81: Eigenschaften zum Angebotselement
 
 | Aufgabe | Abhaengigkeit | Testfaelle |
