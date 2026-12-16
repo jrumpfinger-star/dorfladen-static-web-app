@@ -38,7 +38,7 @@ PRICE_SHAPES = ("rect", "round", "ellipse", "rounded", "pill", "circle", "banner
 PRICE_PRESETS = ("", "manual", "classic-red-rect", "green-rounded", "dark-pill", "gold-banner",
                  "blue-circle", "orange-star", "purple-hexagon", "teal-ticket",
                  "rose-diamond", "copper-explosion", "price-image")
-DECORATION_FLAGS = {"show_leaf", "show_bag", "show_texture", "background_gradient", "image_gradient"}
+DECORATION_FLAGS = {"show_leaf", "show_bag", "show_texture", "background_gradient", "image_gradient", "tile_separation"}
 DECORATION_COLORS = {"leaf_color", "footer_color", "vorrat_color", "details_color",
                      "card_border_color", "image_background", "border_color",
                      "background_color2", "image_color2", "header_background", "header_accent",
@@ -186,6 +186,13 @@ def _cms_design(raw, items):
                         not isinstance(entry, str) or not re.fullmatch(
                             r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+", entry)):
                     raise AngeboteFehler(400, "Bitte das Zusatzbild der Wochenvorlage prüfen.")
+                if key == "source" and (
+                        not isinstance(entry, dict) or not isinstance(entry.get("image"), str)
+                        or not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+", entry["image"])
+                        or any(isinstance(entry.get(field), bool) or not isinstance(entry.get(field), (int, float))
+                               for field in ("x", "y", "w", "h", "rotation"))
+                        or entry["w"] <= 0 or entry["h"] <= 0):
+                    raise AngeboteFehler(400, "Bitte das kopierte Bild und seine Abmessungen prüfen.")
                 check(entry, depth + 1)
             return
         raise AngeboteFehler(400, "Bitte die Werte der Wochenvorlage prüfen.")

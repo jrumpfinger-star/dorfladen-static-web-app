@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entwurf zur Freigabe · Mobiler UI-Styleguide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --brand: #195b43;
+      --brand-deep: #173c30;
+      --brand-soft: #e3efe4;
+      --page: #f0f3ee;
+      --surface: #fff;
+      --text: #173c30;
+      --muted: #6b7c70;
+      --line: #dce6de;
+      --focus: #ac7624;
+      --shadow: 0 16px 40px #173c3018;
+      --radius: 10px;
+      --radius-sheet: 18px;
+      font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: var(--text);
+      background: var(--page);
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: var(--page); }
+    button { color: inherit; font: inherit; cursor: pointer; }
+    [hidden] { display: none !important; }
+    .approval { padding: 28px clamp(16px, 4vw, 48px) 40px; }
+    .intro { max-width: 1000px; margin: 0 auto 22px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px;
+      border: 1px solid #e7d8aa; border-radius: 999px; background: #fff8df;
+      color: #735a1d; font-size: 12px; font-weight: 700;
+    }
+    .badge::before { width: 7px; height: 7px; border-radius: 50%; background: #c69b24; content: ""; }
+    h1 { margin: 11px 0 5px; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; letter-spacing: -.5px; }
+    .intro p { max-width: 720px; margin: 0; color: var(--muted); font-size: 15px; }
+    .gallery { display: grid; grid-template-columns: repeat(2, minmax(320px, 375px)) minmax(260px, 340px); gap: 20px; justify-content: center; align-items: start; }
+    .screen-card, .guide-card { min-width: 0; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+    .card-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 13px 15px 11px; }
+    .card-label strong { font-size: 14px; }
+    .card-label small { color: var(--muted); font-size: 11px; }
+
+    .phone { position: relative; display: flex; flex-direction: column; height: 667px; overflow: hidden; border-top: 1px solid var(--line); background: var(--surface); }
+    .header { z-index: 4; display: flex; flex: none; align-items: center; gap: 5px; min-height: 56px; padding: 5px 8px; background: var(--brand-deep); color: #fff; }
+    .icon {
+      display: grid; flex: none; place-items: center; width: 44px; height: 44px;
+      border: 1px solid transparent; border-radius: 11px; background: transparent;
+      color: inherit; font-size: 20px; font-weight: 600;
+    }
+    .title { flex: 1; min-width: 0; }
+    .title strong, .title small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .title strong { font-size: 14px; font-weight: 700; }
+    .title small { margin-top: 2px; color: #d3e2d9; font-size: 11px; }
+    .save { width: auto; min-width: 72px; padding: 0 10px; border-radius: 11px; background: #fff; color: var(--brand-deep); font-size: 12px; }
+
+    .context { z-index: 3; display: flex; flex: none; align-items: center; gap: 7px; min-height: 56px; padding: 6px 10px; background: var(--page); }
+    .target { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 0 13px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand-deep); font-size: 12px; font-weight: 700; }
+    .target span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .target .chevron { margin-left: auto; font-size: 12px; }
+    .context .icon { width: 44px; height: 44px; color: var(--brand-deep); }
+    .zoom-controls { display: flex; flex: none; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand-deep); }
+    .zoom-controls button { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 15px; }
+    .zoom-controls output { min-width: 42px; text-align: center; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .target-menu { position: absolute; top: 112px; right: 58px; left: 10px; z-index: 9; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--shadow); }
+    .target-menu button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; text-align: left; font-size: 12px; }
+    .target-menu button[aria-selected="true"] { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+    .more-menu { position: absolute; top: 112px; right: 10px; z-index: 9; min-width: 190px; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+    .more-menu button { display: block; width: 100%; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font-size: 12px; }
+    .preview { position: relative; display: flex; flex: 1; align-items: flex-start; justify-content: center; min-height: 0; overflow: hidden; padding: 18px 12px 0; background: var(--page); }
+    .flyer { position: relative; display: flex; flex-direction: column; width: 206px; aspect-ratio: 335/474; margin-top: 24px; padding: 8px; border-radius: 2px; background: #fff; box-shadow: 0 4px 16px #173c3025; transform: scale(.96); transform-origin: top center; }
+    .flyer [data-object] { cursor: pointer; touch-action: manipulation; }
+    .flyer [data-object]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .flyer-head { display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 2px; background: var(--brand); color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+    .items { display: grid; flex: 1; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 5px; padding-top: 6px; }
+    .product { position: relative; display: flex; flex-direction: column; min-width: 0; overflow: hidden; padding: 5px; border: 1px solid #edf0ed; border-radius: 4px; }
+    .product b { font-size: 8px; line-height: 1.2; }
+    .product .image { flex: 1; margin: 5px 3px 4px; border-radius: 4px; background: linear-gradient(145deg, #dce8df 0 34%, #f5e7be 34% 65%, #e7d0cd 65%); }
+    .price { position: absolute; right: 4px; bottom: 5px; padding: 3px 5px; border: 1px solid #fff; border-radius: 4px; background: #ffd44b; font-size: 9px; font-weight: 800; }
+    .marker { position: absolute; top: 25px; left: 3px; display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid #fff; border-radius: 50%; background: #c8323e; color: #fff; font-size: 8px; font-weight: 800; transform: rotate(-8deg); }
+    .selected { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .sheet { position: absolute; right: 0; bottom: 60px; left: 0; z-index: 5; display: flex; flex-direction: column; height: auto; max-height: 50dvh; border-top: 1px solid var(--line); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: #fffffff2; box-shadow: 0 -7px 22px #173c3014; backdrop-filter: blur(7px); }
+    .sheet[data-rast="peek"] { height: 128px; }
+    .grip { width: 34px; height: 4px; margin: 7px auto 4px; border-radius: 9px; background: #cfdad2; }
+    .sheet-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 3px 12px 5px; }
+    .sheet-head div { flex: 1; min-width: 0; }
+    .sheet-head strong, .sheet-head small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sheet-head strong { font-size: 13px; }
+    .sheet-head small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .sheet-head small:empty { display: none; }
+    .sheet-head button { width: 44px; min-width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--brand-deep); font-size: 18px; }
+    [data-multi-toggle][aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
+    .target-menu button:focus-visible, .quick-actions button:focus-visible, .sheet-head button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+    .quick-actions { display: flex; flex: none; gap: 6px; overflow-x: auto; padding: 7px 12px; border-top: 1px solid var(--line); background: #fff; scrollbar-width: none; }
+    .quick-actions button { flex: none; min-height: 44px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand-deep); font-size: 10px; font-weight: 650; }
+    .quick-actions button[aria-pressed="true"] { border-color: #9dc5a9; background: var(--brand-soft); color: var(--brand); }
+    .sheet[data-rast="peek"] .sheet-content { display: none; }
+    .sheet-content { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 0 12px 10px; }
+    .group { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 10px; border: 1px solid #b9d5c1; border-radius: 10px 10px 0 0; background: #f3f8f4; font-size: 11px; font-weight: 700; }
+    .group small { margin-left: auto; color: var(--muted); font-size: 9px; font-weight: 500; }
+    .fields { padding: 4px 8px; border: 1px solid #b9d5c1; border-top: 0; border-radius: 0 0 10px 10px; background: #fff; }
+    .property-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 6px; min-height: 44px; border-bottom: 1px solid #edf1ed; }
+    .property-row:last-child { border-bottom: 0; }
+    .field-label { margin: 0; color: var(--muted); font-size: 9px; font-weight: 700; }
+    .choices { display: flex; min-width: 0; gap: 4px; margin: 0; }
+    .choices button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 9px; white-space: nowrap; }
+    .choices button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+    .colors { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+    .colors button { display: grid; flex: 1; place-items: center; min-width: 44px; min-height: 44px; border: 1px solid transparent; border-radius: 999px; background: transparent; }
+    .colors button[aria-pressed="true"] { border-color: #9dc5a9; background: var(--brand-soft); }
+    .swatch { width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); }
+    .swatch.red { background: #c8323e; outline: 2px solid var(--brand); }
+    .swatch.yellow { background: #f7d449; }
+    .swatch.green { background: #3f8a46; }
+    .range-row { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 44px; color: var(--muted); font-size: 9px; }
+    .range-row input { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--brand); }
+    .stepper { display: flex; align-items: center; gap: 4px; width: max-content; min-width: 0; }
+    .stepper button { width: 44px; min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 15px; }
+    .stepper output { flex: 0 0 46px; width: 46px; text-align: center; color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .range-row output { min-width: 34px; color: var(--muted); text-align: right; white-space: nowrap; }
+    .transform-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+    .transform-grid .property-row { grid-template-columns: 42px minmax(0, 1fr); gap: 4px; padding: 2px 4px; border: 1px solid #edf1ed; border-radius: 8px; }
+    .actions { position: absolute; right: 0; bottom: 0; left: 0; z-index: 7; display: flex; align-items: center; gap: 3px; height: 60px; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+    .actions .icon { width: 39px; height: 44px; color: var(--brand-deep); font-size: 18px; }
+    .actions output { min-width: 35px; text-align: center; color: var(--muted); font-size: 10px; }
+    .actions .save { margin-left: auto; height: 44px; padding: 0 13px; border: 0; background: var(--brand); color: #fff; font-size: 11px; }
+
+    .guide-card { padding: 17px; }
+    .guide-card h2 { margin: 0 0 6px; font-size: 17px; }
+    .guide-card p { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+    .tokens { display: grid; gap: 8px; }
+    .token { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; min-height: 33px; font-size: 11px; }
+    .swatch-large { width: 26px; height: 26px; border: 1px solid #00000012; border-radius: 8px; }
+    .token code { color: var(--muted); font: 10px ui-monospace, Consolas, monospace; }
+    .rules { margin: 15px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); list-style: none; }
+    .rules li { display: flex; gap: 8px; margin: 8px 0; font-size: 11px; }
+    .rules li::before { content: "✓"; color: var(--brand); font-weight: 800; }
+    .callout { margin-top: 14px; padding: 10px; border-radius: 10px; background: #fff8df; color: #735a1d; font-size: 10px; }
+    .mockup-status { position: absolute; right: 12px; bottom: 70px; left: 12px; z-index: 10; padding: 9px 12px; border-radius: 10px; background: var(--brand-deep); color: #fff; font-size: 11px; box-shadow: var(--shadow); }
+    .approval-points { max-width: 1130px; margin: 18px auto 0; padding: 13px 15px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--muted); font-size: 12px; }
+    .approval-points strong { color: var(--text); }
+    .preview-switcher { display: none; }
+
+    @media (max-width: 1100px) {
+      .gallery { grid-template-columns: repeat(2, minmax(300px, 375px)); }
+      .guide-card { grid-column: 1 / -1; }
+      .tokens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .approval { padding: 0; }
+      .intro, .guide-card, .approval-points, .card-label { display: none; }
+      .preview-switcher { position: fixed; top: 0; right: 0; left: 0; z-index: 30; display: flex; gap: 4px; height: 48px; padding: 4px 8px; border-bottom: 1px solid var(--line); background: #fff; }
+      .preview-switcher button { flex: 1; min-height: 40px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; }
+      .preview-switcher button[aria-pressed="true"] { border-color: var(--line); background: var(--brand-soft); color: var(--brand); }
+      .gallery { display: block; padding-top: 48px; }
+      .screen-card { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+      .screen-card:not(.active) { display: none; }
+      .phone { height: calc(100dvh - 48px); min-height: 0; border: 0; }
+      .tokens { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 359px) {
+      .actions .icon { width: 36px; }
+      .actions [data-mockup-action="Arbeitsansicht"] { display: none; }
+    }
+    @media (max-width: 420px) {
+      .transform-grid .property-row { grid-template-columns: 1fr; gap: 2px; padding: 4px; }
+    }
+    @media (max-width: 359px) {
+      .transform-grid .property-row { gap: 2px; padding: 2px; }
+      .transform-grid .stepper { gap: 2px; }
+      .transform-grid .stepper output { flex-basis: 32px; width: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="approval">
+    <header class="intro">
+      <span class="badge">Entwurf zur Freigabe · nicht produktiv</span>
+      <h1>Ein gemeinsames mobiles Design</h1>
+      <p>Der freigegebene reiterlose Aufbau wird auf Angebotsgestaltung und Designvorlagen angewandt: kompakter Kopf, Ziel-Pill, freie Vorschau und ein auswahlabhängiges Eigenschaftenblatt, das nach oben wächst.</p>
+    </header>
+
+    <nav class="preview-switcher" role="group" aria-label="Mockup-Ansicht wechseln">
+      <button type="button" data-screen="offer" aria-pressed="false">Angebotsgestaltung</button>
+      <button type="button" data-screen="design" aria-pressed="true">Designvorlagen</button>
+    </nav>
+    <section class="gallery" aria-label="Styleguide-Mockup">
+      <article class="screen-card" data-screen-card="offer">
+        <div class="card-label"><strong>Angebotsgestaltung</strong><small>Bildschirm 1 · Seite</small></div>
+        <div class="phone">
+          <header class="header">
+            <button class="icon" aria-label="Zurück">‹</button>
+            <div class="title"><strong>Wochenangebote KW 27</strong><small>Angebotsgestaltung</small></div>
+          </header>
+          <div class="context">
+            <button class="target" data-target-toggle aria-haspopup="listbox" aria-expanded="false" aria-label="Gestaltungsziel: Wochenangebote · Sammelflyer"><span data-target-label>Sammelflyer</span><span class="chevron">⌄</span></button>
+            <div class="zoom-controls" role="group" aria-label="Vorschau-Zoom"><button data-zoom="-1" aria-label="Verkleinern">−</button><output>100 %</output><button data-zoom="1" aria-label="Vergrößern">+</button></div>
+            <button class="icon" data-more-toggle aria-expanded="false" aria-label="Weitere Aktionen">···</button>
+          </div>
+          <div class="target-menu" role="listbox" aria-label="Gestaltungsziel" hidden>
+            <button data-target-value="Wochenangebote · Sammelflyer" aria-selected="true">Wochenangebote · Sammelflyer</button>
+            <button data-target-value="Wochenangebote · Einzelflyer" aria-selected="false">Wochenangebote · Einzelflyer</button>
+            <button data-target-value="Waage · groß" aria-selected="false">Waage · groß</button>
+          </div>
+          <div class="more-menu" role="menu" aria-label="Weitere Aktionen" hidden>
+            <button type="button" role="menuitem" data-mockup-action="Arbeitsansicht">Arbeitsansicht wechseln</button>
+          </div>
+          <div class="preview">
+            <div class="flyer">
+              <div class="flyer-head">WOCHENANGEBOTE</div>
+              <div class="items">
+                <div class="product"><b>Gouda jung 250 g</b><div class="image"></div><span class="marker">−20%</span><span class="price">1,99 €</span></div>
+                <div class="product"><b>Bio-Äpfel 1 kg</b><div class="image"></div><span class="price">2,49 €</span></div>
+                <div class="product"><b>Landbrot 750 g</b><div class="image"></div><span class="price">2,29 €</span></div>
+                <div class="product"><b>Frische Eier 10 Stk.</b><div class="image"></div><span class="price">2,99 €</span></div>
+              </div>
+            </div>
+          </div>
+          <section class="sheet" data-rast="peek" aria-label="Eigenschaftenblatt, kompakt">
+            <span class="grip" aria-hidden="true"></span>
+            <div class="sheet-head"><div><strong data-sheet-title>Seite · Sammelflyer</strong><small data-sheet-sub>Gestaltung · Vorlage und Hintergrund</small></div><button data-sheet-toggle aria-expanded="false" aria-label="Blatt erweitern">⌃</button></div>
+            <div class="sheet-content"><div class="group"><span data-group-title>Seitenstil</span><small data-group-summary>Vorlage · Farben</small></div><div class="fields" data-fields><div class="property-row"><span class="field-label">Vorlage</span><div class="choices"><button aria-pressed="true">Klassisch</button><button aria-pressed="false">Modern</button><button aria-pressed="false">Frisch</button></div></div></div></div>
+            <div class="quick-actions" role="group" aria-label="Seitenbereiche">
+              <button data-group="Vorlage" aria-pressed="true">Vorlage</button><button data-group="Hintergrund" aria-pressed="false">Hintergrund</button><button data-group="Karte" aria-pressed="false">Karte</button><button data-group="Akzent" aria-pressed="false">Akzent</button>
+            </div>
+          </section>
+          <div class="actions" role="toolbar" aria-label="Hauptaktionen">
+            <button class="icon" data-mockup-action="Rückgängig" aria-label="Rückgängig">↶</button><button class="icon" data-mockup-action="Wiederholen" aria-label="Wiederholen">↷</button><button class="icon" data-mockup-action="Vorherige Seite" aria-label="Vorherige Seite">‹</button><output>1 / 4</output><button class="icon" data-mockup-action="Nächste Seite" aria-label="Nächste Seite">›</button><button class="icon" data-mockup-action="Arbeitsansicht" aria-label="Arbeitsansicht">⛶</button><button class="icon save" data-mockup-action="Speichern" aria-label="Speichern">Speichern</button>
+          </div>
+          <div class="mockup-status" role="status" hidden></div>
+        </div>
+      </article>
+
+      <article class="screen-card active" data-screen-card="design">
+        <div class="card-label"><strong>Designvorlagen</strong><small>Bildschirm 2 · Objekt</small></div>
+        <div class="phone">
+          <header class="header">
+            <button class="icon" aria-label="Zurück">‹</button>
+            <div class="title"><strong>Wochenangebote</strong><small>Designvorlage · alle Kacheln</small></div>
+          </header>
+          <div class="context">
+            <button class="target" data-target-toggle aria-haspopup="listbox" aria-expanded="false" aria-label="Designbereich: Wochenangebote"><span data-target-label>Wochenangebote</span><span class="chevron">⌄</span></button>
+            <div class="zoom-controls" role="group" aria-label="Vorschau-Zoom"><button data-zoom="-1" aria-label="Verkleinern">−</button><output>100 %</output><button data-zoom="1" aria-label="Vergrößern">+</button></div>
+            <button class="icon" data-more-toggle aria-expanded="false" aria-label="Weitere Aktionen">···</button>
+          </div>
+          <div class="target-menu" role="listbox" aria-label="Designbereich" hidden>
+            <button data-target-value="Designbereich · Wochenangebote" aria-selected="true">Designbereich · Wochenangebote</button>
+            <button data-target-value="Designbereich · Getränke" aria-selected="false">Designbereich · Getränke</button>
+            <button data-target-value="Designbereich · Waage" aria-selected="false">Designbereich · Waage</button>
+            <button data-target-value="Designbereich · Homepage" aria-selected="false">Designbereich · Homepage</button>
+          </div>
+          <div class="more-menu" role="menu" aria-label="Weitere Aktionen" hidden>
+            <button type="button" role="menuitem" data-mockup-action="Arbeitsansicht">Arbeitsansicht wechseln</button>
+          </div>
+          <div class="preview">
+            <div class="flyer">
+              <div class="flyer-head">WOCHENANGEBOTE</div>
+              <div class="items">
+                <div class="product"><b data-object="text" role="button" tabindex="0" aria-selected="false">Gouda jung 250 g</b><div class="image" data-object="image" role="button" tabindex="0" aria-selected="false"></div><span class="marker selected" data-object="marker" role="button" tabindex="0" aria-selected="true" aria-label="Ersparnis-Marker auswählen">−20%</span><span class="price" data-object="price" role="button" tabindex="0" aria-selected="false">1,99 €</span></div>
+                <div class="product"><b>Bio-Äpfel 1 kg</b><div class="image"></div><span class="price">2,49 €</span></div>
+                <div class="product"><b>Landbrot 750 g</b><div class="image"></div><span class="price">2,29 €</span></div>
+                <div class="product"><b>Frische Eier 10 Stk.</b><div class="image"></div><span class="price">2,99 €</span></div>
+              </div>
+            </div>
+          </div>
+          <section class="sheet" data-rast="expanded" aria-label="Eigenschaftenblatt, Objektauswahl">
+            <span class="grip" aria-hidden="true"></span>
+            <div class="sheet-head"><div><strong data-sheet-title>Ersparnis-Marker · Gouda</strong><small data-sheet-sub>Objekt ausgewählt · passende Eigenschaften</small></div><button data-clear-selection aria-label="Auswahl aufheben">×</button><button data-multi-toggle aria-pressed="false" aria-label="Mehrfachauswahl aktivieren" title="Mehrfachauswahl">＋</button><button data-sheet-toggle aria-expanded="true" aria-label="Blatt verkleinern">⌄</button></div>
+            <div class="sheet-content">
+              <div class="group"><span data-group-title>Ersparnis-Marker</span><small data-group-summary>Prozent · Rot · 100 %</small></div>
+              <div class="fields" data-fields><div class="property-row"><span class="field-label">Typ</span><div class="choices"><button aria-pressed="true">Prozent</button><button aria-pressed="false">Betrag</button><button aria-pressed="false">Sparpreis</button></div></div><div class="property-row"><span class="field-label">Farbwelt</span><div class="colors"><button aria-label="Rot" aria-pressed="true"><span class="swatch red"></span></button><button aria-label="Gelb" aria-pressed="false"><span class="swatch yellow"></span></button><button aria-label="Grün" aria-pressed="false"><span class="swatch green"></span></button></div></div><div class="property-row"><label class="field-label" for="marker-size">Größe</label><div class="range-row"><input id="marker-size" data-unit="%" type="range" min="80" max="180" value="100"><output>100 %</output></div></div></div>
+            </div>
+            <div class="quick-actions" role="group" aria-label="Objekteigenschaften">
+              <button data-group="Marker" aria-pressed="true">Marker</button><button data-group="Position" aria-pressed="false">Position</button><button data-group="Schrift" aria-pressed="false">Schrift</button><button data-group="Stil" aria-pressed="false">Stil</button>
+            </div>
+          </section>
+          <div class="actions" role="toolbar" aria-label="Hauptaktionen">
+            <button class="icon" data-mockup-action="Rückgängig" aria-label="Rückgängig">↶</button><button class="icon" data-mockup-action="Wiederholen" aria-label="Wiederholen">↷</button><button class="icon" data-mockup-action="Vorheriger Bereich" aria-label="Vorheriger Bereich">‹</button><output>Design</output><button class="icon" data-mockup-action="Nächster Bereich" aria-label="Nächster Bereich">›</button><button class="icon" data-mockup-action="Arbeitsansicht" aria-label="Arbeitsansicht">⛶</button><button class="icon save" data-mockup-action="Speichern" aria-label="Speichern">Speichern</button>
+          </div>
+          <div class="mockup-status" role="status" hidden></div>
+        </div>
+      </article>
+
+      <aside class="guide-card">
+        <h2>Vorgeschlagene Designbasis</h2>
+        <p>Die Werte werden erst nach deiner Freigabe verbindlich.</p>
+        <div class="tokens" aria-label="Farbwerte">
+          <div class="token"><span class="swatch-large" style="background:#173c30"></span><span>Markenkopf / Text</span><code>#173c30</code></div>
+          <div class="token"><span class="swatch-large" style="background:#195b43"></span><span>Aktion / Auswahl</span><code>#195b43</code></div>
+          <div class="token"><span class="swatch-large" style="background:#e3efe4"></span><span>Aktive Fläche</span><code>#e3efe4</code></div>
+          <div class="token"><span class="swatch-large" style="background:#f0f3ee"></span><span>Vorschau-Hintergrund</span><code>#f0f3ee</code></div>
+          <div class="token"><span class="swatch-large" style="background:#fff;border:1px solid #dce6de"></span><span>Blatt / Oberfläche</span><code>#ffffff</code></div>
+        </div>
+        <ul class="rules">
+          <li>Gleicher Kopf, Ziel-Pill, Vorschau und Eigenschaftenblatt.</li>
+          <li>Keine mobile Reiterleiste oder alte Designer-Karten.</li>
+          <li>Eigenschaftenblatt folgt der Auswahl; Bereichs-Chips bleiben unten fix.</li>
+          <li>Mindestens 44 px Touch-Ziel; Blatt wächst nach oben bis maximal 50 %.</li>
+          <li>Tablet und Desktop behalten ihre bestehende Arbeitsfläche.</li>
+        </ul>
+        <div class="callout"><strong>Bitte prüfen:</strong> Stimmen Aufbau, Dichte, Grün-/Neutralfarben und die sichtbaren Aktionen für Angebot und Design?</div>
+      </aside>
+    </section>
+
+    <p class="approval-points"><strong>Abnahmeumfang:</strong> visuelle Sprache, Farben, kompakte Bedienung und gemeinsamer Aufbau. Ziel-Menü, Blatt-Rasten, Bereichs-Chips am unteren Blattrand und Objektauswahl sind im Entwurf bedienbar; der Eigenschaftsbereich waechst nach oben und scrollt bis maximal 50 % Hoehe. Es werden keine Daten gespeichert.</p>
+  </main>
+  <script>
+    (function () {
+      var labels = {
+        marker: 'Ersparnis-Marker',
+        price: 'Preisschild',
+        image: 'Produktbild',
+        text: 'Artikeltext'
+      };
+      var groups = {
+        marker: 'Marker',
+        price: 'Preis',
+        image: 'Bild',
+        text: 'Schrift'
+      };
+      var groupContent = {
+        Vorlage: ['Seitenstil', 'Vorlage · Farben', '<div class="property-row"><span class="field-label">Vorlage</span><div class="choices"><button aria-pressed="true">Klassisch</button><button aria-pressed="false">Modern</button><button aria-pressed="false">Frisch</button></div></div>'],
+        Hintergrund: ['Hintergrund', 'Fläche · Motiv', '<div class="property-row"><span class="field-label">Fläche</span><div class="choices"><button aria-pressed="true">Hell</button><button aria-pressed="false">Warm</button><button aria-pressed="false">Grün</button></div></div>'],
+        Karte: ['Produktkarte', 'Form · Abstand', '<div class="property-row"><span class="field-label">Ecken</span><div class="choices"><button aria-pressed="true">Rund</button><button aria-pressed="false">Eckig</button></div></div>'],
+        Akzent: ['Akzentfarbe', 'Farben · Kontrast', '<div class="property-row"><span class="field-label">Farbwelt</span><div class="choices"><button aria-pressed="true">Grün</button><button aria-pressed="false">Rot</button><button aria-pressed="false">Gold</button></div></div>']
+      };
+      var objectContent = {
+        Marker: ['Ersparnis-Marker', 'Prozent · Rot · 100 %', '<div class="property-row"><span class="field-label">Typ</span><div class="choices"><button aria-pressed="true">Prozent</button><button aria-pressed="false">Betrag</button><button aria-pressed="false">Sparpreis</button></div></div><div class="property-row"><span class="field-label">Farbwelt</span><div class="colors"><button aria-label="Rot" aria-pressed="true"><span class="swatch red"></span></button><button aria-label="Gelb" aria-pressed="false"><span class="swatch yellow"></span></button><button aria-label="Grün" aria-pressed="false"><span class="swatch green"></span></button></div></div><div class="property-row"><label class="field-label">Größe</label><div class="range-row"><input data-unit="%" type="range" min="80" max="180" value="100"><output>100 %</output></div></div>'],
+        Preis: ['Preisschild', 'Farbe · Größe', '<div class="property-row"><span class="field-label">Farbe</span><div class="colors"><button aria-label="Gelb" aria-pressed="true"><span class="swatch yellow"></span></button><button aria-label="Rot" aria-pressed="false"><span class="swatch red"></span></button><button aria-label="Grün" aria-pressed="false"><span class="swatch green"></span></button></div></div><div class="property-row"><span class="field-label">Größe</span><div class="range-row"><input data-unit="px" type="range" min="14" max="40" value="18"><output>18 px</output></div></div>'],
+        Bild: ['Produktbild', 'Bild · Position', '<div class="property-row"><span class="field-label">Größe</span><div class="range-row"><input data-unit="%" type="range" min="20" max="200" value="100"><output>100 %</output></div></div><div class="property-row"><span class="field-label">Drehung</span><div class="stepper" data-unit="°"><button data-step="-1" aria-label="Drehung verkleinern">−</button><output>0°</output><button data-step="1" aria-label="Drehung vergrößern">+</button></div></div>'],
+        Position: ['Position &amp; Größe', 'X · Y · Größe · Drehung', '<div class="transform-grid"><div class="property-row"><span class="field-label">X</span><div class="stepper" data-unit="px"><button data-step="-1" aria-label="X verkleinern">−</button><output>0 px</output><button data-step="1" aria-label="X vergrößern">+</button></div></div><div class="property-row"><span class="field-label">Y</span><div class="stepper" data-unit="px"><button data-step="-1" aria-label="Y verkleinern">−</button><output>0 px</output><button data-step="1" aria-label="Y vergrößern">+</button></div></div><div class="property-row"><span class="field-label">Größe</span><div class="stepper" data-unit="%"><button data-step="-1" aria-label="Größe verkleinern">−</button><output>100 %</output><button data-step="1" aria-label="Größe vergrößern">+</button></div></div><div class="property-row"><span class="field-label">Drehung</span><div class="stepper" data-unit="°"><button data-step="-1" aria-label="Drehung verkleinern">−</button><output>0°</output><button data-step="1" aria-label="Drehung vergrößern">+</button></div></div></div>'],
+        Schrift: ['Schrift', 'Stärke · Größe', '<div class="property-row"><span class="field-label">Stärke</span><div class="choices"><button aria-pressed="false">Normal</button><button aria-pressed="true">Halbfett</button><button aria-pressed="false">Fett</button></div></div>'],
+        Stil: ['Stil', 'Klassisch', '<div class="property-row"><span class="field-label">Vorlage</span><div class="choices"><button aria-pressed="true">Klassisch</button><button aria-pressed="false">Modern</button><button aria-pressed="false">Frisch</button></div></div>'],
+        Ausrichten: ['Gemeinsame Ausrichtung', '2 Elemente', '<div class="property-row"><span class="field-label">Ausrichten</span><div class="choices"><button>Links</button><button>Mittig</button><button>Rechts</button></div></div>'],
+        Abstand: ['Gemeinsamer Abstand', '2 Elemente', '<div class="property-row"><span class="field-label">Abstand</span><div class="stepper" data-unit="px"><button data-step="-1" aria-label="Abstand verkleinern">−</button><output>0 px</output><button data-step="1" aria-label="Abstand vergrößern">+</button></div></div>']
+      };
+
+      function announce(phone, message) {
+        var status = phone.querySelector('.mockup-status');
+        status.textContent = message;
+        status.hidden = false;
+        clearTimeout(status._timer);
+        status._timer = setTimeout(function () { status.hidden = true; }, 1800);
+      }
+
+      function setGroup(phone, name, contentMap) {
+        var entry = contentMap[name];
+        if (!entry) return;
+        phone.dataset.activeGroup = name;
+        phone.querySelectorAll('.quick-actions [data-group]').forEach(function (button) {
+          button.setAttribute('aria-pressed', String(button.dataset.group === name));
+        });
+        phone.querySelector('[data-group-title]').innerHTML = entry[0];
+        phone.querySelector('[data-group-summary]').textContent = entry[1];
+        phone.querySelector('[data-fields]').innerHTML = entry[2];
+        if (phone.querySelector('.sheet').dataset.rast === 'peek') setSheetRest(phone, 'expanded');
+      }
+
+      function setSheetRest(phone, rest) {
+        var sheet = phone.querySelector('.sheet');
+        sheet.dataset.rast = rest;
+        var button = sheet.querySelector('[data-sheet-toggle]');
+        var expanded = rest !== 'peek';
+        button.setAttribute('aria-expanded', String(expanded));
+        button.setAttribute('aria-label', expanded ? 'Blatt verkleinern' : 'Blatt erweitern');
+        button.textContent = expanded ? '⌄' : '⌃';
+      }
+
+      function renderSelection(phone, selected, multi, initialActions) {
+        phone.dataset.selectedObjects = selected.join(',');
+        phone.querySelectorAll('[data-object]').forEach(function (element) {
+          element.classList.toggle('selected', selected.indexOf(element.dataset.object) >= 0);
+          element.setAttribute('aria-selected', String(selected.indexOf(element.dataset.object) >= 0));
+        });
+        var sheet = phone.querySelector('.sheet');
+        var title = sheet.querySelector('[data-sheet-title]');
+        var sub = sheet.querySelector('[data-sheet-sub]');
+        var multiToggle = sheet.querySelector('[data-multi-toggle]');
+        multiToggle.setAttribute('aria-pressed', String(multi));
+        multiToggle.setAttribute('aria-label', multi ? 'Mehrfachauswahl beenden' : 'Mehrfachauswahl aktivieren');
+        if (selected.length > 1) {
+          title.textContent = selected.length + ' Elemente ausgewählt';
+          sub.textContent = 'Gemeinsame Eigenschaften';
+          var quick = sheet.querySelector('.quick-actions');
+          quick.innerHTML = '<button data-group="Ausrichten" aria-pressed="true">Ausrichten</button><button data-group="Abstand" aria-pressed="false">Abstand</button>';
+          setGroup(phone, 'Ausrichten', objectContent);
+        } else if (selected.length === 1) {
+          var kind = selected[0];
+          title.textContent = labels[kind] + ' · Gouda';
+          sub.textContent = '';
+          var singleActions = {
+            marker: initialActions,
+            price: '<button data-group="Preis" aria-pressed="true">Preis</button><button data-group="Position" aria-pressed="false">Position</button><button data-group="Stil" aria-pressed="false">Stil</button>',
+            image: '<button data-group="Bild" aria-pressed="true">Bild</button><button data-group="Position" aria-pressed="false">Position</button><button data-group="Stil" aria-pressed="false">Stil</button>',
+            text: '<button data-group="Schrift" aria-pressed="true">Schrift</button><button data-group="Position" aria-pressed="false">Position</button><button data-group="Stil" aria-pressed="false">Stil</button>'
+          };
+          sheet.querySelector('.quick-actions').innerHTML = singleActions[kind] || initialActions;
+          setGroup(phone, groups[kind], objectContent);
+        } else {
+          title.textContent = 'Seite · Sammelflyer';
+          sub.textContent = '';
+          sheet.querySelector('.quick-actions').innerHTML = '<button data-group="Vorlage" aria-pressed="true">Vorlage</button><button data-group="Hintergrund" aria-pressed="false">Hintergrund</button><button data-group="Karte" aria-pressed="false">Karte</button><button data-group="Akzent" aria-pressed="false">Akzent</button>';
+          setGroup(phone, 'Vorlage', groupContent);
+        }
+      }
+
+      document.querySelectorAll('.preview-switcher [data-screen]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          document.querySelectorAll('.preview-switcher [data-screen]').forEach(function (choice) {
+            choice.setAttribute('aria-pressed', String(choice === button));
+          });
+          document.querySelectorAll('[data-screen-card]').forEach(function (card) {
+            card.classList.toggle('active', card.dataset.screenCard === button.dataset.screen);
+          });
+        });
+      });
+
+      document.querySelectorAll('.phone').forEach(function (phone) {
+        var target = phone.querySelector('[data-target-toggle]');
+        var menu = phone.querySelector('.target-menu');
+        var moreToggle = phone.querySelector('[data-more-toggle]');
+        var moreMenu = phone.querySelector('.more-menu');
+        var sheet = phone.querySelector('.sheet');
+        var design = !!phone.querySelector('[data-multi-toggle]');
+        var initialActions = sheet.querySelector('.quick-actions').innerHTML;
+        var selected = design ? ['marker'] : [];
+        var multi = false;
+        var zoom = 100;
+        if (design) renderSelection(phone, selected, multi, initialActions);
+
+        target.addEventListener('click', function () {
+          menu.hidden = !menu.hidden;
+          moreMenu.hidden = true;
+          moreToggle.setAttribute('aria-expanded', 'false');
+          target.setAttribute('aria-expanded', String(!menu.hidden));
+          if (!menu.hidden) menu.querySelector('[aria-selected="true"]').focus();
+        });
+        moreToggle.addEventListener('click', function () {
+          moreMenu.hidden = !moreMenu.hidden;
+          menu.hidden = true;
+          target.setAttribute('aria-expanded', 'false');
+          moreToggle.setAttribute('aria-expanded', String(!moreMenu.hidden));
+          if (!moreMenu.hidden) moreMenu.querySelector('button').focus();
+        });
+        menu.addEventListener('click', function (event) {
+          var choice = event.target.closest('[data-target-value]');
+          if (!choice) return;
+          menu.querySelectorAll('[data-target-value]').forEach(function (button) {
+            button.setAttribute('aria-selected', String(button === choice));
+          });
+          var shortTarget = choice.dataset.targetValue.split('·').pop().trim();
+          target.querySelector('[data-target-label]').textContent = shortTarget;
+          target.setAttribute('aria-label', choice.dataset.targetValue);
+          menu.hidden = true;
+          target.setAttribute('aria-expanded', 'false');
+          if (!design) sheet.querySelector('[data-sheet-title]').textContent = 'Seite · ' + choice.dataset.targetValue.split('·').pop().trim();
+          announce(phone, 'Ziel geändert · Mockup, nichts gespeichert');
+          target.focus();
+        });
+
+        phone.addEventListener('click', function (event) {
+          var restButton = event.target.closest('[data-sheet-toggle]');
+          if (restButton) {
+            var rests = ['peek', 'expanded'];
+            setSheetRest(phone, rests[(rests.indexOf(sheet.dataset.rast) + 1) % rests.length]);
+            return;
+          }
+          var groupButton = event.target.closest('.quick-actions [data-group]');
+          if (groupButton) {
+            setGroup(phone, groupButton.dataset.group, design ? objectContent : groupContent);
+            return;
+          }
+          var choiceButton = event.target.closest('.choices button');
+          if (choiceButton) {
+            choiceButton.parentElement.querySelectorAll('button').forEach(function (button) {
+              button.setAttribute('aria-pressed', String(button === choiceButton));
+            });
+            return;
+          }
+          var colorButton = event.target.closest('.colors button');
+          if (colorButton) {
+            colorButton.parentElement.querySelectorAll('button').forEach(function (button) {
+              button.setAttribute('aria-pressed', String(button === colorButton));
+            });
+            return;
+          }
+          var stepButton = event.target.closest('.stepper [data-step]');
+          if (stepButton) {
+            var stepper = stepButton.closest('.stepper');
+            var output = stepper.querySelector('output');
+            var unit = stepper.dataset.unit || '';
+            var increment = unit === '°' ? 1 : unit === '%' ? 5 : 4;
+            var value = Number.parseFloat(output.textContent) + Number(stepButton.dataset.step) * increment;
+            output.textContent = value + unit;
+            return;
+          }
+          var multiButton = event.target.closest('[data-multi-toggle]');
+          if (multiButton) {
+            multi = !multi;
+            if (!multi && selected.length > 1) selected = [selected[0]];
+            renderSelection(phone, selected, multi, initialActions);
+            return;
+          }
+          if (event.target.closest('[data-clear-selection]')) {
+            selected = [];
+            renderSelection(phone, selected, multi, initialActions);
+            return;
+          }
+          var object = event.target.closest('[data-object]');
+          if (object) {
+            var key = object.dataset.object;
+            if (multi || event.shiftKey) {
+              selected = selected.indexOf(key) < 0
+                ? selected.concat([key])
+                : selected.filter(function (item) { return item !== key; });
+            } else {
+              selected = [key];
+            }
+            renderSelection(phone, selected, multi, initialActions);
+            return;
+          }
+          var zoomButton = event.target.closest('[data-zoom]');
+          if (zoomButton) {
+            zoom = Math.max(50, Math.min(200, zoom + Number(zoomButton.dataset.zoom) * 10));
+            phone.querySelector('.zoom-controls output').textContent = zoom + ' %';
+            return;
+          }
+          var actionButton = event.target.closest('[data-mockup-action]');
+          if (actionButton) {
+            announce(phone, actionButton.dataset.mockupAction + ' · Demo, nicht gespeichert');
+            moreMenu.hidden = true;
+            moreToggle.setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        phone.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape' && (!menu.hidden || !moreMenu.hidden)) {
+            menu.hidden = true;
+            moreMenu.hidden = true;
+            target.setAttribute('aria-expanded', 'false');
+            moreToggle.setAttribute('aria-expanded', 'false');
+            (document.activeElement === moreToggle || moreMenu.contains(document.activeElement) ? moreToggle : target).focus();
+            return;
+          }
+          var object = event.target.closest('[data-object]');
+          if (object && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            object.click();
+          }
+        });
+        phone.addEventListener('input', function (event) {
+          var input = event.target.closest('.range-row input[type=range]');
+          if (!input) return;
+          input.nextElementSibling.textContent = input.value + (input.dataset.unit || '');
+        });
+        document.addEventListener('click', function (event) {
+          if (!phone.contains(event.target) || (!menu.contains(event.target) && !target.contains(event.target))) {
+            menu.hidden = true;
+            target.setAttribute('aria-expanded', 'false');
+          }
+          if (!phone.contains(event.target) || (!moreMenu.contains(event.target) && !moreToggle.contains(event.target))) {
+            moreMenu.hidden = true;
+            moreToggle.setAttribute('aria-expanded', 'false');
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

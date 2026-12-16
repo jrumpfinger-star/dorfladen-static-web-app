@@ -2333,6 +2333,67 @@ Angebotsseite, im CMS und Kiosk.
 
 ## F81: Mehrfachauswahl und Ausrichten im Getraenkedesigner
 
+Ein normaler Vorschauklick im nativen Angebotseditor oeffnet die Eigenschaften
+des tatsaechlich ausgewaehlten Elements, auch wenn bereits ein anderer
+Eigenschaftenrahmen offen ist oder die Vorschau zwischen Druecken und Loslassen
+neu aufgebaut wird. Bild, Text, Preis, Stattpreis und Rabatt verwenden ihre
+bestehenden Rahmen. Eine Mehrfachauswahl, Ziehen oder abgebrochene Pointergeste
+darf dagegen keinen Eigenschaftenrahmen automatisch oeffnen.
+TC-F81-06 prueft den Wechsel vom Bild zum Preis einer anderen Kachel mit
+menschlicher Klickdauer, Text-/Stattpreis-/Rabatt-Zuordnung und erhaltene
+Mehrfachauswahl ohne Schreibzugriff, auf Touchgeraeten auch Antippen und
+abgebrochene Beruehrungen.
+Rechtsklick oder Langdruck auf ein bereits markiertes Element erhaelt die
+Mehrfachauswahl und aktiviert Ausrichten ab zwei, Verteilen ab drei Elementen.
+Ein nicht markiertes Element wird weiterhin einzeln ausgewaehlt.
+Ausserhalbklick, Escape, Menueaktion und Browser-Zurueck schliessen nur das
+Kontextmenue, nicht den Angebotsdialog. Wiederholtes Oeffnen des offenen Menues
+legt keinen zusaetzlichen Verlaufseintrag an. TC-F81-07 prueft Auswahl und
+Ausrichtungsaktionen. TC-F81-08 prueft alle Menue-Schliesswege und wiederholtes
+Oeffnen im nativen und gemeinsamen Original-CMS-Editor ohne Speicherung oder
+Verlust der Gestaltung.
+
+Nachbesserung der Vorschau-Bedienung: Umschalt-/Strg-Klick waehlt auch
+an Verschiebe-, Groessen- und Drehgriffen additiv aus, statt unbemerkt
+eine Einzelbearbeitung zu starten. Ein sichtbarer Mehrfachauswahl-Schalter
+erlaubt dieselbe Auswahl durch normales Antippen; dabei werden keine
+Eigenschaften automatisch geoeffnet. Die Auswahlanzahl und Ausrichtungsaktionen
+stehen vor der kompakten, separat scrollbar begrenzten Elementliste.
+Eigenschaften werden einmal fuer die Einzelauswahl angeboten, nicht in jeder
+Zeile. Der Mehrfachauswahlmodus schliesst offene Eigenschaften und blendet
+Einzelbearbeitungsgriffe aus, damit sie keine anderen Elemente verdecken.
+Die Gruppe wird direkt am markierten Element gezogen, auch mit Touch bei
+eingeschaltetem Mehrfachauswahlmodus. Ausserhalb dieses Modus bleibt
+Ziehen am Touch-Motiv eine Scrollgeste. Im Auswahlmodus darf langsames
+Touch-Ansetzen kein Langdruckmenue oeffnen; Rechtsklick und Zoommenue bleiben
+erreichbar.
+Die erste Kachel bleibt die Musterkachel der Designstandards.
+TC-F81-05 prueft diese Bedienung inklusive langsamem Umschalt-Klick an
+einem Griff und einseitigem Canvas-Fusstext im echten Getraenkedesigner.
+
+Remote-Wiederherstellung: Der zuvor freigegebene Designerstand vor
+`b6271eee` (insbesondere `eeb0a726`, `62593405`, `3f85d599`) wird gezielt
+wiederhergestellt: vier Reiter Look/Vorlagen/Elemente/Ansicht, kompakte
+Eigenschaftenrahmen und Kontextmenue/Zoomleisten-Zugang statt schwebender
+Motivknoepfe. "Aktionen individuell gestalten" und das alte Auswahl-Dropdown
+entfallen wieder. Vorhandene Elementliste, Auswahl, Ausrichten, Historie,
+Speichern und zugehoerige Bildgroessenvertraege bleiben funktionsfaehig.
+Die neueren F85/F87/F88/F90/F91-Korrekturen werden nicht zurueckgesetzt.
+Die freigegebene Aufteilung der vierreitrigen Designvorgaben und gemeinsamen
+objektbasierten Angebotsworkspaces startet wieder mit etwa 60 % Werkzeugen
+und 40 % Motiv (35–45 % sichtbarer Motivanteil bei der Standardaufteilung).
+Sie ersetzt dort die fruehere F82-Haelftenregel; die Plakat-Motivbedienung
+offener Aktionen bleibt erhalten. Keine neue API oder
+Speicherform wird eingefuehrt. Bereits vorhandene Breiten-/Hoehenwerte
+werden wie im freigegebenen Stand validiert.
+TC-DR-F1-01/02, TC-DR-F2-01 und TC-DR-F3-03 pruefen die wiederhergestellte UI;
+TC-F81-04 prueft die motivfreie Auswahl-/Eigenschaftenbedienung.
+Native Getraenkeangebote verwenden dieselbe Elementliste und kompakten
+Eigenschaftenrahmen wie Sonderangebote, auch bei gespeicherten Viererflyern.
+Die alte Elementauswahl ist unsichtbar; zusaetzliche native Elementwerkzeuge
+bleiben standardmaessig eingeklappt erreichbar. TC-F87-04 prueft diesen
+Bestandsfall ohne Schreibzugriff.
+
 Getraenkeflyer und Getraenke-Einzelflyer bieten Mehrfachauswahl.
 Die gleiche Bedienung steht in der Gestaltung geoeffneter Angebote zur
 Verfuegung, sowohl bei Original-CMS-Vorlagen als auch freien Elementen.
@@ -2340,8 +2401,21 @@ Ausrichten veraendert ausschliesslich den aktuellen Entwurf und das
 gewaehlte Ausgabeziel, nie die Standardvorlage oder andere Aktionen.
 TC-F81-03 prueft Ausrichten, Undo und Speichern im Aktionseditor.
 
+Die Auswahlcheckboxen und Ausrichtungsaktionen liegen ausschliesslich
+in den vorhandenen Werkzeugen, nie als schwebende Liste im Motiv.
+Das gilt fuer Designstandards, Original-CMS-Angebote und freie Gestaltung.
+Am Telefon sind sie im Werkzeug-/Eigenschaftenbereich erreichbar.
+Motivzoom skaliert diese Bedienelemente nicht; die Vorschau bleibt bildrein
+gemaess F43. Ein geoeffneter Auswahlbereich bleibt bei Checkboxwechseln offen.
+Motivs. Er oeffnet weiterhin den zum ausgewaehlten Element passenden Bild-,
+Text- oder Preisdialog und bleibt unabhaengig vom Motivzoom lesbar.
+
 Die Mehrfachauswahl erfolgt per
 Strg-/Umschalt-Klick und per beschrifteten Checkboxen auch auf Touchgeraeten.
+Ziehen eines markierten Elements oder seines Verschiebegriffs bewegt die
+gesamte Auswahl mit demselben Versatz und einem gemeinsamen Undo-Schritt.
+Gedrueckthalten mit der Maus oeffnet kein Kontextmenue; Rechtsklick bleibt
+erhalten, Langdruck steht nur fuer Touch und Stift zur Verfuegung.
 Ein normaler Elementklick waehlt wieder genau dieses Element.
 Ab zwei ausgewaehlten Elementen sind Links, horizontal mittig, Rechts,
 Oben, vertikal mittig und Unten verfuegbar. Bezug sind die aeusseren
@@ -2354,10 +2428,17 @@ Die Positionen bleiben nach ausdruecklichem Speichern/Neuladen erhalten.
 Keine automatische Speicherung oder Aenderung bestehender Angebote.
 
 - TC-F81-01: Mehrfachauswahl mit Maus und Touch-Checkboxen; normale
-  Einzelauswahl und gesperrte Aktionen bei zu wenigen Elementen.
+  Einzelauswahl und gesperrte Aktionen bei zu wenigen Elementen;
+  gemeinsames Ziehen, gleiche Abstaende, Undo und kein Menue nach
+  laengerem Gedrueckthalten mit der Maus.
 - TC-F81-02: Sechs Ausrichtungen und beide Verteilungen ergeben die
   verlangten Kanten/Mitten/Abstaende, einschliesslich gedrehter Elemente.
   Undo/Redo, unveraenderte Groessen und Speicherruecklauf bestehen.
+- TC-F81-04: Auch aufgeklappte Auswahl-/Ausrichtungslisten liegen ausserhalb
+  der Motivflaeche und ihres Zoomcontainers. Auswahl, Ausrichten, Undo/Redo
+  und Speichern funktionieren weiter auf den vier Zielansichten.
+  Der Eigenschaften-Zugang ueberlagert kein Logo/Produktbild und oeffnet
+  weiterhin den passenden bestehenden Dialog.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
@@ -2590,7 +2671,8 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
   und bleibt auch nach Kartenbeschnitt, eigenen Bildern und beim Export erhalten.
 - Text passt vollstaendig in die Ausgabe; mindestens 9 logische Pixel
   Schriftgroesse und Kontrast 4,5:1. Farbwuensche bleiben erhalten, sofern
-  sie lesbar sind. Native Sammelflyer behalten ihre Seitenzahl.
+  sie lesbar sind. Native Sammelflyer zeigen die Seitenzahl nur bei
+  mehreren Seiten. Einseitige Ausgaben enthalten kein "Seite 1 / 1".
 - Kein neues Bedienfeld, keine automatische Aenderung gespeicherter Daten.
 - TC-F84-01: Alle nativen Vorlagen und Ausgabeziele enthalten den vollstaendigen
   Hinweis genau einmal, auch ohne oder mit versteckter/verschobener Fusszeile.
@@ -2598,3 +2680,629 @@ wird ausdruecklich aufgehoben. Webseitentexte bleiben unveraendert.
   Angebotskarte behalten beide Hinweise; Original und Adapter bleiben gleich.
 - TC-F84-03: Textbreite, Zeichenhoehe und Kontrast passen auch im kleinen
   Format, bei unlesbaren Wunschfarben, Skalierung und PNG-Export.
+- TC-F84-04: Einseitige Ausgaben ohne Seitennummer, mehrseitige mit
+  korrekten Nummern; Druckhinweise bleiben in beiden Faellen erhalten.
+
+## F85: Aktionskarte am Telefon
+
+Auf schmalen Karten (Containerbreite bis 560 px) stehen die Aktionen in
+gleich breiten Spalten: "Bearbeiten | Vorschau", "Teilen | Waage" und eine
+separate Reihe fuer "Loeschen | Mehr". Kein Button, Text oder Symbol ragt ueber
+Button oder Karte hinaus; sichtbare Beschriftungen werden nicht gekuerzt.
+Zwischen allen Touchzielen bleiben mindestens 8 px Abstand. Touchziele bleiben
+mindestens 44 px hoch. Der volle Name "Vorschau/Ausgabe" bleibt als
+zugaenglicher Name erhalten und steht auf breiten Karten sichtbar.
+
+- TC-F85-01: In den vier Standard-Ansichten liegen alle Aktionsbuttons
+  vollstaendig innerhalb der Karte, Texte innerhalb ihres Buttons, Zielhoehe
+  mindestens 44 px, keine horizontale Seitenverschiebung. Auch bei 320 px
+  Viewportbreite und vergroesserter Schrift bleiben die sichtbaren Namen
+  vollstaendig lesbar und die Touchziele voneinander getrennt.
+
+## F86: Aktionsdaten in jedem Bereich aenderbar
+
+Titel, Gueltig von/bis und (bei Getraenken) Kacheln je Sammelflyer-Seite sind in
+jedem Bereich aenderbar: in der Erfassung (am Telefon mit sichtbarer Zeile
+"Aktionsdaten aendern"), im Karten-Menue der Uebersicht und in Gestaltung und
+Ausgabe ueber eine Leiste mit Titel/Zeitraum und dem Knopf "Aktionsdaten
+aendern". Die Aenderung erscheint sofort in der Vorschau, ist rueckgaengig zu
+machen und wird mit "Speichern" uebernommen. Keine Abdunklung, kein Modal;
+eine geaenderte Kachelanzahl bei freier Anordnung verlangt die bekannte
+Rueckfrage. Ungueltige Angaben (leerer Titel, Ende vor Beginn) werden in der
+Leiste benannt und beim Speichern verhindert.
+
+- TC-F86-01: Karten-Menue "Aktionsdaten aendern" oeffnet die Erfassung mit
+  sichtbaren Aktionsdaten; Aenderung und Speichern gelangen ins Backend.
+- TC-F86-02: In Gestaltung und Ausgabe aendern Titel und Zeitraum die
+  Vorschau (Zeichenaufrufe) sofort; Rueckgaengig stellt sie wieder her; das
+  Speichern liefert die neuen Werte in die Erfassung zurueck.
+- TC-F86-03: Kachelanzahl wechselt zwischen 4 und 6 mit neuer Seitenzahl;
+  die Leiste benennt ungueltige Angaben; bei freier Anordnung erscheint die
+  Rueckfrage.
+
+## F87: Getraenke-Sammelflyer mit vier Kacheln
+
+Im klassischen Kachelstil (Landladen, Klassisch) bleiben vier Kacheln eine
+volle A4-Seite (794x1123 logische Pixel, Druck wie bisher), die Kachel nutzt
+den Platz aber geschlossen: groesseres Bild links, Name, Gebinde und
+Beschreibung rechts, das Preisband direkt darunter, dann Pfand und Literpreis.
+Die Bildflaeche ist mindestens 150x160 logische Pixel gross, unabhaengig von
+der Textlaenge. Die beiden Kacheln einer Reihe teilen sich Bildhoehe, Textblock
+und Preisband (der groessere Inhalt bestimmt), damit Elemente nach einer
+Aenderung der ersten Kachel deckungsgleich bleiben. Das Preisband folgt dem unteren Rand von Bild oder Text,
+je nachdem, welches hoeher ist. Ein weisses Standard-Preisfeld erhaelt einen
+zarten Ton der Akzentfarbe; explizite andere Farben und Preisvorlagen bleiben
+erhalten. Pflichtangaben bleiben unten wie im Mockup; Seitenzahlen
+erscheinen nur bei mehrseitigen Ausgaben.
+Alle Getraenke-Sammelflyer erhalten zusaetzlich eine deutliche Kachelabgrenzung:
+Rahmen, weicher Schatten und ein Kopfbalken in der Akzentfarbe. Die Flagge
+`tile_separation` in der Dekoration steuert das (Standard an fuer Getraenke,
+nur Sammelflyer, nicht Einzelflyer/Karte/Waage). Magazin-, Tag- und
+Halbformat sowie Wochenangebote und die 6er-Seite behalten ihre Geometrie.
+
+- TC-F87-01: Bei 4 Kacheln liegt der Preis hoechstens 40 logische Pixel
+  unter dem unteren Rand von Bild oder sichtbar gezeichnetem Text von
+  Name/Gebinde/Beschreibung, auch ohne Beschreibung (leere Textboxen zaehlen
+  nicht). Die Bildflaeche ist mindestens 150x160 Pixel; das Standard-Preisband
+  ist im gerenderten Canvas von der weissen Kachel unterscheidbar. Alle Elemente liegen
+  innerhalb von Kachel und Seite, nichts ueberlappt.
+- TC-F87-02: Abgrenzung wird gezeichnet (Schatten und Rahmenpixel an der
+  Kachelkante, Kopfbalken) und nur im Sammelflyer; Einzelflyer unveraendert.
+- TC-F87-03: Der A4-Druck (PDF) des 4er-Sammelflyers bleibt eine Seite pro
+  vier Kacheln im A4-Format.
+- TC-F87-04: Bereits gespeicherte Getraenke-Vorlagen ohne Abgrenzungsflagge
+  erhalten beim Laden und Rendern dieselbe Geometrie und Abgrenzung wie neue
+  Vorlagen. Artikel, Preise, Bilder, Zeitraum und Zielgestaltungen bleiben
+  unveraendert; erneutes Laden veraendert die Geometrie nicht nochmals.
+- TC-F87-05: Freie Anordnungen werden nicht automatisch ersetzt. Eine
+  ausdruecklich deaktivierte Kachelabgrenzung bleibt deaktiviert.
+
+## F88: Deutsches Datum in allen Datumsfeldern
+
+Alle Datumsfelder (`input[type=date]`) in CMS, Kiosk, Angebote, Inventur,
+Mittagstisch-Verwaltung und Warenfreigabe zeigen das Datum als TT.MM.JJJJ,
+unabhaengig von der Browsersprache; ein leeres Feld zeigt "TT.MM.JJJJ".
+Der Feldwert bleibt ISO (JJJJ-MM-TT), damit Speichern, Pruefungen und Tests
+unveraendert arbeiten. Die Anzeige folgt Eingabe, Programmwerten, Leeren und
+nachtraeglich erzeugten Feldern. Ein Klick oeffnet die Datumsauswahl.
+Die Auswahl selbst nutzt die Sprache des Browsers (nicht aenderbar).
+
+- TC-F88-01: Anzeige "05.12.2026" bei Wert 2026-12-05, auch nach
+  Programmwert und beim Leeren; Wert bleibt ISO. Datum und benachbarte
+  Feldwerte verwenden dieselbe Schriftart, Schriftgroesse und Schriftstaerke.
+  Die Datumsanzeige folgt auch vergroesserter Feldtypografie.
+
+## F89: Gebinde "Kiste"
+
+Die Gebindeliste der Getraenkeartikel (Erfassung und Aktionseditor) enthaelt
+zusaetzlich "Kiste"; ein Stammwert mit "Kiste" wird beim Uebernehmen erkannt.
+
+- TC-F89-01: "Kiste" ist waehlbar und wird gespeichert.
+
+## F90: Freigegebener Erfassungsdialog fuer beide Angebotsarten
+
+F98 ersetzt die hier genannten Mausmasse, Bildgroessen und offenen
+Artikelkoepfe; die Touchmasse und fachlichen Funktionen bleiben erhalten.
+
+Getraenke- und normale Sonderangebote verwenden den freigegebenen Dialog:
+Titelzeile mit Schliessen, darunter gleich ausgerichtete Reiter Artikel,
+Gestaltung und Ausgabe. Einheitliche Feldschrift (15 px Desktop/Tablet,
+16 px Telefon) und Beschriftungen (12 px); Datumsfelder passen dazu.
+Aktionsdaten, Artikelwerte und vorhandene Funktionen bleiben erhalten.
+
+Jeder Artikel besitzt einen klar getrennten Kopf mit lesbarer Nummer
+(mindestens 32x32 px, 16-px-Schrift, Kontrast 4,5:1), "Artikel n" sowie
+beschrifteter Reihenfolge mit Auf-/Ab-Aktionen. Der unerklaerte
+Dreistrich-Griff entfaellt. Auf/Ab verschieben dieselben Zeilen inklusive
+Werten und Bildern; Randaktionen sind deaktiviert.
+
+Die Bildflaeche links ist 112x128 px gross, das vorhandene Bild wird
+unbeschnitten darin eingepasst. "Bild aendern" oeffnet das bestehende Bildmenue.
+Rechts stehen Produkt, Angebotspreis und Stattpreis, darunter Beschreibung.
+Bei Getraenken folgen Anzahl, Liter, Gebinde und Pfand, zuletzt Strichcode und
+Gesamtpfand. Normale Angebote verwenden denselben Rahmen ohne Getraenkefelder.
+"Artikel entfernen" steht getrennt im Kartenfuss. Speichern und Abbrechen
+bleiben im Dialogfuss mit Abstand und unveraenderter Speichersemantik.
+
+Auf dem Telefon stehen Bild/Bildaktion und Eingabefelder untereinander;
+die Felder nutzen zwei Spalten, Produkt und Beschreibung die volle Breite.
+Der Artikelbereich scrollt vertikal, Kopf und Fuss bleiben erreichbar.
+Diese bewusst groessere Darstellung ersetzt die bisherigen F63-Grenzen
+fuer den ersten Artikel und das Einpassen aller zehn Felder ohne Scrollen.
+Sie ersetzt auch die kompakte F42-Zeilenhoehe; die Getraenkefelder bleiben
+innerhalb ihrer neuen Rasterzeile ausgerichtet.
+Die mobile Artikelliste und ihre Navigation bleiben erhalten.
+
+- TC-F90-01: Beide Arten zeigen identische Feldtypografie und ausgerichtete
+  Navigation. Nummern, Bilder, Feldraster und Kartenfuss entsprechen dem
+  Mockup; keine Ueberlappung, keine horizontale Seitenverschiebung in vier Ansichten.
+- TC-F90-02: Auf/Ab per Klick und Tastatur erhaelt Artikelwerte/Bilder,
+  aktualisiert Nummern und Randaktionen; "Bild aendern" verwendet das
+  bestehende Menue, Entfernen/Speichern/Abbrechen arbeiten wie bisher.
+
+## F91: Artikeldaten vor Metadaten, kompakte Erfassung
+
+F98 ersetzt die anfangs sichtbaren Hauptfelder durch geschlossene Artikel
+und verdichtet Mauscontrols; nach dem Oeffnen gilt weiterhin dieses Raster.
+
+Fuer beide Angebotsarten sind Aktionsdaten standardmaessig eingeklappt,
+auch bei neuen Aktionen. Eine kompakte Titel-/Zeitraumzeile und
+"Aktionsdaten aendern" bleiben sichtbar. Der ausdrueckliche Einstieg zum
+Aendern der Aktionsdaten oeffnet sie weiterhin direkt.
+
+Artikel zeigen standardmaessig Produkt und Preise, bei Getraenken darunter
+Anzahl, Liter, Gebinde, Pfandart und Gesamtpfand. Beschreibung und Strichcode
+sind im Artikel ueber "Details" auf-/zuklappbar. Alle Werte bleiben erhalten.
+Das Bildfeld selbst enthaelt "Bild aendern"; keine separate Bildbuttonzeile.
+Entfernen steht als beschriftetes Symbol im Artikelkopf statt eigener
+Fusszeile. Am Telefon stehen Bild und Produkt/Preise nebeneinander,
+Getraenkefelder darunter in voller Kartenbreite.
+Auf schmalen Karten ab 340 px Artikelbereichsbreite stehen Anzahl, Liter
+und Gebinde in einer Zeile, Pfandart und Gesamtpfand in einer zweiten.
+Bei noch weniger Platz brechen die Felder in weitere lesbare Zeilen um.
+Zahlenfelder sind bedarfsgerecht schmal: Anzahl 72 px, Liter 88 px,
+Gesamtpfand 104 px. Schmale Karten lassen die Felder mit 8 px Abstand
+umbrechen, ohne sie auf volle Breite zu strecken. Die Auswahlfelder
+erhalten 132 px; Touchhoehen und Schriftgroessen bleiben unveraendert.
+
+Diese Verdichtung ersetzt das dauerhaft offene F90-Detailraster und dessen
+separate Bild-/Loeschzeilen. Die einheitliche Schrift, grossen Bildflaechen,
+lesbaren Nummern und Auf-/Ab-Funktionen bleiben erhalten.
+
+- TC-F91-01: Neue und gespeicherte Aktionen starten mit eingeklappten
+  Metadaten und Artikeldetails; Hauptfelder sind sofort zugaenglich. Auf
+  breiten Karten nutzt ein Artikel hoechstens 320 px Hoehe; am Telefon
+  beginnt das Produktfeld hoechstens 300 px unter dem Artikelbereich.
+  Keine horizontale Verschiebung oder ueberlappenden Touchziele.
+  Das schmale Getraenkekernraster hat ab 340 px Bereichsbreite genau zwei
+  Zeilen, bei Desktopbreite eine; die Eingaben bleiben mindestens 44 px hoch.
+  Zahlenfelder belegen auf schmalen Karten hoechstens ihre spezifizierte
+  Breite und ragen nicht ueber den Artikelbereich.
+- TC-F91-02: Auf-/Zuklappen erhaelt Titel, Zeitraum, Beschreibung und
+  Strichcode sowie Fokus-/Speichermoeglichkeiten; der direkte Metadateneinstieg
+  bleibt offen. Beide Arten werden auf vier Ansichten geprueft.
+
+## F92: Abgleich mit dem mobilen Mockup „Gestaltung" (Vorschau zuerst)
+
+Das Mockup (Seitensession) verlangt eine vorschauzentrierte Handy-Gestaltung.
+Der Funktionsabgleich aus F70-F85 erhaelt alle Produktionsfunktionen, belegt
+aber noch keine visuelle Gleichwertigkeit. Der produktive Aufbau ist daher
+nicht als bereits mockupgetreu abzunehmen. Kein produktives Format darf
+entfallen (Magazin, half/tag-Profile, Handy/Kiosk-Karte, image_scale,
+ausblendbare Elemente); die mobile Huelle wird in F93 visuell angeglichen.
+
+| Mockup-Anforderung | Produktiv | Nachweis |
+|---|---|---|
+| Artikelpflege und Design getrennt | ja (Angebotsdialog / Designseite) | F18, F42 |
+| Gestaltung aendert keine Artikeldaten | ja | F81-Tests, `state.writes` |
+| Vorschau zuerst, Eigenschaften im Blatt per Antippen | ja | F70-F73, F81 |
+| Rueckgaengig/Wiederholen sichtbar | ja (Hauptleiste) | TC-F92-01 |
+| Sammel-/Einzel-/Waage gross+klein/Karte, auch Getraenke | ja | TC-F92-01 |
+| Mehrfachauswahl, Ausrichten, Zoom | ja | F81, Zoomleiste |
+| Rechtsklick/Dialog-Schliessen | ja | TC-F81-06..08 |
+| Nur Kachel 1 im Design | ja | F50 |
+| Flyer-Auswahl oben in der Gestaltung | teilweise: Zielauswahl vorhanden, Position und visuelle Hierarchie entsprechen nicht dem Mockup | TC-F92-01, F93 |
+| Ruhige Vorschau ohne schwebende Leisten | teilweise: nicht schwebende Leisten allein entsprechen nicht dem Mockup-Aufbau | TC-F71, F93 |
+
+Breiten- und Eckgriffe bleiben auch bei niedrigen Textelementen getrennt
+anklickbar; die vorhandene Mindestabstandssicherung fuer Bilder gilt ebenso
+fuer frei skalierbare Texte (TC-F78-05).
+
+- TC-F92-01: Auf 320x480 und 390x700 bleibt fuer Getraenke und Wochenangebote
+  bei allen fuenf Zielen die Vorschau gross (Hoehe > 120 px; kleine Waage als
+  flacher Streifen: Breite > 80 % bei Hoehe > 80 px), ohne Seitenueberlauf,
+  mit sichtbarem Rueckgaengig, Wiederholen und Speichern.
+
+## F93: Mobile Angebotsgestaltung visuell nach freigegebenem Mockup
+
+Auf schmalen Viewports wird die Produktionsoberflaeche der Angebotsgestaltung
+moeglichst 1:1 an den freigegebenen Mockup-Aufbau angepasst. Die Aenderung
+betrifft ausschliesslich die mobile Huelle des vorhandenen Editors; Produktiv-
+Renderer, Artikeldaten, API, Save-/Dirty-/Undo-Vertraege und die Desktop-
+Oberflaeche bleiben unveraendert. Der Mockup ist eine visuelle Referenz und
+keine Berechtigung, Produktionsformate oder Funktionen zu entfernen.
+
+Die mobile Gestaltung besteht aus:
+
+1. Einer einzigen kompakten oberen Aktionszeile mit Zurueck, Titel/Zeitraum,
+   Rueckgaengig, Wiederholen und Speichern.
+2. Einer eigenen Zielzeile mit Flyer-/Ausgabeauswahl, Zoomzugang und
+   Entwurfsstatus. Die Zeile bleibt ausserhalb des Motivs.
+3. Einer grossen, flexiblen Live-Vorschau ohne schwebende Werkzeugleisten.
+   Ausgewaehlte Elemente behalten ihre sichtbare Markierung/Griffe.
+4. Einem unteren kompakten Eigenschaftenblatt. Bei einer Auswahl zeigt es
+   Anzahl/Titel und die kontextbezogenen Aktionen (Ausrichten, Groesse,
+   Eigenschaften); ohne Auswahl zeigt es die Gestaltungsbereiche. In den
+   Objekteigenschaften scrollen die Felder oberhalb einer am unteren Blattrand
+   fixierten Werkzeugleiste. Das gesamte Blatt ist in der Hoehe inhaltsabhaengig
+   und auf maximal 50 % der sichtbaren Bildschirmhoehe begrenzt. Weitere
+   Originalwerkzeuge bleiben im Blatt erreichbar, nicht entfernt.
+5. Das untere Eigenschaftenblatt behaelt den bestehenden Auswahlzustand. Das Blatt
+   zeigt je nach bestehendem Auswahlzustand die produktive Werkzeugansicht;
+   visueller Aufbau und Oberflaechenstil folgen dem Mockup. Auswahlverhalten
+   und Inhalte bleiben unveraendert.
+
+Der Desktop behält seinen bestehenden Aufbau. Zielwechsel aendert nur die
+Vorschau und darf weder Artikelwerte noch persistenten Zustand speichern.
+Getraenke, Wochenangebote, Sammel-/Einzelflyer, beide Waagenformate sowie
+Homepage/Kiosk muessen weiterhin mit ihren produktiven Elementen und
+Originalgeometrien funktionieren.
+
+- TC-F93-01: Bei 320x480 und 390x700 folgt die mobile Huelle dem Mockup-Stil:
+  ruhige Blattflaechen, klare Typografie, passende Abstaende, kompakte Karten
+  und ein klar erkennbarer aktiver Zustand. Vorhandene Inhalte und
+  Auswahlzustaende bleiben erhalten; Kopfzeile wird nicht dupliziert und es
+  gibt keinen horizontalen Seitenueberlauf.
+- TC-F93-02: Bei ausgewaehltem Element zeigt das untere Blatt Anzahl,
+  Links/Mittig/Oben-Ausrichten, Groesse und Eigenschaften; Aktionen arbeiten
+  auf der bestehenden Auswahl und erhalten Undo/Redo.
+- TC-F93-03: Ohne Auswahl sind Vorlagen, Hintergrund, Karte und Akzent im
+  kompakten Blatt direkt erreichbar; die vorhandenen vollstaendigen Felder,
+  Dialoge und Speicheraktionen bleiben erreichbar.
+- TC-F93-04: Die Vorschau belegt den uebrigen Raum, das Zoomwerkzeug liegt
+  ausserhalb des Motivs, und Auswahlrahmen/Griffe werden nicht von einer
+  schwebenden Leiste verdeckt.
+- TC-F93-05: Zielwechsel und mobile Huelle erzeugen keine Schreibzugriffe,
+  aendern keine Artikeldaten und lassen Renderer-/Exportgeometrie unveraendert.
+- TC-F93-06: Die Desktopansicht behaelt ihre bisherige Struktur und
+  Bedienbarkeit; die mobilen Aenderungen gelten nur unterhalb des bestehenden
+  Phone-Breakpoints.
+
+### Kompakte Objekteigenschaften nach Mockup
+
+Ein geoeffnetes mobiles Eigenschaftenblatt zeigt einen einzelnen Objekt-Titel,
+einen Schliessen-Knopf und die Symbol-Kacheln Groesse, Schrift, Farbe, Mehr.
+Die aktive Kachel hat eine gruene Kontur und helle gruene Flaeche. Darunter
+stehen nur die passenden vorhandenen Produktionsfelder. Die Kachel Groesse
+bietet zusaetzlich eine echte Objektskalierung von 40 bis 180 Prozent; 100
+Prozent ist unveraendert. Diese Skalierung betrifft das ausgewaehlte Objekt und
+ist von Schriftgroessenfeldern getrennt. Ein bestehender CMS-Automatikwert
+(z. B. `nameSize: 0`) bleibt dabei unveraendert und bedeutet weiterhin, dass
+die Vorlage die Schriftgroesse bestimmt. Nicht passende Kacheln sind nicht
+waehlbar. Mehr erschliesst saemtliche bisherigen Objektfelder,
+Herkunft und Ruecksetzen; keine Funktion wird durch die kompakte Ansicht entfernt.
+Das Blatt ersetzt waehrenddessen die doppelte Auswahl-/Ausrichtungs-Kopfzeile.
+Es aendert weder Artikeldaten noch Auswahl-/Save-/Undo-Vertraege. Desktop und
+Tablets behalten die vollstaendige bisherige Feldansicht.
+Die Werkzeugkacheln bleiben am unteren Blattrand fixiert. Der aktive
+Eigenschaftenbereich darueber ist allein scrollbar; ein Fortsetzungshinweis
+erscheint nur, wenn Inhalt ueber den sichtbaren Bereich hinausgeht. Kurze
+Eigenschaftenblaetter bleiben entsprechend ihrem Inhalt niedriger.
+Die allgemeine Auswahlzeile zeigt keine pauschalen Rabattmarker-Einstellungen
+bei Texten/Bildern; diese Angaben gehoeren ausschliesslich zum Marker.
+Farbe bietet die Schnellfarben des Mockups zusaetzlich zum unveraenderten
+freien Farbeingabefeld. Jede Farbschaltflaeche hat einen zugaenglichen Namen
+und eine mindestens 44x44 px grosse Trefferflaeche. Die gemeinsame
+Eigenschaftenfunktion behaelt diese mobile Bedienung auch in den separaten
+Designseiten; deren Desktop-/Tabletansicht bleibt unveraendert.
+
+- TC-F93-07: Bei Auswahl eines einzelnen Objekts oeffnet sich das mobile
+  Eigenschaftenblatt direkt. Es zeigt bei 320x480, 375x667 und 390x700 Titel,
+  Schliessen und echte SVG-Symbole.
+  Aktiver Bereich und seine Felder sind sichtbar, andere Bereiche verdecken
+  weder Vorschau noch Bedienung; kein horizontaler Seitenueberlauf.
+- TC-F93-08: Groesse, Schrift und Farbe verwenden vorhandene Felder samt
+  Live-Vorschau, Originalgrenzen und Undo/Redo. Mehr bietet alle urspruenglichen
+  Objektfelder und Ruecksetzen. Tabwechsel selbst schreibt/speichert nichts.
+  Eine Schnellfarbe aendert die echte Vorschau; explizites Speichern erhaelt
+  Schrift/Farbe und laesst saemtliche Artikeldaten unveraendert.
+- TC-F93-09: Wochenangebote und Getraenke behalten Text-, Bild-, Preis-,
+  Stattpreis-/Marker-Eigenschaften; alle Ausgabeziele bleiben erreichbar.
+  Schliessen und erneutes Oeffnen funktionieren ohne ueberdeckte Schaltflaechen.
+- TC-F93-10: Bei 768x1024, 686x1095 und 1280x800 bleiben alle Originalfelder
+  des geoeffneten Objekts sichtbar und die mobile Symbolleiste verborgen,
+  auch nach Viewportwechsel. Andere Einstellungsbereiche werden gemaess F94
+  erst nach dem Schliessen wieder angezeigt.
+- TC-F93-11: Die Groesse-Kachel skaliert das ausgewaehlte Objekt live und
+  objektbezogen bei 40, 100 und 180 Prozent. 100 Prozent laesst die
+  Ausgangsgeometrie unveraendert; Undo/Redo und Speichern/Wiederladen erhalten
+  die Einstellung. Schriftgroessen-Automatikwerte bleiben unveraendert und
+  werden nicht als Prozentwerte interpretiert.
+
+## F94: Geoeffnete Objekteigenschaften ohne fremde Einstellungsbereiche
+
+In Angebotsgestaltung und separaten Designseiten zeigt der Einstellungsbereich
+bei geoeffneten Objekteigenschaften ausschliesslich den Rahmen des gewaehlten
+Objekts. Das gilt fuer Schrift/Text, Bild, Preisschild und die vorhandenen
+Preis-Untergruppen, bei Wochenangeboten und Getraenken auf allen Zielgeraeten.
+Artikelbearbeitung, allgemeine Geometrie-/Elementwerkzeuge, andere
+Eigenschaftsgruppen, globale Ruecksetz-/Uebertragungsaktionen und leere
+Restbereiche sind waehrenddessen ausgeblendet. Sie duerfen weder durch
+Scrollen noch ueber die Tastatur erreichbar sein; blosses Abschneiden der
+Ansicht genuegt nicht.
+
+Vorschau, Auswahl am Motiv, Hauptnavigation sowie Speichern und Undo/Redo
+bleiben bedienbar. Ein Wechsel des Einstellungsreiters schliesst den Rahmen
+und zeigt den gewaehlten Bereich. Die mobile Kachel Mehr bleibt erhalten und erschliesst nur
+die zum aktuellen Objekt gehoerenden Produktionsfelder. Die Feldinhalte des
+Preisschildrahmens werden durch diese Korrektur nicht reduziert.
+
+Beim Schliessen werden die vorher zugaenglichen Einstellungsbereiche wieder
+hergestellt. Objektwechsel, Viewportwechsel und Undo/Redo duerfen keine
+versteckten Altbereiche, doppelte Felder oder verwaiste Ausblendungen
+hinterlassen. Oeffnen, Wechseln und Schliessen aendern weder Artikel- oder
+Gestaltungswerte noch den Speicherzustand und loesen keine Schreibzugriffe aus.
+F94 ersetzt die bisherige gleichzeitige Anzeige anderer Einstellungsbereiche
+waehrend eines offenen Objektblatts; ausserhalb dieses Zustands bleibt die
+Bedienoberflaeche unveraendert.
+
+- TC-F94-01: In der Angebotsgestaltung beider Aktionsarten sind bei geoeffneten
+  Text-, Bild- und Preiseigenschaften ausschliesslich die passenden
+  Eigenschaftsfelder im Einstellungsbereich sichtbar. Andere Felder und
+  Aktionen bleiben auch nach Scrollen verborgen und nicht fokussierbar.
+- TC-F94-02: Dasselbe Verhalten gilt in den separaten Designseiten fuer
+  Wochenangebote und Getraenke. Vorschau und Hauptnavigation bleiben
+  erreichbar; die mobile Kachel Mehr und die bisherigen Preisschildfelder
+  funktionieren weiterhin.
+- TC-F94-03: Schliessen stellt die normale Einstellungsansicht wieder her.
+  Wiederholtes Oeffnen, Wechsel zwischen Bild/Text/Preis, Aenderung der
+  Bildschirmgroesse und Undo/Redo erhalten Werte, Feldbestand und
+  Bedienbarkeit ohne implizite Speicherung. Die Abnahme deckt 375x667,
+  768x1024, 1280x800 und 686x1095 ab.
+
+## F95: Einheitlicher mobiler Angebots- und Gestaltungsablauf
+
+Auf Phone-Viewports verwenden Angebotsausgabe, Angebotsgestaltung und die
+separaten Designseiten fuer Wochenangebote und Getraenke dieselbe ruhige,
+kompakte Gestaltungssprache. Die Umsetzung folgt den freigegebenen Mockups
+moeglichst 1:1, einschliesslich Schriftfamilien und -groessen, Schriftgewichten,
+Farben, Abstaenden, Hoehen, Rundungen, Rahmen, Icons, aktiven Zustaenden und
+Anordnung. Vorhandene Produktivschriftarten und Symbole werden wiederverwendet;
+neue externe Font-/Icon-Abhaengigkeiten werden nicht eingefuehrt. Funktionen,
+Inhalte und Bedienablaeufe bleiben erhalten. Die bestehenden Tablet- und
+Desktoplayouts werden nicht neu gestaltet.
+
+In der Angebotsausgabe wird die bereits ausgewaehlte Aktion genau einmal als
+schreibgeschuetzter Kontext angezeigt. Eine wiederholte Aktionsliste und
+Bearbeiten-Aktionen gehoeren nicht in diesen Ausgabeschritt; Angebotsdaten
+werden im vorherigen Erfassungsschritt bearbeitet. Die redundante
+Flyer-/Aussehensangabe wird in der mobilen Ausgabe nicht angezeigt. Die
+Vorschau erhaelt den
+verfuegbaren Mittelbereich. Ausgabeaktionen liegen in einer am unteren
+Bildschirmrand fixierten Leiste: Drucken/PDF ist die primaere Aktion; weitere
+Ausgabewege, darunter Seiten-PNG, alle Seiten als PNG und Waage, bleiben ueber
+ein kompaktes Ueberlaufmenue erreichbar. Die bereits gewaehlte Ausgabeart
+wird nicht erneut zur Auswahl angeboten. Seitenwahl und Zoom bleiben sichtbar
+und bedienbar, ohne die Vorschau zu ueberlagern.
+
+In der mobilen Gestaltung wird das aktive Ausgabeziel in einer kompakten,
+abgerundeten Auswahl angezeigt. Beim Antippen oeffnet sich ein scrollbares
+Auswahlblatt mit gruppierten, beschrifteten Zielen und klar markiertem
+aktuellem Ziel. Eine Auswahl nutzt die vorhandenen Zielwechsel- und
+Speichervorgaenge; Schliessen ohne Auswahl aendert nichts.
+Sammel- und Einzelflyer, Getraenke sowie beide Waagenformate haben jeweils
+passende, unterscheidbare Symbole. Das Formatsymbol bleibt auch beim aktiven
+Ziel erhalten; ein separates Haekchen markiert die Auswahl. Die Pill zeigt
+dasselbe Symbol wie der zugehoerige Listeneintrag.
+
+Bei geoeffneten Objekteigenschaften in Angebotsgestaltung und Designseiten
+bleibt die kompakte Werkzeugleiste (Groesse, Schrift, Farbe, Mehr) am unteren
+Blattrand fixiert. Nur der Eigenschafteninhalt darueber scrollt. Das Blatt
+waechst bei kurzem Inhalt nur so weit wie noetig und ueberschreitet insgesamt
+50 % der sichtbaren Viewporthoehe nicht. Bei Ueberlauf ist ein eindeutiger
+Fortsetzungshinweis sichtbar. Feldbeschriftung und Eingabe sind kompakt
+angeordnet; Zahlenfelder beanspruchen keinen unnoetigen Vollbildplatz.
+Touch-Ziele bleiben trotz kompakter visueller Gestaltung ausreichend
+bedienbar.
+
+Ergonomie hat in der Eigenschaftenliste Vorrang vor maximaler Verdichtung:
+Unter „Mehr" stehen Felder mehrspaltig; Auswahl- und Farbfelder teilen sich
+eine Zeile, kurze Zahlenfelder im Preisschild-Panel drei pro Zeile, Schieberegler und lange
+Eintraege nutzen die volle Breite. Die Beschriftung steht klein ueber der
+Eingabe, Farbfelder zeigen Beschriftung links und Farbe rechts. Bedienelemente
+sind mindestens 40 px hoch, Farbfelder 36 x 44 px, die Werkzeugleiste 44 px.
+Die Herkunftszeile steht unter dem Titel innerhalb der Kopfhoehe, nicht in einer eigenen Zeile.
+Die Schriftgroessen sind klein (Beschriftung 11 px, Eingabe 13 px), aber
+einheitlich. Der Fortsetzungshinweis erscheint nur bei tatsaechlichem Ueberlauf.
+Eigenschaften-Kopf und -Leiste duerfen den Blattrand nicht verlassen.
+
+Der Stil gilt fuer die zusammengehoerigen mobilen Seiten der Angebotsausgabe,
+Aktionsgestaltung, Designvorlagen sowie Wochenangebots- und Getraenkedesigner.
+Er begruendet keine Aenderung an Artikeldaten, Preisen, Exportinhalten,
+Speicherformaten, API, Renderer oder Angebotsauswahl. Vorhandene Originalfelder
+und Aktionen duerfen nicht entfernt werden; sie werden kompakt angeordnet oder
+in das bestehende Ueberlaufmenue verschoben.
+
+- TC-F95-01: In der mobilen Angebotsausgabe erscheint die ausgewaehlte Aktion
+  genau einmal und ohne Bearbeiten-Schaltflaeche oder erneute Ausgabeformatwahl.
+  Seitenwahl, Vorschau, Zoom, Drucken/PDF, PNG-Exporte und Waage sind erreichbar; die
+  primaere Exportleiste bleibt am unteren Rand fixiert und verdeckt weder
+  Vorschau noch Bedienung.
+- TC-F95-02: Im mobilen Eigenschaftenblatt bleiben die Werkzeugkacheln beim
+  Scrollen am unteren Blattrand sichtbar. Das gesamte Blatt ist hoechstens
+  50 % der sichtbaren Viewporthoehe hoch, waechst bei kurzem Inhalt passend
+  und zeigt bei ueberlaufendem Inhalt einen sichtbaren Scrollhinweis.
+- TC-F95-03: Kompakte Eigenschaftszeilen und passende Feldbreiten sind in
+  Angebotsgestaltung sowie Wochenangebots- und Getraenkedesign lesbar und
+  bedienbar. Es gibt keinen horizontalen Seitenueberlauf; Werte, Live-
+  Vorschau, Undo/Redo und explizites Speichern bleiben korrekt.
+- TC-F95-04: Die freigegebene visuelle Gestaltung einschliesslich Schriftarten,
+  Symbole und Abstaende ist in Ausgabe, Gestaltung und Designvorlagen fuer
+  Wochenangebote und Getraenke konsistent umgesetzt. Die bestehenden
+  Funktionen und Feldbestaende bleiben erhalten; bei 768x1024, 686x1095 und
+  1280x800 bleiben die bisherigen nicht-mobilen Layouts und Bedienablaeufe
+  unveraendert.
+- TC-F95-05: Ueberlaufmenues und fixierte Leisten bleiben per Tastatur
+  erreichbar und werden nicht von Safe-Area, Browserleiste, Vorschau oder
+  Eigenschafteninhalt verdeckt. Die mobilen Oberflaechen passen bei
+  375x667 ohne horizontalen Seitenueberlauf.
+- TC-F95-06: In der mobilen Gestaltung ist das aktive Ausgabeziel als kompakte
+  Pill sichtbar. Antippen oeffnet ein gruppiertes, scrollbares Auswahlblatt mit
+  dem aktiven Ziel markiert. Zielwechsel nutzt den bestehenden Ablauf; Schliessen
+  ohne Auswahl laesst das Ziel unveraendert. Die mobile Ausgabe bleibt ohne
+  erneute Ausgabeformat-Auswahl. Formatsymbole sind unterscheidbar, bleiben
+  bei aktiver Auswahl sichtbar und stimmen mit der Pill ueberein.
+- TC-F95-07: Unter „Mehr" bleibt das Blatt bei 375x667 hoechstens halb so
+  hoch wie der Viewport, die Werkzeugleiste liegt vollstaendig im Viewport,
+  Auswahl-/Zahlenfelder stehen mehrspaltig in einer Zeile, Eingaben sind
+  mindestens 40 px hoch und hoechstens 13 px gross; der Fortsetzungshinweis
+  erscheint genau bei Ueberlauf. Kopfsymbole sind SVG, die Pill ist ein
+  einzelnes abgerundetes Feld ohne zweiten Rahmen.
+
+## F97: Freigegebene Desktop-Gestaltung ohne Reiter
+
+Am 15.12.2026 wurde `mockups/angebote-gestaltung-desktop-mockup.html`
+ausdruecklich zur Umsetzung freigegeben. Das Konzept gilt fuer Getraenke und
+Sonderangebote in allen vorhandenen Ausgabezielen. Die bestehende mobile
+Shell, Renderer, Modelle, Historie, Bilder und expliziten Speicherwege bleiben.
+
+Desktop/Tablet zeigen links eine klar strukturierte Eigenschaftsspalte und
+rechts mindestens die halbe Arbeitsbreite als Vorschau. Keine Gestaltungsreiter:
+Look und Vorlagen bleiben benannte Abschnitte. Die ausgewaehlten Eigenschaften
+stehen zuerst; Auswahlwechsel setzt deren Scrollposition zurueck. Genau eine
+Eigenschaftsgruppe ist offen. Felder nutzen je verfuegbarer Breite mehrere
+Spalten. Gebinde und Stattpreis sind eigenstaendig waehlbar; Stattpreis oeffnet
+nicht die Preisschild-Eigenschaften. Artikeldaten werden ausschliesslich in
+„Artikel und Bilder“ bearbeitet, nicht in Gestaltung.
+
+Alle bestehenden Funktionen bleiben erhalten, ausser exakten numerischen
+Objektfeldern fuer Breite/Hoehe. Prozentgroesse und direkte Skaliergriffe bleiben.
+Ein globales Fest/Frei-Verhaeltnis steht im Stilabschnitt und kann ueber einen
+Vorschau-Toggle aktiviert/deaktiviert werden; keine Verhaeltnis-Karte im Motiv.
+Geteilt/Nur Motiv, Zoom/Vollbild, getrennte Artikel-/Seitennavigation,
+Undo/Redo, Ausgabeziele, Standard/eigene Vorlagen und Speichern bleiben erreichbar.
+
+Ghost ist eine dauerhafte Kopie mit 35 Prozent Deckkraft. Verschieben, Skalieren
+und freies Drehen nutzen die echten Editor-Gesten mit filigranen sichtbaren
+Griffen und grossen unsichtbaren Trefferflaechen. Rechtsklick zeigt ein
+objektabhaengiges Menue mit direkten passenden Einstellungen, Ghost/Duplikat
+und weiteren Aktionen; Ausrichten/Verteilen gelten nur fuer markierte Objekte.
+Escape, Ausserhalbklick und Zurueck behalten den vorhandenen Menue-Verlauf.
+
+Die Schriftwahl bietet Arial, Segoe UI, Calibri, Aptos, Georgia, Verdana und
+Trebuchet MS einheitlich fuer Text-, Stattpreis- und native Objektfelder.
+Systemschriften benoetigen eine Installation auf dem rendernden Geraet;
+sie werden nicht extern geladen oder als Schriftdateien eingebettet.
+
+- TC-F97-01: Desktop beider Aktionsarten ohne Reiter; Look/Vorlagen erreichbar,
+  genau eine offene Gruppe, Auswahl zuerst, keine Artikeldaten-/Breite-/Hoehefelder.
+- TC-F97-02: Alle Objekttypen einschliesslich Gebinde/Stattpreis waehlbar;
+  korrektes Eigenschaftenpanel und Mehrfachauswahl ohne fremde Aenderungen.
+- TC-F97-03: Objektmenue bietet passende Live-Einstellungen und persistente
+  Ghost-Kopie; Undo/Redo und Speichern/Neuladen erhalten die Aenderungen.
+- TC-F97-04: Filigrane Griffe drehen/skalierten das echte Objekt; globaler
+  Verhaeltniswechsel wirkt auf beide Editorpfade. Mobile Shell bleibt erhalten.
+- TC-F97-05: Alle sieben Schriftarten sind in den Angebote-Feldern waehlbar;
+  Segoe UI aendert die Vorschau und bleibt fuer Getraenke und Sonderangebote
+  nach Speichern, Neuladen und erneutem Oeffnen ausgewaehlt.
+
+## F98: Klappbare Artikel und einheitliche kompakte Dialoge
+
+Bei Anlage und Bearbeitung von Getraenken und Sonderangeboten starten alle
+Artikel zugeklappt. Der Kopf zeigt den vorhandenen Produktnamen, sonst
+„Artikel N“. Er ist per Tastatur bedienbar und weist den Zustand ueber
+aria-expanded aus. Auf-/Zuklappen behaelt dieselben Felder, Werte und Bilder;
+mehrere Artikel duerfen gleichzeitig offen sein. Die mobile Artikelliste
+und deren Einzelartikel-Navigation bleiben erhalten. Neue Artikel starten
+auch dort in der Liste. Fehler beim Speichern oeffnen die betroffene Zeile.
+
+Die vom Nutzer gezeigte Angebotsuebersicht ist die Referenz fuer die
+Dialogtypografie: system-ui/Segoe UI, 12 px Buttons und 32 px Bedienhoehe
+bei Mausbedienung, 13 px Eingabetext. Touch-Flaechen bleiben mindestens
+44 px hoch. Bildvorschauen sind mit ihrer Beschriftung zentriert. Bildmenues
+zeigen linksbuendige, rahmenlose Zeilen statt Pills; zweizeilige Hilfstexte
+werden nicht auf die einzeilige Buttonhoehe begrenzt.
+
+Gestaltung und Ausgabe bleiben vor dem ersten erfolgreichen Speichern
+bewusst gesperrt. Ein direkt sichtbarer Hinweis und die Buttonbeschreibung
+nennen den Grund. Nach erfolgreichem Speichern sind beide Bereiche bedienbar.
+
+- TC-F98-01: Beide Aktionsarten mit geschlossenen Artikeln anlegen, mehrere
+  oeffnen, Produktnamen aendern und ohne Feld-/Bildverlust wieder zuklappen;
+  kompakte Mausmasse und unveraenderte Touch-Flaechen pruefen.
+- TC-F98-02: Gespeicherte Artikel mit Produktnamen geschlossen oeffnen;
+  Reihenfolge, Zusatzfelder und erneutes Speichern erhalten die Daten.
+- TC-F98-03: Bildmenue ohne Pills und abgeschnittene Hilfstexte;
+  Bild und Beschriftung mittig im Bildbereich.
+- TC-F98-04: Wochenbild zuerst auswaehlen und Eigenschaften oeffnen,
+  Drehung im verschobenen Eigenschaftenfeld aendern, dann Ghost aus dem
+  Kontextmenue hinzufuegen. Die 35%-Kopie ist separat waehlbar; Drehung,
+  Rueckgaengig/Wiederholen und Speichern/Neuladen bleiben funktionsfaehig.
+- TC-F98-05: Classic und Magazin mit echtem Ghost-Eckgriff pruefen. Frei
+  veraendert Breite und Hoehe getrennt; Fest behaelt das aktuelle Verhaeltnis
+  auch nach vorheriger Verzerrung. Speichern/Neuladen behaelt beide Masse.
+- TC-F98-06: Ueber das obere „+ Bild“ ein eigenes Bild ohne Produktbild
+  hinzufuegen; daraus Ghost erstellen, getrennt auswaehlen und speichern.
+  Classic und Magazin rendern die Kopie auch nach Neuladen. Kopien eigener
+  Bilder speichern ihre eigene PNG-Bildquelle und die Ausgangsgeometrie;
+  Duplizieren einer solchen Kopie behaelt das gewaehlte Motiv. Die Bildquelle
+  wird serverseitig als Inline-PNG/JPEG/WebP mit hoechstens 700000 Zeichen
+  geprueft, auch in getrennten Zielgestaltungen. Remote-Bilder, SVG und
+  unvollstaendige oder ungueltige Geometrien werden abgewiesen.
+
+## F96: Durchgaengige Gestaltung und Auswahl nach dem freigegebenen Mockup
+
+Das bereits freigegebene Konzept gilt gleichermassen fuer Angebotsgestaltung
+und Designvorlagen: Wochen- und Getraenke-Sammel-/Einzelflyer, Waage gross/klein
+und Homepage. Es entsteht kein weiterer konkurrierender Mockup und keine
+zweite Editoranwendung. Bestehende Renderer, Daten, Speicherwege und
+Desktop-/Tabletlayouts bleiben erhalten.
+
+Mobil verwenden die Designseiten denselben ruhigen Kopf mit Zurueck und Titel,
+die Flyer-Pill, eine freie Vorschau und ein
+inhaltsabhaengiges unteres Blatt wie die Angebotsgestaltung. Das Blatt waechst
+vom Kopf nach oben nur so hoch wie seine Eigenschaften es erfordern und
+hoechstens bis 50 Prozent der sichtbaren Hoehe; bei Aenderungen am Inhalt oder
+Viewport wird die Hoehe dynamisch angepasst.
+Die Eigenschaften scrollen unabhaengig; Bereichs-Chips bleiben am unteren
+Blattrand direkt ueber der dauerhaft sichtbaren Hauptleiste. Einzelauswahl
+zeigt sofort nur die Eigenschaften des gewaehlten Objekts. Ohne Auswahl bleiben Vorlage,
+Hintergrund, Karte und Akzent erreichbar. Alte Paletten-/Seitenbereiche
+duerfen bei Objekt- oder Mehrfachauswahl nicht durchscheinen.
+Eine schwebende Objekt-Aktionsleiste darf die Vorschau nicht ueberdecken;
+Verschieben, Groesse und Drehung werden direkt in den passenden
+Eigenschaftsgruppen angeboten.
+Eigenschaftsbeschriftungen und -werte sind kompakt nebeneinander angeordnet;
+Position, Groesse und Drehung verwenden Inline-Stepper. Redundante Statuszeilen
+werden vermieden, Touch-Ziele bleiben mindestens 44 px.
+
+Mehrfachauswahl ist bei allen genannten Flyern per Shift-Klick und per
+sichtbarem Schalter moeglich, auch aus offenen Objekteigenschaften heraus.
+Weiteres Antippen fuegt Elemente hinzu oder entfernt sie. Eine Mehrfachauswahl
+zeigt die Anzahl und passende gemeinsame Ausrichtungswerkzeuge statt
+Eigenschaften eines einzelnen Objekts. Gemeinsam ziehen und Ausrichten
+erhalten die bestehende Undo-/Redo- und Speichersemantik. Schliessen und
+Zielwechsel hinterlassen keine verdeckten aktiven Objektfelder.
+
+Feldwerte fuer Position, Groesse und Drehung folgen Maus-/Touch-Aenderungen
+live; ein gerade bearbeitetes Eingabefeld wird dabei nicht ueberschrieben.
+
+Der neue Styleguide `ui-styleguide.md` wird zuerst anhand von
+`mockups/ui-styleguide-approval.html` visuell freigegeben. Vor der ausdruecklichen
+Freigabe sind Styleguide und Mockup Entwurf; produktive Tokens und Shell-
+Komponenten duerfen nicht auf dieser Grundlage eingefuehrt werden. Nach
+Freigabe verwenden Angebot und Design dieselben Komponenten und Tokens; alte
+Layouts und `dl-design.css`-Varianten sind keine Quelle fuer dieses UI.
+Fachmodule behalten ihre bestehenden Eventhandler und Datenwege und liefern
+sie als Slots an die gemeinsame Shell.
+
+- TC-F96-01: Alle fuenf Ausgabeziele beider Aktionsarten unterstuetzen
+  Shift-Klick und den sichtbaren Mehrfachschalter; Antippen toggelt die
+  Auswahl, Anzahl und Ausrichten stimmen, fremde Eigenschaften sind verborgen.
+- TC-F96-02: Alle sieben Designbereiche besitzen dieselbe Mehrfachauswahl,
+  einschliesslich Waage und Homepage. Aus offenen Eigenschaften ist der
+  Mehrfachmodus erreichbar; gemeinsame Aenderungen sind rueckgaengig machbar.
+- TC-F96-03: Mobile Designseiten folgen Kopf, Pill, Vorschau und unterem Blatt
+  der Referenz. Bei 375x667 und 320x480 passt sich das Blatt dynamisch an den
+  Eigenschaftsinhalt an und bleibt innerhalb der 50-Prozent-Grenze; die
+  Bereichs-Chips bleiben unten fixiert, waehrend nur bei Bedarf der
+  Eigenschafteninhalt intern scrollt. Positions-/Groessen-
+  controls stehen inline statt in vertikalen Beschriftungs- und Knopfbloecken;
+  Transformationsfelder nutzen ab ausreichender Breite zwei kompakte Spalten,
+  Werte und Bedienelemente liegen eng beieinander;
+  Verschieben, Skalieren und Drehen sind in den Eigenschaften verfuegbar,
+  ohne schwebende Aktionsleiste ueber der Vorschau;
+  die Shell passt zur Viewport-Hoehe, Hauptleiste und Werkzeuge sind erreichbar,
+  kein horizontaler oder aeusserer vertikaler Ueberlauf. Seltene Aktionen
+  bleiben ueber das Mehr-Menue verfuegbar.
+  Angebot und Design verwenden dieselben Shell-Komponenten und Tokens;
+  globale mobile Reiterleisten fehlen. Tablet/Desktop behalten ihre bisherigen
+  Arbeitsbereiche.
+- TC-F96-04: Einzelauswahl, Mehrfachauswahl, Schliessen und Zielwechsel zeigen
+  ausschliesslich passende Felder. Rotation und Skalierung fuehren offene
+  Werte nach; explizites Speichern und Neuladen erhalten die Aenderungen.
+- TC-F95-09: Ausgabe/Gestaltung sind im mobilen Kopf direkt umschaltbar.
+- TC-F95-10: Das Auswahlblatt ist kompakt und zeigt die Elementliste nur im
+  Mehrfachmodus, ohne alte Rahmenkaesten und fremde Seitenbereiche.
+- TC-F95-11: Mausrotation fuehrt die gewaehlte Objekt-Drehung nach und
+  ueberlebt explizites Speichern.

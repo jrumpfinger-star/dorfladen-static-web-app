@@ -1,5 +1,58 @@
 # Aufgaben
 
+## F97: Desktop-Gestaltung
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Freigegebenes Mockup in bestehende Desktop-Shell integrieren | Freigabe 15.12.2026 | TC-F97-01/02 |
+| Objektmenue, globale Ratio und filigrane Griffe integrieren | Shell | TC-F97-03/04 |
+| Betroffene Regressionen und echte lokale Browserbedienung abnehmen | Implementierung | TC-F97, TC-F81, TC-F95 |
+
+## F98: Kompakte Artikel und Dialoge
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Ganze Artikel default geschlossen, Live-Produktname und erhaltene Eingaben | Nutzerkorrektur 15.12.2026 | TC-F98-01/02 |
+| Dialogmasse der Uebersicht, zentrierte Bilder und Menuezeilen ohne Pills | Nutzerreferenz 15.12.2026 | TC-F98-03, TC-F90/F91 |
+| Ghost nach geoeffneten Bildeigenschaften, Drehung und Bereichswechsel pruefen | Kontextmenue und Speicherweg | TC-F98-04, TC-F74-02/03, TC-F76-04 |
+| Fest/Frei fuer Ghost, Duplikat, Kopien und eigene Bilder in allen Renderwegen erhalten | Unabhaengige Breiten-/Hoehenprozente und aktuelle Proportion | TC-F98-05 |
+| Eigene Bildkopien ohne Produktbild zeichnen, speichern und serverseitig pruefen | Bild-Snapshot, alle Zielgestaltungen, sichere Inline-Bildquelle | TC-F98-06 |
+
+## F81: Eigenschaften zum Angebotselement
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Bild-zu-Preis-Wechsel mit langsamen Vorschauklicks reproduzieren | F81-06 Spec/Plan | TC-F81-06 |
+| Native Klickaktivierung und Eigenschaften-Untergruppen korrigieren | Reproduktion | TC-F81-06 |
+| Auswahl, Ziehen, Historie und Eigenschaften auf Zielansichten abnehmen; Hilfe aktualisieren | Implementierung | TC-F81-03/04/06, TC-F87-04 |
+| Rechtsklick-Auswahl und Menue-Verlauf korrigieren; Ausserhalbklick, Escape, Eigenschaften, Ausrichten und Zurueck auf beiden Editorpfaden abnehmen | F81-07/08 Spec/Plan | TC-F81-07/08 |
+
+Abgenommen: 22 gezielte F81-06/07/08-Ausfuehrungen und 42 Regressionen
+fuer F81-01..05/F87-04 bestanden auf allen Zielansichten. Echte Touch-Taps,
+Pointerabbruch, erhaltene Mehrfachauswahl, Ausrichten, alle Menue-Schliesswege
+und anschliessendes regulaeres Zurueck bestehen. Das Telefonblatt erhaelt
+seinen eigenen Verlaufseintrag beim Oeffnen der Eigenschaften.
+Die Regressionen liefen mit zwei Workern und 120 Sekunden Testbudget,
+nachdem einzelne laengere Historie-/Speichertests mit drei Workern am
+60-Sekunden-Gesamtlimit abgebrochen waren. Keine fachliche Assertion wurde
+abgeschwaecht. Syntaxpruefung und `git diff --check` bestanden.
+Diese Eigenschaften-/Kontextmenuekorrektur ist lokal umgesetzt, noch nicht deployed.
+
+## F81: Nachbesserung der Vorschau-Auswahl
+
+| Aufgabe | Abhaengigkeit | Testfaelle |
+| --- | --- | --- |
+| Additive Griffauswahl und expliziten Mehrfachauswahlmodus im gemeinsamen Editor korrigieren | F81 Spec/Plan Nachbesserung | TC-F81-05, TC-F81-01/02 |
+| Auswahlwerkzeuge vor kompakte Checkbox-Chips setzen; Hilfe aktualisieren | F81 Spec/Plan Nachbesserung | TC-F81-05, TC-F81-03/04 |
+| Echte Designer-Vorschau samt einseitigem Fusstext und bestehender Historie testen | beide Implementierungsaufgaben | TC-F81-01..05, TC-F84-04 |
+
+Abgenommen: 70 gezielte Ausfuehrungen fuer F81, F84-04, wiederhergestellte
+Designer und gespeicherte Getraenkeaktionen bestanden. Nach der Touch-Ergaenzung
+bestanden alle 16 finalen F81-01/02/05-Ausfuehrungen, einschliesslich echter
+Touch-Gruppenbewegung und 650 ms Ansetzen ohne Menue. TC-F84-04 bestand auch
+gegen die Live-Dateien. Syntaxpruefung und `git diff --check` bestanden.
+Diese Nachbesserung ist lokal umgesetzt, noch nicht deployed.
+
 ## Gemeinsamer Mockup-Umbau F60–F64
 
 | Aufgabe | Umsetzung / Abschlussnachweis | Abhängigkeiten | Testfälle |
@@ -379,6 +432,13 @@ Titel bleiben korrekt. JavaScript-Syntax und `git diff --check` bestehen.
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
 F81:
+0. Shift-Auswahl, gemeinsames Ziehen und Undo pruefen; Maus-Langdruck
+   unterbinden und doppelte Vorlagenanpassung beheben (TC-F81-01/02).
+   Einseitige Ausgabe ohne Seitennummer bei erhaltenen Druckhinweisen
+   und korrekter mehrseitiger Nummerierung pruefen (TC-F84-04).
+   Lokal abgenommen: TC-F81-01/02/03/04, TC-F84-01..04 und TC-F87.
+   Vier TC-DR-F4-Resizefehler sind identisch auf dem unveraenderten
+   Remote-Basisstand 3ff21390 reproduziert; nicht durch diese Aenderung verursacht.
 1. Optionale Auswahlmenge und Touch-Checkboxen im Vorschaueditor
    integrieren (TC-F81-01).
 2. Sechs Ausrichtungen und zwei Verteilungen mit gedrehten Grenzen
@@ -556,3 +616,148 @@ und Original-/Adapter-Pixelgleichheit bestehen. JavaScript-Syntax und
 ```text
 node tools\test-lauf.js schnell angebote-flyer.spec.js --grep "TC-F84|TC-F14-01..02|TC-F6-01|TC-F3-01" --alle-ansichten --workers=2 --reporter=line
 ```
+
+## F85-F87: Telefonkarte, Aktionsdaten, Getraenke-Vierer
+
+| Aufgabe | Voraussetzung | Testfaelle |
+| --- | --- | --- |
+| GF174 Aktionskarte am Telefon in zwei gleich breiten Reihen | F85-Spec/Plan | TC-F85-01 |
+| GF175 Aktionsdaten in Erfassung, Menue, Gestaltung und Ausgabe | F86-Spec/Plan | TC-F86-01..03 |
+| GF176 Getraenke-Vierer: Geometrie und Kachelabgrenzung, API-Flagge | F87-Spec/Plan | TC-F87-01..03 |
+| GF177 Bedienhilfe, vier Ansichten, Regression | GF174-GF176 | alle genannten, TC-F84-01 |
+| GF178 Deutsches Datum in allen Datumsfeldern (`de-datum.js`) | F88-Spec/Plan | TC-F88-01 |
+| GF179 Gebinde "Kiste" ergaenzen | F89-Spec/Plan | TC-F89-01 |
+| GF180 Gespeicherte Vorlagen aktualisieren, mindestens 150x160 Bildflaeche und sichtbares Standard-Preisband nach Mockup pruefen; freie Layouts erhalten | F87-Bestandskorrektur Spec/Plan | TC-F87-01, TC-F87-04..05 |
+| GF181 Telefonbuttons ohne gekuerzte Labels mit gemessenen Touchabstaenden und vergroesserter Schrift pruefen | F85-Lesbarkeitskorrektur Spec/Plan | TC-F85-01 |
+| GF182 Deutsche Datumsanzeige mit identischer Feldtypografie pruefen und korrigieren | F88-Typografie Spec/Plan | TC-F88-01 |
+| GF183 Freigegebenen Dialog fuer Getraenke und normale Angebote mit Kopfzeilen, Bildspalte, Feldraster und Kartenfuss umsetzen | F90-Spec/Plan | TC-F90-01 |
+| GF184 Auf-/Ab-Aktionen, Bildmenue und mobile Scrollbedienung pruefen; Hilfe und Screenshots aktualisieren | GF183 | TC-F90-02, TC-F63-01..02, TC-F88-01 |
+| GF185 Metadaten/Artikeldetails zuklappbar, Hauptdaten kompakt und mobil priorisiert umsetzen | F91-Spec/Plan | TC-F91-01..02, TC-F90-01..02 |
+| GF186 Schmales Getraenkeraster auf zwei Zeilen verdichten, sichtbare Felder und Touchhoehen pruefen | GF185 | TC-F91-01..02 |
+| GF187 Zahlenfelder schmal halten, Umbruch ohne gestreckte Eingaben pruefen | GF186 | TC-F91-01..02 |
+| GF188 Freigegebenen Designer vor Remote-Ruecknahme gezielt wiederherstellen; vier Reiter, Eigenschaften und Kontextbedienung sowie neuere Erfassung/Flyer bewahren und pruefen | F81/F43 Remote-Wiederherstellung Spec/Plan | TC-DR-F1-01..02, TC-DR-F2-01, TC-DR-F3-03, TC-F81-03..04, API-Bilddimensionen |
+
+GF185–187 sind umgesetzt. Der abschliessende gezielte Lauf von TC-F91-01/02,
+TC-F63-02 und TC-F42-01 bestand mit 30 UI-Pruefungen auf den Zielansichten.
+Screenshots der kompakten Getraenke- und Sonderaktion wurden visuell geprueft.
+
+GF188 ist lokal abgeschlossen. Basis bleibt `cb026a18` (`origin/main`,
+v1.8.58); der gezielte Drei-Wege-Diff vor Ruecknahme `b6271eee` stammt
+aus `3778cd43` und stellt nur die zusammengehoerige Designerbedienung wieder
+her. Neuere Erfassung und Bestandsflyer bleiben erhalten.
+62 unterschiedliche gezielte UI-Pruefungen bestehen: vier Reiter und
+Eigenschaften in sechs Designbereichen, beide Angebotsarten, kompakte
+Erfassung, Ausrichten/Undo/Speichern und gespeicherte Getraenkeaktion.
+Die erweiterten TC-F81-04 pruefen auch bei geoeffneten Eigenschaften, dass
+Auswahl und Eigenschaften nicht im Motivcontainer liegen. Telefon,
+iPad mini, Desktop und Hochformat-Tablet sind abgedeckt.
+Screenshots von Designvorgaben, Angebotsgestaltung und kompakter Erfassung
+wurden visuell geprueft. Der API-Bilddimensionen-/Persistenztest und
+JavaScript-Syntaxpruefungen bestehen. Noch nicht committed oder deployed.
+
+## F92: Mockup-Abgleich
+- Griffueberlappung bei niedrigen Textelementen durch die bestehende
+  Mindestabstandssicherung korrigiert; TC-F78-05 prueft Seiten- und Eckgriffe.
+- Finale gezielte Abnahme: 36 Ausfuehrungen auf desktop/ansichten-mobil
+  bestanden (F78-05..07, F81-01/02/04..08, F71, F72, F92).
+  Einschliesslich Groesse, Schrift, Mehrfachauswahl/Gruppenverschieben,
+  Ausrichten/Verteilen, Historie, Speichern/Neuladen und Kontextmenue.
+  JS-Syntax und Diffpruefung bestanden.
+- [x] Funktionsmatrix in spec.md (Mockup gegen Produktion).
+- [x] TC-F92-01: kurze Handys (320x480, 390x700), alle Ziele, beide Arten; 4 Tests bestehen.
+- [x] Flyer-Auswahl im Kopf, Zoomleiste in eigener Zeile, Schnellleiste im Blatt (TC-F92-01, F71, F70, F72, F82 bestehen).
+- Hinweis: TC-F73-01..04/03b/05b, TC-F74 und TC-F75 schlagen auch ohne diese Aenderung fehl (Baseline geprueft).
+
+## F93: Mobile Ansicht moeglichst 1:1 nach Mockup
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF189 | Mockup-Hierarchie in der produktiven Phone-Oberflaeche spezifizieren; visuelle Behauptung in F92 korrigieren | F93 Spec/Plan |
+| GF190 | Kopfzeile und Ziel-/Zoom-/Statuszeile aus vorhandenen nativen Controls aufbauen; keine doppelten Navigations-/Speicherleisten | GF189 |
+| GF191 | Vorschau flexibel vergroessern; Bottom-Sheet visuell an Mockup-Flaechen, Typografie, Abstaende, Karten und aktive Zustaende angleichen; Inhalte und Auswahlverhalten beibehalten, alle Originalwerkzeuge erreichbar lassen | GF190 |
+| GF192 | 320x480, 390x700, Tablet/Desktop in Auswahl- und Designzustand visuell vergleichen; Auswahl, Zielwechsel, Undo/Redo, Speichern, Artikeldaten-/Write-Invarianten und Rendererpruefung abnehmen | GF190, GF191 |
+| GF193 | Kompaktes Objektblatt mit SVG-Kacheln, Originalfeldern je Bereich und vollstaendigem Mehr-Zugang integrieren; irrelevanten Markerhinweis entfernen | GF189, GF191 |
+| GF194 | TC-F93-07..10 pruefen: echte Eigenschaften-Screenshots, kurze Handys, Feldbestand, Live-Aenderungen, Undo, keine Artikel-/Speicherwrites und Desktop/Tablet einschliesslich Viewportwechsel | GF193 |
+| GF195 | Objektbezogene Groesse-Kachel als echte 40-180-%-Skalierung mit Standard 100 % umsetzen; Schriftgroessen-Automatikwerte erhalten und 40/100/180 %, Live-Vorschau, Auswahlrahmen, Undo/Redo sowie Speichern/Wiederladen pruefen | GF193 |
+
+Verifikationskriterien TC-F93-01..06 aus `spec.md`. Keine Produktions-
+Abnahme behaupten, solange die tatsächlichen Playwright-Screenshots der
+Produktionsoberflaeche nicht mit dem freigegebenen Mockup verglichen und die
+Funktionsregressionen bestanden sind.
+
+### Abnahme GF193/GF194
+
+- Kompaktes Objektblatt, aktive SVG-Kacheln und Schnellfarben sind umgesetzt.
+  Originalfelder, freie Farbauswahl und zusaetzliche Eigenschaften bleiben
+  unter den passenden Bereichen beziehungsweise Mehr erhalten. Der vorherige
+  Testnachweis deckt die neue echte Objektskalierung noch nicht ab.
+- Echte Motivklicks, Groesse/Schrift/Farbe, Live-Canvas, Undo/Redo,
+  explizites Speichern und unveraenderte Artikel-Payloads sind geprueft.
+  Kein implizites Speichern durch Bereichs- oder Zielwechsel.
+- TC-F70/71/72/73, TC-F92/F93, TC-F66-03 und TC-F78-06/08:
+  39 Test-/Ansichtskombinationen geprueft. Der breite Lauf bestand 38/39;
+  der verbleibende mobile Alt-Test wurde auf sichtbare Bereiche und die
+  vorhandene Auswahlliste umgestellt. Sein anschliessender Vier-Ansichten-
+  Lauf einschliesslich beider Aktionsarten bestand 6/6. Kein offener Fehler
+  in diesen geprueften Faellen.
+- Aktionseditor: 320x480, 375x667, 390x700 sowie Wechsel auf 768x1024,
+  686x1095 und 1280x800. Gemeinsame Eigenschaften in den separaten
+  Designseiten auf allen vier Zielprojekten geprueft; Marker/Stattpreis
+  bleiben ueber Mehr erreichbar.
+- Tatsaechliche lokale Produktionsoberflaeche mit Testartikeln aufgenommen,
+  Groesse/Schrift/Farbe/Mehr angesehen und das Groessenblatt bei 390x800
+  direkt neben der Referenz verglichen. Kacheln, Symbole, aktive Kontur,
+  Flaechen und Kopfaufbau sind angeglichen. Nicht pixelidentisch sind die
+  benoetigten Originalbeschriftungen, editierbaren Originalwerte und die
+  daraus folgende Inhaltshoehe. Insbesondere bedeutet 0 weiter „Vorlage“,
+  nicht 100 Prozent; die neue Skalierung muss diesen Automatikwert getrennt
+  davon erhalten. Die echte 40-180-%-Objektskalierung und ihr Rendererabgleich
+  sind noch offen. Keine Demo-Geometrie uebernommen.
+- Bei der Abnahme gefundene Bedienfehler behoben: Aktionsliste wird nicht
+  automatisch als Einstellungsgruppe aufgeklappt; geoeffneter Blattkopf
+  verdeckt den Markerzugang nicht. Zurueck erhaelt Aenderungen in der
+  Artikelerfassung; ausdrueckliches Verwerfen fragt weiterhin nach.
+- JavaScript-Syntax und `git diff --check` bestanden. Keine Veroeffentlichung
+  oder Bereitstellung im Rahmen dieser lokalen Abnahme.
+
+## F94/F95: Mobile Objekteigenschaften und Angebotsoberflaechen
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF196 | Playwright-Regressionen fuer isolierte Objekteigenschaften in Angebotsgestaltung und separaten Wochen-/Getraenkedesignern ergaenzen; fremde Felder aus Anzeige, Fokus und Scrollpfad ausschliessen, vorhandene Actions/Mehr dokumentieren | F94 Spec/Plan |
+| GF197 | Gemeinsames Eigenschaftenpanel isolieren und auf Reiter-/Viewportwechsel wiederherstellen; nur Objektfelder bleiben sichtbar, Navigation, Auswahl, Speichern und Undo/Redo bleiben erreichbar | GF196 |
+| GF198 | Mobile Ausgabeschritt nach Referenz umbauen: gewaehlte Aktion einmalig und schreibgeschuetzt, Bearbeiten-/Doppelkarten entfernen, flexible Vorschau und unteres Dock mit Drucken/PDF plus Ueberlauf fuer PNG/Waage; bestehende Events nutzen | F95 Spec/Plan |
+| GF199 | Eigenschaftenblatt mobil auf maximal 50dvh begrenzen; Feldinhalt oberhalb der fixierten Werkzeugreihe inhaltsabhaengig scrollbar machen, Ueberlauf anzeigen, CSS-`hidden` respektieren und kompakte Wertezeilen setzen | GF197 |
+| GF200 | Schriftarten, Schriftmasse, Farben, Icons, Abstaende, Karten, Radien und aktive Zustaende aus freigegebener Referenz in Ausgabe, Gestaltung und Designvorlagen fuer Wochenangebote/Getraenke angleichen; Desktop/Tablet erhalten | GF198, GF199 |
+| GF201 | F94/F95 auf 375x667, 768x1024, 1280x800 und 686x1095 verifizieren; Ausgabemenue, Druck/PDF, PNG, Waage, Scroll-/Dockgeometrie, Fokus, Objektfelder, Undo/Redo und Datenerhalt regressionspruefen; Screenshots visuell mit Referenz abgleichen | GF197, GF198, GF199, GF200 |
+| GF202 | Mobilen Zielwaehler in der Gestaltung als kompakte Pill mit gruppiertem, scrollbarem Auswahlblatt umsetzen und gegen den nativen Formatauswahlschalter in der Ausgabe abgrenzen | F95-06 |
+| GF203 | Mobile Gestaltung 1:1 ans Mockup angleichen: SVG-Kopfsymbole, einzelne Pill, Auswahlblatt, Blatt-Ueberlauf unter Mehr beheben, Eigenschaften mehrspaltig und ergonomisch verdichten | GF202, F95-07 |
+
+Teilabnahme der Flyer-Auswahl: TC-F95-06 fuer Wochen- und Getraenkeaktionen
+sowie TC-F95-01 und TC-F73-01..04 bestehen in 16 Ausfuehrungen auf den vier
+Zielprojekten. Die Formate besitzen unterscheidbare Symbole; das aktive
+Formatsymbol bleibt neben dem separaten Auswahlhaekchen erhalten und wird
+in der Pill nachgefuehrt. Ein aelterer Lauf scheiterte am inzwischen
+ersetzten Testzugriff auf die ausgeblendete mobile Ausgabeformatwahl.
+
+Die beiden lokalen Prototypseiten wurden neu geladen und fuer das kompakte
+Eigenschaftenblatt, unten sichtbare Werkzeuge, die 50-Prozent-Grenze,
+Scrollhinweise und Formatsymbole geprueft. Die Prototyp-Regressionen fuer
+Bearbeitung, Undo/Redo, Zieltrennung und lokale Vorlagenspeicherung bestehen.
+Das ist keine vollstaendige F95-Abnahme: Die zuletzt gezeigte kompakte
+Preisschild-Feldliste mit Vorlage, Form, Farben, Neigung und Rahmen im
+selben Blatt fehlt im Prototyp noch; Mehr oeffnet dort ein separates Menue.
+Keine Veroeffentlichung oder Bereitstellung.
+
+## F96: Konsequente Umsetzung in Angebot und Design
+
+| Aufgabe | Arbeit / Abnahme | Abhaengigkeit |
+|---|---|---|
+| GF208 | Interaktives, aufloesungsabhaengiges Abnahme-Mockup fuer den neuen Styleguide erstellen; Blatt dynamisch bis maximal 50 % waechst, Bereichs-Chips unten fixieren, kompakte Transformationsfelder in Eigenschaften statt schwebender Leiste, Zoom aus Motivflaeche nehmen; bei 320x480/375x667/500x800 pruefen; explizite Freigabe einholen; keine Produktions-UI vor Freigabe | F96 Spec |
+| GF204 | Gemeinsamen Auswahlzustand, erreichbaren Mehrfachschalter, Shift-/Touch-Toggle und Eigenschaften-Isolation fuer alle Aktionsziele umsetzen; TC-F96-01/04 | F96 Spec/Plan |
+| GF209 | Nach Freigabe gemeinsame UI-Tokens und Shell-Komponenten fuer Angebot/Design implementieren und visuell abgleichen; TC-F96-03 | GF208 |
+| GF205 | Mobile Designer-Huelle nach vorhandener Referenz fuer Wochen, Getraenke, Waage und Homepage integrieren; Mehrfachauswahl auch bei Waage/Homepage; TC-F96-02/03 | GF204, GF209 |
+| GF206 | Live-Transformationsfelder und kompakte gemeinsame Eigenschaften vollstaendig nachfuehren; TC-F95-11, TC-F96-04 | GF204, GF209 |
+| GF207 | TC-F95/96 und gekoppelte Auswahl-/Eigenschaftenregressionen auf vier Zielansichten sowie 320x480 pruefen; reale Screenshots mit Referenz vergleichen und Anwenderhilfe nachfuehren | GF205, GF206, GF209 |
+
+GF204..207 sind erst nach bestandenem zugeordnetem Testnachweis abgeschlossen.

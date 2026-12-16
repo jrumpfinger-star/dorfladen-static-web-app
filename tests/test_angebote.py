@@ -107,6 +107,30 @@ class AngeboteTests(unittest.TestCase):
         duplicate = self.service.duplicate(head["id"])
         self.assertEqual(duplicate["draft"]["layout"]["cms"], head["draft"]["layout"]["cms"])
 
+    def test_TC_F98_06_independent_image_copies_survive_publication(self):
+        data = draft("weekly")
+        key = data["items"][0]["name"].lower().replace(" ", "_")
+        source = {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7l8AAAAASUVORK5CYII=",
+                  "x": 60, "y": 70, "w": 100, "h": 150, "rotation": 15}
+        snapshot = {"config": {"plakatTemplate": "classic-red", "flyerTemplate": "modern-magazine"},
+                    "plakat_article_overrides": {key: {"copies": [{"type": "ghost", "alpha": .35,
+                        "width": 120, "height": 85, "source": source}]}}, "flyer_article_overrides": {}}
+        data["layout"]["cms"] = {**copy.deepcopy(snapshot), "targets": {"card": copy.deepcopy(snapshot)}}
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        self.assertEqual(self.service.public()[0]["data"]["layout"]["cms"], data["layout"]["cms"])
+        for target in ("sheet", "card"):
+            for invalid in ({**source, "image": "https://example.invalid/image.png"},
+                            {**source, "image": "data:image/svg+xml;base64,AAAA"},
+                            {**source, "image": None}, {**source, "x": True}, {**source, "w": 0}):
+                with self.subTest(target=target, fields=list(invalid)):
+                    changed = copy.deepcopy(data)
+                    cms = changed["layout"]["cms"]
+                    if target == "card":
+                        cms = cms["targets"]["card"]
+                    cms["plakat_article_overrides"][key]["copies"][0]["source"] = invalid
+                    self.error(400, normalize, changed)
+
     def test_TC_F14_03_invalid_weekly_design_rejected(self):
         for config in ({"plakatTemplate": "land", "flyerTemplate": "classic-red"},
                        {"plakatTemplate": "classic-red", "flyerTemplate": "classic-red", "secret": "no"}):
@@ -570,7 +594,8 @@ class AngeboteTests(unittest.TestCase):
                       "border_color": "#aa2244", "background_gradient": True,
                       "background_color2": "#abcdef", "background_direction": "to right",
                       "background_pct": 35, "price_radius": 9, "price_skew": 12,
-                      "price_scale": 110, "image_width_pct": 60, "image_dx": 8, "price_dy": 2}
+                      "price_scale": 110, "image_width_pct": 60, "image_dx": 8, "price_dy": 2,
+                      "tile_separation": True}
         data = draft()
         data["layout"].update({"decoration": decoration, "price_shape": "ticket",
                                "target_styles": {"card": {"decoration": decoration, "price_shape": "hexagon"}}})
@@ -586,7 +611,7 @@ class AngeboteTests(unittest.TestCase):
         legacy = copy.deepcopy(saved)
         del legacy["presets"]
         self.assertEqual(self.service.save_design(1, legacy)["presets"], saved["presets"])
-        for value in ({"show_leaf": "ja"}, {"leaf_color": "rot"}, {"leaf_size": 51},
+        for value in ({"show_leaf": "ja"}, {"tile_separation": "ja"}, {"leaf_color": "rot"}, {"leaf_size": 51},
                       {"background_direction": "up"}, {"price_scale": 151}, {"unknown": True}, []):
             invalid = draft()
             invalid["layout"]["decoration"] = value
@@ -840,6 +865,16 @@ class HttpTests(unittest.TestCase):
                                        params=params or {}, headers=headers, route_params={"id": action_id} if action_id else {},
                                        body=json.dumps(body).encode() if body is not None else b"")
         return handle(request, area, store_factory=lambda: self.store)
+
+    def test_missing_blob_sdk_returns_readable_503_instead_of_crashing(self):
+        from shared.angebote_http import handle
+        request = self.func.HttpRequest(method="GET", url="http://localhost/api/test", params={},
+                                       headers={"X-CMS-Auth": "test-auth"}, route_params={}, body=b"")
+        with patch("shared.angebote_store.BlobServiceClient", None), \
+                patch("shared.angebote_store._SDK_FEHLER", "ImportError: test"):
+            response = handle(request, "admin")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("ImportError: test", json.loads(response.get_body())["error"])
 
     def test_TC_F4_01_auth_is_not_optional(self):
         with patch.dict(os.environ, {"CMS_AUTH_ENFORCE": "false"}):

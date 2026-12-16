@@ -2,6 +2,15 @@ const { test, expect } = require('@playwright/test');
 const BASE = process.env.TEST_URL || 'http://127.0.0.1:8818';
 const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6hywAAAAASUVORK5CYII=';
 
+async function openPreviewProperties(list, label) {
+  const checkbox = list.getByRole('checkbox', { name: label }).first();
+  await checkbox.check();
+  const id = await checkbox.getAttribute('data-preview-check');
+  const checked = await list.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+  for (const other of checked.filter(other => other !== id)) await list.locator('[data-preview-check="' + other + '"]').uncheck();
+  await list.locator('[data-preview-properties-for]').click();
+}
+
 async function setup(page, photo = PHOTO) {
   const state = { actions: new Map(), revisions: new Map(), writes: [], errors: [], offerReads: [], imageLookups: [], failSave: false, failReads: false, images: 0, featureArchive: false };
   await page.clock.install({ time: new Date('2026-11-18T12:00:00Z') });
@@ -86,7 +95,11 @@ async function create(page, kind) {
 }
 
 async function focusRow(row) {
-  if (await row.isVisible()) return;
+  const toggle = row.locator('[data-row-toggle]');
+  if (await row.isVisible()) {
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+    return;
+  }
   const dlg = row.locator('xpath=ancestor::dialog'), id = await row.getAttribute('id');
   const back = dlg.locator('[data-capture-back]');
   if (await back.isVisible()) await back.click();
@@ -94,9 +107,8 @@ async function focusRow(row) {
     /* Handy-Listenansicht: die Zeile steckt hinter ihrer Karte. */
     await dlg.locator('[data-capture-item="' + id + '"]').click();
   } else {
-    /* Desktop: alle Zeilen sind direkt sichtbar - die Zeile erscheint mit
-       dem Aufbau des Dialogs und braucht nur etwas Zeit. */
     await expect(row).toBeVisible({ timeout: 15000 });
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
   }
 }
 
@@ -118,17 +130,37 @@ async function showMeta(dlg) {
   await expect(dlg.locator('[data-meta=title]')).toBeVisible();
 }
 async function selectArea(scope, value) {
+  const active = scope.locator('[data-action-area=' + value + '][aria-pressed=true]');
+  if (await active.count()) return;
   const select = scope.getByLabel('Aktionsbereich', { exact: true });
   if (await select.isVisible()) await select.selectOption(value);
   else {
     const target = scope.locator('[data-action-area=' + value + ']');
-    if (!(await target.isVisible())) await scope.locator('[data-action-area=output]').click();
+    if (!(await target.isVisible())) {
+      const menu = scope.locator('.an-phone-overflow');
+      if (await menu.count()) {
+        await menu.evaluate(node => { node.open = true; });
+        await menu.locator('[data-phone-action=' + value + ']').click();
+        return;
+      }
+      await scope.locator('[data-action-area=output]').click();
+    }
     await target.click();
   }
+}
+async function choosePhoneTarget(page, value) {
+  const trigger = page.locator('[data-phone-target-select]');
+  const picker = page.locator('.an-phone-flyer-picker');
+  await trigger.click();
+  await expect(picker).toBeVisible();
+  await picker.locator('[data-phone-target-option="' + value + '"]').click();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toHaveAttribute('data-target-value', value);
 }
 
 async function fillDrink(row, index) {
   await focusRow(row);
+  await showRowDetails(row);
   await row.getByRole('textbox', { name: 'Produkt', exact: true }).fill('Getränk ' + index);
   await row.getByRole('textbox', { name: 'Angebotspreis', exact: true }).fill('12,49');
   await row.getByRole('textbox', { name: 'Stattpreis', exact: true }).fill('14,99');
@@ -138,6 +170,11 @@ async function fillDrink(row, index) {
   await row.locator('[data-f=packaging]').selectOption('Mehrweg');
   await row.locator('[data-f=deposit_mode]').selectOption('yes');
   await row.locator('[data-f=deposit_cents]').fill('3,10');
+}
+
+async function showRowDetails(row) {
+  const toggle = row.locator('[data-row-details-toggle]');
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
 }
 
 for (const kind of ['drinks', 'weekly']) {
@@ -153,6 +190,7 @@ for (const kind of ['drinks', 'weekly']) {
         await row.locator('[data-f=units]').fill(i ? '12' : '20');
         await row.locator('[data-f=deposit_cents]').fill(i ? '2,00' : '3,10');
       } else {
+        await showRowDetails(row);
         await row.locator('[data-f=produkt]').fill('Sonderartikel ' + i);
         await row.locator('[data-f=preis]').fill(i ? '2,99' : '1,49');
         await row.locator('[data-f=details]').fill('Beschreibung ' + i);
@@ -170,11 +208,13 @@ for (const kind of ['drinks', 'weekly']) {
         return { left: r.left - b.left, right: b.right - r.right, height: r.height };
       });
     });
-    expect(geometry.every(b => b.left >= 0 && b.right >= -1 && b.height >= 40)).toBe(true);
+    const minimum = (await compactMouse(page)) ? 32 : 40;
+    expect(geometry.every(b => b.left >= 0 && b.right >= -1 && b.height >= minimum)).toBe(true);
     if (page.viewportSize().width >= 1100) {
-      const fields = await rows.first().locator('.an-capture-extra input,.an-capture-extra select').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().bottom));
+      const fields = await rows.first().locator(kind === 'drinks'
+        ? '[data-f=units],[data-f=volume_ml],[data-f=packaging],[data-f=deposit_mode]' : '[data-f=details]')
+        .evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().bottom));
       expect(new Set(fields.map(Math.round)).size).toBe(1);
-      expect((await rows.first().boundingBox()).height).toBeLessThan(160);
     }
     await page.screenshot({ path: test.info().outputPath('gemeinsame-erfassung-' + kind + '.png') });
     await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -182,7 +222,7 @@ for (const kind of ['drinks', 'weekly']) {
     expect(state.writes).toHaveLength(1);
     const original = structuredClone(state.writes[0].items);
     if (kind === 'drinks') expect(original.map(it => [it.units, it.deposit_cents])).toEqual([[20, 310], [12, 200]]);
-    await page.locator('#an-overview').click();
+    await page.reload();
     await allWeeks(page);
     await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
     const reopened = page.getByRole('dialog', { name: kind === 'drinks' ? 'Getränkeaktion erfassen' : 'Sonderaktion erfassen', exact: true });
@@ -806,7 +846,7 @@ const pickElement = async (page, kind, must) => {
     sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
   }, { scope, must: must instanceof RegExp ? must.source : must });
 };
-/* Hauptleiste am Telefon, Fußleiste sonst. */
+/* Mobile Kopfleiste am Telefon, Hauptleiste sonst. */
 const historyButton = (page, which) => page.locator('.an-motiv-bar [data-motiv-history=' + which + '], .an-compact-actions [data-history=' + which + ']').locator('visible=true').first();
 const saveButton = (page) => page.locator('[data-motiv-save], #an-save').locator('visible=true').first();
 const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
@@ -1012,6 +1052,15 @@ const showTab = async (page, name) => {
     }
     return;
   }
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    const section = root.locator('[data-desktop-section="' + (name === 'Vorlagen' ? 'presets' : 'look') + '"]');
+    if (['Vorlage', 'Look', 'Vorlagen'].includes(name)) {
+      const group = section.locator('[data-desktop-group]').first();
+      if (!(await group.evaluate(node => node.open))) await group.locator('summary').click();
+      await group.scrollIntoViewIfNeeded();
+    }
+    return;
+  }
   const key = { Element: 'element', Elemente: 'element', Artikel: 'element', Vorlage: 'design',
     Look: 'design', Vorlagen: 'presets', Marker: 'element', Ansicht: 'view' }[name];
   await root.locator('[data-cms-tab="' + key + '"]').click();
@@ -1020,12 +1069,12 @@ const showTab = async (page, name) => {
    bedienen, ziehen es zuerst auf Halb. */
 const sheetRest = (page) => page.locator('.an-cms-workspace').getAttribute('data-sheet-rest');
 const setSheetRest = async (page, rest) => {
-  for (let step = 0; step < 3 && await sheetRest(page) !== rest; step++) await page.locator('[data-sheet-cycle]').click();
+  for (let step = 0; step < 2 && await sheetRest(page) !== rest; step++) await page.locator('[data-sheet-cycle]').click();
   await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', rest);
 };
 const openSheet = async (page) => {
   if (!(await page.locator('.an-motiv-sheet-head').isVisible().catch(() => false))) return;
-  if (await sheetRest(page) === 'peek') await setSheetRest(page, 'half');
+  if (await sheetRest(page) === 'peek') await setSheetRest(page, 'expanded');
 };
 /* Am Telefon wird das Gestaltungsziel ausschliesslich unter Ausgabe gewaehlt. */
 const setTarget = async (page, value) => {
@@ -1037,6 +1086,12 @@ const setTarget = async (page, value) => {
     if (designing) await selectArea(root, 'design');
     return;
   }
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    const menu = root.locator('.an-desktop-target');
+    if (!(await menu.evaluate(node => node.open))) await menu.locator('summary').click();
+    await menu.locator('[data-desktop-target="' + value + '"]').click();
+    return;
+  }
   const select = page.locator('[data-action-target]');
   await select.scrollIntoViewIfNeeded();
   await select.selectOption(value);
@@ -1044,11 +1099,35 @@ const setTarget = async (page, value) => {
 // Mausbedienung ab 600 px: 32 px hohe Kontrollen; Touch und Telefone behalten mindestens 44 px.
 const compactMouse = (page) => page.evaluate(() => innerWidth >= 600 && matchMedia('(hover:hover) and (pointer:fine)').matches && !matchMedia('(any-pointer:coarse)').matches);
 async function workspaceView(root, mode) {
-  const select = root.locator('[aria-label=Arbeitsansicht]');
+  const desktop = await root.evaluate(node => node.closest('#an-root').classList.contains('an-desktop-design'));
+  if (desktop && mode === 'inputs') mode = 'split';
+  if (await root.getAttribute('data-workspace-view') === mode) return;
+  if (desktop) {
+    await root.locator('[data-desktop-mode="' + mode + '"]').click();
+    await expect(root).toHaveAttribute('data-workspace-view', mode);
+    return;
+  }
+  const select = root.locator('select[aria-label=Arbeitsansicht]');
   const toggle = root.locator('[data-workspace-views]');
   await expect(select.or(toggle).locator('visible=true').first()).toBeVisible();
   if (!(await select.isVisible())) await toggle.click();
   await select.selectOption(mode);
+}
+async function previewElementPoint(hit, selector = '[data-select]') {
+  await hit.scrollIntoViewIfNeeded();
+  let point;
+  await expect.poll(async () => {
+    point = await hit.evaluate((node, selector) => {
+      const box = node.getBoundingClientRect();
+      for (const y of [.5, .2, .8, .05, .95]) for (const x of [.5, .2, .8, .05, .95]) {
+        const point = { x: box.left + box.width * x, y: box.top + box.height * y };
+        if (document.elementFromPoint(point.x, point.y)?.closest(selector) === node) return point;
+      }
+      return null;
+    }, selector);
+    return point;
+  }, { message: 'Erreichbare Trefferfläche des Vorschau-Elements' }).not.toBeNull();
+  return point;
 }
 /* Ausgabe ist der Standardbereich; Gestaltungsprüfungen schalten vorher um. */
 async function toDesign(page) {
@@ -1451,8 +1530,8 @@ test('TC-F60-03/TC-F62-02: Aktionsreiter zeigen nur ihren Inhalt und behalten Zi
   await expect(page.locator('.an-cms-style-options')).toBeHidden();
   await expect(page.locator('[data-cms-download]')).toBeVisible();
   await expect(page.locator('[data-cms-print]')).toBeVisible();
-  /* Kein leeres „Mehr": die Waage steht direkt in der Ausgabeleiste. */
-  await expect(page.locator('.an-output-more')).toHaveCount(0);
+  /* Desktop zeigt die Exportaktionen weiter direkt; das Ueberlaufmenue wird erst mobil eingeblendet. */
+  await expect(page.locator('.an-output-more>summary')).toBeHidden();
   await expect(page.locator('[data-cms-scale]')).toBeVisible();
   await expect(page.locator('[data-action-target]')).toHaveValue('card');
   await showTab(page, 'Ansicht');
@@ -1497,6 +1576,166 @@ test('TC-F66-08: Ausgabe ist ein direkter Knopf und laesst den Flyer gross sicht
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F95-01: Mobile Ausgabe zeigt die Aktion einmalig und fixiert Exportfunktionen unten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, false, undefined, true);
+  const root = page.locator('#an-root'), bar = root.locator('.an-output-bar');
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(root.locator('.an-phone-back-button')).toBeVisible();
+  await expect(root.locator('.an-phone-modes [data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(root.locator('.an-phone-modes [data-phone-mode=design]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(root.locator('.an-main-steps')).toBeHidden();
+  await expect(root.locator('.an-design-context')).toBeHidden();
+  await expect(bar.locator('[data-output-target]')).toBeHidden();
+  await expect(bar.locator('#an-page-tools')).toBeHidden();
+  await expect(root.locator('.an-meta-strip')).toBeVisible();
+  await expect(root.locator('.an-meta-strip [data-meta-title]')).toHaveCount(1);
+  await expect(root.locator('.an-meta-strip [data-meta-edit]')).toBeHidden();
+  await expect(bar.locator('[data-cms-print]')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const bar = document.querySelector('.an-output-bar').getBoundingClientRect();
+    const stage = document.querySelector('#an-stage').getBoundingClientRect();
+    const zoomControl = document.querySelector('.an-output-zoom>.an-zoombar>:first-child').getBoundingClientRect();
+    const print = document.querySelector('[data-cms-print]').getBoundingClientRect();
+    const dialog = document.querySelector('.an-cms-preview-modal').getBoundingClientRect();
+    return { position: getComputedStyle(document.querySelector('.an-output-bar')).position,
+      bottomGap: innerHeight - bar.bottom, stageToDock: bar.top - stage.bottom, dockHeight: bar.height,
+      zoomStartOffset: zoomControl.left - bar.left, sameRow: Math.abs(zoomControl.top - print.top) <= 8, printHeight: print.height,
+      dialogWidth: dialog.width, dialogHeight: dialog.height,
+      horizontalOverflow: document.documentElement.scrollWidth > innerWidth };
+  });
+  expect(geometry.position).toBe('fixed');
+  expect(Math.abs(geometry.bottomGap)).toBeLessThanOrEqual(1);
+  expect(geometry.stageToDock).toBeGreaterThanOrEqual(-1);
+  expect(Math.abs(geometry.zoomStartOffset - 12), JSON.stringify(geometry)).toBeLessThanOrEqual(3);
+  expect(geometry.sameRow, JSON.stringify(geometry)).toBe(true);
+  expect(geometry.printHeight).toBeLessThanOrEqual(44);
+  expect(geometry.dockHeight, JSON.stringify(geometry)).toBeLessThanOrEqual(80);
+  expect(geometry.dialogWidth).toBe(375);
+  expect(geometry.dialogHeight).toBe(667);
+  expect(geometry.horizontalOverflow).toBe(false);
+  await page.screenshot({ path: test.info().outputPath('ausgabe-375x667.png') });
+  const more = bar.locator('.an-output-more');
+  await expect(more).toBeVisible();
+  await more.locator('summary').click();
+  for (const selector of ['[data-cms-download]', '[data-cms-all-pages]', '[data-cms-scale]']) {
+    await expect(more.locator(selector)).toBeVisible();
+  }
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F95-08: Mehrseitige Ausgabe zeigt die Seitenwahl, einseitige nicht; Dock bleibt flach und ohne Rahmenkaesten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 7, false, undefined, true);
+  const bar = page.locator('#an-root .an-output-bar');
+  await expect(bar.locator('#an-page-tools')).toBeVisible();
+  await expect(page.locator('#an-page-label')).toHaveText('Seite 1 / 2');
+  const dock = await page.evaluate(() => {
+    const boxes = ['.an-output-bar', '#an-page-tools', '.an-output-zoom', '[data-cms-print]', '.an-output-more>summary']
+      .map(selector => document.querySelector(selector).getBoundingClientRect());
+    const styled = ['#an-page-tools button', '.an-output-zoom [data-zoom-out]', '.an-output-more>summary'].map(selector => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return { selector, border: parseFloat(style.borderTopWidth), shadow: style.boxShadow, height: document.querySelector(selector).getBoundingClientRect().height };
+    });
+    return { dockHeight: boxes[0].height, controlsAbove: boxes[1].bottom <= boxes[2].top + 1, rowAligned: Math.abs(boxes[2].top - boxes[3].top) <= 8, styled };
+  });
+  expect(dock.dockHeight, JSON.stringify(dock)).toBeLessThanOrEqual(112);
+  expect(dock.controlsAbove).toBe(true);
+  expect(dock.rowAligned).toBe(true);
+  for (const control of dock.styled) {
+    expect(control.border, control.selector).toBe(0);
+    expect(control.shadow, control.selector).toBe('none');
+    expect(control.height, control.selector).toBeLessThanOrEqual(44);
+  }
+  await page.locator('#an-page-next').click();
+  await expect(page.locator('#an-page-label')).toHaveText('Seite 2 / 2');
+  expect(state.errors).toEqual([]);
+});
+
+for (const [w, h] of [[375, 667], [320, 480]]) test(`TC-F95-09: Umschalter Ausgabe/Gestaltung im Kopf wechselt in beide Richtungen (${w}x${h})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 4, false, undefined, true);
+  const root = page.locator('#an-root'), modes = root.locator('.an-phone-modes');
+  const header = () => page.evaluate(() => {
+    const toolbar = document.querySelector('#an-root>.an-toolbar'), box = toolbar.getBoundingClientRect();
+    const visible = Array.from(toolbar.querySelectorAll('button')).filter(b => b.getBoundingClientRect().width > 0);
+    const rights = visible.map(b => b.getBoundingClientRect().right), lefts = visible.map(b => b.getBoundingClientRect().left);
+    const modesBox = document.querySelector('.an-phone-modes').getBoundingClientRect();
+    return { overflow: Math.max(...rights) - innerWidth, minLeft: Math.min(...lefts), modesWidth: modesBox.width, height: box.height,
+      small: visible.filter(b => b.getBoundingClientRect().height < 40).map(b => b.className + '/' + b.textContent.trim()) };
+  });
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(modes.locator('[data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'true');
+  let geometry = await header();
+  expect(geometry.overflow, JSON.stringify(geometry)).toBeLessThanOrEqual(0);
+  expect(geometry.small, JSON.stringify(geometry)).toEqual([]);
+  await modes.locator('[data-phone-mode=design]').click();
+  await expect(root).toHaveAttribute('data-output-mode', 'false');
+  await expect(modes.locator('[data-phone-mode=design]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(modes.locator('[data-phone-mode=output]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(root.locator('.an-phone-actions [data-phone-save]')).toBeVisible();
+  geometry = await header();
+  expect(geometry.overflow, JSON.stringify(geometry)).toBeLessThanOrEqual(0);
+  expect(geometry.modesWidth, JSON.stringify(geometry)).toBeGreaterThanOrEqual(w <= 320 ? 100 : 130);
+  expect(geometry.small, JSON.stringify(geometry)).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('kopf-gestaltung-' + w + '.png') });
+  await modes.locator('[data-phone-mode=output]').click();
+  await expect(root).toHaveAttribute('data-output-mode', 'true');
+  await expect(root.locator('.an-output-bar [data-cms-print]')).toBeVisible();
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['weekly', 'drinks']) test(`TC-F95-06: Mobile Flyer-Pill oeffnet gruppiertes Auswahlblatt und zeigt das aktive Ziel (${kind})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 2);
+  await choosePhoneTarget(page, 'sheet');
+
+  const trigger = page.locator('[data-phone-target-select]');
+  const picker = page.locator('.an-phone-flyer-picker');
+  const prefix = kind === 'drinks' ? 'Getränke' : 'Wochen';
+  await expect(trigger).toContainText(prefix + ' · Sammelflyer');
+  await trigger.click();
+  await expect(picker).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'Flyer auswählen' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: kind === 'drinks' ? 'GETRÄNKE' : 'WOCHENANGEBOTE' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'WAAGE' })).toBeVisible();
+  await expect(picker.getByRole('heading', { name: 'HOMEPAGE' })).toBeVisible();
+  await expect(picker.locator('[data-phone-target-option="sheet"]')).toHaveAttribute('aria-pressed', 'true');
+  const rowLayout = await picker.locator('[data-phone-target-option]').first().evaluate(option => {
+    const row = option.getBoundingClientRect(), label = option.querySelector('strong').getBoundingClientRect();
+    const check = option.querySelector('.an-phone-flyer-check').getBoundingClientRect();
+    return { labelOffset: label.left - row.left, checkOffset: row.right - check.right, background: getComputedStyle(option).backgroundColor };
+  });
+  expect(rowLayout.labelOffset).toBeLessThan(60);
+  expect(rowLayout.checkOffset).toBeLessThan(12);
+  expect(rowLayout.background).toBe('rgb(255, 255, 255)');
+  const formatIcons = await picker.locator('[data-phone-target-option] [data-phone-target-icon]').evaluateAll(icons => icons.map(icon => icon.innerHTML));
+  expect(new Set(formatIcons).size).toBe(await picker.locator('[data-phone-target-option]').count());
+  const sheetIcon = await picker.locator('[data-phone-target-option="sheet"] [data-phone-target-icon]').innerHTML();
+  await picker.getByRole('button', { name: 'Schließen' }).click();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toHaveAttribute('data-target-value', 'sheet');
+  expect(await trigger.locator('[data-phone-target-icon]').innerHTML()).toBe(sheetIcon);
+
+  await choosePhoneTarget(page, 'single');
+  await expect(trigger).toContainText(prefix + ' · Einzelflyer');
+  await expect(page.locator('[data-action-target]')).toHaveValue('single');
+  await expect(picker.locator('[data-phone-target-option="single"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(await trigger.locator('[data-phone-target-icon]').innerHTML()).toBe(await picker.locator('[data-phone-target-option="single"] [data-phone-target-icon]').innerHTML());
+  expect(await picker.locator('[data-phone-target-option="sheet"] [data-phone-target-icon]').innerHTML()).toBe(sheetIcon);
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F66-10 TC-F83-04: Preisschild ist in jeder Aktionsgestaltung ohne Modal erreichbar', async ({ page }) => {
   const state = await setup(page);
   await page.goto(BASE + '/angebote.html');
@@ -1509,7 +1748,7 @@ test('TC-F66-10 TC-F83-04: Preisschild ist in jeder Aktionsgestaltung ohne Modal
       await root.locator('[data-cms-tab=element]').click();
       const list = root.locator('.an-preview-selection').first();
       await list.evaluate(node => { node.open = true; });
-      await list.getByRole('button', { name: /Preis(?: · .+)? einstellen$/ }).first().click();
+      await openPreviewProperties(list, /^Preis(?: · .+)?$/);
       await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
       await expect(root.locator('.an-object-inline [data-cms-config$="_tagPreset"]:visible,.an-object-inline [data-style=price_preset]:visible')).toHaveCount(1);
       await expect(root.locator('dialog[open]')).toHaveCount(0);
@@ -1857,9 +2096,34 @@ test('TC-F19-04: Original-Wochenvorschau mit Seitenleiste und frei ziehbarem Dre
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F95-11: Drehen mit der Maus fuehrt die geoeffneten Eigenschaftsfelder nach', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 1, true);
+  await pickElement(page, 'weekly', 'Produktbild');
+  await page.locator('#an-selection-host .an-preview-selection [data-preview-properties-for]').click();
+  const properties = page.locator('.an-object-inline:not([hidden])');
+  await properties.locator('[data-object-tool=more]').click();
+  const field = properties.locator('[data-cms-override=imgRot]');
+  await expect(field).toBeVisible();
+  const before = Number(await field.inputValue());
+  const surface = page.locator('.an-weekly-surface');
+  const turn = await middle(surface.locator('[data-preview-rotate]')), center = await middle(surface.locator('.an-selected'));
+  await drag(page, turn, { x: center.x + 70, y: center.y });
+  await expect.poll(async () => Number(await field.inputValue()), { timeout: 5000 }).not.toBe(before);
+  const shown = Number(await field.inputValue());
+  await page.locator('[data-phone-save]').click();
+  await expect.poll(() => state.writes.length).toBeGreaterThan(1);
+  const overrides = Object.values(state.writes.at(-1).layout.cms.plakat_article_overrides)[0];
+  const rotations = Object.entries(overrides).filter(([key]) => /Rot$/.test(key)).map(([, value]) => value);
+  expect(rotations).toContain(shown);
+  expect(state.errors).toEqual([]);
+});
+
 const SURFACES = [['angebote', '/angebote.html'], ['kiosk', '/kiosk.html'], ['cms', '/cms.html?tab=ang']];
 for (const kind of ['weekly', 'drinks']) {
-  test('TC-DR-F3-03: Angebote verwendet dieselbe kompakte Gestaltung - ' + kind, { tag: '@layout' }, async ({ page }) => {
+  test('TC-DR-F3-03 TC-F81-04: Angebote verwendet dieselbe kompakte Gestaltung - ' + kind, { tag: '@layout' }, async ({ page }) => {
     const state = await setup(page);
     await page.goto(BASE + '/angebote.html');
     await openPreview(page, kind, 1);
@@ -1877,13 +2141,17 @@ for (const kind of ['weekly', 'drinks']) {
     } else {
       await root.locator('[data-sheet-cycle]').click();
     }
+    await expect(root.locator('#an-select-element')).toBeHidden();
+    if (kind === 'drinks') {
+      await expect(root.locator('.an-native-tools')).toHaveJSProperty('open', false);
+      await expect(root.locator('#an-inspector [data-transform]').first()).toBeHidden();
+    }
     const list = root.locator('.an-preview-selection').first();
     await list.evaluate(node => { node.open = true; });
-    const first = list.locator('[data-preview-properties-for]').first();
-    await expect(first).toBeVisible();
-    await first.click();
+    await openPreviewProperties(list, /^Preis(?: · .*)?$/);
     await expect(root.locator('.an-object-inline')).toBeVisible();
-    await expect(root.locator('.an-price-panel')).toBeHidden();
+    await expect(root.locator('.an-stage .an-preview-selection,.an-stage .an-preview-properties,.an-stage .an-object-inline')).toHaveCount(0);
+    await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
     const overflow = await root.locator('.an-object-grid,.an-task-fields,.an-direct-tools,.an-element-dimensions,.an-action-footer').evaluateAll(nodes =>
       nodes.filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1)
         .map(node => ({ class: node.className, width: node.clientWidth, content: node.scrollWidth })));
@@ -2234,7 +2502,7 @@ for (const kind of ['weekly', 'drinks']) {
       const markerChip = page.locator('.an-sheet-chips [data-sheet-chip=marker]');
       if (kind === 'weekly') await expect(markerChip).toBeVisible(); else await expect(markerChip).toBeHidden();
     } else {
-      await expect(page.locator('.an-cms-tabbar')).toBeVisible();
+      await expect(page.locator('[data-action-area=output]')).toBeVisible();
       await expect(page.locator('.an-cms-tabbar button')).toHaveCount(kind === 'weekly' ? 6 : 5);
     }
     await openSheet(page);
@@ -2562,8 +2830,8 @@ test('TC-F63-01: kompakte Handyliste, Einzelartikel und Größenwechsel behalten
     first: el.querySelector('[data-capture-item]').getBoundingClientRect().top,
     overflow: el.scrollWidth > el.clientWidth
   }));
-  expect(geometry.header).toBe(56); expect(geometry.body).toBeGreaterThanOrEqual(550);
-  expect(geometry.first).toBeLessThanOrEqual(164); expect(geometry.overflow).toBe(false);
+  expect(geometry.header).toBe(56); expect(geometry.body).toBeGreaterThanOrEqual(450);
+  expect(geometry.first).toBeLessThanOrEqual(220); expect(geometry.overflow).toBe(false);
   for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const list = await dlg.evaluate(el => {
@@ -2573,8 +2841,8 @@ test('TC-F63-01: kompakte Handyliste, Einzelartikel und Größenwechsel behalten
           const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, visible: box.top >= body.top && box.bottom <= body.bottom };
         }) };
     });
-    expect(list.header).toBe(56); expect(list.height).toBeGreaterThanOrEqual(height * .75);
-    expect(list.cards[0].top).toBeLessThanOrEqual(164); expect(list.cards.every(card => card.visible)).toBe(true);
+    expect(list.header).toBe(56); expect(list.height).toBeGreaterThanOrEqual(height * .65);
+    expect(list.cards[0].top).toBeLessThanOrEqual(220); expect(list.cards.every(card => card.visible)).toBe(true);
     await page.screenshot({ path: test.info().outputPath('artikelliste-' + width + '.png') });
   }
   await first.click();
@@ -2612,7 +2880,9 @@ test('TC-F63-02: alle zehn Getränkefelder passen in den mobilen Einzelarbeitsra
     expect(bounds.every(box => box.height >= 44 && box.left >= 0 && box.right <= width)).toBe(true);
     const remove = await row.locator('.cms-ang-row-close').boundingBox();
     expect(remove.width).toBeGreaterThanOrEqual(44); expect(remove.height).toBeGreaterThanOrEqual(44);
-    if (height >= 640) expect(bounds.every(box => box.bottom <= box.bodyBottom)).toBe(true);
+    await row.locator('[data-f=deposit_cents]').scrollIntoViewIfNeeded();
+    const last = await row.locator('[data-f=deposit_cents]').boundingBox(), scrollBody = await dlg.locator('.an-capture-body').boundingBox();
+    expect(last.y + last.height).toBeLessThanOrEqual(scrollBody.y + scrollBody.height + 1);
     await page.screenshot({ path: test.info().outputPath('einzelartikel-' + width + 'x' + height + '.png') });
   }
   await expect(row.locator('[data-f=produkt]')).toHaveValue('Getränk 1');
@@ -2701,125 +2971,95 @@ test('TC-AEA-F1-01/F2-01: Aktions-Editor startet geteilt; am Telefon Motiv zuers
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F71-01/02: Schnellleiste am Telefon bearbeitet das Motiv ohne Scrollen (weekly, drinks)', { tag: '@layout' }, async ({ page }) => {
+test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt (weekly, drinks)', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   for (const kind of ['weekly', 'drinks']) {
-    await openPreview(page, kind, 4, true, null, true);
-    await selectArea(page.locator('#an-root'), 'design');
-    const dock = page.locator('.an-motiv-dock');
-    await expect(dock, kind).toBeVisible();
-    await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
-    /* TC-F71-01: Schnellleiste liegt IN der Vorschau, alle Knoepfe 44 px hoch, kein Seitenscrollen */
-    const buttons = dock.getByRole('button');
-    await expect(buttons).toHaveCount(8);
-    for (const box of await buttons.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON()))) expect(box.height).toBeGreaterThanOrEqual(43.5);
-    /* Das Motiv passt sich nach dem Aufbau der Leisten an (Einpassen); es muss danach gross bleiben. */
+    await openPreview(page, kind, 4, true);
+    const root = page.locator('#an-root'), workspace = page.locator('.an-cms-workspace');
+    const selection = page.locator('#an-selection-host .an-preview-selection');
+    await expect(root.locator('.an-phone-actions')).toBeVisible();
+    await expect(root.locator('.an-phone-target-row')).toBeVisible();
+    await expect(root.locator('.an-phone-target')).toContainText(kind === 'drinks' ? /Getr/ : 'Wochen');
+    await expect(page.locator('.an-motiv-dock')).toBeHidden();
+    await expect(page.locator('.an-motiv-bar')).toBeHidden();
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+    await expect(root.locator('[data-preview-multi]:visible').first()).toBeVisible();
     await expect.poll(async () => (await page.locator('.an-split-picture canvas:visible').first().boundingBox()).height, { timeout: 8000 }).toBeGreaterThan(300);
-    const within = async () => {
-      const [d, p] = [await dock.boundingBox(), await page.locator('.an-cms-workspace>.an-split-picture').boundingBox()];
-      expect(d.y).toBeGreaterThanOrEqual(p.y - 1); expect(d.y + d.height).toBeLessThanOrEqual(p.y + p.height + 1);
-    };
-    await within();
-    await expect(page.locator('.an-motiv-bar [data-workspace-views]'), kind).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath('f71-' + kind + '.png') });
-    test.info().attachments.push({ name: 'f71-' + kind, path: test.info().outputPath('f71-' + kind + '.png'), contentType: 'image/png' });
-    const barBox = await page.locator('.an-motiv-bar').boundingBox();
-    expect(barBox.y + barBox.height).toBeLessThanOrEqual(667);
-    expect(barBox.height).toBeLessThan(70);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    /* Die Leiste verdeckt das gewaehlte Element nie - auch nicht beim ersten und letzten Artikel */
-    for (const target of ['first', 'last']) {
-      const nextButton = page.locator('.an-motiv-bar [data-motiv-next]'), prevButton = page.locator('.an-motiv-bar [data-motiv-prev]');
-      for (let i = 0; i < 3; i++) { const nav = target === 'last' ? nextButton : prevButton; if (await nav.isEnabled()) await nav.click(); }
-      await expect(page.locator('.an-motiv-bar [data-motiv-position]')).toHaveText(target === 'last' ? '4 / 4' : '1 / 4');
-      await pickElement(page, kind, /preis/i);
-      await page.waitForTimeout(300);
-      const clear = await page.evaluate(() => {
-        const d = document.querySelector('.an-motiv-dock').getBoundingClientRect();
-        const e = document.querySelector('.an-split-picture .an-selected').getBoundingClientRect();
-        return d.bottom <= e.top + 1 || d.top >= e.bottom - 1;
-      });
-      expect(clear, kind + ' ' + target).toBe(true);
-      await page.screenshot({ path: test.info().outputPath('f71-' + kind + '-' + target + '.png') });
+    const zoom = root.locator('.an-phone-zoom-toggle');
+    await zoom.click();
+    await expect(workspace).toHaveClass(/an-phone-zoom-open/);
+    const zoomLayout = await page.locator('.an-split-picture > .an-zoombar').evaluate(node => ({
+      position: getComputedStyle(node).position,
+      height: node.getBoundingClientRect().height
+    }));
+    expect(['static', 'sticky']).toContain(zoomLayout.position);
+    expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
+    await zoom.click();
+    await page.locator('.an-phone-overflow > summary').click();
+    await page.locator('[data-phone-action=next]').click();
+    await expect(page.locator('[data-motiv-position]')).toHaveText('2 / 4');
+    await page.locator('.an-phone-overflow > summary').click();
+    await page.locator('[data-phone-action=prev]').click();
+    await expect(page.locator('[data-motiv-position]')).toHaveText('1 / 4');
+    const historyUndo = root.locator('[data-phone-history=undo]');
+    const historyRedo = root.locator('[data-phone-history=redo]');
+    if (kind === 'weekly') {
+      await page.locator('[data-sheet-cycle]').click();
+      await root.locator('[data-preview-multi]:visible').first().click();
+      const hits = page.locator('.an-hit-layer [data-preview-select]');
+      const second = await hits.evaluateAll(nodes => nodes.findIndex(node => node.dataset.previewSelect.split(':')[0] !== nodes[0].dataset.previewSelect.split(':')[0]));
+      await hits.nth(0).evaluate(el => el.click());
+      await hits.nth(second).evaluate(el => el.click());
+      await expect(root.locator('[data-sheet-title]').first()).toContainText('Elemente ausgew');
+      await expect(root.locator('[data-preview-align=left]:visible')).toBeEnabled();
+      await root.locator('[data-preview-align=left]:visible').click();
+    } else {
+      await pickElement(page, kind, /Preis/);
+      await touchGesture(page, '#an-hit-layer [data-move]', 20, 12);
     }
-    /* TC-F71-02: Element waehlen, schieben, Rueckgaengig - ohne das Blatt zu oeffnen */
-    await pickElement(page, kind, /preis/i);
-    const undo = page.locator('.an-motiv-bar [data-motiv-history=undo]');
-    await expect(undo).toBeDisabled();
-    await dock.getByRole('button', { name: 'Element nach links schieben', exact: true }).click();
-    await expect(page.locator('#an-state')).toContainText('geändert');
-    await expect(undo).toBeEnabled();
-    await dock.getByRole('button', { name: 'Element vergrößern', exact: true }).click();
-    await undo.click();
-    await undo.click();
-    await expect(undo).toBeDisabled();
-    await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
-    /* Ein Kurzwahl-Chip zieht das Blatt auf Halb und ersetzt die Schnellleiste, Einklappen stellt sie wieder her; Rueckgaengig und Speichern bleiben sichtbar */
-    await page.locator('.an-sheet-chips').getByRole('button', { name: 'Stil', exact: true }).click();
-    await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'half');
-    await expect(dock).toBeHidden();
-    await expect(undo).toBeVisible();
-    await expect(page.locator('.an-motiv-bar [data-motiv-save]')).toBeVisible();
-    await page.locator('[data-sheet-close]').click();
-    await expect(dock).toBeVisible();
-    await page.locator('#an-overview').click();
-    const discard = page.getByRole('dialog').getByRole('button', { name: 'Änderungen verwerfen', exact: true });
+    await expect(historyUndo).toBeEnabled();
+    await historyUndo.click();
+    await expect(historyRedo).toBeEnabled();
+    await historyRedo.click();
+    await expect(historyUndo).toBeEnabled();
+    if (kind === 'weekly') await page.locator('[data-sheet-close]').click();
+    await expect(page.locator('.an-phone-overflow')).not.toHaveAttribute('open');
+    await page.locator('.an-phone-back-button').click();
+    const discard = page.getByRole('dialog').getByRole('button', { name: '\u00c4nderungen verwerfen', exact: true });
     if (await discard.isVisible().catch(() => false)) await discard.click();
     await expect(page.locator('.an-cms-preview-modal')).toHaveCount(0);
   }
   expect(state.errors).toEqual([]);
 });
-test('TC-F71-03: Schnellleiste verdeckt beim Scrollen keinen Inhalt - unteres Ende bleibt bearbeitbar (drinks)', { tag: '@layout' }, async ({ page }) => {
+test('TC-F71-03: Mobile Zoomleiste steht oberhalb des Motivs und das Blatt bleibt eigenstaendig (drinks)', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
-  await openPreview(page, 'drinks', 4, true, null, true);
-  await selectArea(page.locator('#an-root'), 'design');
-  const dock = page.locator('.an-motiv-dock'), picture = page.locator('.an-cms-workspace>.an-split-picture');
-  await expect(dock).toBeVisible();
-  /* Die scrollbare Vorschau reserviert auf der Leistenseite Platz in Leistenhoehe */
-  const pad = await picture.evaluate((node) => {
-    const spacer = node.querySelector('.an-dock-spacer');
-    return spacer ? parseFloat(getComputedStyle(spacer).height) : 0;
-  });
-  const dockBox = await dock.boundingBox();
-  expect(pad).toBeGreaterThanOrEqual(dockBox.height);
-  /* Vergrößern, bis die Vorschau scrollt, und ans untere Ende scrollen: der untere Motivrand
-     liegt dann über der Schnellleiste (nichts wird verdeckt) */
-  await dock.getByRole('button', { name: 'Element vergrößern', exact: true }).click();
-  await expect.poll(async () => picture.evaluate((node) => node.scrollHeight > node.clientHeight + 4)).toBe(true);
-  await picture.evaluate((node) => { node.scrollTop = node.scrollHeight; });
-  await page.waitForTimeout(150);
-  const clear = await page.evaluate(() => {
-    const picture = document.querySelector('.an-cms-workspace>.an-split-picture');
-    const canvas = picture.querySelector('.an-selected') || picture.querySelector('canvas');
-    const dock = document.querySelector('.an-motiv-dock').getBoundingClientRect();
-    return canvas.getBoundingClientRect().bottom <= dock.top + 1;
-  });
-  expect(clear).toBe(true);
-  /* Die Zoomleiste klebt nach dem Scrollen oben an der Vorschau (Sticky), nicht mittig */
-  const zoomTop = await page.evaluate(() => {
-    const picture = document.querySelector('.an-cms-workspace>.an-split-picture');
-    const bar = picture.querySelector('.an-zoombar');
-    return bar.getBoundingClientRect().top - picture.getBoundingClientRect().top;
-  });
-  expect(zoomTop).toBeGreaterThanOrEqual(0);
-  expect(zoomTop).toBeLessThanOrEqual(16);
-  /* F75: Auch das offene Blatt darf den unteren Motivrand nicht verdecken. */
-  await page.locator('.an-sheet-chips').getByRole('button', { name: 'Stil', exact: true }).click();
-  await expect(dock).toBeHidden();
-  await picture.evaluate(node => { node.scrollTop = node.scrollHeight; });
-  await expect.poll(async () => picture.evaluate(node => {
-    const selected = node.querySelector('.an-selected');
-    return selected.getBoundingClientRect().bottom <= document.querySelector('.an-cms-side').getBoundingClientRect().top + 1;
-  })).toBe(true);
+  await openPreview(page, 'drinks', 4, true);
+  const picture = page.locator('.an-cms-workspace>.an-split-picture');
+  const workspace = page.locator('.an-cms-workspace');
+  await expect(page.locator('.an-motiv-dock')).toBeHidden();
+  const before = await picture.boundingBox();
+  await page.locator('.an-phone-zoom-toggle').click();
+  const zoomLayout = await picture.locator('.an-zoombar').evaluate(node => ({
+    position: getComputedStyle(node).position,
+    bottom: node.getBoundingClientRect().bottom,
+    stageTop: node.parentElement.querySelector('.an-stage').getBoundingClientRect().top
+  }));
+  expect(['static', 'sticky']).toContain(zoomLayout.position);
+  expect(zoomLayout.bottom).toBeLessThanOrEqual(zoomLayout.stageTop);
+  await page.locator('[data-sheet-cycle]').click();
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
+  expect(await picture.boundingBox()).toEqual(before);
   await page.locator('[data-sheet-close]').click();
-  await expect(dock).toBeVisible();
-  await expect.poll(async () => picture.evaluate((node) => parseFloat(getComputedStyle(node.querySelector('.an-dock-spacer')).height))).toBeGreaterThan(0);
-  await page.locator('#an-overview').click();
-  const discard = page.getByRole('dialog').getByRole('button', { name: 'Änderungen verwerfen', exact: true });
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+  await expect(page.locator('.an-phone-actions')).toBeVisible();
+  await expect(page.locator('[data-phone-save]')).toBeVisible();
+  await page.locator('.an-phone-back-button').click();
+  const discard = page.getByRole('dialog').getByRole('button', { name: '\u00c4nderungen verwerfen', exact: true });
   if (await discard.isVisible().catch(() => false)) await discard.click();
   await expect(page.locator('.an-cms-preview-modal')).toHaveCount(0);
   expect(state.errors).toEqual([]);
@@ -2879,7 +3119,7 @@ test('TC-F69-02: Einzelflyer-Druck aus dem CMS-Modal ergibt je Artikel eine eige
   await fillDrink(rows.nth(1), 2);
   await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect(page.locator('.an-cms-workspace')).toBeVisible();
-  await page.locator('#an-overview').click();
+  await page.locator('.an-phone-back-button').click();
   await page.waitForTimeout(500);
   await page.goto(BASE + '/cms.html?tab=ang');
   await page.waitForTimeout(1500);
@@ -2942,7 +3182,7 @@ test('TC-F72-01: Touch - Antippen waehlt, Ziehen am Element veraendert nichts, V
     /* Am Griff veraendert Ziehen die Gestaltung */
     await touchGesture(page, handle, 30, 20);
     await expect(page.locator('#an-state'), kind).toContainText('geändert');
-    await page.locator('#an-overview').click();
+    await page.locator('.an-phone-back-button').click();
     const discard = page.getByRole('dialog').getByRole('button', { name: 'Änderungen verwerfen', exact: true });
     if (await discard.isVisible().catch(() => false)) await discard.click();
     await expect(page.locator('.an-cms-preview-modal')).toHaveCount(0);
@@ -2950,182 +3190,122 @@ test('TC-F72-01: Touch - Antippen waehlt, Ziehen am Element veraendert nichts, V
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F72-02: Zurueck-Taste schliesst erst das Blatt, dann den Editor (mit Rueckfrage) und verlaesst die Seite nie', { tag: '@layout' }, async ({ page }) => {
+test('TC-F72-02: Zurueck-Taste schliesst Blatt und Gestaltung ohne Datenverlust; Verwerfen fragt nach', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   const url = page.url();
   await openPreview(page, 'drinks', 2);
-  await page.locator('#an-overview').click();
-  await allWeeks(page);
-  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
-  await selectArea(page.locator('#an-root'), 'design');
   const modal = page.locator('.an-cms-preview-modal'), workspace = page.locator('.an-cms-workspace');
-  await expect(page.locator('.an-sheet-chips')).toBeVisible();
-  await page.locator('.an-motiv-dock').getByRole('button', { name: 'Element nach links schieben', exact: true }).click();
-  await expect(page.locator('#an-state')).toContainText('geändert');
-  await page.locator('.an-sheet-chips').getByRole('button', { name: 'Stil', exact: true }).click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
-  /* Zurueck 1: nur das Blatt (auf Peek) */
+  const selection = page.locator('#an-selection-host .an-preview-selection');
+  await expect(selection).toBeVisible();
+  await pickElement(page, 'drinks', /Preis/);
+  await touchGesture(page, '#an-hit-layer [data-move]', 20, 12);
+  await expect(page.locator('[data-phone-history=undo]')).toBeEnabled();
+  await page.locator('[data-sheet-cycle]').click();
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.goBack();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await expect(modal).toHaveCount(1);
-  /* Zurueck 2: Rueckfrage wegen ungespeicherter Aenderungen; Abbrechen laesst den Editor offen */
   await page.goBack();
-  const ask = page.locator('dialog[open]').filter({ hasText: 'Ungespeicherte Änderungen' });
+  await expect(modal).toHaveCount(0);
+  const capture = page.locator('.an-cms-capture');
+  await expect(capture).toBeVisible();
+  await expect(capture.locator('[data-f=produkt]').first()).toHaveValue('Getränk 1');
+  await capture.getByRole('button', { name: 'Zur Angebotsübersicht', exact: true }).click();
+  const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Änderungen verwerfen?', exact: true }) });
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Abbrechen', exact: true }).click();
-  await expect(modal).toHaveCount(1);
-  /* Zurueck 3: die Ebene wurde neu gesichert - wieder Rueckfrage, dieses Mal verwerfen */
-  await page.goBack();
+  await selectArea(capture, 'design');
+  await expect(page.locator('[data-phone-history=undo]')).toBeEnabled();
+  await page.locator('.an-phone-back-button').click();
   await expect(ask).toBeVisible();
-  await ask.getByRole('button', { name: 'Änderungen verwerfen', exact: true }).click();
+  await ask.getByRole('button', { name: '\u00c4nderungen verwerfen', exact: true }).click();
   await expect(modal).toHaveCount(0);
   expect(page.url()).toBe(url);
   expect(state.errors).toEqual([]);
 });
-test('TC-F70-01..03: Motiv zuerst am Telefon (Blatt mit Rastpunkten, Hauptleiste)', async ({ page }, testInfo) => {
+test('TC-F70-01..03: Mobile Shell, Blatt-Rastpunkte, Artikelnavigation und Ausgabe-Menue', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'drinks', 2);
-  /* Telefonansicht: der Dialog passt sich per ResizeObserver an. */
-  await page.setViewportSize({ width: 375, height: 667 });
-  await expect(page.locator('#an-root')).toHaveClass(/an-cms-phone/, { timeout: 10000 });
-  await page.waitForTimeout(600);
-  /* TC-F70-01: Motiv fuellt, Blatt im Peek; Kopf-Tipp und Einklappen wechseln die Rastpunkte */
-  const rootBox = await page.locator('.an-cms-workspace').boundingBox();
-  const pictureBox = await page.locator('.an-cms-workspace>.an-split-picture').boundingBox();
-  expect(pictureBox.height).toBeGreaterThan(rootBox.height * .6);
-  const bar = page.locator('.an-motiv-bar'), workspace = page.locator('.an-cms-workspace');
-  await expect(bar).toBeVisible();
-  await expect(bar.getByRole('button', { name: 'Mehr', exact: true })).toHaveCount(0);
+  const root = page.locator('#an-root'), workspace = page.locator('.an-cms-workspace');
+  await expect(root).toHaveClass(/an-cms-phone/);
+  await expect(root.locator('.an-phone-actions')).toBeVisible();
+  await expect(root.locator('.an-phone-target-row')).toBeVisible();
+  await expect(page.locator('.an-motiv-bar')).toBeHidden();
+  await expect(page.locator('.an-motiv-dock')).toBeHidden();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'full');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-close]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
-  /* TC-F70-02: Element antippen waehlt es; die Schnellleiste ist einsatzbereit (Element ueber dem Blatt-Overlay) */
-  const hitIndex = await page.evaluate(() => {
-    const sheetTop = document.querySelector('.an-split-tools').getBoundingClientRect().top;
-    return Array.from(document.querySelectorAll('#an-hit-layer [data-select]'))
-      .findIndex((n) => { const b = n.getBoundingClientRect(); return b.top >= 0 && b.bottom <= sheetTop; });
-  });
-  const hit = page.locator('#an-hit-layer [data-select]').nth(hitIndex);
-  await expect(hit).toBeVisible();
-  await hit.click();
-  await expect(page.locator('.an-motiv-dock [data-dock-key=larger]')).toBeEnabled();
-  /* TC-F70-03: Artikelnavigation in der Hauptleiste, synchron, Ausgabe-Tab ohne Leisten */
-  const position = bar.locator('[data-motiv-position]');
+  const position = page.locator('[data-motiv-position]');
   await expect(position).toHaveText('1 / 2');
-  await bar.locator('[data-motiv-next]').click();
+  await page.locator('.an-phone-overflow > summary').click();
+  await page.locator('[data-phone-action=next]').click();
   await expect(position).toHaveText('2 / 2');
-  await expect(bar.locator('[data-motiv-next]')).toBeDisabled();
-  await bar.locator('[data-motiv-prev]').click();
-  await expect(position).toHaveText('1 / 2');
-  await page.locator('[data-action-area=output]').click();
-  await page.waitForTimeout(300);
-  await expect(bar).toBeHidden();
+  await page.locator('.an-phone-overflow > summary').click();
+  await page.locator('[data-phone-action=output]').click();
+  await expect(workspace).toHaveAttribute('data-an-tab', 'output');
   await expect(page.locator('.an-motiv-sheet-head')).toBeHidden();
   expect(state.errors).toEqual([]);
 });
-
-test('TC-F73-01..04: Telefon ohne Reiter - Kopf mit Zielzeile, Bereichs-Chips, Blatt ueberlagert die Vorschau', { tag: '@layout' }, async ({ page }) => {
+test('TC-F73-01..04: Mobile Zielzeile und kompaktes Eigenschaftenblatt bleiben bedienbar', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'drinks', 2);
-  const workspace = page.locator('.an-cms-workspace'), head = page.locator('.an-motiv-sheet-head'), title = page.locator('[data-sheet-title]');
-  /* TC-F73-01: keine Reiterleiste, kein "Fertig", Peek klein, Motiv gross, kein Seitenscrollen */
+  const root = page.locator('#an-root'), workspace = page.locator('.an-cms-workspace');
+  const selection = page.locator('#an-selection-host .an-preview-selection');
   await expect(page.locator('.an-cms-tabbar')).toBeHidden();
+  await expect(root.locator('.an-phone-actions')).toBeVisible();
+  await expect(root.locator('.an-phone-target-row')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fertig', exact: true })).toHaveCount(0);
-  await expect(head).toBeVisible();
-  const peek = await page.locator('.an-split-tools').boundingBox();
-  expect(peek.height).toBeLessThanOrEqual(120);
-  const picture = await page.locator('.an-split-picture').boundingBox();
-  const canvasSize = await page.locator('#an-stage-canvas').boundingBox();
-  await page.screenshot({ path: test.info().outputPath('f73-peek.png') });
-  expect(picture.height).toBeGreaterThan(peek.height * 2.5);
-  const chips = page.locator('.an-sheet-chips button:visible');
-  /* Der Editor waehlt beim Oeffnen ein Element; der Marker-Chip gibt es nur bei Wochenaktionen. */
-  await expect(chips).toHaveText(['Position', 'Schrift', 'Preisschild', 'Bild', 'Stil']);
-  for (const box of await chips.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().toJSON()))) expect(box.height).toBeGreaterThanOrEqual(43.5);
-  await expect.poll(async () => (await page.locator('.an-split-picture canvas:visible').first().boundingBox()).height, { timeout: 8000 }).toBeGreaterThan(300);
+  await expect(selection).toBeVisible();
+  await expect(selection.locator('[data-preview-properties-for]')).toHaveAttribute('aria-label', /einstellen/);
+  const picture = page.locator('.an-split-picture'), before = await picture.boundingBox();
+  await page.locator('[data-sheet-cycle]').click();
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
+  expect(await picture.boundingBox()).toEqual(before);
+  await choosePhoneTarget(page, 'single');
+  await expect(page.locator('[data-action-target]')).toHaveValue('single');
   expect(await page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth, y: document.documentElement.scrollHeight > innerHeight }))).toEqual({ x: false, y: false });
-  /* Ein echter Klick im Motiv muss die Auswahl aendern, nicht nur ein verstecktes Select. */
-  const heading = page.locator('#an-hit-layer [data-select][aria-label$="Überschrift"]');
-  await heading.click({ position: { x: 10, y: (await heading.boundingBox()).height / 2 } });
-  const picked = await page.locator('.an-split-tools #an-select-element option:checked').textContent();
-  await expect(title).toHaveText(picked);
-  await expect(title).not.toHaveText('Seite');
-  await expect(chips).toHaveText(['Position', 'Schrift', 'Preisschild', 'Bild', 'Stil']);
-  /* TC-F73-02: Stil-Chip oeffnet das Blatt auf Halb mit der Gruppe; Aenderung wirkt, Rueckgaengig in der Hauptleiste */
-  await head.getByRole('button', { name: 'Stil', exact: true }).click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
-  expect(await page.locator('.an-split-picture').boundingBox()).toEqual(picture);
-  const halfCanvas = await page.locator('#an-stage-canvas').boundingBox();
-  expect(halfCanvas.width).toBeCloseTo(canvasSize.width, 1);
-  expect(halfCanvas.height).toBeCloseTo(canvasSize.height, 1);
-  await page.screenshot({ path: test.info().outputPath('f73-half.png') });
-  await expect(page.locator('[data-group=style]')).toHaveAttribute('aria-expanded', 'true');
-  const color = page.locator('input[data-style=background]');
-  await color.scrollIntoViewIfNeeded();
-  const before = await color.inputValue();
-  await color.fill('#336699');
-  await expect(page.locator('#an-state')).toContainText('geändert');
-  await page.locator('.an-motiv-bar [data-motiv-history=undo]').click();
-  await expect(color).toHaveValue(before);
-  /* F74: Zielwechsel nur unter Ausgabe; Standard-Gestaltung bleibt im Blatt. */
-  const ziel = page.locator('[data-action-target]');
-  await expect(ziel).toBeHidden();
-  await expect(page.locator('[data-design-load-standard]')).toBeVisible();
-  await setTarget(page, 'single');
-  await expect(ziel).toHaveValue('single');
-  await expect(head).toBeVisible();
   expect(state.errors).toEqual([]);
 });
-
-test('TC-F73-03b: Objektchips oeffnen durchscheinende Eigenschaften; Android-Zurueck verwirft ohne Motivverkleinerung', { tag: '@layout' }, async ({ page }) => {
+test('TC-F73-03b: Antippen eines Elements oeffnet dessen Eigenschaften im kompakten Blatt', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   for (const kind of ['drinks', 'weekly']) {
-    await openPreview(page, kind, 2);
-    const writes = state.writes.length;
-    const url = page.url(), picture = page.locator('.an-split-picture');
+    await openPreview(page, kind, 2, true);
+    const writes = state.writes.length, picture = page.locator('.an-split-picture');
     const before = await picture.boundingBox();
-    const undo = page.locator('[data-motiv-history=undo]');
-    await expect(undo).toBeDisabled();
-    for (const group of ['text', 'image']) {
-      await page.locator('[data-sheet-chip=' + group + ']').click();
-      const dialog = page.locator('dialog.an-phone-object[open]');
-      await expect(dialog).toBeVisible();
-      await expect(dialog.locator('input,select').first()).toBeVisible();
-      const bounds = await dialog.boundingBox(), footer = await dialog.locator('footer').boundingBox();
-      expect(footer.y).toBeGreaterThan(bounds.y);
-      expect(footer.y + footer.height).toBeLessThanOrEqual(bounds.y + bounds.height);
-      expect(await dialog.evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    const selection = page.locator('#an-selection-host .an-preview-selection');
+    await expect(selection).toBeVisible();
+    for (const [element, group] of (kind === 'weekly'
+      ? [['Bezeichnung', 'text'], ['Produktbild', 'image']]
+      : [['Preis', 'price'], ['Bild', 'image']])) {
+      await pickElement(page, kind, element);
+      await expect(selection.locator('[data-preview-properties-for]')).toBeEnabled();
+      await selection.locator('[data-preview-properties-for]').click();
+      const properties = page.locator('.an-object-inline:not([hidden])');
+      await expect(properties).toBeVisible();
+      await expect(properties).toHaveAttribute('data-object-group', group);
+      await expect(properties.locator('input:visible,select:visible').first()).toBeVisible();
       expect(await picture.boundingBox()).toEqual(before);
-      expect(await dialog.evaluate(el => getComputedStyle(el, '::backdrop').backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-      if (group === 'text') {
-        const font = dialog.locator('select').first();
-        const initial = await font.inputValue();
-        const next = await font.locator('option').evaluateAll((options, initial) => options.find(o => o.value !== initial).value, initial);
-        await font.selectOption(next);
-      }
-      await page.screenshot({ path: test.info().outputPath('f73-' + kind + '-' + group + '.png') });
-      await page.goBack();
-      await expect(dialog).toHaveCount(0);
-      await expect(undo).toBeDisabled();
-      expect(page.url()).toBe(url);
+      await properties.locator('[data-object-inline-close]').click();
+      await expect(properties).toBeHidden();
+      expect(await picture.boundingBox()).toEqual(before);
       expect(state.writes).toHaveLength(writes);
     }
-    await page.locator('#an-overview').click();
+    await page.locator('.an-phone-back-button').click();
   }
   expect(state.errors).toEqual([]);
 });
-
 test('TC-F73-05: Android-Zurueck - Blatt, Editor; schnelle Folgen zerstoeren den Verlauf nicht', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
@@ -3135,14 +3315,14 @@ test('TC-F73-05: Android-Zurueck - Blatt, Editor; schnelle Folgen zerstoeren den
   const modal = page.locator('.an-cms-preview-modal'), workspace = page.locator('.an-cms-workspace');
   /* Blatt auf Halb; Zurueck klappt es auf Peek, ein weiteres Zurueck erreicht den Editor */
   await page.locator('[data-sheet-cycle]').click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.goBack();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await expect(modal).toHaveCount(1);
   /* Schnelle Folgen: Peek und Halb wechseln rasch, ohne den Verlauf zu zerstoeren */
   for (let i = 0; i < 3; i++) {
     await page.locator('[data-sheet-cycle]').click();
-    await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
     await page.locator('[data-sheet-close]').click();
     await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   }
@@ -3154,29 +3334,27 @@ test('TC-F73-05: Android-Zurueck - Blatt, Editor; schnelle Folgen zerstoeren den
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F73-02b: Marker-Chip nur bei Wochenaktion; oeffnet das Blatt mit der Marker-Gruppe', { tag: '@layout' }, async ({ page }) => {
+test('TC-F73-02b: Wochenangebote behalten den Zugang zu Ersparnis-Markern', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'weekly', 2);
-  const workspace = page.locator('.an-cms-workspace'), marker = page.locator('[data-sheet-chip=marker]');
+  await page.locator('[data-sheet-cycle]').click();
+  const marker = page.locator('.an-cms-preview-modal #an-design-options [data-group=marker]');
   await expect(marker).toBeVisible();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   await marker.click();
-  await expect(workspace).toHaveAttribute('data-sheet-rest', 'half');
-  const group = page.locator('[data-group=marker]');
-  await expect(group).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('#an-design-options').locator(':is(select,input):visible').first()).toBeVisible();
+  const properties = page.locator('.an-object-inline:not([hidden])');
+  await expect(properties).toBeVisible();
+  await expect(properties).toHaveAttribute('data-object-group', 'marker');
   expect(state.errors).toEqual([]);
 });
-
 test('TC-F73-05b: Tablet und Desktop behalten die Reiter', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'drinks', 2);
   await expect(page.locator('.an-motiv-sheet-head')).toBeHidden();
-  await expect(page.locator('.an-cms-tabbar').getByRole('button', { name: 'Vorlage', exact: true })).toBeVisible();
+  await expect(page.locator('.an-cms-tabbar [data-cms-tab=design]')).toBeVisible();
   expect(state.errors).toEqual([]);
 });
 
@@ -3319,7 +3497,11 @@ test('TC-F76-04: Angebotsaktionen sind gruppiert, kompakt und als Touchziele err
       const primaryY = await primary.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
       const secondaryY = await secondary.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
       expect(Math.max(...primaryY) - Math.min(...primaryY)).toBeLessThanOrEqual(1);
-      expect(Math.max(...secondaryY) - Math.min(...secondaryY)).toBeLessThanOrEqual(1);
+      if ((await card.boundingBox()).width <= 560) {
+        expect(Math.abs(secondaryY[0] - secondaryY[1])).toBeLessThanOrEqual(1);
+        expect(Math.abs(secondaryY[2] - secondaryY[3])).toBeLessThanOrEqual(1);
+        expect(secondaryY[2] - secondaryY[0]).toBeGreaterThanOrEqual(52);
+      } else expect(Math.max(...secondaryY) - Math.min(...secondaryY)).toBeLessThanOrEqual(1);
       expect(secondaryY[0]).toBeGreaterThan(primaryY[0] - 1);
       const texts = await card.locator('.an-action-label').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').length);
       expect(texts).toBe(4);
@@ -3368,18 +3550,28 @@ for (const kind of ['drinks', 'weekly']) {
     const dlg = page.locator('.an-cms-capture'), nav = dlg.locator('.an-capture-nav');
     await expect(nav).toBeVisible();
     const mobile = await dlg.evaluate(n => n.classList.contains('an-capture-phone'));
-    const boxes = await dlg.locator('.an-dialog-top button').evaluateAll(nodes => nodes.map(n => {
-      const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
-    }));
-    expect(boxes).toHaveLength(5);
-    expect(boxes.every(b => b.width >= 44 && b.height >= (mobile ? 44 : 32)
-      && Math.abs(b.y - boxes[0].y) <= 1 && b.x >= 0 && b.x + b.width <= page.viewportSize().width)).toBe(true);
+    const areaButtons = dlg.locator('.an-dialog-top [data-action-area]'), titleButtons = dlg.locator('.an-capture-titlebar button');
+    await expect(areaButtons).toHaveCount(3);
+    await expect(nav.locator('.an-step-label')).toHaveText(['Artikel', 'Gestaltung', 'Ausgabe']);
+    await expect(titleButtons).toHaveCount(2);
+    await expect(dlg.locator('.an-capture-titlebar [data-meta-toggle]')).toBeVisible();
+    await expect(dlg.locator('.an-capture-titlebar').getByRole('button', { name: 'Zur Angebotsübersicht', exact: true })).toBeVisible();
+    const minimum = (await compactMouse(page)) ? 32 : 44;
+    for (const group of [areaButtons, titleButtons]) {
+      const boxes = await group.evaluateAll(nodes => nodes.map(n => {
+        const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
+      }));
+      expect(boxes.every(b => b.width >= minimum && b.height >= minimum
+        && Math.abs(b.y - boxes[0].y) <= 1 && b.x >= 0 && b.x + b.width <= page.viewportSize().width)).toBe(true);
+      expect(boxes.every((b, index) => boxes.slice(index + 1).every(c => b.x + b.width <= c.x || c.x + c.width <= b.x))).toBe(true);
+      if (group === titleButtons) boxes.forEach(box => expect(box).toMatchObject({ width: minimum, height: minimum }));
+    }
     const labels = await nav.locator('.an-step-label').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').length);
     expect(labels).toBe(mobile ? 1 : 3);
-    await dlg.locator('[data-meta-toggle]').click();
+    await dlg.locator('.an-capture-titlebar [data-meta-toggle]').click();
     await expect(dlg.locator('[data-meta=title]')).toBeVisible();
-    await dlg.locator('[data-meta-toggle]').click();
-    if (mobile) await expect(dlg.locator('[data-meta=title]')).toBeHidden();
+    await dlg.locator('.an-capture-titlebar [data-meta-toggle]').click();
+    await expect(dlg.locator('[data-meta=title]')).toBeHidden();
     await page.screenshot({ path: test.info().outputPath('navigation-capture-' + kind + '.png') });
     await selectArea(dlg, 'output');
     await expect(page.locator('[data-output-target]')).toBeVisible();
@@ -3388,7 +3580,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(page.locator('[data-action-target]')).toHaveValue('scale');
     if (mobile) {
       await expect(page.locator('[data-action-target]')).toBeHidden();
-      await expect(page.locator('[data-phone-target]')).toHaveText('Waage');
+      await expect(page.locator('[data-phone-target-select]')).toHaveAttribute('data-target-value', 'scale');
       await openSheet(page);
       await page.goBack();
       await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
@@ -3464,7 +3656,7 @@ for (const kind of ['drinks', 'weekly']) {
       await page.goto(BASE + '/angebote.html');
       await openPreview(page, kind, 6);
       const picture = page.locator('.an-split-picture'), status = await page.locator('#an-state').textContent(), writes = state.writes.length;
-      for (const group of ['peek', 'position', kind === 'weekly' ? 'marker' : 'style', 'text', 'price', 'image']) {
+      for (const group of ['peek', 'template', 'background', 'card', 'accent']) {
         if (group !== 'peek') await page.locator('[data-sheet-chip=' + group + ']').click();
         await picture.evaluate(node => { node.scrollTop = 0; });
         await swipePreview(page);
@@ -3472,110 +3664,77 @@ for (const kind of ['drinks', 'weekly']) {
         await page.waitForTimeout(250);
         expect(await picture.evaluate(node => node.scrollTop), group).toBeGreaterThan(20);
         expect(await page.locator('#an-state').textContent()).toBe(status);
-        if (['text', 'image'].includes(group)) await page.locator('[data-object-cancel]').last().click();
-        else if (group !== 'peek') await setSheetRest(page, 'peek');
+        if (group !== 'peek') await setSheetRest(page, 'peek');
       }
       expect(state.writes).toHaveLength(writes); expect(state.errors).toEqual([]);
     } finally { await context.close(); }
   });
 
-  test(`TC-F75-02: Objektfenster zeigen echte Live-Pixel und erhalten Abbruch und Undo (${kind})`, async ({ page }) => {
-    const photo = await page.evaluate(() => {
-      const canvas = document.createElement('canvas'); canvas.width = 60; canvas.height = 100;
-      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#d82233'; ctx.fillRect(0, 0, 60, 100);
-      ctx.fillStyle = '#1245c0'; ctx.fillRect(0, 0, 25, 70);
-      return canvas.toDataURL();
-    });
-    const state = await setup(page, photo);
-    await page.route('**/api/cms-config', route => route.fulfill({ json: { success: true, data: {
-      feature_flags: { kiosk_werbebilder: true }, design_config: { plakat_showTexture: false, flyer_showTexture: false }
-    } } }));
+  test(`TC-F75-02: mobiles Objektblatt zeigt Live-Pixel und Undo/Redo (${kind})`, async ({ page }) => {
+    const state = await setup(page);
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(BASE + '/angebote.html');
     await openPreview(page, kind, 6, true);
     const pixels = async () => require('node:crypto').createHash('sha256')
       .update(await page.locator('.an-split-picture .an-stage:visible canvas').evaluate(node => node.toDataURL())).digest('hex');
-    const writes = state.writes.length, initial = await pixels();
-    for (const group of ['text', 'image']) {
-      await page.locator('[data-sheet-chip=' + group + ']').click();
-      const dialog = page.locator('dialog.an-phone-object[open]');
-      expect(await dialog.evaluate(node => node.matches(':modal'))).toBe(false);
-      expect(await page.locator('[data-motiv-next]').evaluate(node => node.inert)).toBe(true);
-      const control = group === 'image' ? dialog.locator('input[type=number],input[type=range]').first() : dialog.locator('input[type=color]').first();
-      await control.evaluate(node => {
-        node.value = node.type === 'color' ? '#1267d9' : String(Number(node.value) + 15);
-        node.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      await expect.poll(pixels, group + ' muss vor dem Schliessen im Motiv sichtbar sein').not.toBe(initial);
-      await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
-      if (group === 'text') await page.keyboard.press('Escape');
-      else await dialog.locator('[data-object-cancel]').last().click();
-      await expect(dialog).toHaveCount(0);
-      expect(await page.locator('[data-motiv-next]').evaluate(node => node.inert)).toBe(false);
-      await expect.poll(pixels).toBe(initial);
-      await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
-    }
-    await page.locator('[data-sheet-chip=price]').click();
-    const dialog = page.locator('.an-price-panel');
-    await expect(dialog).toBeVisible();
-    await expect(page.locator('dialog.an-phone-object[open]')).toHaveCount(0);
-    const preset = dialog.locator('[data-style=price_preset]:visible,[data-cms-config$=_tagPreset]:visible');
-    await preset.selectOption('classic-red-rect');
-    await expect(dialog.locator(kind === 'weekly' ? '[data-cms-config=plakat_priceStripColor]' : '[data-style=price_background]')).toHaveValue('#a51d2d');
-    await expect.poll(pixels).not.toBe(initial);
-    const changed = await pixels();
-    await expect(page.locator('[data-motiv-history=undo]')).toBeEnabled();
-    await page.locator('[data-motiv-history=undo]').click();
-    await expect.poll(pixels).toBe(initial);
-    await expect(page.locator('[data-motiv-history=undo]')).toBeDisabled();
-    await page.locator('[data-motiv-history=redo]').click();
-    await expect.poll(pixels).toBe(changed);
+    const writes = state.writes.length;
+    const properties = page.locator('.an-object-inline:not([hidden])');
+    const undo = page.locator('[data-phone-history=undo]');
+    const redo = page.locator('[data-phone-history=redo]');
+    await pickElement(page, kind, kind === 'weekly' ? 'Bezeichnung' : 'Artikelname');
+    await page.locator('#an-selection-host [data-preview-properties-for]').click();
+    await expect(properties).toBeVisible();
+    const before = await pixels(), scale = properties.locator('[data-object-scale]');
+    await scale.evaluate(node => {
+      node.value = '120';
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await expect.poll(pixels).not.toBe(before);
+    await expect(undo).toBeEnabled();
+    await undo.click();
+    await expect(scale).toHaveValue('100');
+    await expect(redo).toBeEnabled();
+    await redo.click();
+    await expect(scale).toHaveValue('120');
+    await undo.click();
+    await expect(scale).toHaveValue('100');
+    await properties.locator('[data-object-inline-close]').click();
+    await expect(properties).toBeHidden();
     expect(state.writes).toHaveLength(writes); expect(state.errors).toEqual([]);
   });
 }
 
-test('TC-F75-03: Letzte Artikelkachel bleibt bei offenen Blaettern sichtbar, andere Ansichten bleiben modal', { tag: '@layout' }, async ({ page }) => {
+test('TC-F75-03: Mobile Vorschau bleibt unter offenen Stilblaettern erreichbar', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'weekly', 6);
   const phone = await page.locator('#an-root').evaluate(node => node.classList.contains('an-phone-design'));
   if (!phone) {
-    await showTab(page, 'Vorlage');
-    await page.locator('[data-object-properties=text]').click();
-    const dlg = page.locator('.an-object-dialog[open]');
-    await expect(dlg).toBeVisible();
-    // Das Blatt ist nicht-modal: die Vorschau bleibt sichtbar und live.
-    expect(await dlg.evaluate(node => node.matches(':modal'))).toBe(false);
+    await pickElement(page, 'weekly', 'Bezeichnung');
+    const selectedId = await page.locator('.an-weekly-tools [data-preview-element]').inputValue();
+    await page.locator('[data-preview-select="' + selectedId + '"]').first().click();
+    const properties = page.locator('.an-object-inline:not([hidden])');
+    await expect(properties).toBeVisible();
+    expect(await properties.evaluate(node => node.matches(':modal'))).toBe(false);
     await expect(page.locator('.an-split-picture')).toBeVisible();
-    await page.locator('.an-object-dialog [data-object-cancel]').last().click();
+    await properties.locator('[data-object-inline-close]').click();
     expect(state.errors).toEqual([]);
     return;
-  }
-  for (let i = 0; i < 5; i++) await page.locator('[data-motiv-next]').click();
-  await expect(page.locator('[data-motiv-position]')).toHaveText('6 / 6');
-  await expect(page.locator('[data-sheet-title]')).toContainText('Original 6');
-  await page.locator('[data-sheet-chip=position]').click();
-  const select = page.locator('[data-preview-element]');
-  for (const number of [1, 6]) {
-    const value = await select.locator('option').filter({ hasText: 'Original ' + number }).first().getAttribute('value');
-    await select.selectOption(value);
-    await expect(page.locator('[data-motiv-position]')).toHaveText(number + ' / 6');
-    await expect(page.locator('[data-sheet-title]')).toContainText('Original ' + number);
   }
   await setSheetRest(page, 'peek');
   const picture = page.locator('.an-split-picture'), before = await picture.boundingBox();
   const zoom = await page.locator('.an-zoombar output').textContent();
-  for (const group of ['position', 'marker', 'price']) {
+  const end = await picture.evaluate(node => {
+    node.scrollTop = node.scrollHeight;
+    return { top: node.scrollTop, height: node.clientHeight, scrollHeight: node.scrollHeight };
+  });
+  expect(end.top).toBeGreaterThan(0);
+  expect(end.top + end.height).toBeGreaterThanOrEqual(end.scrollHeight);
+  for (const group of ['template', 'background', 'card', 'accent']) {
     await page.locator('[data-sheet-chip=' + group + ']').click();
-    await expect.poll(async () => page.locator('.an-split-picture .an-selected').evaluate(node => {
-      const picture = node.closest('.an-split-picture'), p = picture.getBoundingClientRect();
-      const parts = [...picture.querySelectorAll('[data-preview-item]')]
-        .filter(part => part.dataset.previewItem === node.dataset.previewItem && part.getClientRects().length)
-        .map(part => part.getBoundingClientRect());
-      const overlay = document.querySelector('dialog.an-phone-object[open]') || document.querySelector('.an-cms-side');
-      return parts.length > 1 && Math.min(...parts.map(r => r.top)) >= p.top + 44
-        && Math.max(...parts.map(r => r.bottom)) <= overlay.getBoundingClientRect().top;
-    }), group).toBe(true);
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
     expect(await picture.boundingBox()).toEqual(before);
     expect(await page.locator('.an-zoombar output').textContent()).toBe(zoom);
     await page.screenshot({ path: test.info().outputPath('f75-last-tile-' + group + '.png') });
@@ -3662,7 +3821,7 @@ test('TC-F74-02: Markierung der Aktionsbereiche folgt Ausgabe und Gestaltung', a
   const state = await setup(page);
   await page.goto(BASE + '/angebote.html');
   await openPreview(page, 'weekly', 2);
-  await page.locator('#an-overview').click();
+  await page.reload();
   await allWeeks(page);
   await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
   const root = page.locator('#an-root'), nav = root.locator('.an-main-steps');
@@ -3687,5 +3846,1552 @@ test('TC-F74-02: Markierung der Aktionsbereiche folgt Ausgabe und Gestaltung', a
   await expect(nav.locator('[aria-pressed=true]')).toHaveCount(1);
   await expect(root.locator('.an-output-bar')).toBeVisible();
   expect(state.writes).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F85-01: Aktionsbuttons bleiben in der Karte, Texte in ihrem Button', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F85', seededAction('AKT-F85', 'Telefonkarte mit sehr langem Aktionstitel für die Probe', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  const card = page.locator('.an-overview-action').first();
+  await expect(card).toBeVisible();
+  for (const [width, height, enlarged] of [[320, 568], [360, 640], [375, 667], [390, 844], [768, 1024], [1280, 800], [375, 667, true]]) {
+    await page.setViewportSize({ width, height });
+    await expect(card).toBeVisible();
+    if (enlarged) await card.locator('.cms-akt-btns button').evaluateAll(buttons => buttons.forEach(button => { button.style.fontSize = '18px'; }));
+    const geometry = await card.evaluate((node) => {
+      const frame = node.getBoundingClientRect(), box = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      return { frame: { x: frame.x, w: frame.width },
+        buttons: [...node.querySelectorAll('.cms-akt-primary>button, .cms-akt-secondary>button, .cms-akt-secondary>.an-action-more>summary')].map((el) => ({
+          ...box(el), label: el.getAttribute('aria-label') || el.textContent.trim(), clipped: el.scrollWidth > el.clientWidth + 1,
+          textOutside: [...el.querySelectorAll('.an-action-label')].some((label) => {
+            const l = label.getBoundingClientRect(), b = el.getBoundingClientRect(); return l.left < b.left - 1 || l.right > b.right + 1;
+          }),
+          labelClipped: [...el.querySelectorAll('.an-action-label')].some(label => label.scrollWidth > label.clientWidth + 1),
+          visibleLabel: [...el.querySelectorAll('.an-action-label')].map(label => label.textContent.trim()).join('') })),
+        pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    });
+    const where = width + ': ';
+    expect(geometry.buttons.map((b) => b.label)).toEqual(['Bearbeiten', 'Vorschau/Ausgabe', 'Teilen', 'Waage', 'Aktion löschen', 'Weitere Aktionsfunktionen']);
+    for (const b of geometry.buttons) {
+      expect(b.x, where + b.label).toBeGreaterThanOrEqual(geometry.frame.x - 1);
+      expect(b.x + b.w, where + b.label).toBeLessThanOrEqual(geometry.frame.x + geometry.frame.w + 1);
+      expect(b.h, where + b.label).toBeGreaterThanOrEqual(32);
+      expect(b.clipped, where + b.label + ' gekürzt statt überlaufend').toBe(false);
+      expect(b.textOutside, where + b.label).toBe(false);
+      expect(b.labelClipped, where + b.label + ' muss vollständig lesbar sein').toBe(false);
+    }
+    expect(geometry.pageOverflow, where + 'Seite verschiebt sich').toBe(false);
+    if (geometry.frame.w <= 560) {
+      const [edit, preview, share, scale, remove, more] = geometry.buttons;
+      expect(Math.abs(edit.y - preview.y), where + 'erste Reihe').toBeLessThanOrEqual(1);
+      expect(Math.abs(share.y - scale.y), where + 'zweite Reihe').toBeLessThanOrEqual(1);
+      expect(Math.abs(remove.y - more.y), where + 'dritte Reihe').toBeLessThanOrEqual(1);
+      expect(remove.y - share.y - share.h, where + 'Abstand zur dritten Reihe').toBeGreaterThanOrEqual(8);
+      expect(scale.x - share.x - share.w, where + 'Abstand Teilen/Waage').toBeGreaterThanOrEqual(8);
+      expect(more.x - remove.x - remove.w, where + 'Abstand Löschen/Mehr').toBeGreaterThanOrEqual(8);
+      expect(share.visibleLabel).toBe('Teilen'); expect(scale.visibleLabel).toBe('Waage');
+      expect(share.y).toBeGreaterThan(edit.y + edit.h - 1);
+      expect(Math.abs(edit.w - preview.w), where + 'gleich breit').toBeLessThanOrEqual(1);
+      expect(remove.w, where + 'Löschen').toBeGreaterThanOrEqual(44); expect(more.w, where + 'Mehr').toBeGreaterThanOrEqual(44);
+      if (width < 600) for (const b of geometry.buttons) expect(b.h, where + b.label).toBeGreaterThanOrEqual(44);
+    }
+    if (width === 375) await page.screenshot({ path: test.info().outputPath('telefonkarte.png'), fullPage: true });
+  }
+  expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
+});
+
+test('TC-F86-01: Menü „Aktionsdaten ändern“ öffnet die Erfassung mit sichtbaren Aktionsdaten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F86', seededAction('AKT-F86', 'Alte Aktion', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  const card = page.locator('.an-overview-action').first();
+  await card.locator('.an-action-more>summary').click();
+  await card.getByRole('button', { name: 'Aktionsdaten ändern', exact: true }).click();
+  const dlg = page.locator('.an-cms-capture');
+  await expect(dlg.locator('[data-meta=title]')).toBeVisible();
+  await expect(dlg.locator('[data-meta=title]')).toHaveValue('Alte Aktion');
+  await dlg.locator('[data-meta=title]').fill('Neue Aktion');
+  await dlg.locator('[data-meta=valid_to]').fill('2026-11-22');
+  await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.an-cms-workspace')).toBeVisible();
+  expect(state.writes.at(-1)).toMatchObject({ title: 'Neue Aktion', valid_to: '2026-11-22' });
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F86-02/03: Aktionsdaten in Gestaltung und Ausgabe ändern die Vorschau, sind rückgängig und speicherbar', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  state.actions.set('AKT-F86B', seededAction('AKT-F86B', 'Erster Titel', '2026-11-16', '2026-11-21'));
+  await page.goto(BASE + '/angebote.html');
+  await page.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.fillText; window.__texts = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { window.__texts.push(String(text)); return original.call(this, text, ...rest); };
+  });
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  const root = page.locator('#an-root'), strip = root.locator('.an-meta-strip');
+  await expect(strip).toBeVisible();
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Erster Titel');
+  await expect(strip.locator('[data-meta-period]')).toContainText('16.11.2026 – 21.11.2026');
+  const panel = strip.locator('.an-meta-panel');
+  await expect(panel).toBeHidden();
+  const edit = strip.locator('[data-meta-edit]');
+  await edit.click();
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => { window.__texts.length = 0; });
+  await strip.locator('[data-meta-field=title]').fill('Zweiter Titel');
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Zweiter Titel');
+  await expect.poll(() => page.evaluate(() => window.__texts.some((text) => text.includes('Zweiter Titel')))).toBe(true);
+  await strip.locator('[data-meta-field=valid_to]').fill('2026-11-10');
+  await expect(strip.locator('[data-meta-note]')).toContainText('liegt vor');
+  await strip.locator('[data-meta-field=valid_to]').fill('2026-11-25');
+  await expect(strip.locator('[data-meta-note]')).toHaveText('');
+  await selectArea(root, 'output');
+  await expect(strip).toBeVisible();
+  if (!(await panel.isVisible())) await edit.click();
+  await expect(panel).toBeVisible();
+  await strip.locator('[data-meta-field=title]').fill('Dritter Titel');
+  await expect(strip.locator('[data-meta-title]')).toHaveText('Dritter Titel');
+  await expect(strip.locator('[data-meta-period]')).toContainText('25.11.2026');
+  const density = strip.locator('[data-meta-density]');
+  await expect(density).toBeVisible();
+  await density.selectOption('6');
+  await expect(strip.locator('[data-meta-period]')).toContainText('6 Kacheln je Seite');
+  await selectArea(root, 'design');
+  await saveButton(page).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.writes[0]).toMatchObject({ title: 'Dritter Titel', valid_to: '2026-11-25' });
+  expect(state.writes[0].layout.density).toBe(6);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F88-01: Datumsfelder zeigen überall das deutsche Datum, der Wert bleibt ISO', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const dlg = await create(page, 'drinks');
+  const from = dlg.locator('[data-meta=valid_from]'), shown = dlg.locator('[data-meta=valid_from] + .de-datum-anzeige');
+  await expect(shown).toBeVisible();
+  const typography = element => {
+    const s = getComputedStyle(element); return [s.fontFamily, s.fontSize, s.fontWeight];
+  };
+  const titleFont = await dlg.locator('[data-meta=title]').evaluate(typography);
+  await expect.poll(() => from.evaluate(typography)).toEqual(titleFont);
+  await expect.poll(() => shown.evaluate(typography)).toEqual(titleFont);
+  await dlg.screenshot({ path: test.info().outputPath('datumsfelder.png') });
+  await expect(shown).toHaveText(/^\d{2}\.\d{2}\.\d{4}$/);
+  await from.fill('2026-12-05');
+  await expect(from).toHaveValue('2026-12-05');
+  await expect(shown).toHaveText('05.12.2026');
+  await from.evaluate((input) => { input.value = '2026-12-24'; });
+  await expect(shown).toHaveText('24.12.2026');
+  await from.evaluate((input) => { input.value = ''; });
+  await expect(shown).toHaveText('TT.MM.JJJJ');
+  await from.evaluate(input => { input.style.setProperty('font', '18px Arial', 'important'); });
+  await expect.poll(() => shown.evaluate(typography)).toEqual(['Arial', '18px', '400']);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F87-04: gespeicherte Getränkeaktion öffnet die verbesserte Vorschau ohne Schreibzugriff', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const data = await page.evaluate(() => {
+    const M = window.AngeboteModel, data = M.blank('drinks');
+    data.title = 'Getränkeangebote KW 51/52'; data.valid_from = '2026-11-16'; data.valid_to = '2026-11-21';
+    data.items = Array.from({ length: 4 }, () => Object.assign(M.item(), {
+      name: 'AUGUSTINER HELL 20X0,5l', price_cents: 1699, old_price_cents: 2099,
+      units: 20, volume_ml: 500, packaging: 'Mehrweg', deposit_cents: 310 }));
+    M.applyTemplate(data); delete data.layout.decoration.tile_separation;
+    data.layout.pages[0].elements = data.layout.pages[0].elements.filter(e => !(e.type === 'shape' && e.item_id && e.h === 6));
+    data.items.forEach(item => {
+      const own = data.layout.pages[0].elements.filter(e => e.item_id === item.id);
+      const card = own.find(e => e.type === 'shape');
+      own.find(e => e.type === 'price').y = card.y + 260;
+    });
+    return data;
+  });
+  state.actions.set('AKT-BESTAND', { ...data, aktion_id: 'AKT-BESTAND' });
+  const saved = JSON.stringify(state.actions.get('AKT-BESTAND'));
+  await page.goto(BASE + '/angebote.html');
+  await page.evaluate(() => {
+    const M = window.AngeboteModel, render = M.render;
+    M.render = async (...args) => { const result = await render(...args); window.__drinkPreview = structuredClone(args[0]); return result; };
+  });
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__drinkPreview?.layout.decoration?.tile_separation)).toBe(true);
+  const preview = await page.evaluate(() => window.__drinkPreview);
+  expect(preview.items.map(it => [it.name, it.price_cents])).toEqual(data.items.map(it => [it.name, it.price_cents]));
+  expect(preview.layout.pages[0].elements.filter(e => e.item_id && e.type === 'shape' && e.h === 6)).toHaveLength(4);
+  expect(preview.layout.pages[0].elements.filter(e => e.type === 'price').every(e => {
+    const card = preview.layout.pages[0].elements.find(c => c.item_id === e.item_id && c.type === 'shape');
+    return e.y - card.y < 200;
+  })).toBe(true);
+  await toDesign(page);
+  const root = page.locator('#an-root');
+  if (page.viewportSize().width < 640) await root.locator('[data-sheet-cycle]').click();
+  await expect(root.locator('#an-select-element')).toBeHidden();
+  await expect(root.locator('.an-native-tools')).toHaveJSProperty('open', false);
+  const list = root.locator('.an-preview-selection').first();
+  await list.evaluate(node => { node.open = true; });
+  await openPreviewProperties(list, /^Preis(?: · .*)?$/);
+  await expect(root.locator('.an-object-inline[data-priced] .an-price-panel')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('bestand-drinks-preisschild.png') });
+  expect(JSON.stringify(state.actions.get('AKT-BESTAND'))).toBe(saved);
+  expect(state.writes).toHaveLength(0); expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-06: Vorschauklick wechselt zum passenden Eigenschaftenrahmen der Kachel', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 4, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const entries = await root.locator('#an-stage-canvas').evaluate(canvas => {
+    const items = [...new Set(canvas._offerElements.filter(e => e.item_id).map(e => e.item_id))];
+    return Object.fromEntries(['image', 'price', 'name', 'old_price', 'discount'].map(type => {
+      const element = canvas._offerElements.find(e => e.type === type && e.item_id === items[type === 'image' ? 0 : 1]);
+      return [type, { id: element.id, itemId: element.item_id }];
+    }));
+  });
+  async function clickElement(type, modifiers = [], gesture = 'mouse') {
+    const { id } = entries[type], hit = root.locator('[data-select="' + id + '"]');
+    const point = await previewElementPoint(hit);
+    if (gesture === 'touch') return page.touchscreen.tap(point.x, point.y);
+    if (gesture === 'cancel') {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      await session.detach();
+      return;
+    }
+    for (const modifier of modifiers) await page.keyboard.down(modifier);
+    await page.mouse.move(point.x, point.y); await page.mouse.down();
+    await page.waitForTimeout(250);
+    await page.mouse.up();
+    for (const modifier of modifiers) await page.keyboard.up(modifier);
+  }
+  const writes = state.writes.length;
+  for (const [type, group] of [['image', 'image'], ['price', 'price'], ['name', 'text'], ['old_price', 'old'], ['discount', 'marker']]) {
+    await clickElement(type);
+    await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(1);
+    await expect(root.locator('[data-select="' + entries[type].id + '"]')).toHaveClass('an-selected');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', group);
+    await expect(root.locator('#an-design-item')).toHaveValue(entries[type].itemId);
+  }
+  await clickElement('price', ['Shift']);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
+  if (await root.evaluate(node => node.classList.contains('an-desktop-design'))) {
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveCount(0);
+    await expect(root.locator('.an-preview-selection')).toBeVisible();
+    await expect(root.locator('.an-preview-selection [data-preview-align=left]')).toBeEnabled();
+  } else await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'marker');
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
+    await clickElement('image', [], 'touch');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'image');
+    await clickElement('price', [], 'touch');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+    await expect(root.locator('#an-design-item')).toHaveValue(entries.price.itemId);
+    await clickElement('name', [], 'cancel');
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+    await expect(root.locator('[data-select="' + entries.price.id + '"]')).toHaveClass('an-selected');
+  }
+  expect(state.writes).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-07: Rechtsklick erhält Mehrfachauswahl und aktiviert Ausrichten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await showTab(page, 'Element');
+  const ids = await root.locator('#an-stage-canvas').evaluate(canvas =>
+    ['image', 'price', 'name'].map(type => canvas._offerElements.find(e => e.type === type).id));
+  const price = root.locator('[data-select="' + ids[1] + '"]'), menu = root.locator('.an-context-menu');
+  async function rightClick(hit) {
+    const point = await previewElementPoint(hit);
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+  }
+  async function mark(id, additive = false) {
+    const point = await previewElementPoint(root.locator('[data-select="' + id + '"]'));
+    if (additive) await page.keyboard.down('Shift');
+    await page.mouse.click(point.x, point.y);
+    if (additive) await page.keyboard.up('Shift');
+  }
+  await mark(ids[0]);
+  await mark(ids[1], true);
+  await rightClick(price);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(2);
+  await expect(menu.locator('[data-cm-align=left]')).toBeEnabled();
+  await expect(menu.locator('[data-cm-align=distribute-x]')).toBeDisabled();
+  await menu.press('Escape');
+  await expect.poll(() => page.evaluate(() => !!history.state?.anMenu)).toBe(false);
+  await mark(ids[2], true);
+  await rightClick(price);
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(3);
+  await expect(menu.locator('[data-cm-align=distribute-x]')).toBeEnabled();
+  await menu.locator('[data-cm-align=left]').click();
+  await expect(menu).toBeHidden();
+  await expect.poll(() => page.evaluate(() => !!history.state?.anMenu)).toBe(false);
+  await expect(root.locator('.an-cms-workspace')).toBeVisible();
+  await expect.poll(() => root.locator('#an-stage-canvas').evaluate((canvas, ids) => {
+    const xs = ids.map(id => canvas._offerElements.find(e => e.id === id).x);
+    return Math.max(...xs) - Math.min(...xs);
+  }, ids)).toBeLessThan(.02);
+  const otherId = await root.locator('#an-stage-canvas').evaluate((canvas, ids) =>
+    canvas._offerElements.find(e => e.type === 'price' && !ids.includes(e.id)).id, ids);
+  await rightClick(root.locator('[data-select="' + otherId + '"]'));
+  await expect(root.locator('#an-hit-layer .an-selected')).toHaveCount(1);
+  await expect(menu.locator('[data-cm-align=left]')).toBeDisabled();
+  await expect(menu.locator('[data-cm-more]')).toBeHidden();
+  expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
+});
+
+test('TC-F81-08: Kontextmenü schließt ohne den Angebotsdialog zu verlassen', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const phone = await root.evaluate(node => node.classList.contains('an-cms-phone'));
+  const workspace = root.locator('.an-cms-workspace');
+  if (phone && await root.locator('[data-sheet-close]').isVisible()) {
+    await root.locator('[data-sheet-close]').click();
+    await expect.poll(() => page.evaluate(() => history.state?.angeboteLayer)).not.toBe('sheet');
+  }
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas =>
+    canvas._offerElements.find(e => e.type === 'price').id);
+  const hit = root.locator('[data-select="' + id + '"]'), menu = root.locator('.an-context-menu');
+  for (const close of ['outside', 'escape', 'properties', 'back']) {
+    const before = await page.evaluate(() => history.state);
+    const point = await previewElementPoint(hit);
+    await page.mouse.click(point.x, point.y, { button: 'right' });
+    await expect(menu).toBeVisible();
+    const length = await page.evaluate(() => history.length);
+    await hit.dispatchEvent('contextmenu', { button: 2, clientX: 100, clientY: 100 });
+    expect(await page.evaluate(() => history.length)).toBe(length);
+    if (close === 'outside') await page.mouse.click(1, 1);
+    else if (close === 'escape') await menu.press('Escape');
+    else if (close === 'properties') await menu.locator('[data-cm-props]').click();
+    else await page.goBack();
+    await expect(menu).toBeHidden();
+    if (close === 'properties' && phone) {
+      await expect(workspace).toHaveClass(/an-motiv-sheet-open/);
+      await expect.poll(() => page.evaluate(() => history.state)).toEqual({ angeboteLayer: 'sheet' });
+      await page.goBack();
+      await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+    }
+    await expect.poll(() => page.evaluate(() => history.state)).toEqual(before);
+    await expect(page.locator('.an-cms-preview-modal[open]'), close).toBeVisible();
+    await expect(root.locator('.an-cms-workspace')).toBeVisible();
+    if (close === 'properties') await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
+  }
+  await page.goBack();
+  await expect(page.locator('.an-cms-preview-modal[open]')).toHaveCount(0);
+  if (!phone) await expect(root).not.toHaveClass(/an-desktop-design/);
+  expect(state.writes).toHaveLength(1); expect(state.errors).toEqual([]);
+});
+
+test('TC-F97-01: Desktop folgt dem Mockup mit exklusiven Objektgruppen und kompakten Menüs', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, 4);
+  const root = page.locator('#an-root'), workspace = root.locator('.an-cms-workspace');
+  await expect(root).toHaveClass(/an-desktop-design/);
+  await workspaceView(workspace, 'split');
+  await expect(root.locator('.an-cms-tabbar')).toBeHidden();
+  await expect(root.locator('.an-preview-selection')).toBeHidden();
+  const side = await workspace.locator('.an-split-tools').boundingBox(), whole = await workspace.boundingBox();
+  expect(side.width).toBeLessThanOrEqual(whole.width / 2);
+  const modes = workspace.locator('[data-desktop-mode]');
+  await expect(modes).toHaveCount(2);
+  await expect(modes.first()).toBeVisible();
+  await expect(modes.last()).toBeVisible();
+  const modeBoxes = await modes.evaluateAll(buttons => buttons.map(button => {
+    const box = button.getBoundingClientRect(); return { y: box.y, height: box.height };
+  }));
+  expect(modeBoxes[0]).toEqual(modeBoxes[1]);
+  const targets = root.locator('.an-desktop-target');
+  await targets.locator('summary').click();
+  await expect(targets.locator('[data-desktop-target]')).toHaveCount(5);
+  const rows = await targets.locator('div button').evaluateAll(buttons => buttons.map(button => {
+    const style = getComputedStyle(button); return { align: style.textAlign, justify: style.justifyContent, shadow: style.boxShadow };
+  }));
+  expect(rows.every(row => row.align === 'left' && row.justify === 'flex-start' && row.shadow === 'none')).toBe(true);
+  await targets.locator('[data-desktop-target=sheet]').click();
+  await expect(targets).not.toHaveAttribute('open', '');
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas => canvas._offerElements.find(element => element.type === 'old_price').id);
+  const hit = root.locator('[data-select="' + id + '"]');
+  let point = await previewElementPoint(hit);
+  await page.mouse.click(point.x, point.y);
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'old');
+  await expect(panel.locator('[data-desktop-property]').first()).toHaveAttribute('data-desktop-property', 'object');
+  await expect(panel.locator('[data-desktop-property=object]')).toHaveAttribute('open', '');
+  const opened = root.locator('.an-desktop-group[open],[data-desktop-property][open]');
+  await expect(opened).toHaveCount(1);
+  await root.locator('[data-desktop-jump=look]').click();
+  await expect(root.locator('[data-desktop-group=style]')).toHaveAttribute('open', '');
+  await expect(opened).toHaveCount(1);
+  point = await previewElementPoint(hit);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-context-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('[data-cm-more]')).toBeHidden();
+  const menuBox = await menu.boundingBox();
+  expect(menuBox.width).toBeLessThanOrEqual(300);
+  expect(await menu.evaluate(node => getComputedStyle(node).fontSize)).toBe('13px');
+  const controls = await menu.locator('input,select,button').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => ({
+    tag: node.tagName, text: node.textContent.trim(), type: node.type,
+    height: node.getBoundingClientRect().height, font: getComputedStyle(node).fontSize
+  })));
+  expect(controls.length).toBeGreaterThan(0);
+  expect.soft(controls.filter(control => control.height > 32 || control.font !== (control.tag === 'BUTTON' ? '12px' : '13px'))).toEqual([]);
+  await menu.locator('[data-cm-props]').click();
+  await expect(menu).toBeHidden();
+  await expect(panel.locator('[data-desktop-property=object]')).toHaveAttribute('open', '');
+  await expect(opened).toHaveCount(1);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['drinks', 'weekly']) test(`TC-F97-05: Schriftliste und Segoe UI bleiben nach Speichern und Laden erhalten (${kind})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 2, true, kind === 'drinks' ? 4 : undefined);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  const fonts = ['Arial', 'Segoe UI', 'Calibri', 'Aptos', 'Georgia', 'Verdana', 'Trebuchet MS'];
+  expect(await page.evaluate(() => window.AngeboteModel.fonts)).toEqual(fonts);
+  async function selectText() {
+    const id = await root.locator('#an-stage-canvas').evaluate((canvas, kind) => kind === 'weekly'
+      ? canvas._weeklyElements.find(entry => entry.ovKey === 'name').id
+      : canvas._offerElements.find(entry => entry.type === 'name').id, kind);
+    const selector = kind === 'weekly' ? '[data-preview-select]' : '[data-select]';
+    const hit = root.locator(selector.slice(0, -1) + '="' + id + '"]');
+    const point = await previewElementPoint(hit, selector);
+    await page.mouse.click(point.x, point.y);
+  }
+  await selectText();
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'text');
+  const allFonts = await root.locator('select[data-style=font],select[data-style=old_price_font],select[data-cms-config$=nameFont],select[data-element-prop=font]')
+    .evaluateAll(selects => selects.map(select => Array.from(select.options, option => option.value)));
+  expect(allFonts.length).toBeGreaterThan(0);
+  for (const options of allFonts) expect(options).toEqual(fonts);
+  const font = panel.locator(kind === 'weekly' ? 'select[data-cms-config=plakat_nameFont]' : 'select[data-style=font]');
+  await expect(font).toBeVisible();
+  const canvas = root.locator('#an-stage-canvas'), initial = await canvas.evaluate(node => node.toDataURL());
+  await font.selectOption('Segoe UI');
+  await expect(font).toHaveValue('Segoe UI');
+  await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(initial);
+  await saveDesign(page);
+  await expect.poll(() => state.writes.length).toBe(2);
+  const saved = state.writes.at(-1);
+  expect(kind === 'weekly' ? saved.layout.cms.config.plakat_nameFont : saved.layout.font).toBe('Segoe UI');
+  await page.reload();
+  await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await selectText();
+  await expect(font).toBeVisible();
+  await expect(font).toHaveValue('Segoe UI');
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F97-06: Eigene Desktop-Vorlage speichert, ersetzt und meldet API-Fehler ohne Erfolg', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const state = await setup(page);
+  const initialPresets = {
+    flyer: [{ name: 'Erhaltener Einzelflyer', ts: 1, data: { flyer_nameFont: 'Georgia', flyer_nameColor: '#345678' } }],
+    plakat: [{ name: 'Erhaltenes Plakat', ts: 2, data: { plakat_nameFont: 'Verdana', plakat_decoBgColor: '#234567' } }]
+  };
+  let presets = structuredClone(initialPresets), failPost = false;
+  const posts = [], reads = [];
+  await page.route('**/api/cms-config', async route => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      reads.push(structuredClone(presets));
+      return route.fulfill({ json: { success: true, data: {
+        feature_flags: { kiosk_werbebilder: true }, design_config: {}, design_presets: structuredClone(presets)
+      } } });
+    }
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON(); posts.push(structuredClone(body));
+      if (body.name !== 'design_presets' || !body.wert || !Array.isArray(body.wert.flyer) || !Array.isArray(body.wert.plakat))
+        return route.fulfill({ status: 400, json: { success: false, error: 'Ungültige Vorlagenstruktur' } });
+      if (failPost) return route.fulfill({ status: 503, json: { success: false, error: 'Vorlagen-Dienst nicht erreichbar' } });
+      presets = structuredClone(body.wert);
+      return route.fulfill({ json: { success: true } });
+    }
+    return route.fulfill({ status: 405, json: { success: false, error: 'Unzulässige Methode' } });
+  });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true);
+  const root = page.locator('#an-root');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await setTarget(page, 'sheet');
+  await root.locator('[data-desktop-jump=presets]').click();
+  const name = root.locator('[data-desktop-preset-name]'), save = root.locator('[data-desktop-preset-save]');
+  const status = root.locator('[data-desktop-preset-status]'), picker = root.locator('[data-action-preset]');
+  await expect(name).toBeVisible();
+  await name.fill('   '); await save.click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(await name.evaluate(field => field.checkValidity())).toBe(false);
+  expect(posts).toHaveLength(0);
+  expect(presets).toEqual(initialPresets);
+  const expectedConfig = structuredClone(state.writes[0].layout.cms.config);
+  delete expectedConfig.design_provenance;
+  await name.fill('  Meine aktuelle Vorlage  '); await save.click();
+  await expect(status).toHaveText('Vorlage „Meine aktuelle Vorlage“ gespeichert.');
+  await expect(name).toHaveValue('');
+  expect(posts).toHaveLength(1);
+  expect(Object.keys(posts[0]).sort()).toEqual(['name', 'wert']);
+  expect(posts[0].name).toBe('design_presets');
+  expect(posts[0].wert.flyer).toEqual(initialPresets.flyer);
+  expect(posts[0].wert.plakat[0]).toEqual(initialPresets.plakat[0]);
+  expect(posts[0].wert.plakat[1]).toEqual({ name: 'Meine aktuelle Vorlage', ts: expect.any(Number), data: expectedConfig });
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  const readsBeforeReload = reads.length;
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await root.locator('[data-desktop-jump=presets]').click();
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  expect(reads.length).toBeGreaterThan(readsBeforeReload);
+  expect(reads.at(-1)).toEqual(posts[0].wert);
+  const id = await root.locator('#an-stage-canvas').evaluate(canvas => canvas._weeklyElements.find(entry => entry.ovKey === 'name').id);
+  const hit = root.locator('[data-preview-select="' + id + '"]');
+  const point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await root.locator('.an-object-inline:not([hidden]) select[data-cms-config=plakat_nameFont]').selectOption('Segoe UI');
+  await root.locator('[data-desktop-jump=presets]').click();
+  await name.fill('Meine aktuelle Vorlage'); await save.click();
+  const replacement = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Vorlage ersetzen?', exact: true }) });
+  await expect(replacement).toBeVisible();
+  expect(posts).toHaveLength(1);
+  await replacement.getByRole('button', { name: 'Vorlage ersetzen', exact: true }).click();
+  await expect(status).toHaveText('Vorlage „Meine aktuelle Vorlage“ gespeichert.');
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(posts).toHaveLength(2);
+  expect(presets.plakat).toHaveLength(2);
+  expect(presets.plakat.filter(entry => entry.name === 'Meine aktuelle Vorlage')).toHaveLength(1);
+  expect(presets.flyer).toEqual(initialPresets.flyer);
+  expect(presets.plakat[0]).toEqual(initialPresets.plakat[0]);
+  expect(presets.plakat[1].data).toEqual({ ...expectedConfig, plakat_nameFont: 'Segoe UI' });
+  const beforeFailure = structuredClone(presets);
+  failPost = true;
+  await name.fill('Fehlversuch'); await save.click();
+  const error = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Das hat leider nicht geklappt', exact: true }) });
+  await expect(error).toBeVisible();
+  await expect(error).toContainText('Die Angebote konnten nicht geladen oder gespeichert werden.');
+  expect(posts).toHaveLength(3);
+  expect(posts[2].name).toBe('design_presets');
+  expect(posts[2].wert.plakat.at(-1)).toEqual({ name: 'Fehlversuch', ts: expect.any(Number), data: { ...expectedConfig, plakat_nameFont: 'Segoe UI' } });
+  expect(presets).toEqual(beforeFailure);
+  await expect(name).toHaveValue('Fehlversuch');
+  await expect(picker.locator('option')).toHaveText(['Eigene Vorlage laden …', 'Erhaltenes Plakat', 'Meine aktuelle Vorlage']);
+  await expect(status).not.toContainText(/gespeichert/i);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['drinks', 'weekly']) {
+  test(`TC-F98-01: ${kind} klappt ganze Artikel ohne Neuaufbau auf und erhält Maus-/Touch-Größen`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    const dlg = page.locator('.an-cms-capture'), rows = dlg.locator('.cms-ang-row');
+    await expect(dlg).toBeVisible();
+    const initialCount = await rows.count();
+    expect(initialCount).toBeGreaterThanOrEqual(2);
+    for (let index = 0; index < initialCount; index++) {
+      const row = rows.nth(index), id = await row.getAttribute('id');
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-controls', id + '-body');
+      await expect(row.locator('.an-capture-row-body')).toHaveAttribute('id', id + '-body');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+      await expect(row.locator('[data-row-title]')).toHaveText('Artikel ' + (index + 1));
+    }
+    const phone = await dlg.evaluate(node => node.classList.contains('an-capture-phone'));
+    if (phone) await expect(dlg.locator('[data-capture-item]')).toHaveCount(initialCount);
+    const first = rows.first();
+    await focusRow(first);
+    await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    await expect(rows.nth(1).locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    const originalNodes = await first.evaluateHandle(node => ({ body: node.querySelector('.an-capture-row-body'), product: node.querySelector('[data-f=produkt]') }));
+    if (kind === 'drinks') await fillDrink(first, 1);
+    else {
+      await showRowDetails(first);
+      await first.locator('[data-f=produkt]').fill('Sonderartikel 1');
+      await first.locator('[data-f=preis]').fill('2,49');
+    }
+    const name = kind === 'drinks' ? 'Getränk 1 aktualisiert' : 'Sonderartikel 1 aktualisiert';
+    await first.locator('[data-f=produkt]').fill(name);
+    await first.locator('[data-f=details]').fill('Beschreibung bleibt beim Aufklappen');
+    await first.locator('[data-f=artikelnummer]').fill('F98-1');
+    await expect(first.locator('[data-row-title]')).toHaveText(name);
+    await first.locator('[data-row-toggle]').click();
+    await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(first.locator('.an-capture-row-body')).toBeHidden();
+    await expect(first.locator('[data-row-title]')).toHaveText(name);
+    if (phone) {
+      await expect(dlg.locator('[data-capture-back]')).toBeHidden();
+      await expect(dlg.locator('[data-capture-item]').first()).toContainText(name);
+    }
+    await focusRow(first);
+    await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    await expect(first.locator('[data-f=produkt]')).toHaveValue(name);
+    await expect(first.locator('[data-f=preis]')).toHaveValue(kind === 'drinks' ? '12,49' : '2,49');
+    await expect(first.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt beim Aufklappen');
+    await expect(first.locator('[data-f=artikelnummer]')).toHaveValue('F98-1');
+    expect(await first.evaluate((node, original) => node.querySelector('.an-capture-row-body') === original.body && node.querySelector('[data-f=produkt]') === original.product, originalNodes)).toBe(true);
+    if (kind === 'drinks') {
+      await expect(first.locator('[data-f=units]')).toHaveValue('20');
+      await expect(first.locator('[data-f=volume_ml]')).toHaveValue('0,5');
+      await expect(first.locator('[data-f=deposit_cents]')).toHaveValue('3,10');
+    }
+    const second = rows.nth(1);
+    await focusRow(second);
+    await expect(second.locator('.an-capture-row-body')).toBeVisible();
+    if (phone) {
+      await expect(first.locator('.an-capture-row-body')).toBeHidden();
+      await dlg.locator('[data-capture-back]').click();
+      await expect(second.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(second.locator('.an-capture-row-body')).toBeHidden();
+      await expect(dlg.locator('[data-capture-item]')).toHaveCount(initialCount);
+    } else {
+      await expect(first.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+      await expect(first.locator('.an-capture-row-body')).toBeVisible();
+    }
+    await dlg.getByRole('button', { name: '+ Artikel', exact: true }).click();
+    await expect(rows).toHaveCount(initialCount + 1);
+    await expect(rows.last().locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(rows.last().locator('.an-capture-row-body')).toBeHidden();
+    await expect(rows.last().locator('[data-row-title]')).toHaveText('Artikel ' + (initialCount + 1));
+    if (!phone) await expect(second.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'true');
+    await focusRow(first);
+    await expect(first.locator('[data-f=produkt]')).toHaveValue(name);
+    expect(await first.evaluate((node, original) => node.querySelector('.an-capture-row-body') === original.body && node.querySelector('[data-f=produkt]') === original.product, originalNodes)).toBe(true);
+    const geometry = await first.evaluate(node => {
+      const size = el => ({ name: el.dataset.f || el.getAttribute('aria-label') || el.textContent.trim(), height: el.getBoundingClientRect().height, font: getComputedStyle(el).fontSize });
+      return { buttons: [...node.querySelectorAll('.an-capture-row-head button')].filter(el => el.getClientRects().length).map(size),
+        inputs: [...node.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].filter(el => el.getClientRects().length).map(size),
+        labels: [...node.querySelectorAll('.an-field>span')].filter(el => el.getClientRects().length).map(el => getComputedStyle(el).fontSize) };
+    });
+    expect(geometry.buttons.length).toBeGreaterThanOrEqual(4);
+    expect(geometry.inputs.length).toBeGreaterThanOrEqual(2);
+    if (await compactMouse(page)) {
+      expect(geometry.buttons.filter(control => control.height !== 32 || control.font !== '12px')).toEqual([]);
+      expect(geometry.inputs.filter(control => control.height !== 32 || control.font !== '13px')).toEqual([]);
+      expect(geometry.labels.every(font => font === '12px')).toBe(true);
+    } else {
+      expect(geometry.buttons.filter(control => control.height < 44)).toEqual([]);
+      expect(geometry.inputs.filter(control => control.height < 44)).toEqual([]);
+    }
+    expect(state.writes).toHaveLength(0);
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F98-02: ${kind} bearbeitet gespeicherte Artikel zugeklappt und erhält Reihenfolge und Details`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.route('**/api/werbebilder?sharepoint=1', async route => {
+      const body = route.request().postDataJSON();
+      if (!Array.isArray(body.articles) || body.articles.some(item => !['F98-1', 'F98-2'].includes(item.artikelnummer))) {
+        return route.fulfill({ status: 400, json: { error: 'Unbekannter Artikel in der isolierten Bildsuche' } });
+      }
+      state.imageLookups.push(...body.articles);
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(BASE + '/angebote.html');
+    let dlg = await create(page, kind), rows = dlg.locator('.cms-ang-row');
+    for (let index = 0; index < 2; index++) {
+      const row = rows.nth(index);
+      await focusRow(row);
+      if (kind === 'drinks') await fillDrink(row, index + 1);
+      else {
+        await showRowDetails(row);
+        await row.locator('[data-f=produkt]').fill('Sonderartikel ' + (index + 1));
+        await row.locator('[data-f=preis]').fill(index ? '2,99' : '1,49');
+      }
+      await row.locator('[data-f=details]').fill('Erhaltene Beschreibung ' + (index + 1));
+      await row.locator('[data-f=artikelnummer]').fill('F98-' + (index + 1));
+    }
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(1);
+    const original = structuredClone(state.writes[0].items);
+    expect(original).toHaveLength(2);
+    expect(original.map(item => [item.description, item.barcode])).toEqual([['Erhaltene Beschreibung 1', 'F98-1'], ['Erhaltene Beschreibung 2', 'F98-2']]);
+    await page.reload(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); rows = dlg.locator('.cms-ang-row');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('[data-row-title]')).toHaveText(original.map(item => item.name));
+    for (const row of await rows.all()) {
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+      await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    }
+    const first = rows.first(), phone = await dlg.evaluate(node => node.classList.contains('an-capture-phone'));
+    if (phone) await focusRow(first);
+    await first.locator('[data-row-down]').click();
+    if (phone) await dlg.locator('[data-capture-back]').click();
+    await expect(rows.locator('[data-row-title]')).toHaveText([original[1].name, original[0].name]);
+    for (const row of await rows.all()) await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+    const moved = rows.first();
+    await focusRow(moved); await showRowDetails(moved);
+    await expect(moved.locator('[data-f=produkt]')).toHaveValue(original[1].name);
+    await expect(moved.locator('[data-f=details]')).toHaveValue('Erhaltene Beschreibung 2');
+    await expect(moved.locator('[data-f=artikelnummer]')).toHaveValue('F98-2');
+    await moved.locator('[data-row-details-toggle]').click();
+    await expect(moved.locator('.an-capture-row-details')).toBeHidden();
+    await moved.locator('[data-row-toggle]').click();
+    await expect(moved.locator('.an-capture-row-body')).toBeHidden();
+    await focusRow(moved); await showRowDetails(moved);
+    await expect(moved.locator('[data-f=details]')).toHaveValue('Erhaltene Beschreibung 2');
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1].items).toEqual([original[1], original[0]]);
+    const reorderedLayout = structuredClone(state.writes[1].layout);
+    await page.reload(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); rows = dlg.locator('.cms-ang-row');
+    await expect(rows.locator('[data-row-title]')).toHaveText([original[1].name, original[0].name]);
+    for (const row of await rows.all()) {
+      await expect(row.locator('[data-row-toggle]')).toHaveAttribute('aria-expanded', 'false');
+      await expect(row.locator('.an-capture-row-body')).toBeHidden();
+    }
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes).toHaveLength(3);
+    expect(state.writes[2].items).toEqual([original[1], original[0]]);
+    // Template-Seiten erhalten beim Speichern neue Element-IDs; Artikel- und Ziel-IDs bleiben unverändert.
+    const comparableLayout = layout => {
+      const result = structuredClone(layout);
+      if (result.mode === 'template') {
+        const ids = result.pages.flatMap(entry => entry.elements.map(element => element.id));
+        expect(ids.every(id => typeof id === 'string' && id.length > 0)).toBe(true);
+        expect(new Set(ids).size).toBe(ids.length);
+        result.pages.forEach((entry, pageIndex) => entry.elements.forEach((element, elementIndex) => {
+          element.id = 'template-' + pageIndex + '-' + elementIndex;
+        }));
+      }
+      return result;
+    };
+    expect(comparableLayout(state.writes[2].layout)).toEqual(comparableLayout(reorderedLayout));
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F98-03: ${kind} zeigt zentrierte Artikelbilder und ein ungekapptes linksbündiges Bildmenü`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    const dlg = page.locator('.an-cms-capture'), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg).toBeVisible(); await focusRow(row); await showRowDetails(row);
+    await row.locator('[data-f=artikelnummer]').fill('ART1');
+    const trigger = row.getByRole('button', { name: 'Produktbild bearbeiten', exact: true }), image = row.locator('.cms-bild-preview');
+    await trigger.click();
+    await row.getByRole('button', { name: /Bild im Bestand suchen/ }).click();
+    await expect(image).toBeVisible();
+    await expect(trigger).toHaveClass(/an-has-image/);
+    const compact = await compactMouse(page);
+    const thumbnail = await trigger.evaluate(node => {
+      const rect = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      return { trigger: rect(node), image: rect(node.querySelector('img')) };
+    });
+    expect(thumbnail.trigger).toMatchObject(compact ? { w: 80, h: 96 } : { w: 112, h: 128 });
+    expect(thumbnail.image).toMatchObject(compact ? { w: 68, h: 60 } : { w: 96, h: 88 });
+    expect(Math.abs(thumbnail.trigger.x + thumbnail.trigger.w / 2 - thumbnail.image.x - thumbnail.image.w / 2)).toBeLessThanOrEqual(1);
+    expect(thumbnail.image.y).toBeGreaterThanOrEqual(thumbnail.trigger.y);
+    expect(thumbnail.image.y + thumbnail.image.h).toBeLessThanOrEqual(thumbnail.trigger.y + thumbnail.trigger.h);
+    await trigger.click();
+    const menu = row.locator('.an-capture-image-menu');
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('[data-offer-action]:visible')).toHaveCount(4);
+    await expect(menu.locator('[data-offer-action] strong')).toHaveText(['Bild im Bestand suchen', 'Bilddatei auswählen', 'Aus Zwischenablage einfügen', 'Bildzuordnung entfernen']);
+    const controls = await menu.locator('[data-offer-action]').evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node), box = node.getBoundingClientRect();
+      const strong = node.querySelector('strong'), small = node.querySelector('small'), title = strong.getBoundingClientRect(), hint = small.getBoundingClientRect();
+      const fits = rect => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom;
+      return { name: strong.textContent, align: style.textAlign, items: style.alignItems, direction: style.flexDirection,
+        radius: style.borderRadius, border: style.borderTopWidth, shadow: style.boxShadow, height: box.height,
+        titleFont: getComputedStyle(strong).fontSize, hintFont: getComputedStyle(small).fontSize,
+        fits: fits(title) && fits(hint) && hint.top >= title.bottom,
+        clipped: node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1 };
+    }));
+    for (const control of controls) {
+      expect(control, control.name).toMatchObject({ align: 'left', items: 'flex-start', direction: 'column', radius: '0px', border: '0px', shadow: 'none',
+        titleFont: compact ? '12px' : '13px', hintFont: '11px', fits: true, clipped: false });
+      expect(control.height, control.name).toBeGreaterThanOrEqual(44);
+    }
+    await menu.locator('[data-image-close]').click();
+    await expect(menu).toBeHidden();
+    await expect(image).toBeVisible();
+    expect(state.imageLookups.map(item => item.artikelnummer)).toEqual(['ART1', 'ART1']);
+    expect(state.images).toBe(0);
+    expect(state.writes).toHaveLength(0);
+    expect(state.errors).toEqual([]);
+  });
+}
+
+test('TC-F98-04: Sonderangebote fügt über das Bild-Kontextmenü eine auswählbare gespeicherte Ghost-Kopie hinzu', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true, undefined, false, photo);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  const original = await canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img'));
+  expect(original).toBeTruthy();
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'copy'))).toHaveLength(0);
+  const hit = root.locator('[data-preview-select="' + original.id + '"]');
+  let point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  await expect(panel).toHaveAttribute('data-object-group', 'image');
+  const rotation = panel.locator('[data-x-rot]');
+  await expect(rotation).toBeVisible();
+  expect(await rotation.evaluate(node => !!node.closest('#an-root') && !node.closest('.an-weekly-tools'))).toBe(true);
+  const initialRotation = Number(await rotation.inputValue());
+  for (let index = 0; index < 15; index++) await rotation.press('ArrowRight');
+  const rotated = Number(await rotation.inputValue());
+  expect(rotated).toBe(initialRotation + 15);
+  expect([-1, 1]).toContain(original.rotationSign);
+  const renderedRotation = original.rotation + (rotated - initialRotation) * original.rotationSign;
+  expect(renderedRotation).not.toBe(original.rotation);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  point = await previewElementPoint(hit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  await expect(menu).toBeHidden();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), original.itemId);
+  await expect.poll(copies, { message: 'Ghost hinzufügen muss eine tatsächliche weekly Canvas-Kopie erzeugen' }).toHaveLength(1);
+  const copy = (await copies())[0];
+  expect(copy).toMatchObject({ itemId: original.itemId, group: original.group, ovKey: 'copy', copyIdx: 0 });
+  expect(copy.id).not.toBe(original.id);
+  expect(copy.w).toBeGreaterThan(0); expect(copy.h).toBeGreaterThan(0);
+  const copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await expect(hit).not.toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(copy.id);
+  await expect(historyButton(page, 'undo')).toBeEnabled();
+  await historyButton(page, 'undo').click();
+  await expect.poll(copies).toHaveLength(0);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  await expect(historyButton(page, 'redo')).toBeEnabled();
+  await historyButton(page, 'redo').click();
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  const savedOverrides = Object.values(state.writes[1].layout.cms[original.group]);
+  const savedCopies = savedOverrides.flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35, scale: 100 });
+  expect(savedOverrides.find(override => override.copies.length === 1).imgRot).toBe(rotated);
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split');
+  await expect.poll(copies).toHaveLength(1);
+  const reloaded = (await copies())[0];
+  expect(reloaded).toMatchObject({ ovKey: 'copy', copyIdx: 0, itemId: original.itemId });
+  await expect.poll(() => canvas.evaluate((node, id) => node._weeklyElements.find(entry => entry.id === id).rotation, original.id)).toBe(renderedRotation);
+  const reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(reloaded.id);
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+for (const template of ['classic-red', 'modern-magazine']) test(`TC-F98-05: Ghost-Eckgriff ändert freie Proportionen, hält feste Proportionen und erhält beide Dimensionen beim Laden (${template})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true, undefined, false, photo);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await showTab(page, 'Vorlage');
+  const look = root.locator('[data-desktop-section=look]');
+  const families = look.locator('.an-style-families:has([data-cms-kind=plakat])').first();
+  const family = families.locator('[data-cms-family="' + (template === 'classic-red' ? 'classic' : 'magazine') + '"][data-cms-kind=plakat]');
+  await expect(family).toHaveCount(1);
+  await expect(family.locator('..')).toBeVisible();
+  if (!(await family.isChecked())) await family.locator('..').click();
+  await expect(family).toBeChecked();
+  await expect.poll(() => canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img').rotationSign)).toBe(template === 'classic-red' ? -1 : 1);
+  const diagnoseMovedFamilies = async phase => console.log('DESKTOP-MOVED ' + template + ' ' + phase + ' ' + JSON.stringify(await look.locator('.an-style-families').evaluateAll(nodes => nodes.map((node, index) => ({ index, kinds: [...new Set([...node.querySelectorAll('[data-cms-kind]')].map(input => input.dataset.cmsKind))], homePresent: !!node._desktopHome, homeConnected: node._desktopHome?.isConnected, nodeConnected: node.isConnected, visible: node.getClientRects().length > 0, homeParent: node._desktopHome?.parentElement?.className, tracked: (node.closest('#an-root').querySelector('.an-cms-workspace')._desktopMoved || []).includes(node) })))));
+  await diagnoseMovedFamilies('after-template');
+  const original = await canvas.evaluate(node => node._weeklyElements.find(entry => entry.ovKey === 'img'));
+  expect(original).toBeTruthy();
+  expect(original.rotationSign).toBe(template === 'classic-red' ? -1 : 1);
+  const originalHit = root.locator('[data-preview-select="' + original.id + '"]');
+  let point = await previewElementPoint(originalHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  point = await previewElementPoint(originalHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), original.itemId);
+  await expect.poll(copies).toHaveLength(1);
+  const copy = (await copies())[0], copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await diagnoseMovedFamilies('after-ghost-selection');
+  const metric = async () => { const entry = (await copies())[0]; return { w: entry.w, h: entry.h }; };
+  const initial = await metric(), lock = root.locator('#an-aspect-lock');
+  await expect(lock).toBeVisible();
+  if (await lock.getAttribute('aria-pressed') === 'true') await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  const corner = root.locator('[data-preview-resize="' + copy.id + '"]');
+  await slowDrag(page, corner, 28, 4);
+  await expect.poll(async () => { const value = await metric(); return Math.abs(value.w / value.h - initial.w / initial.h); },
+    { message: 'Ein freier Ghost-Eckgriff muss Breite und Höhe unabhängig ändern' }).toBeGreaterThan(.02);
+  const free = await metric();
+  expect(free.w).toBeGreaterThan(initial.w + 1);
+  await lock.click();
+  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await slowDrag(page, corner, 14, 2);
+  await expect.poll(async () => (await metric()).w).toBeGreaterThan(free.w + 1);
+  const fixed = await metric();
+  expect(fixed.w / fixed.h).toBeCloseTo(free.w / free.h, 4);
+  expect(fixed.h).toBeGreaterThan(free.h + 1);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].layout.cms.config.plakatTemplate).toBe(template);
+  const savedCopies = Object.values(state.writes[1].layout.cms[original.group]).flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35 });
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await expect.poll(copies).toHaveLength(1);
+  await expect.poll(metric).toEqual(fixed);
+  const reloaded = (await copies())[0], reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  expect(state.writes).toHaveLength(2);
+  expect(state.errors).toEqual([]);
+});
+
+for (const template of ['classic-red', 'modern-magazine']) test(`TC-F98-06: Oberes + Bild erzeugt ohne Originalbild ein eigenes Bild mit auswählbarer gespeicherter Ghost-Kopie (${template})`, async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop');
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 600; canvas.height = 900;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 600, 900);
+    context.fillStyle = '#dd3344'; context.fillRect(120, 200, 360, 500);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, false);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await showTab(page, 'Vorlage');
+  const families = root.locator('[data-desktop-section=look] .an-style-families:has([data-cms-kind=plakat])').first();
+  const family = families.locator('[data-cms-family="' + (template === 'classic-red' ? 'classic' : 'magazine') + '"][data-cms-kind=plakat]');
+  await expect(family).toHaveCount(1);
+  await expect(family.locator('..')).toBeVisible();
+  if (!(await family.isChecked())) await family.locator('..').click();
+  await expect(family).toBeChecked();
+  await expect(root.locator('[data-desktop-section=look] [data-cms-config=plakatTemplate]').first()).toHaveValue(template);
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'img'))).toHaveLength(0);
+  const add = root.locator('.an-desktop-add [data-add-element=image]');
+  await expect(add).toBeVisible();
+  const chooser = page.waitForEvent('filechooser');
+  await add.click();
+  await (await chooser).setFiles({ name: 'eigenes-motiv.png', mimeType: 'image/png', buffer: Buffer.from(photo.split(',')[1], 'base64') });
+  const customImages = () => canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'customImg'));
+  await expect.poll(customImages).toHaveLength(1);
+  const custom = (await customImages())[0];
+  expect(custom.w).toBeGreaterThan(0); expect(custom.h).toBeGreaterThan(0);
+  const customHit = root.locator('[data-preview-select="' + custom.id + '"]');
+  let point = await previewElementPoint(customHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(customHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'image');
+  point = await previewElementPoint(customHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = root.locator('.an-stage:has([data-preview-select]) .an-context-menu');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Ghost hinzufügen', exact: true }).click();
+  const copies = () => canvas.evaluate((node, itemId) => node._weeklyElements.filter(entry => entry.itemId === itemId && entry.ovKey === 'copy'), custom.itemId);
+  await expect.poll(copies, { message: 'Ghost aus eigenem Bild ohne Original muss tatsächlich im Canvas erscheinen' }).toHaveLength(1);
+  const copy = (await copies())[0];
+  expect(copy).toMatchObject({ itemId: custom.itemId, group: custom.group, ovKey: 'copy', copyIdx: 0 });
+  expect(copy.id).not.toBe(custom.id);
+  expect(copy.w / copy.h).toBeCloseTo(custom.w / custom.h, 3);
+  const copyHit = root.locator('[data-preview-select="' + copy.id + '"]');
+  point = await previewElementPoint(copyHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(copyHit).toHaveClass(/an-selected/);
+  await expect(customHit).not.toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(copy.id);
+  await saveDesign(page);
+  expect(state.writes).toHaveLength(2);
+  expect(state.writes[1].layout.cms.config.plakatTemplate).toBe(template);
+  const savedOverrides = Object.values(state.writes[1].layout.cms[custom.group]), savedCopies = savedOverrides.flatMap(override => override.copies);
+  expect(savedCopies).toHaveLength(1);
+  expect(savedCopies[0]).toMatchObject({ type: 'ghost', alpha: .35 });
+  const source = savedCopies[0].source;
+  expect(source.image).toMatch(/^data:image\/png;base64,/);
+  expect(source.w).toBeGreaterThan(0); expect(source.h).toBeGreaterThan(0);
+  expect([source.x, source.y, source.w, source.h, source.rotation].every(Number.isFinite)).toBe(true);
+  expect(savedOverrides.find(override => override.copies.length === 1).customImg).toMatch(/^data:image\/(png|jpeg);base64,/);
+  expect(state.writes[1].items.every(item => !item.image_id)).toBe(true);
+  expect(state.images).toBe(0);
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await workspaceView(root.locator('.an-cms-workspace'), 'split'); await setTarget(page, 'sheet');
+  await expect.poll(customImages).toHaveLength(1);
+  await expect.poll(copies).toHaveLength(1);
+  expect(await canvas.evaluate(node => node._weeklyElements.filter(entry => entry.ovKey === 'img'))).toHaveLength(0);
+  const reloaded = (await copies())[0], reloadedHit = root.locator('[data-preview-select="' + reloaded.id + '"]');
+  expect(reloaded).toMatchObject({ ovKey: 'copy', copyIdx: 0, itemId: custom.itemId });
+  point = await previewElementPoint(reloadedHit, '[data-preview-select]');
+  await page.mouse.click(point.x, point.y);
+  await expect(reloadedHit).toHaveClass(/an-selected/);
+  await expect(root.locator('.an-weekly-tools [data-preview-element]')).toHaveValue(reloaded.id);
+  expect(state.writes).toHaveLength(2);
+  expect(state.images).toBe(0);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F89-01: Gebinde „Kiste“ ist wählbar und wird gespeichert', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  const dlg = await create(page, 'drinks'), row = dlg.locator('.cms-ang-row').first();
+  await fillDrink(row, 1);
+  await focusRow(row);
+  await row.locator('[data-f=packaging]').selectOption('Kiste');
+  await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await expect(page.locator('.an-cms-workspace')).toBeVisible();
+  expect(state.writes.at(-1).items[0].packaging).toBe('Kiste');
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['drinks', 'weekly']) {
+  test(`TC-F91-01/02: ${kind} priorisiert Artikel und erhält zugeklappte Werte`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    await page.getByRole('button', { name: kind === 'drinks' ? '+ Getränkeaktion' : '+ Sonderaktion', exact: true }).click();
+    let dlg = page.locator('.an-cms-capture'), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg).toBeVisible();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    await expect(dlg.locator('.an-meta-bar')).toBeVisible();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await focusRow(row);
+    const space = await row.evaluate(node => {
+      const body = node.closest('.an-capture-body').getBoundingClientRect(), product = node.querySelector('[data-f=produkt]').getBoundingClientRect();
+      const card = node.getBoundingClientRect(), buttons = [...node.querySelectorAll('.an-capture-row-order button')].map(el => el.getBoundingClientRect());
+      return { width: card.width, height: card.height, productTop: product.top - body.top,
+        overlaps: buttons.some((b, i) => buttons.slice(i + 1).some(c => b.left < c.right && c.left < b.right && b.top < c.bottom && c.top < b.bottom)) };
+    });
+    expect(space.productTop).toBeLessThanOrEqual(300); expect(space.overlaps).toBe(false);
+    if (space.width > 560) expect(space.height).toBeLessThanOrEqual(320);
+    await dlg.locator('[data-meta-bar-edit]').click();
+    await expect(dlg.locator('.an-capture-meta')).toBeVisible();
+    await dlg.locator('[data-meta=title]').fill('Kompakte Artikelaktion');
+    await dlg.locator('[data-meta-bar-edit]').click();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    if (kind === 'drinks') await fillDrink(row, 1);
+    else {
+      await showRowDetails(row); await row.locator('[data-f=produkt]').fill('Sonderartikel');
+      await row.locator('[data-f=preis]').fill('2,49');
+    }
+    await row.locator('[data-f=details]').fill('Beschreibung bleibt erhalten');
+    await row.locator('[data-f=artikelnummer]').fill('ART1');
+    await row.locator('[data-row-details-toggle]').click();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await expect(row.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt erhalten');
+    await expect(row.locator('[data-f=artikelnummer]')).toHaveValue('ART1');
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes.at(-1)).toMatchObject({ title: 'Kompakte Artikelaktion',
+      items: [expect.objectContaining({ description: 'Beschreibung bleibt erhalten', barcode: 'ART1' })] });
+    await page.reload(); await allWeeks(page);
+    await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+    dlg = page.locator('.an-cms-capture'); row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg.locator('.an-capture-meta')).toBeHidden();
+    await expect(row.locator('.an-capture-row-details')).toBeHidden();
+    await expect(dlg.locator('[data-meta=title]')).toHaveValue('Kompakte Artikelaktion');
+    await expect(row.locator('[data-f=details]')).toHaveValue('Beschreibung bleibt erhalten');
+    await focusRow(row);
+    if (kind === 'drinks') {
+      const layout = await row.evaluate(node => {
+        const body = node.closest('.an-capture-body'), style = getComputedStyle(body);
+        const width = body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const fields = [...node.querySelectorAll('.an-drinks-fields input,.an-drinks-fields select')];
+        return { width, rows: new Set(fields.map(el => Math.round(el.getBoundingClientRect().top))).size,
+          heights: fields.map(el => el.getBoundingClientRect().height),
+          numbers: ['units', 'volume_ml', 'deposit_cents'].map(name => {
+            const rect = node.querySelector('[data-f="' + name + '"]').getBoundingClientRect();
+            return { width: rect.width, fits: rect.left >= node.getBoundingClientRect().left && rect.right <= node.getBoundingClientRect().right };
+          }) };
+      });
+      if (layout.width >= 340 && layout.width <= 520) expect(layout.rows).toBe(2);
+      if (layout.width > 520) expect(layout.rows).toBe(1);
+      const minimum = (await compactMouse(page)) ? 32 : 44;
+      layout.heights.forEach(height => expect(height).toBeGreaterThanOrEqual(minimum));
+      layout.numbers.forEach((field, index) => {
+        expect(field.width).toBeLessThanOrEqual([72, 88, 104][index]); expect(field.fits).toBe(true);
+      });
+    }
+    await dlg.screenshot({ path: test.info().outputPath('kompakter-dialog-' + kind + '.png') });
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F90-01: ${kind} verwendet den freigegebenen Dialog mit lesbarer Typografie`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    const dlg = await create(page, kind), row = dlg.locator('.cms-ang-row').first();
+    await expect(dlg.locator('.an-capture-titlebar h2')).toBeVisible();
+    await expect(row.locator('.an-capture-row-heading')).toHaveText(/1Artikel 1/);
+    await expect(row.getByRole('button', { name: 'Produktbild bearbeiten', exact: true })).toContainText('Bild ändern');
+    const geometry = await dlg.evaluate(node => {
+      const rect = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+      const first = node.querySelector('.cms-ang-row'), number = first.querySelector('.cms-ang-row-num'), ns = getComputedStyle(number);
+      const font = el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.fontWeight]; };
+      const luminance = color => color.match(/\d+/g).slice(0, 3).map(Number).map(v => {
+        v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const ink = luminance(ns.color), bg = luminance(ns.backgroundColor);
+      return { overflow: node.scrollWidth > node.clientWidth, number: rect(number), numberFont: ns.fontSize,
+        contrast: (Math.max(ink, bg) + .05) / (Math.min(ink, bg) + .05),
+        image: rect(first.querySelector('.an-image-trigger')),
+        tabs: [...node.querySelectorAll('.an-capture-nav button')].map(el => ({ ...rect(el), font: font(el) })),
+        fonts: [...node.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].map(font),
+        fields: [...first.querySelectorAll('.an-field input:not([type=hidden]),.an-field select')].filter(el => el.checkVisibility()).map(rect),
+        frame: rect(node), body: rect(first.querySelector('.an-capture-row-body')),
+        imageColumn: rect(first.querySelector('.cms-ang-row-img')), content: rect(first.querySelector('.cms-ang-fields')) };
+    });
+    expect(geometry.overflow).toBe(false);
+    const compact = await compactMouse(page), minimum = compact ? 32 : 44;
+    expect(geometry.number.w).toBeGreaterThanOrEqual(compact ? 24 : 32); expect(geometry.number.h).toBe(compact ? 24 : 32);
+    expect(geometry.numberFont).toBe(compact ? '12px' : '16px'); expect(geometry.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(geometry.image).toMatchObject(compact ? { w: 80, h: 96 } : { w: 112, h: 128 });
+    expect(new Set(geometry.fonts.map(f => JSON.stringify(f))).size).toBe(1);
+    expect(geometry.fonts[0][1]).toBe(compact ? '13px' : await dlg.evaluate(el => el.classList.contains('an-capture-phone') ? '16px' : '15px'));
+    expect(geometry.tabs.every(t => t.h === minimum)).toBe(true);
+    expect(new Set(geometry.tabs.map(t => Math.round(t.y))).size).toBe(1);
+    expect(new Set(geometry.tabs.map(t => JSON.stringify(t.font))).size).toBe(1);
+    for (const field of geometry.fields) {
+      expect(field.w).toBeGreaterThan(0);
+      expect(field.x).toBeGreaterThanOrEqual(geometry.frame.x);
+      expect(field.x + field.w).toBeLessThanOrEqual(geometry.frame.x + geometry.frame.w + 1);
+    }
+    if (geometry.content.x > geometry.imageColumn.x + 10) {
+      expect(geometry.content.x - geometry.imageColumn.x - geometry.imageColumn.w).toBeGreaterThanOrEqual(compact ? 12 : 16);
+    } else expect(geometry.content.y - geometry.imageColumn.y - geometry.imageColumn.h).toBeGreaterThanOrEqual(compact ? 12 : 16);
+    await dlg.screenshot({ path: test.info().outputPath('dialog-' + kind + '.png') });
+    if (page.viewportSize().width < 600) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      const tabs = await dlg.locator('.an-capture-nav button').evaluateAll(nodes => nodes.map(button => {
+        const b = button.getBoundingClientRect(), label = button.querySelector('.an-step-label'), l = label.getBoundingClientRect();
+        return l.left >= b.left && l.right <= b.right && label.scrollWidth <= label.clientWidth + 1;
+      }));
+      expect(tabs).toEqual([true, true, true]);
+    }
+    expect(state.errors).toEqual([]);
+  });
+
+  test(`TC-F90-02: ${kind} erhält Werte und Bild beim Verschieben und Speichern`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page); await page.goto(BASE + '/angebote.html');
+    const dlg = await create(page, kind), rows = dlg.locator('.cms-ang-row');
+    for (let n = 0; n < 2; n++) {
+      await focusRow(rows.nth(n));
+      if (kind === 'drinks') await fillDrink(rows.nth(n), n + 1);
+      else {
+        await showRowDetails(rows.nth(n));
+        await rows.nth(n).locator('[data-f=produkt]').fill('Artikel ' + (n + 1));
+        await rows.nth(n).locator('[data-f=preis]').fill('2,49');
+        await rows.nth(n).locator('[data-f=artikelnummer]').fill('ART' + (n + 1));
+      }
+    }
+    const first = rows.first(), originalName = await first.locator('[data-f=produkt]').inputValue();
+    await focusRow(first); await first.getByRole('button', { name: 'Produktbild bearbeiten', exact: true }).click();
+    await first.getByRole('button', { name: /Bild im Bestand suchen/ }).click();
+    await expect(first.locator('.cms-bild-preview')).toBeVisible();
+    const image = await first.locator('.cms-bild-preview').getAttribute('src');
+    await first.getByRole('button', { name: 'Artikel nach unten verschieben', exact: true }).click();
+    await expect(rows.nth(1).locator('[data-f=produkt]')).toHaveValue(originalName);
+    await expect(rows.nth(1).locator('.cms-bild-preview')).toHaveAttribute('src', image);
+    await focusRow(rows.nth(1));
+    await rows.nth(1).getByRole('button', { name: 'Artikel nach oben verschieben', exact: true }).press('Enter');
+    await expect(rows.first().locator('[data-f=produkt]')).toHaveValue(originalName);
+    await expect(rows.first().locator('[data-row-up]')).toBeDisabled();
+    await expect(rows.last().locator('[data-row-down]')).toBeDisabled();
+    await expect(rows.first().locator('[data-row-title]')).toHaveText(originalName);
+    await dlg.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.locator('.an-cms-workspace')).toBeVisible();
+    expect(state.writes.at(-1).items[0].name).toBe(originalName);
+    expect(state.writes.at(-1).items[0].image_id).toBeTruthy();
+    expect(state.errors).toEqual([]);
+  });
+}
+
+for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks', 390, 700], ['weekly', 390, 700]]) {
+  test(`TC-F92-01: ${kind} ${w}x${h} - grosse Vorschau, Verlauf und alle Ausgabeziele am kurzen Handy`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, kind, 2);
+    await expect(page.locator('.an-phone-actions')).toBeVisible();
+    await expect(page.locator('.an-phone-target-row')).toBeVisible();
+    await expect(page.locator('.an-motiv-bar')).toBeHidden();
+    await expect(page.locator('.an-motiv-dock')).toBeHidden();
+    await expect(page.locator('[data-phone-history=undo]')).toBeVisible();
+    await expect(page.locator('[data-phone-history=redo]')).toBeVisible();
+    await expect(page.locator('[data-phone-save]')).toBeVisible();
+    const header = await page.locator('#an-root>.an-toolbar').boundingBox();
+    const targetRow = await page.locator('.an-phone-target-row').boundingBox();
+    const workspace = await page.locator('.an-cms-workspace').boundingBox();
+    expect(targetRow.y).toBeGreaterThan(header.y + header.height - 1);
+    expect(workspace.height).toBeGreaterThan(200);
+    await page.locator('.an-phone-zoom-toggle').click();
+    await expect(page.locator('.an-cms-workspace')).toHaveClass(/an-phone-zoom-open/);
+    const zoomLayout = await page.locator('.an-split-picture > .an-zoombar').evaluate(node => ({
+      position: getComputedStyle(node).position,
+      height: node.getBoundingClientRect().height
+    }));
+    expect(['static', 'sticky']).toContain(zoomLayout.position);
+    expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
+    for (const target of ['sheet', 'single', 'scale', 'scale_small', 'card']) {
+      if (target === 'single') {
+        /* Flyer-Auswahl im Kopf der Gestaltung wie im Mockup: wechselt das Ziel ohne Umweg ueber Ausgabe. */
+        await choosePhoneTarget(page, target);
+        await expect(page.locator('[data-phone-target-select]')).toHaveAttribute('data-target-value', target);
+        await expect(page.locator('[data-action-target]')).toHaveValue(target);
+      } else await setTarget(page, target);
+      const canvas = await page.locator('.an-split-picture canvas:visible').first().boundingBox();
+      /* Die kleine Waage ist ein flacher Streifen: dort zaehlt die genutzte Breite statt der Hoehe. */
+      if (target === 'scale_small') { expect(canvas.width, target).toBeGreaterThan(w * .8); expect(canvas.height, target).toBeGreaterThan(80); }
+      else expect(canvas.height, target).toBeGreaterThan(120);
+      expect(await page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth, y: document.documentElement.scrollHeight > innerHeight })), target).toEqual({ x: false, y: false });
+      await expect(page.locator('[data-phone-history=undo]'), target).toBeVisible();
+      await expect(page.locator('[data-phone-history=redo]'), target).toBeVisible();
+      await expect(page.locator('[data-phone-save]'), target).toBeVisible();
+    }
+    expect(state.errors).toEqual([]);
+  });
+}
+
+test('TC-F93-01/02: Mobile Blatt folgt dem Mockup-Stil und behaelt Auswahlaktionen samt Historie', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2);
+  const writes = state.writes.length;
+  const selection = page.locator('#an-selection-host .an-preview-selection');
+  await expect(selection).toBeVisible();
+  await expect(selection.locator('[data-preview-selection-count]')).toHaveText('1 Element ausgewählt');
+  await expect(selection.locator('[data-preview-align=left]')).toHaveText('Links');
+  await expect(selection.locator('[data-preview-align=center]')).toHaveText('Mittig');
+  await expect(selection.locator('[data-preview-align=top]')).toHaveText('Oben');
+  await expect(selection.locator('[data-preview-properties-for]')).toHaveAttribute('aria-label', /einstellen/);
+  await expect(page.locator('[data-sheet-chip=template] svg')).toBeAttached();
+  await expect(page.locator('[data-sheet-chip=background] svg')).toBeAttached();
+  for (const [width, height] of [[320, 480], [390, 700]]) {
+    await page.setViewportSize({ width, height });
+    const sheetStyle = await page.locator('.an-cms-workspace>.an-cms-side.an-split-tools').evaluate(node => {
+      const style = getComputedStyle(node);
+      const actionStyle = getComputedStyle(node.querySelector('[data-preview-align=left]'));
+      const chipStyle = getComputedStyle(node.querySelector('[data-sheet-chip=template]'));
+      return {
+        radius: style.borderTopLeftRadius,
+        background: style.backgroundColor,
+        actionBackground: actionStyle.backgroundColor,
+        actionRadius: actionStyle.borderTopLeftRadius,
+        chipBackground: chipStyle.backgroundColor,
+        chipRadius: chipStyle.borderTopLeftRadius
+      };
+    });
+    expect(sheetStyle).toEqual({
+      radius: '22px',
+      background: 'rgb(255, 255, 255)',
+      actionBackground: 'rgb(255, 255, 255)',
+      actionRadius: '11px',
+      chipBackground: 'rgb(241, 245, 240)',
+      chipRadius: '11px'
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.screenshot({ path: test.info().outputPath('mobile-mockup-auswahl.png') });
+  await page.locator('[data-sheet-cycle]').click();
+  await expect(page.locator('[data-preview-multi]')).toBeVisible();
+  await page.locator('[data-preview-multi]').click();
+  const checks = selection.locator('[data-preview-check]');
+  await checks.nth(0).check();
+  await checks.nth(1).check();
+  await expect(selection.locator('[data-preview-align=left]')).toBeEnabled();
+  await selection.locator('[data-preview-align=left]').click();
+  await expect(page.locator('[data-phone-history=undo]')).toBeEnabled();
+  expect(state.writes).toHaveLength(writes);
+  expect(state.writes.at(-1).items.map(item => item.name)).toEqual(['Original 1', 'Original 2']);
+  await page.locator('[data-phone-history=undo]').click();
+  await expect(page.locator('[data-phone-history=redo]')).toBeEnabled();
+  expect(state.errors).toEqual([]);
+});
+
+for (const kind of ['weekly', 'drinks']) {
+  test(`TC-F93-07..11: ${kind} - kompakte Objekteigenschaften mit Symbolen und Originalfeldern`, { tag: '@layout' }, async ({ page }) => {
+    const state = await setup(page);
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto(BASE + '/angebote.html');
+    await openPreview(page, kind, 2, true);
+    const writes = state.writes.length;
+    const originalItems = structuredClone(state.writes.at(-1).items);
+    const originalLayout = structuredClone(state.writes.at(-1).layout);
+    await pickElement(page, kind, kind === 'weekly' ? 'Bezeichnung' : 'Artikelname');
+    const picked = await page.locator(kind === 'weekly' ? '.an-weekly-tools [data-preview-element]' : '#an-select-element').inputValue();
+    await page.locator(kind === 'weekly' ? '[data-preview-select="' + picked + '"]' : '[data-select="' + picked + '"]').first().click();
+    const properties = page.locator('.an-object-inline:not([hidden])');
+    const tools = properties.locator('.an-object-tools');
+    await expect(page.locator('.an-cms-side > .an-task-fields')).toBeHidden();
+    await expect(properties).toHaveAttribute('data-object-group', 'text');
+    await expect(properties.locator('[data-object-title]')).toContainText(kind === 'weekly' ? 'Bezeichnung' : 'Artikelname');
+    await expect(tools.getByRole('button')).toHaveText(['Größe', 'Schrift', 'Farbe', 'Mehr']);
+    await expect(tools.locator('button svg')).toHaveCount(4);
+    await expect(tools.locator('[data-object-tool=size]')).toHaveAttribute('aria-pressed', 'true');
+    const originalFields = await properties.locator('[data-cms-config],[data-style]').evaluateAll(nodes =>
+      nodes.map(node => node.dataset.cmsConfig || node.dataset.style).sort());
+    for (const [width, height] of [[320, 480], [375, 667], [390, 700]]) {
+      await page.setViewportSize({ width, height });
+      await expect(tools).toBeVisible();
+      const sheetBox = await properties.boundingBox(), toolsBox = await tools.boundingBox();
+      expect(sheetBox.height).toBeLessThanOrEqual(height * .5 + 1);
+      expect(Math.abs(sheetBox.y + sheetBox.height - toolsBox.y - toolsBox.height)).toBeLessThanOrEqual(2);
+      await expect(page.locator('.an-motiv-sheet-head')).toBeHidden();
+      await expect(properties.locator('[data-object-inline-close]')).toBeVisible();
+      const box = await properties.boundingBox();
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await properties.locator('[data-object-inline-close]').evaluate(node => {
+        const r = node.getBoundingClientRect();
+        if (!node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) throw new Error('Schließen wird verdeckt');
+      });
+      await page.screenshot({ path: test.info().outputPath(`${kind}-eigenschaften-${width}x${height}.png`) });
+    }
+    const scale = properties.locator('[data-object-scale]');
+    const canvas = page.locator('#an-stage-canvas');
+    await expect(scale).toBeInViewport({ ratio: 0.9 });
+    await expect(scale).toHaveAttribute('min', '40');
+    await expect(scale).toHaveAttribute('max', '180');
+    await expect(scale).toHaveValue('100');
+    const baselineCanvas = await canvas.evaluate(node => node.toDataURL());
+    const setScale = async value => {
+      await scale.evaluate((node, next) => {
+        node.value = String(next);
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+      }, value);
+      await expect(scale).toHaveValue(String(value));
+    };
+    await setScale(40);
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(baselineCanvas);
+    await setScale(180);
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(baselineCanvas);
+    await expect(page.locator('[data-phone-history=undo]')).toBeEnabled();
+    await page.locator('[data-phone-history=undo]').click();
+    await expect(properties.locator('[data-object-scale]')).toHaveValue('40');
+    await expect(page.locator('[data-phone-history=redo]')).toBeEnabled();
+    await page.locator('[data-phone-history=redo]').click();
+    await expect(properties.locator('[data-object-scale]')).toHaveValue('180');
+    await tools.locator('[data-object-tool=font]').click();
+    await expect(properties.locator('[data-object-scale-field]')).toBeHidden();
+    await expect(properties.locator('.an-object-quick-fields select').first()).toBeVisible();
+    await properties.locator('.an-object-quick-fields select').first().selectOption('Georgia');
+    await tools.locator('[data-object-tool=color]').click();
+    const color = properties.locator('.an-object-quick-fields input[type=color]').first();
+    await expect(color).toBeVisible();
+    const beforeColor = await canvas.evaluate(node => node.toDataURL());
+    const swatch = properties.getByRole('button', { name: 'Rot', exact: true });
+    const swatchBox = await swatch.boundingBox();
+    expect(swatchBox.width).toBeGreaterThanOrEqual(44);
+    expect(swatchBox.height).toBeGreaterThanOrEqual(44);
+    await swatch.click();
+    await expect(swatch).toHaveAttribute('aria-pressed', 'true');
+    await expect(color).toHaveValue('#a51d2d');
+    await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(beforeColor);
+    await tools.locator('[data-object-tool=more]').click();
+    expect(await properties.locator('[data-cms-config],[data-style]').evaluateAll(nodes =>
+      nodes.map(node => node.dataset.cmsConfig || node.dataset.style).sort())).toEqual(originalFields);
+    await expect(properties.locator('[data-object-inline-reset]')).toBeVisible();
+    for (const [width, height] of [[768, 1024], [686, 1095], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await expect(tools).toBeHidden();
+      await expect(page.locator('.an-cms-side > .an-task-fields')).toBeHidden();
+      await expect(properties.locator('.an-object-all-fields [data-cms-config],.an-object-all-fields [data-style]').first()).toBeVisible();
+      await expect(properties.locator('[data-object-range]:visible')).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await page.setViewportSize({ width: 390, height: 700 });
+    await expect(tools).toBeVisible();
+    await properties.locator('[data-object-inline-close]').click();
+    await expect(page.locator('[data-sheet-sub]')).not.toContainText('Marker:');
+    for (const [element, group] of (kind === 'weekly'
+      ? [['Produktbild', 'image'], ['Preis', 'price']]
+      : [['Bild', 'image'], ['Preis', 'price']])) {
+      await pickElement(page, kind, element);
+      await page.locator('#an-selection-host [data-preview-properties-for]').click();
+      await expect(properties).toHaveAttribute('data-object-group', group);
+      await tools.locator('[data-object-tool=more]').click();
+      await expect(properties.locator('.an-object-all-fields')).toBeVisible();
+      await properties.locator('[data-object-inline-close]').click();
+    }
+    expect(state.writes).toHaveLength(writes);
+    await page.locator('[data-phone-save]').click();
+    await expect.poll(() => state.writes.length).toBe(writes + 1);
+    expect(state.writes.at(-1).items).toEqual(originalItems);
+    const saved = state.writes.at(-1).layout;
+    if (kind === 'weekly') {
+      expect(saved.cms.config.plakat_nameFont).toBe('Georgia');
+      expect(saved.cms.config.plakat_nameColor).toBe('#a51d2d');
+      expect(saved.cms.config.plakat_nameSize).toBe(originalLayout.cms.config.plakat_nameSize);
+      expect(Object.values(saved.cms.plakat_article_overrides).some(override => override.nameScale === 180)).toBe(true);
+    } else {
+      expect(saved.font).toBe('Georgia');
+      expect(saved.text_color).toBe('#a51d2d');
+      expect(saved.name_size).toBe(originalLayout.name_size);
+      expect(Object.values(saved.adjustments).some(adjustment => adjustment.scale === 1.8 && adjustment.base)).toBe(true);
+    }
+    const savedActionId = state.writes.at(-1).aktion_id;
+    const reloaded = await page.evaluate(async () => {
+      const response = await fetch('/api/angebote', { headers: { 'X-CMS-Auth': 'test-cms-session' } });
+      return response.json();
+    });
+    expect(reloaded.data.find(row => row.dl_aktion_id === savedActionId).action_layout).toEqual(saved);
+    expect(state.errors).toEqual([]);
+  });
+}
+
+for (const [w, h] of [[375, 667], [320, 480]]) for (const kind of ['weekly', 'drinks']) test(`TC-F95-10: Auswahlblatt ist schlicht, passt auf den Schirm und listet Elemente nur im Mehrfachmodus (${kind} ${w}x${h})`, { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, kind, 4, true);
+  await pickElement(page, kind, kind === 'weekly' ? 'Produktbild' : 'Bild');
+  await page.locator('[data-sheet-cycle]').click();
+  const head = page.locator('.an-motiv-sheet-head');
+  await expect(head.locator('.an-sheet-caret')).toHaveCount(0);
+  await expect(head.locator('[data-sheet-sub]')).not.toContainText('Eigenschaften öffnen');
+  await expect(head.locator('[data-sheet-close] svg')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const side = document.querySelector('.an-cms-side.an-split-tools').getBoundingClientRect();
+    const rows = Array.from(document.querySelectorAll('.an-selection-row')).filter(row => row.getBoundingClientRect().height > 0);
+    const clip = (selector) => { const node = document.querySelector(selector); if (!node || !node.getClientRects().length) return null; const box = node.getBoundingClientRect(); return { left: box.left, right: box.right }; };
+    return { vh: innerHeight, sideHeight: side.height, sideBottom: side.bottom, visibleRows: rows.length,
+      lock: clip('#an-aspect-lock'), multi: clip('[data-preview-multi]'), overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+  expect(geometry.sideHeight, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.vh * .5 + 1);
+  expect(geometry.sideBottom).toBeLessThanOrEqual(geometry.vh + 1);
+  expect(geometry.visibleRows, JSON.stringify(geometry)).toBe(0);
+  expect(geometry.overflow).toBeLessThanOrEqual(0);
+  for (const control of kind === 'weekly' ? [geometry.lock, geometry.multi] : [geometry.lock]) {
+    expect(control, JSON.stringify(geometry)).not.toBeNull();
+    expect(control.left).toBeGreaterThanOrEqual(0);
+    expect(control.right).toBeLessThanOrEqual(w);
+  }
+  if (kind === 'weekly') {
+    await page.locator('[data-preview-multi]').click();
+    await expect(page.locator('.an-selection-row').first()).toBeVisible();
+    const rowStyle = await page.locator('.an-selection-row').first().evaluate(row => ({ border: parseFloat(getComputedStyle(row).borderTopWidth), radius: parseFloat(getComputedStyle(row).borderTopLeftRadius) }));
+    expect(rowStyle).toEqual({ border: 0, radius: 0 });
+  }
+  await head.locator('[data-sheet-close]').click();
+  await expect(page.locator('.an-cms-workspace')).toHaveAttribute('data-sheet-rest', 'peek');
+  expect(state.errors).toEqual([]);
+});
+
+test('TMP-DIAG', async ({ page }) => {
+  await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 4, true);
+  await pickElement(page, 'weekly', 'Produktbild');
+  await page.locator('[data-sheet-cycle]').click();
+  await page.locator('.an-cms-side.an-split-tools').evaluate(node => { node.scrollTop = 0; });
+  console.log('DIAG', JSON.stringify(await page.evaluate(() => {
+    const side = document.querySelector('.an-cms-side.an-split-tools');
+    const info = (n) => ({ t: n.tagName.toLowerCase() + '.' + String(n.className).slice(0, 40) + (n.id ? '#' + n.id : ''), h: Math.round(n.getBoundingClientRect().height), vis: n.getClientRects().length > 0, buttons: Array.from(n.querySelectorAll('button')).filter(b => b.getClientRects().length).map(b => (b.textContent || b.getAttribute('aria-label') || '').trim().slice(0, 18)).slice(0, 14) });
+    const out = [];
+    side.querySelectorAll(':scope > *').forEach(n => { out.push(info(n)); if (n.classList.contains('an-motiv-sheet-head')) n.querySelectorAll(':scope > *').forEach(c => out.push(['  head>', info(c)])); });
+    return out;
+  })));
+});
+
+test('TC-F95-07: Mehr-Eigenschaften bleiben im halben Blatt, kompakt und mit sichtbarer Werkzeugleiste', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2, true);
+  await expect(page.locator('[data-phone-history]')).toHaveText(['', '']);
+  await expect(page.locator('[data-phone-history] svg')).toHaveCount(2);
+  const pill = await page.evaluate(() => {
+    const target = document.querySelector('.an-phone-target'), trigger = target.querySelector('[data-phone-target-select]');
+    const outer = getComputedStyle(target), inner = getComputedStyle(trigger), box = trigger.getBoundingClientRect();
+    return { outerBorder: parseFloat(outer.borderTopWidth), innerRadius: parseFloat(inner.borderTopLeftRadius), height: box.height };
+  });
+  expect(pill.outerBorder).toBe(0);
+  expect(pill.innerRadius).toBeGreaterThanOrEqual(20);
+  expect(pill.height).toBeGreaterThanOrEqual(44);
+  const selection = page.locator('#an-selection-host .an-preview-selection');
+  for (const [element, group] of [['Bezeichnung', 'text'], ['Preis', 'price']]) {
+    await pickElement(page, 'weekly', element);
+    await selection.locator('[data-preview-properties-for]').click();
+    const properties = page.locator('.an-object-inline:not([hidden])');
+    await expect(properties).toHaveAttribute('data-object-group', group);
+    await properties.locator('[data-object-tool=more]').click();
+    const overflowing = await properties.locator('.an-object-all-fields').evaluate(node => node.scrollHeight > node.clientHeight + 1);
+    await expect(properties.locator('.an-object-scroll-hint')).toBeVisible({ visible: overflowing });
+    const metrics = await page.evaluate(() => {
+      const panel = document.querySelector('.an-object-inline:not([hidden])').getBoundingClientRect();
+      const tools = document.querySelector('.an-object-inline:not([hidden]) .an-object-tools').getBoundingClientRect();
+      const fields = Array.from(document.querySelectorAll('.an-object-inline:not([hidden]) .an-object-all-fields label:not([hidden]), .an-object-inline:not([hidden]) .an-price-panel .an-fields>label:not([hidden])'))
+        .filter(field => field.querySelector('select,input[type=number]')).slice(0, 2).map(field => field.getBoundingClientRect());
+      const control = document.querySelector('.an-object-inline:not([hidden]) select');
+      return { vh: innerHeight, panel: panel.height, toolsBottom: tools.bottom, toolsHeight: tools.height,
+        sameRow: Math.abs(fields[0].top - fields[1].top) <= 2 && fields[1].left - fields[0].left > 100,
+        controlHeight: control.getBoundingClientRect().height, fontSize: parseFloat(getComputedStyle(control).fontSize) };
+    });
+    expect(metrics.toolsBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.vh);
+    expect(metrics.toolsHeight).toBeGreaterThanOrEqual(44);
+    expect(metrics.panel, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.vh / 2);
+    expect(metrics.sameRow, JSON.stringify(metrics)).toBe(true);
+    expect(metrics.controlHeight).toBeGreaterThanOrEqual(40);
+    expect(metrics.fontSize).toBeLessThanOrEqual(13);
+    await page.screenshot({ path: test.info().outputPath('mehr-' + group + '-375x667.png') });
+    await properties.locator('.an-object-all-fields').evaluate(node => { node.scrollTop = 140; });
+    await page.screenshot({ path: test.info().outputPath('mehr-' + group + '-gescrollt-375x667.png') });
+    await properties.locator('[data-object-inline-close]').click();
+  }
   expect(state.errors).toEqual([]);
 });

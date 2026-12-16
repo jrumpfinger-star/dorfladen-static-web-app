@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOCKUP · Angebote Gestaltung Desktop-Redesign (Freigabe)</title>
+<style>
+/* MOCKUP: Design-Tokens inline statt dl-design.css, damit das Mockup auch ohne
+   Server (z. B. im App-Datei-Pane) korrekt darstellt. Werte 1:1 aus
+   static-site/css/dl-design.css (:root, helles Schema). */
+:root{
+  --tap: 48px; --tap-min: 44px;
+  --r-s: 10px; --r-m: 14px; --r-l: 18px;
+  --zh: 1.35;
+  --schatten-1: 0 1px 3px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+  --schatten-2: 0 4px 14px rgba(16,24,40,.10);
+  --gr:    #2e7d4f;
+  --gr-d:  #1b5e3a;
+  --gr-l:  #e8f3ec;
+  --gr-t:  #f5faf7;
+  --ink:   #132a1e;
+  --mut:   #688073;
+  --flaeche:#f1f5f2;
+  --karte: #ffffff;
+  --line:  #e1ebe5;
+  --amb:   #b45309;  --amb-l:#fff5e6;  --amb-b:#f5d9a8;
+}
+body{ line-height:var(--zh) }
+h1,h2,h3,h4{ line-height:1.3 }
+</style>
+<style>
+/* MOCKUP: Gestaltung Desktop als Desktop-Übersetzung des freigegebenen mobilen Blatt-Konzepts
+   (mockups/angebote-gestaltung-ohne-reiter-mockup.html). Keine Reiter, die Auswahl steuert die
+   offenen Gruppen. Kein Produktionscode, keine Schreibzugriffe. */
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font:15px/1.4 system-ui,"Segoe UI",-apple-system,sans-serif;color:var(--ink);background:var(--gr-l);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--gr);outline-offset:2px}
+.mockup-badge{position:fixed;top:8px;left:8px;z-index:99;background:var(--amb-l);color:var(--amb);border:1px solid var(--amb-b);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+
+.buehne{min-height:100dvh;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:center;padding:52px 16px 24px}
+.mass-wrap{flex:none}
+.desktop{width:1280px;height:800px;background:var(--flaeche);border:1px solid var(--line);border-radius:18px;box-shadow:var(--schatten-2);overflow:hidden;display:flex;flex-direction:column;transform-origin:top center}
+.notiz{flex:1;min-width:320px;max-width:560px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);padding:16px;box-shadow:var(--schatten-1)}
+.notiz h1{font-size:20px;font-weight:600}
+.notiz h2{font-size:15px;font-weight:600;margin:14px 0 6px}
+.notiz p,.notiz li{font-size:13.5px}
+.notiz ul{margin:4px 0 0 18px;padding:0}
+.notiz li{margin:3px 0}
+.notiz table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.notiz th,.notiz td{text-align:left;border-bottom:1px solid var(--line);padding:4px 6px;vertical-align:top}
+.notiz th{font-weight:600;color:var(--mut)}
+.zustaende{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.zustaende button,.chip{border:1px solid var(--line);background:var(--karte);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;min-height:36px}
+.zustaende button[aria-pressed="true"],.chip[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d)}
+
+/* Kopfzeile: identisch zum mobilen Mockup */
+.oben{flex:none;display:flex;align-items:center;gap:6px;background:var(--gr-d);color:#fff;padding:6px 8px;min-height:52px}
+.icon-btn{min-width:44px;min-height:44px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--karte);color:var(--ink);font-weight:600;font-size:16px}
+.oben .icon-btn{background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff}
+.titel{flex:1;min-width:0}
+.titel strong{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titel small{display:block;font-size:12px;color:#d9eadf}
+.ziel-chip{min-height:44px;border:0;border-radius:999px;background:#fff;color:var(--gr-d);font-weight:600;font-size:14px;padding:6px 14px;white-space:nowrap}
+.menue{position:absolute;right:8px;top:54px;z-index:40;width:290px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--schatten-2);padding:6px}
+.menue h3{font-size:12px;font-weight:600;color:var(--mut);padding:8px 12px 6px;text-transform:uppercase;letter-spacing:.04em}
+.menue button{display:flex;width:100%;align-items:center;gap:10px;min-height:44px;border:0;background:transparent;border-radius:var(--r-s);padding:4px 10px;text-align:left;font-size:15px}
+.menue button[aria-checked="true"]{background:var(--gr-l);color:var(--gr-d);font-weight:600}
+.menue button[aria-checked="true"]::after{content:"✓";margin-left:auto}
+.menue hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+
+/* Arbeitsbereich: Eigenschaftenspalte (die eine) + vollflächige Vorschau */
+.spalten{flex:1;display:flex;min-height:0}
+.eigenschaften{width:440px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--flaeche);border-right:1px solid var(--line)}
+.desktop[data-modus="motiv"] .eigenschaften{display:none}
+
+.blatt-kopf{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px 4px;min-height:56px}
+.blatt-kopf .wo{flex:1;min-width:0;display:flex;flex-direction:column;border:0;background:transparent;text-align:left;padding:6px 0;min-height:48px}
+.blatt-kopf .wo strong{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blatt-kopf .wo small{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blatt-kopf .icon-btn{border:0;background:transparent}
+
+/* Bereichs-Chips als Sprungmarken: öffnen + scrollen zur Gruppe */
+.schnell{flex:none;display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.schnell .chip{flex:none;min-height:36px;padding:4px 12px;font-size:13px}
+.schnell .chip[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d)}
+
+.blatt-inhalt{flex:1;min-height:0;overflow:auto;padding:0 12px 14px}
+.abschnitt{margin:16px 2px 4px;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.abschnitt:first-child{margin-top:8px}
+.gruppe{border:1px solid var(--line);border-radius:var(--r-s);margin:8px 0;background:var(--karte)}
+.gruppe>summary{list-style:none;min-height:46px;display:flex;align-items:center;gap:8px;padding:6px 12px;font-weight:600;font-size:14.5px;cursor:pointer}
+.gruppe>summary::-webkit-details-marker{display:none}
+.gruppe>summary small{margin-left:auto;font-weight:400;color:var(--mut);font-size:12.5px}
+.gruppe>summary::after{content:"▾";color:var(--mut)}
+.gruppe[open]>summary::after{content:"▴"}
+.gruppe.passt{border-color:var(--gr);background:var(--gr-t)}
+.gruppe>div{padding:8px 12px 10px;column-count:2;column-gap:12px;column-fill:balance}
+.gruppe>div>*{break-inside:avoid}
+.gruppe .zeile{display:block;min-height:0;border-bottom:0;padding:4px 0 8px}
+.gruppe .zeile>label,.gruppe .zeile>span.l{display:block;width:auto;font-size:13.5px;margin-bottom:4px}
+.gruppe .zeile>input[type=range]{display:inline-block;width:calc(100% - 74px);vertical-align:middle}
+.gruppe .zeile>output{display:inline-block;width:auto;vertical-align:middle;margin-left:6px}
+span.l{display:block;font-size:13px;color:var(--mut);margin:2px 0 0;break-after:avoid}
+.zeile{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--line)}
+.zeile:last-child{border-bottom:0}
+.zeile>label,.zeile>span.l{flex:none;width:38%;font-size:14px}
+.zeile>output{flex:none;width:56px;text-align:right;font-size:13px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0}
+.chips .chip{min-height:40px}
+.farben{display:flex;gap:8px;padding:6px 0}
+.farben button{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:var(--c)}
+.farben button[aria-pressed="true"]{border-color:var(--gr-d);box-shadow:0 0 0 2px var(--gr)}
+input[type=range]{flex:1;accent-color:var(--gr);min-height:44px;min-width:0}
+input[type=text],input[type=number]{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--flaeche);padding:4px 10px}
+.schritt{display:flex;align-items:center;gap:4px;flex:1}
+.schritt button{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--flaeche);border-radius:var(--r-s);font-size:18px}
+.schritt output{flex:1;text-align:center;font-size:14px}
+
+/* Vorschau: Modus-Umschalter links, Zoom-Chip rechts, sonst frei */
+.motiv-wrap{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.motiv{flex:1;min-height:0;position:relative;background:var(--gr-t);overflow:auto;padding:8px 0 10px}
+.vorschau-oben{position:sticky;top:0;z-index:6;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:0 8px;height:0;pointer-events:none}
+.modus{pointer-events:auto;display:flex;background:var(--karte);border:1px solid var(--line);border-radius:999px;box-shadow:var(--schatten-1);height:48px;padding:4px 6px;gap:2px}
+.modus button{border:0;background:transparent;padding:0 14px;font-size:13px;font-weight:600;white-space:nowrap;border-radius:999px}
+.modus button[aria-pressed="true"]{background:var(--gr-d);color:#fff}
+.zoom-chip{pointer-events:auto;display:flex;gap:2px;align-items:center;background:var(--karte);border:1px solid var(--line);border-radius:999px;padding:4px 8px;box-shadow:var(--schatten-1);height:48px}
+.zoom-chip button{border:0;background:transparent;min-width:38px;min-height:38px;font-size:17px;border-radius:999px}
+.zoom-chip output{font-size:13px;font-weight:600;min-width:44px;text-align:center}
+.rechts{display:flex;gap:6px;align-items:flex-start}
+.hilfs-chip{pointer-events:auto;display:flex;align-items:center;background:var(--karte);border:1px solid var(--line);border-radius:999px;height:38px;padding:0 12px;font-size:13px;font-weight:600;box-shadow:var(--schatten-1);white-space:nowrap}
+.hilfs-chip[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d)}
+.paper{position:relative;width:460px;height:650px;margin:0 auto;background:#fff;box-shadow:0 2px 10px rgba(16,40,28,.15);border-radius:2px;display:flex;flex-direction:column;transform-origin:top center}
+.p-kopf{height:44px;background:var(--kopf,#c8323e);color:#fff;font-weight:700;letter-spacing:.08em;font-size:14px;display:flex;align-items:center;justify-content:space-between;padding:0 14px}
+.p-kopf small{font-weight:400;font-size:11px;letter-spacing:.02em}
+.p-raster{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:8px;padding:10px}
+.karte{position:relative;border:1px solid #eee;border-radius:var(--karte-r,4px);box-shadow:var(--karte-sh,none);padding:8px;display:flex;flex-direction:column;overflow:hidden;cursor:pointer}
+.karte .name{font-size:calc(12.5px*var(--name-gr,1));font-family:var(--schrift-art,inherit);text-align:var(--text-ausr,left);font-weight:700;color:#132a1e;line-height:1.2;min-height:30px;transform:translate(var(--px-text,0px),var(--py-text,0px)) rotate(var(--d-text,0deg));opacity:var(--deck-text,1)}
+.karte .bild{flex:1;margin:4px 6px;background:#f3efe7;border-radius:4px;display:flex;align-items:center;justify-content:center;transform:translate(var(--px-bild,0px),var(--py-bild,0px)) rotate(var(--d-bild,0deg));opacity:var(--deck-bild,1)}
+.karte .bild i{display:block;width:56%;height:72%;border-radius:3px;background:linear-gradient(160deg,#c8323e 0 34%,#f7d449 34% 62%,#3f8a46 62%)}
+.karte .menge{font-size:calc(10.5px*var(--gebinde-gr,1));color:#555;text-align:center;margin-top:2px;position:relative;transform:translate(var(--px-gebinde,0px),var(--py-gebinde,0px)) rotate(var(--d-gebinde,0deg));opacity:var(--deck-gebinde,1)}
+.menge::before{content:'';position:absolute;inset:-6px 0}
+.preis{position:absolute;right:8px;bottom:10px;background:var(--preis-bg,#ffd400);border:2px solid var(--preis-kontur,#fff);border-radius:6px;padding:2px 8px;font-weight:800;color:#132a1e;font-size:var(--preis-gr,16px);box-shadow:0 1px 4px rgba(0,0,0,.25);transform:translate(calc(var(--ax,0) + var(--px-preis,0px)),calc(var(--ay,0) + var(--py-preis,0px))) rotate(var(--d-preis,4deg));opacity:var(--deck-preis,1)}
+.statt{position:absolute;right:10px;bottom:0;font-size:calc(10px*var(--statt-gr,1));color:var(--statt-farbe,#333);z-index:2;transform:translate(calc(var(--ax,0) + var(--px-statt,0px)),calc(var(--ay,0) + var(--py-statt,0px)));opacity:var(--deck-statt,1)}
+.statt.gestrichen{text-decoration:line-through;text-decoration-thickness:2px;text-decoration-style:var(--durch-stil,solid)}
+.statt::before{content:'';position:absolute;inset:-8px -10px -4px}
+.marker{position:absolute;left:6px;top:34px;background:var(--m-bg,#c8323e);color:var(--m-fg,#fff);border-radius:50%;width:calc(48px*var(--m-s,1));height:calc(48px*var(--m-s,1));display:flex;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:calc(11px*var(--m-s,1));line-height:1.05;padding:3px;transform:translate(calc(var(--ax,0) + var(--px-marker,0px)),calc(var(--ay,0) + var(--py-marker,0px))) rotate(var(--d-marker,-8deg));opacity:var(--deck-marker,1)}
+.el{cursor:pointer}
+.el[aria-selected="true"]{outline:2px solid var(--gr);outline-offset:2px;z-index:3}
+.karte.aktiv{border-color:var(--gr)}
+.karte .name,.karte .bild,.karte .menge,.karte .marker,.karte .preis,.karte .statt{transition:transform .15s}
+
+/* Preis- und Marker-Formen (Mockup: Radius-/Clip-Näherungen der 13 bzw. 11 Formen) */
+.preis.f-Abgerundet{border-radius:12px}.preis.f-Oval{border-radius:50%/40%}.preis.f-Kreis{border-radius:50%}
+.preis.f-Banner{border-radius:4px}.preis.f-Schild{border-radius:4px 4px 14px 14px}.preis.f-Welle{border-radius:16px 4px}
+.preis.f-Wolke{border-radius:20px 6px 20px 6px}.preis.f-Zipfel{border-radius:4px 14px 4px 14px}.preis.f-Band{border-radius:0}
+.preis.f-Rauten{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);border:0;padding:10px 14px}
+.preis.f-Blitz{clip-path:polygon(0 0,100% 0,64% 100%);border:0;padding:6px 12px}
+.marker.f-Oval{border-radius:50%/35%}.marker.f-Welle{border-radius:16px 4px}.marker.f-Banner{border-radius:4px}
+.marker.f-Schild{border-radius:4px 4px 14px 14px}.marker.f-Zipfel{border-radius:4px 14px}.marker.f-Wolke{border-radius:20px 6px 20px 6px}.marker.f-Band{border-radius:0}
+.marker.f-Rauten{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.marker.f-Blitz{clip-path:polygon(0 0,100% 0,64% 100%)}
+.el.weg{visibility:hidden}
+/* Eigene (zugefügte) Elemente: Bild, Text, Fläche, Logo */
+.zusatz{position:absolute;left:50%;cursor:pointer;z-index:4}
+.z-text{display:block;background:rgba(255,255,255,.92);padding:2px 8px;border-radius:6px;font-size:13px;font-weight:700;color:#132a1e;box-shadow:var(--schatten-1)}
+.z-flaeche{display:block;width:72px;height:40px;background:var(--kopf,#c8323e)}
+.z-bild{display:block;width:58px;height:58px;border-radius:6px;background:linear-gradient(160deg,#c8323e 0 34%,#f7d449 34% 62%,#3f8a46 62%);border:2px solid #fff}
+.z-logo{display:block;font-weight:800;font-size:11px;letter-spacing:.08em;color:var(--gr-d);background:#fff;border:2px solid var(--gr-d);border-radius:999px;padding:3px 10px}
+/* Dichte 6, Deko, Textur, Rahmen, Fußzeile, Kopf-Verlauf, Vorlagen-Variante */
+.p-raster.d6{grid-template-columns:repeat(3,1fr)}
+.karte.leer{border-style:dashed;align-items:center;justify-content:center;color:#b6c2ba;font-size:12px}
+.deko-el{position:absolute;left:10px;bottom:6px;font-size:26px;z-index:4;pointer-events:none}
+.p-fuss{flex:none;height:26px;font-size:10.5px;color:#555;display:flex;align-items:center;justify-content:center;border-top:1px solid #eee}
+.paper.tex-papier{background-image:repeating-linear-gradient(0deg,rgba(16,24,40,.025) 0 2px,transparent 2px 4px)}
+.paper.rahm-fein{box-shadow:0 2px 10px rgba(16,40,28,.15),inset 0 0 0 3px var(--kopf,#c8323e)}
+.paper.rahm-doppelt{box-shadow:0 2px 10px rgba(16,40,28,.15),inset 0 0 0 3px var(--kopf,#c8323e),inset 0 0 0 6px #fff,inset 0 0 0 9px var(--kopf,#c8323e)}
+.p-kopf.verlauf{background:linear-gradient(90deg,var(--kopf,#c8323e),rgba(0,0,0,.28))}
+.paper.v-magazin .karte .bild{flex:2}
+.paper.v-magazin-xl .karte .bild{flex:3}
+/* Hinzufügen-Leiste unter den Sprung-Chips */
+.hinzufuegen{flex:none;display:flex;gap:6px;padding:6px 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.hinzufuegen .chip{flex:none}
+
+/* Hauptleiste: wie mobil, mit Status-Chip und mehr Platz */
+.leiste{flex:none;background:var(--karte);border-top:1px solid var(--line);padding:6px 12px;display:flex;align-items:center;gap:6px;min-height:60px}
+.leiste .icon-btn{min-width:44px}
+.leiste output{font-size:14px;font-weight:600;white-space:nowrap;min-width:44px;text-align:center}
+.status{margin-left:8px;font-size:13px;font-weight:600;color:var(--mut);display:inline-flex;align-items:center;gap:6px}
+.status::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--gr)}
+.status.dirty{color:var(--amb)}
+.status.dirty::before{background:var(--amb)}
+.speichern{margin-left:auto;min-height:44px;border:0;border-radius:var(--r-s);background:var(--gr-d);color:#fff;font-weight:600;padding:6px 16px;font-size:15px}
+.toast{position:absolute;left:50%;bottom:76px;transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--karte);border-radius:var(--r-s);padding:10px 14px;font-size:13.5px;box-shadow:var(--schatten-2);white-space:nowrap}
+.paper[data-stil="Kantig"] .karte{border-radius:0}.paper[data-stil="Modern"] .p-kopf{letter-spacing:.02em}.paper[data-stil="Naturmarkt"] .karte,.paper[data-stil="Frisch"] .karte{border-radius:18px}.paper[data-stil="Minimal"] .p-kopf{font-weight:500;letter-spacing:.02em}.paper[data-stil="Plakat"] .name,.paper[data-stil="Kräftig"] .name{font-size:16px}.paper[data-stil="Magazin"] .bild{flex:2}.paper[data-stil="Bild links"] .bild{align-self:flex-start;width:65%}.paper[data-stil="Preisschild"] .preis{font-size:22px}
+select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:var(--r-s);padding:6px;background:var(--flaeche)}
+input[type=number],input[type=text]{width:100%}input[type=color]{width:100%;height:44px;padding:4px;border:1px solid var(--line);border-radius:var(--r-s);background:white}
+.farben{flex-wrap:wrap}.farben button{flex:none}
+.chip:hover,.icon-btn:hover{background:var(--gr-l)}.oben .icon-btn:hover{background:rgba(255,255,255,.15)}button:disabled{opacity:.45;cursor:default}
+::selection{background:var(--gr-l);color:var(--ink)}
+.objektmenue{position:fixed;z-index:100;width:290px;max-height:calc(100vh - 24px);overflow:auto;padding:10px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--schatten-2)}
+.objektmenue h2{font-size:14px;margin:0 0 8px}.objektmenue .zeile{display:block;padding:4px 0;border:0}.objektmenue .zeile label{display:block;width:auto;font-size:13px}.objektmenue .zeile input[type=range]{width:calc(100% - 60px);vertical-align:middle}.objektmenue .zeile output{display:inline-block;margin-left:6px;font-size:12px}
+.context-properties{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}.context-properties>.chips{grid-column:1/-1}.context-properties input[type=range]{width:100%!important}.context-properties .zeile output{display:block;margin:0;text-align:left}.context-properties select{font-size:13px}.ctx-more{border-top:1px solid var(--line);margin-top:8px}.ctx-more>summary{min-height:44px;display:flex;align-items:center;font-size:13px;cursor:pointer}.ctx-more>summary::after{content:'▾';margin-left:auto}
+.objektmenue .chips{gap:4px}.objektmenue .chip{font-size:12px;padding:4px 9px;min-height:44px}.objektmenue hr{border:0;border-top:1px solid var(--line)}
+.objektgriffe{position:fixed;border:1px solid rgba(46,125,79,.55);pointer-events:none;z-index:80}
+.objektgriff{position:absolute;pointer-events:auto;width:20px;height:20px;display:grid;place-items:center;border:1px solid rgba(46,125,79,.55);border-radius:3px;background:#fff;color:var(--gr-d);padding:2px;touch-action:none}
+.objektgriff::before{content:'';position:absolute;inset:-12px}
+.objektgriff:hover{background:var(--gr-l);border-color:var(--gr)}
+.objektgriff svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.objektgriff[data-handle=rotate]{left:calc(50% - 10px);top:-29px;border-radius:50%;cursor:grab}
+.objektgriff[data-handle=move]{left:-29px;top:calc(50% - 10px);cursor:move}.objektgriff[data-handle=resize]{right:-10px;bottom:-10px;cursor:nwse-resize}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="mockup-badge">MOCKUP · nicht produktiv · nur lokale Beispieldaten</div>
+
+<div class="buehne">
+  <div class="mass-wrap" id="massWrap">
+  <div class="desktop" id="mass" data-modus="geteilt">
+    <div class="oben">
+      <button class="icon-btn" id="zurueck" aria-label="Zurück zur Ausgabe">←</button>
+      <div class="titel"><strong id="kopf-t">Sonderangebote KW 51/52</strong><small>Angebot Gestaltung</small></div>
+      <button class="ziel-chip" id="ziel" aria-haspopup="menu" aria-expanded="false">Sammelflyer ▾</button>
+    </div>
+
+    <div class="menue" id="menue" role="menu" hidden>
+      <h3>Gestalten für</h3>
+      <button role="menuitemradio" aria-checked="true" data-ziel="Sammelflyer">Sammelflyer</button>
+      <button role="menuitemradio" aria-checked="false" data-ziel="Plakat">Plakat</button>
+      <button role="menuitemradio" aria-checked="false" data-ziel="Einzelflyer">Einzelflyer</button>
+      <button role="menuitemradio" aria-checked="false" data-ziel="Waage (groß)">Waage (groß)</button>
+      <button role="menuitemradio" aria-checked="false" data-ziel="Waage (klein)">Waage (klein)</button>
+      <button role="menuitemradio" aria-checked="false" data-ziel="Homepage-Kachel">Homepage-Kachel</button>
+      <hr>
+      <h3>Vorlage</h3>
+      <button role="menuitem" data-aktion="standard">Standard-Gestaltung laden</button>
+      <button role="menuitem" data-aktion="eigene">Eigene Vorlage laden …</button>
+      <button role="menuitem" data-aktion="geladen">Gespeicherten Stand laden</button>
+    </div>
+
+    <div class="spalten">
+      <section class="eigenschaften" aria-label="Eigenschaften">
+        <div class="blatt-kopf">
+          <button class="wo" id="wo" aria-label="Auswahl"><strong id="wo-t">Seite</strong><small id="wo-s"></small></button>
+          <button class="icon-btn" id="abwaehlen" aria-label="Auswahl aufheben" hidden>✕</button>
+        </div>
+        <div class="schnell" id="schnell"></div>
+        <div class="hinzufuegen" id="hinzufuegen"></div>
+        <div class="blatt-inhalt" id="inhalt"></div>
+      </section>
+
+      <div class="motiv-wrap">
+        <div class="motiv" id="motiv">
+          <div class="vorschau-oben">
+            <div class="modus" role="group" aria-label="Arbeitsansicht">
+              <button id="m-geteilt" aria-pressed="true">Geteilt</button>
+              <button id="m-motiv" aria-pressed="false">Nur Motiv</button>
+            </div>
+            <div class="rechts">
+              <button class="hilfs-chip" id="ratio-chip" aria-pressed="true" aria-label="Proportionale Skalierung global ein- oder ausschalten">Verhältnis</button>
+              <div class="zoom-chip"><button id="zm-" aria-label="Verkleinern">−</button><output id="zm">100 %</output><button id="zm+" aria-label="Vergrößern">+</button><button id="zm-voll" aria-label="Vollbild">⛶</button></div>
+            </div>
+          </div>
+          <div class="paper" id="paper"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="leiste" role="toolbar" aria-label="Hauptleiste">
+      <button class="icon-btn" id="undo" aria-label="Rückgängig" disabled>↶</button>
+      <button class="icon-btn" id="redo" aria-label="Wiederholen" disabled>↷</button>
+      <button class="icon-btn" id="vor-" aria-label="Vorheriger Artikel">‹</button>
+      <output id="nr">1 / 4</output>
+      <button class="icon-btn" id="vor+" aria-label="Nächster Artikel">›</button>
+      <button class="icon-btn" id="seite-" aria-label="Vorige Flyerseite">‹</button>
+      <output id="seite-nr">Seite 1/2</output>
+      <button class="icon-btn" id="seite+" aria-label="Nächste Flyerseite">›</button>
+      <span class="status" id="status">Gespeichert</span>
+      <button class="speichern" id="speichern">Speichern</button>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </div>
+  </div>
+
+  <aside class="notiz">
+    <h1>Gestaltung Desktop-Redesign</h1>
+    <p>Desktop-Übersetzung des freigegebenen mobilen Blatt-Konzepts: <strong>keine Reiter</strong>, stattdessen klare <strong>Abschnitte</strong> in der Eigenschaftenspalte (440&nbsp;px, &lt; 50 % der Arbeitsfläche): Look · Vorlagen · Auswahl. Die zur <strong>Auswahl</strong> passende Gruppe öffnet sich selbst; die Vorschau bleibt vollflächig.</p>
+    <div class="zustaende" role="group" aria-label="Zustände ansehen">
+      <button data-z="seite" aria-pressed="true">A · Nichts gewählt</button>
+      <button data-z="marker" aria-pressed="false">B · Marker</button>
+      <button data-z="preis" aria-pressed="false">C · Preisschild</button>
+      <button data-z="bild" aria-pressed="false">D · Bild</button>
+      <button data-z="text" aria-pressed="false">E · Artikeltext</button>
+      <button data-z="menue" aria-pressed="false">F · Ziel-Menü</button>
+      <button data-z="motiv" aria-pressed="false">G · Nur Motiv</button>
+      <button data-z="geteilt" aria-pressed="false">H · Geteilt</button>
+      <button data-z="mehrfa" aria-pressed="false">M · Mehrfach</button>
+    </div>
+
+    <h2>Vorher → Nachher (jede Funktion bleibt)</h2>
+    <table>
+      <tr><th>Bisher (Desktop)</th><th>Neu</th></tr>
+      <tr><td>Reiter <b>Look</b> und <b>Vorlagen</b></td><td><b>Bleiben</b> als Abschnitte mit Überschrift: Look (Stil · Hintergrund · Karte · € Akzent) und Vorlagen (Standard laden · Eigene Vorlage · Als Vorlage speichern) — Rückmeldung 15.12.</td></tr>
+      <tr><td>Reiter <b>Elemente / Ansicht</b></td><td>Entfallen: Auswahl steuert die passende Gruppe (steht oben); Zoom-Chip im Motiv, Seitenwechsel über die Arbeitsansicht (wie bisher)</td></tr>
+      <tr><td>„Gestalten für"-Dropdown</td><td>Ziel-Chip im Kopf → Menü (inkl. Standard laden, Eigene Vorlage)</td></tr>
+      <tr><td>Knopf <b>Seitenverhältnis fest</b></td><td><b>Global</b> einstellbar: Fest/Frei als Zeile in der Stil-Gruppe (keine eigene Karte — Rückmeldung 15.12.); gilt beim Vergrößern für jedes Element. Ein/Aus über den Toggle-Chip „Verhältnis“ in der Vorschau-Leiste; keine Anzeige in der Kachel.</td></tr>
+      <tr><td>Panel „Auswahl" (Collapse)</td><td>Entfällt: Klick im Motiv wählt aus; Blattkopf zeigt, was offen ist, ✕ hebt ab</td></tr>
+      <tr><td>„Artikel 1 von 4" + Artikel-Dropdown</td><td>Hauptleiste ‹ n/N › (wie mobil)</td></tr>
+      <tr><td>„Artikel bearbeiten" (Name/Angebot €/Statt €), 6-Spalten-Gitter</td><td><b>Entfällt</b>: Artikeldaten sind in der Gestaltung nicht editierbar (nur in „1 · Artikel und Bilder“) — Rückmeldung 15.12. Klick auf eine Kachel wechselt den Artikel.</td></tr>
+      <tr><td>Chips Vorlage/Hintergrund/Karte/€ Akzent</td><td>Abschnitt <b>Look</b>: Gruppen Hintergrund, Karte, € Akzent (+ Stil); Preisschild/Marker bleiben Auswahl-Gruppen</td></tr>
+      <tr><td>Modus-Dropdown Geteilt / <s>Nur Eingaben</s> / Nur Motiv</td><td>Umschalter <b>Geteilt | Nur Motiv</b>; „Nur Eingaben" entfällt (freigegebene Entscheidung)</td></tr>
+      <tr><td>Zoomleiste in der Vorschau</td><td>Zoom-Chip (identisch zum Mobil), zusätzlich ⛶ Vollbild</td></tr>
+      <tr><td>Undo / Redo / Status / Speichern (34px-Zeile)</td><td>Hauptleiste mit ≥44px-Tasten und Status-Chip (Text + Ampel, nicht nur Farbe)</td></tr>
+      <tr><td>Kontextmenü (Rechtsklick/Langdruck)</td><td>Objektabhängiges Schnellmenü mit direkt bedienbaren Eigenschaften, Ausrichten, Ghost, Ebenen und Entfernen</td></tr>
+      <tr><td>30px-Controls, 11px-Labels, verschachtelte Scroll-Container</td><td>≥44px-Trefferflächen, Labels ≥14px, nur der Gruppeninhalt scrollt</td></tr>
+    </table>
+
+    <h2>Freigabe nötig</h2>
+    <ul>
+      <li>Reiter <b>Elemente/Ansicht</b> entfallen; <b>Look/Vorlagen</b> bleiben als Abschnitte (Rückmeldung 15.12.)</li>
+      <li><b>Seitenverhältnis global</b>: Fest/Frei als Zeile in der Stil-Gruppe; Ein/Aus über Toggle-Chip in der Vorschau-Leiste, keine Anzeige in der Kachel (Rückmeldung 15.12.)</li>
+      <li><b>Mehrspaltige Eigenschaften</b>: Gruppeninhalte fließen je nach Breite mehrspaltig — weniger Scrollen, weniger Luft (Rückmeldung 15.12.)</li>
+      <li><b>Alle Elemente wählbar</b>: auch Gebinde und Statt-Preis sind anklickbar und erhalten passende Eigenschaften (Rückmeldung 15.12.)</li>
+      <li><b>Gilt für Sonderangebote allgemein</b>, nicht nur für Getränke (Rückmeldung 15.12.)</li>
+      <li><b>Drehen</b>: Zeile „Drehung“ in jeder Element-Gruppe (−180° … +180°), wirkt live auf das Element (Rückmeldung 15.12.)</li>
+      <li><b>Markieren &amp; Ausrichten</b>: Mehrfachauswahl per Strg-Klick; Blatt zeigt Anzahl, gewählte Elemente und Ausrichten (horizontal/vertikal, wirkt nur auf die markierten Objekte); „Gleiche Größe“/„Verteilen“ direkt bedienbar (Rückmeldung 15.12.)</li>
+      <li><b>Auswahl-Gruppe steht immer oben</b> bei gewähltem Element — kein Scrollen nötig (Rückmeldung 15.12.)</li>
+      <li><b>Akkordeon</b>: nur eine Gruppe offen; Öffnen einer Gruppe schließt die andere (Rückmeldung 15.12.)</li>
+      <li>Panel <b>Auswahl</b> entfällt (Auswahl per Klick im Motiv)</li>
+      <li>Modus <b>Nur Eingaben</b> entfällt</li>
+      <li><b>Artikelfelder</b> entfallen: nicht editierbar in der Gestaltung, wie mobil (Rückmeldung 15.12.); Klick auf Kachel wechselt den Artikel</li>
+      <li>Artikel-Dropdown entfällt (Wechsel nur über Leiste/Kachelklick)</li>
+    </ul>
+    <h2 style="margin-top:14px">Bestätigter Funktionsumfang · 15.12.</h2>
+    <ul style="margin-top:6px">
+      <li><b>Alle bisherigen Funktionen bleiben</b>; einzige zusätzliche Ausnahme: <b>Breite/Höhe als exakte Zahleneingabe entfällt</b>. Größenänderung per Griff bzw. Größenregler bleibt erhalten.</li>
+      <li><b>Hinzufügen</b>: Bild, eigener Text, Fläche, Logo direkt unter den Sprung-Chips. Lokale Bilddateien bleiben im Browser, ohne Upload.</li>
+      <li><b>Ghost hinzufügen</b>: dauerhafte Kopie mit 35 % Deckkraft, versetzt und anschließend unabhängig bearbeitbar. Duplizieren, Entfernen, Ausblenden und Ebenenwechsel unter Objektaktionen und im Rechtsklick-Menü.</li>
+      <li><b>Direkt im Motiv</b>: gewähltes Objekt hat Dreh-, Verschiebe- und Größengriff. Der globale Verhältnis-Schalter steuert proportionale Skalierung; keine Verhältnis-Karte und keine Anzeige in der Kachel.</li>
+      <li><b>Objektabhängiges Rechtsklick-Menü</b>: Drehung, Deckkraft, passende Text-/Farb-/Bildfunktionen, Ausrichten, Ghost, Ebenen, Entfernen, Mehrfachauswahl starten und Eigenschaften öffnen. Mehrfachauswahl bietet gemeinsame Aktionen.</li>
+      <li><b>Eigenschaften</b>: Position X/Y, Feinverschieben, Deckkraft, 0°-Reset, Schriftart/Ausrichtung, Name-/Gebindegröße, Stattpreis-Schrift und separate Durchstreichungsfarbe.</li>
+      <li><b>Look/Vorlagen</b>: Preisformen und Farbvorlagen, Markerformen und zehn Farbwelten, Dichte 4/6, Magazinvarianten, Deko, Textur, Rahmen, Farben und Verläufe.</li>
+      <li><b>Navigation</b>: Waage groß/klein und Homepage/Kiosk-Kachel im Ziel-Menü. Artikel und Flyerseite sind getrennt beschriftet. Stand und eigene Vorlage werden nur für die aktuelle Mockup-Sitzung gehalten.</li>
+      <li>Weiterhin bewusst draußen: Artikelfelder und Aktionsdaten (Schritt 1 · Artikel und Bilder). Keine Produktionsänderungen.</li>
+    </ul>
+    <p style="margin-top:8px;color:var(--mut)">Prüfgröße 1280×800 · Trefferflächen ≥ 44 px · Tokens inline (1:1 aus dl-design.css) · Auswahl steuert die offene Gruppe.</p>
+  </aside>
+</div>
+
+<div id="context-menu" class="objektmenue" role="dialog" aria-label="Objekt-Schnellmenü" hidden></div>
+<div id="object-handles" class="objektgriffe" hidden>
+  <button class="objektgriff" data-handle="rotate" aria-label="Objekt direkt drehen" title="Ziehen zum Drehen · Pfeiltasten: 1°"><svg viewBox="0 0 24 24"><path d="M20 7v5h-5M20 12a8 8 0 1 1-3-6"/></svg></button>
+  <button class="objektgriff" data-handle="move" aria-label="Objekt verschieben" title="Ziehen zum Verschieben"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
+  <button class="objektgriff" data-handle="resize" aria-label="Objektgröße mit Griff ändern" title="Ziehen zum Skalieren"><svg viewBox="0 0 24 24"><path d="m4 4 16 16M4 10V4h6M20 14v6h-6"/></svg></button>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ARTIKEL = [
+    { n: 'Augustiner 20X0,5l', p: '16,99', alt: '20,99', m: '−16 %', mge: '20 × 0,5 l · Kiste' },
+    { n: 'Augustiner Edelstoff', p: '18,99', alt: '22,49', m: '−16 %', mge: '20 × 0,5 l · Kiste' },
+    { n: 'Paulaner Spezi', p: '11,99', alt: '16,90', m: '−29 %', mge: '20 × 0,5 l · Kiste' },
+    { n: 'Gösser Natur Radler', p: '16,99', alt: '20,99', m: '−19 %', mge: '20 × 0,5 l · Kiste' },
+    { n: 'Golden Toast Butter Toast', p: '1,39', alt: '1,89', m: '−26 %', mge: '250 g · Packung' },
+    { n: 'Bio-Äpfel', p: '2,49', alt: '3,29', m: '−24 %', mge: '1 kg · Beutel' },
+    { n: 'Kaffee gemahlen', p: '4,99', alt: '6,49', m: '−23 %', mge: '500 g · Packung' },
+    { n: 'Bergkäse', p: '2,99', alt: '3,99', m: '−25 %', mge: '200 g · Stück' }
+  ];
+  var PALETTEN = { '#c8323e': ['#c8323e', '#fff'], '#f7d449': ['#f7d449', '#132a1e'], '#2e7d4f': ['#2e7d4f', '#fff'], '#2d6cdf': ['#2d6cdf', '#fff'], '#f28c28': ['#f28c28', '#fff'], '#e0559b': ['#e0559b', '#fff'], '#2bbfa4': ['#2bbfa4', '#132a1e'], '#8a5a2b': ['#8a5a2b', '#fff'], '#222222': ['#222222', '#fff'], '#ffffff': ['#ffffff', '#132a1e'] };
+  var FARBNAME = { '#c8323e': 'Rot', '#f7d449': 'Gelb', '#2e7d4f': 'Grün', '#2d6cdf': 'Blau', '#f28c28': 'Orange', '#e0559b': 'Pink', '#2bbfa4': 'Türkis', '#8a5a2b': 'Braun', '#222222': 'Schwarz', '#ffffff': 'Weiß' };
+  var MARKERFARBEN = [['Rot', '#c8323e'], ['Gelb', '#f7d449'], ['Grün', '#2e7d4f'], ['Blau', '#2d6cdf'], ['Orange', '#f28c28'], ['Pink', '#e0559b'], ['Türkis', '#2bbfa4'], ['Braun', '#8a5a2b'], ['Schwarz', '#222222'], ['Weiß', '#ffffff']];
+  var PRESETPREIS = [['Gelb', '#ffd400'], ['Rot', '#c8323e'], ['Grün', '#2e7d4f'], ['Blau', '#2d6cdf'], ['Orange', '#f28c28'], ['Pink', '#e0559b'], ['Türkis', '#2bbfa4'], ['Lila', '#7b5ea7'], ['Braun', '#8a5a2b'], ['Weiß', '#ffffff'], ['Schwarz', '#222222'], ['Gold', '#d9a441']];
+  var DURCH = { Einfach: 'solid', Doppelt: 'double', Geschweift: 'wavy' };
+  var TYPEN = { Prozent: function (a) { return a.m; }, Betrag: function (a) { return 'Spare ' + (parseFloat(a.alt.replace(',', '.')) - parseFloat(a.p.replace(',', '.'))).toFixed(2).replace('.', ',') + ' €'; }, Sparpreis: function () { return 'SPAR'; } };
+  var st = { art: 0, sel: null, offen: null, zoom: 100, typ: 'Prozent', farbe: '#c8323e', gr: 100, preisFarbe: '#ffd400', preisGr: 16, preisForm: 'Rechteck', preisKontur: '#ffffff', stattAnzeige: 'Statt-Preis', stattGr: 100, stattFarbe: '#333333', durchStil: 'Einfach', stil: 'Klassisch', bgFarbe: '#ffffff', karteStil: 'Eckig', akzent: '#c8323e', ziel: 'Sammelflyer', modus: 'geteilt', verh: 'Fest', verhSichtbar: true, dichte: 4, markerTyp: 'Kreis', schriftart: 'Arial', textAusricht: 'Links', nameGr: 100, gebindeGr: 100, deko: 'Ohne', textur: 'Ohne', rahmen: 'Ohne', kopfVerlauf: false, fuss: false, variante: 'Standard', seite: 1, dreh: { text: 0, gebinde: 0, statt: 0, marker: -8, preis: 4, bild: 0 }, pos: { text: { x: 0, y: 0 }, gebinde: { x: 0, y: 0 }, statt: { x: 0, y: 0 }, marker: { x: 0, y: 0 }, preis: { x: 0, y: 0 }, bild: { x: 0, y: 0 } }, deck: { text: 100, gebinde: 100, statt: 100, marker: 100, preis: 100, bild: 100 }, aus: {}, ausricht: { h: null, v: null }, mehr: [], zusatz: [], dirty: false };
+  st.edit = {}; st.saved = null;
+  st.bg = 100; st.w1 = 'Fett'; st.w2 = 'Halbfett'; st.stattFont = 'Arial'; st.strikeColor = '#c8323e';
+  st.extra = { imageWidth: 56, leaf: false, bag: false, leafSize: 28, leafColor: '#2e7d4f', borderWidth: 0, borderColor: '#c8323e', cardBorderWidth: 1, cardBorderColor: '#eeeeee', detailsColor: '#555555', footerColor: '#555555', vorratColor: '#555555', bgGradient: false, bg2: '#e3efe4', bgDirection: 'to bottom', bgStop: 50, imageBg: '#f3efe7', imageGradient: false, image2: '#ffffff', imageDirection: 'to bottom', imageStop: 50, headerBg: '#c8323e', headerAccent: '#ffffff', dateColor: '#ffffff', dividerColor: '#eeeeee', priceBarBg: '#ffffff', priceBarBorder: '#eeeeee', tagBg: '#ffd400', radius: 6, skew: 0, priceScale: 100, vorrat: false };
+  var hist = [], redo = [];
+  var NAMEN = { marker: 'Ersparnis-Marker', preis: 'Preisschild', bild: 'Produktbild', text: 'Artikeltext', gebinde: 'Gebinde', statt: 'Statt-Preis' };
+  function elName(w) {
+    if (NAMEN[w]) return NAMEN[w];
+    if (w && w[0] === 'z' && st.zusatz[+w.slice(1)]) { var z = st.zusatz[+w.slice(1)]; return z.typ === 'copy' ? 'Kopie · ' + (NAMEN[z.kind] || z.kind) : { text: 'Eigener Text', flaeche: 'Fläche', bild: 'Eigenes Bild', logo: 'Dorfladen-Logo' }[z.typ] || w; }
+    return w;
+  }
+  var PASST = { marker: ['marker'], preis: ['preis'], bild: ['bild'], text: ['schrift'], gebinde: ['gebinde'], statt: ['statt'] };
+  var CHIPS = [['look', 'Look'], ['vorlagen', 'Vorlagen'], ['marker', 'Marker'], ['schrift', 'Schrift'], ['preis', 'Preisschild'], ['bild', 'Bild']];
+
+  function snap() { var o = Object.assign({}, st); ['sel', 'mehr', 'offen', 'modus', 'zoom', 'saved'].forEach(function (k) { delete o[k]; }); return JSON.stringify(o); }
+  function merk() { hist.push(snap()); redo = []; st.dirty = true; knoepfe(); status(); }
+  function laden(s) { var o = JSON.parse(s); for (var k in o) st[k] = o[k]; if (st.sel && (st.sel[0] === 'z' && !st.zusatz[+st.sel.slice(1)] || own(st.sel).removed)) st.sel = null; st.mehr = st.mehr.filter(function (w) { return !(w[0] === 'z' && !st.zusatz[+w.slice(1)]) && !own(w).removed; }); status(); }
+  function knoepfe() { $('undo').disabled = !hist.length; $('redo').disabled = !redo.length; }
+  function status() { var s = $('status'); s.classList.toggle('dirty', st.dirty); s.textContent = st.dirty ? 'Ungespeicherte Änderungen' : 'Gespeichert'; }
+  function toast(t) { var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { el.hidden = true; }, 2400); }
+
+  function zeichne() {
+    $('mass').dataset.modus = st.modus;
+    $('m-geteilt').setAttribute('aria-pressed', String(st.modus === 'geteilt'));
+    $('m-motiv').setAttribute('aria-pressed', String(st.modus === 'motiv'));
+    var p = $('paper'); p.style.transform = 'scale(' + st.zoom / 100 + ')';
+    p.className = 'paper' + (st.textur === 'Papier' ? ' tex-papier' : '') + (st.rahmen === 'Fein' ? ' rahm-fein' : st.rahmen === 'Doppelt' ? ' rahm-doppelt' : '') + (st.variante === 'Magazin' ? ' v-magazin' : st.variante === 'Magazin XL' ? ' v-magazin-xl' : '');
+    var pal = PALETTEN[st.farbe];
+    p.style.setProperty('--m-bg', pal[0]); p.style.setProperty('--m-fg', pal[1]); p.style.setProperty('--m-s', st.gr / 100);
+    p.style.setProperty('--preis-bg', st.preisFarbe); p.style.setProperty('--preis-gr', st.preisGr + 'px');
+    p.style.setProperty('--preis-kontur', st.preisKontur);
+    p.style.setProperty('--statt-gr', st.stattGr / 100); p.style.setProperty('--statt-farbe', st.stattFarbe);
+    p.style.setProperty('--durch-stil', DURCH[st.durchStil] || 'solid');
+    p.style.setProperty('--name-gr', st.nameGr / 100); p.style.setProperty('--gebinde-gr', st.gebindeGr / 100);
+    p.style.setProperty('--schrift-art', st.schriftart); p.style.setProperty('--text-ausr', st.textAusricht.toLowerCase());
+    ['text', 'gebinde', 'statt', 'marker', 'preis', 'bild'].forEach(function (w) {
+      p.style.setProperty('--d-' + w, st.dreh[w] + 'deg');
+      p.style.setProperty('--px-' + w, (st.pos[w] || { x: 0 }).x + 'px'); p.style.setProperty('--py-' + w, (st.pos[w] || { y: 0 }).y + 'px');
+      p.style.setProperty('--deck-' + w, (st.deck[w] != null ? st.deck[w] : 100) / 100);
+    });
+    p.style.background = st.bgFarbe;
+    p.style.setProperty('--kopf', st.akzent);
+    p.style.setProperty('--karte-r', st.karteStil === 'Eckig' ? '4px' : '10px');
+    p.style.setProperty('--karte-sh', st.karteStil === 'Schatten' ? '0 2px 6px rgba(16,40,28,.18)' : 'none');
+    $('ratio-chip').setAttribute('aria-pressed', String(!!st.verhSichtbar));
+    var zellen = '';
+    for (var cell = 0; cell < st.dichte; cell++) {
+      var i = (st.seite - 1) * st.dichte + cell, a = ARTIKEL[i];
+      if (!a) { zellen += '<div class="karte leer">Platz frei</div>'; continue; }
+      var s = function (w) { return i === st.art && (st.sel === w || st.mehr.indexOf(w) >= 0) ? ' aria-selected="true"' : ' aria-selected="false"'; };
+      var weg = function (w) { return st.aus[w] ? ' weg' : ''; };
+      zellen += '<div class="karte' + (i === st.art ? ' aktiv' : '') + '" data-i="' + i + '" tabindex="0">'
+        + '<div class="name el' + weg('text') + '" data-el="text" data-i="' + i + '" tabindex="0"' + s('text') + '>' + a.n + '</div>'
+        + '<div class="bild el' + weg('bild') + '" data-el="bild" data-i="' + i + '" tabindex="0"' + s('bild') + '><i></i></div>'
+        + '<div class="menge el' + weg('gebinde') + '" data-el="gebinde" data-i="' + i + '" tabindex="0"' + s('gebinde') + '>' + a.mge + '</div>'
+        + '<div class="marker el f-' + st.markerTyp + weg('marker') + '" data-el="marker" data-i="' + i + '" tabindex="0"' + s('marker') + '>' + TYPEN[st.typ](a) + '</div>'
+        + '<div class="preis el f-' + st.preisForm + weg('preis') + '" data-el="preis" data-i="' + i + '" tabindex="0"' + s('preis') + '>' + a.p + ' €</div>'
+        + '<div class="statt el' + (st.stattAnzeige === 'Durchgestrichen' ? ' gestrichen' : '') + weg('statt') + '" data-el="statt" data-i="' + i + '" tabindex="0"' + s('statt') + '>' + (st.stattAnzeige === 'Durchgestrichen' ? a.alt + ' €' : 'statt ' + a.alt + ' €') + '</div>';
+      zellen += st.zusatz.map(function (z, zi) {
+        if (z.art !== i || z.typ === 'copy') return '';
+        var id = 'z' + zi, ps = st.pos[id] || { x: 0, y: 0 }, op = (st.deck[id] != null ? st.deck[id] : 100) / 100, dr = st.dreh[id] || 0;
+        var inner = z.typ === 'text' ? '<span class="z-text">' + esc(z.t) + '</span>' : z.typ === 'flaeche' ? '<span class="z-flaeche" style="border-radius:' + (z.form === 'Oval' ? '50%/40%' : z.form === 'Abgerundet' ? '12px' : '2px') + '"></span>' : z.typ === 'bild' ? '<span class="z-bild"></span>' : '<span class="z-logo">DORFLADEN</span>';
+        return '<div class="zusatz el" data-el="' + id + '" data-i="' + i + '" tabindex="0"' + s(id) + ' style="top:' + (36 + zi * 14) + '%;transform:translate(calc(-50% + ' + ps.x + 'px),calc(-50% + ' + ps.y + 'px));opacity:' + op + (st.aus[id] ? ';visibility:hidden' : '') + '"><span style="display:block;transform:rotate(' + dr + 'deg)">' + inner + '</span></div>';
+      }).join('');
+      zellen += '</div>';
+    }
+    p.innerHTML = '<div class="p-kopf' + (st.kopfVerlauf ? ' verlauf' : '') + '"><span>SONDERANGEBOTE</span><small>14.12. – 27.12.2026 · Dorfladen Oberornau</small></div>'
+      + '<div class="p-raster' + (st.dichte === 6 ? ' d6' : '') + '">' + zellen + '</div>'
+      + (st.fuss ? '<div class="p-fuss">Alle Preise in € · Dorfladen Oberornau</div>' : '');
+    $('zm').textContent = st.zoom + ' %';
+    $('nr').textContent = 'Artikel ' + (st.art + 1) + '/' + ARTIKEL.length;
+    $('seite-nr').textContent = 'Seite ' + st.seite + '/' + Math.ceil(ARTIKEL.length / st.dichte);
+    $('ziel').textContent = st.ziel + ' ▾';
+    applyObjects();
+  }
+
+  function applyObjects() {
+    var p = $('paper'), x = st.extra, alignment = { Links: 'left', Zentriert: 'center', Rechts: 'right' };
+    p.style.backgroundColor = st.bgFarbe;
+    p.style.backgroundImage = x.bgGradient ? 'linear-gradient(' + x.bgDirection + ',' + st.bgFarbe + ' ' + x.bgStop + '%,' + x.bg2 + ')' : st.textur === 'Papier' ? 'repeating-linear-gradient(0deg,rgba(16,24,40,.04) 0 2px,transparent 2px 4px)' : 'none';
+    if (x.borderWidth) p.style.boxShadow = '0 2px 10px rgba(16,40,28,.15),inset 0 0 0 ' + x.borderWidth + 'px ' + x.borderColor; else p.style.boxShadow = '';
+    p.querySelector('.p-kopf').style.background = st.kopfVerlauf ? 'linear-gradient(90deg,' + x.headerBg + ',' + st.akzent + ')' : x.headerBg;
+    p.querySelector('.p-kopf').style.borderBottom = '3px solid ' + x.headerAccent;
+    p.querySelector('.p-kopf small').style.color = x.dateColor;
+    p.dataset.stil = st.stil;
+    p.querySelectorAll('.karte:not(.leer)').forEach(function (c) { c.style.border = x.cardBorderWidth + 'px solid ' + x.cardBorderColor; c.style.background = 'linear-gradient(to top,' + x.priceBarBg + ' 28px,' + (st.cardBg || '#ffffff') + ' 28px)'; c.style.boxShadow = 'inset 0 -1px ' + x.priceBarBorder; });
+    p.querySelectorAll('.name').forEach(function (e) { e.style.textAlign = alignment[st.textAusricht]; e.style.fontWeight = { Normal: 400, Halbfett: 600, Fett: 700 }[st.w1]; e.style.color = st.textColor || '#132a1e'; });
+    p.querySelectorAll('.menge').forEach(function (e) { e.style.color = x.detailsColor; e.style.fontWeight = { Normal: 400, Halbfett: 600, Fett: 700 }[st.w2]; e.style.borderTop = '1px solid ' + x.dividerColor; });
+    p.querySelectorAll('.statt').forEach(function (e) { e.style.fontFamily = st.stattFont; e.style.textDecorationColor = st.strikeColor; if (st.durchStil === 'Ohne') e.style.textDecoration = 'none'; });
+    p.querySelectorAll('.preis').forEach(function (e) { e.style.color = st.priceTextColor || '#132a1e'; if (st.preisForm === 'Abgerundet') e.style.borderRadius = x.radius + 'px'; e.style.scale = x.priceScale / 100; e.style.backgroundColor = st.preisFarbe; });
+    p.querySelectorAll('.bild').forEach(function (e) { e.style.background = x.imageGradient ? 'linear-gradient(' + x.imageDirection + ',' + x.imageBg + ' ' + x.imageStop + '%,' + x.image2 + ')' : x.imageBg; e.querySelector('i').style.scale = st.bg / 100; e.querySelector('i').style.width = x.imageWidth + '%'; e.querySelector('i').style.outline = '1px solid ' + x.tagBg; });
+    p.querySelectorAll('.deko-el').forEach(function (e) { e.remove(); });
+    var leaf = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 28C3 9 13 3 28 3c0 16-8 24-23 25Z" fill="currentColor"/><path d="m5 28 18-18" stroke="white" fill="none"/></svg>';
+    var bag = '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 10h22l-2 20H7L5 10Z" fill="currentColor"/><path d="M11 13V7a5 5 0 0 1 10 0v6" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+    if (x.leaf || st.deko === 'Blatt') p.insertAdjacentHTML('beforeend', '<span class="deko-el" style="color:' + x.leafColor + ';transform:scale(' + x.leafSize / 32 + ')">' + leaf + '</span>');
+    if (x.bag || st.deko === 'Einkaufstasche') p.insertAdjacentHTML('beforeend', '<span class="deko-el" style="left:48px;color:' + x.leafColor + '">' + bag + '</span>');
+    var foot = p.querySelector('.p-fuss');
+    if (foot) { foot.style.color = x.footerColor; foot.textContent = 'Alle Preise in € · Dorfladen Oberornau'; }
+    if (x.vorrat) p.insertAdjacentHTML('beforeend', '<div class="p-fuss" style="color:' + x.vorratColor + '">Nur solange der Vorrat reicht.</div>');
+    st.zusatz.forEach(function (z, zi) {
+      if (z.typ !== 'copy') return;
+      var card = p.querySelector('.karte[data-i="' + z.art + '"]'); if (!card) return;
+      var src = card.querySelector('[data-el="' + z.source + '"]'); if (!src) return;
+      var e = src.cloneNode(true); e.dataset.el = 'z' + zi; e.classList.add('duplicate'); e.classList.remove('weg'); e.removeAttribute('style');
+      card.appendChild(e);
+    });
+    p.querySelectorAll('[data-el]').forEach(function (e) {
+      var w = e.dataset.el, i = +e.dataset.i, obj = own(w, i), type = kind(w), pos = st.pos[w] || { x: 0, y: 0 };
+      var angle = obj.rotation != null ? obj.rotation : st.dreh[w] || 0;
+      var tx = obj.x != null ? obj.x : pos.x, ty = obj.y != null ? obj.y : pos.y;
+      e.style.transform = (e.classList.contains('zusatz') ? 'translate(-50%,-50%) ' : '') + 'translate(' + tx + 'px,' + ty + 'px) rotate(' + angle + 'deg)' + (type === 'preis' ? ' skewX(' + x.skew + 'deg)' : '');
+      if (e.classList.contains('zusatz') && e.firstElementChild) e.firstElementChild.style.transform = 'none';
+      e.style.opacity = (obj.opacity != null ? obj.opacity : st.deck[w] != null ? st.deck[w] : 100) / 100;
+      var scale = (obj.scale || 100) / 100 * (type === 'preis' ? x.priceScale / 100 : 1);
+      e.style.scale = (scale * (obj.sx || 1)) + ' ' + (scale * (obj.sy || 1));
+      if (obj.removed) { e.remove(); return; }
+      e.style.visibility = obj.hidden ? 'hidden' : 'visible';
+      e.setAttribute('aria-selected', String(i === st.art && (w === st.sel || st.mehr.indexOf(w) >= 0)));
+      if (obj.layer != null) e.style.zIndex = obj.layer;
+      if (obj.font) e.style.fontFamily = obj.font;
+      if (obj.align) e.style.textAlign = alignment[obj.align];
+      if (obj.color) e.style.color = obj.color;
+      if (type === 'preis') shapeStyle(e, obj.shape || st.preisForm);
+      if (type === 'marker') shapeStyle(e, obj.shape || st.markerTyp);
+      if (obj.fill) { var shape = e.querySelector('.z-flaeche'); (shape || e).style.backgroundColor = obj.fill; }
+      if (obj.fontSize) e.style.fontSize = obj.fontSize + 'px';
+      if (obj.bold != null) e.style.fontWeight = obj.bold ? 700 : 400;
+      if (obj.image) { e.style.background = 'center / contain no-repeat url("' + obj.image + '")'; if (e.firstElementChild) e.firstElementChild.style.visibility = 'hidden'; }
+      if (obj.text != null) { var te = e.querySelector('.z-text'); (te || e).textContent = obj.text; }
+    });
+    if (typeof updateHandles === 'function') updateHandles();
+  }
+
+  function gruppe(id, titel, kurz, inhaltHtml) {
+    var passt = st.sel ? (PASST[st.sel] || (st.sel[0] === 'z' ? ['zusatz'] : [])).indexOf(id) >= 0 : false;
+    return '<details class="gruppe' + (passt ? ' passt' : '') + '" data-g="' + id + '"><summary>' + titel + '<small>' + kurz + '</small></summary><div>' + inhaltHtml + '</div></details>';
+  }
+  function chips(key, liste, wert) {
+    return '<div class="chips">' + liste.map(function (x) { return '<button class="chip" data-set="' + key + '" data-v="' + x + '" aria-pressed="' + (wert === x) + '">' + x + '</button>'; }).join('') + '</div>';
+  }
+  function regler(key, titel, min, max, wert, einheit) {
+    if (key.indexOf('dreh-') === 0 && st.sel && (st.sel === key.slice(5) || st.sel[0] === 'z')) wert = value(st.sel, 'rotation');
+    return '<div class="zeile"><label for="r-' + key + '">' + esc(titel) + '</label><input id="r-' + key + '" type="range" min="' + min + '" max="' + max + '" value="' + wert + '" data-range="' + key + '" data-unit="' + einheit + '"><output>' + wert + einheit + '</output></div>';
+  }
+  function farbenReihe(key, liste, wert) {
+    return '<div class="farben" role="group">' + liste.map(function (f) { return '<button style="--c:' + f[1] + '" data-set="' + key + '" data-v="' + f[1] + '" aria-pressed="' + (wert === f[1]) + '" aria-label="' + f[0] + '"></button>'; }).join('') + '</div>';
+  }
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function own(w, i) { var key = (i == null ? st.art : i) + ':' + w; return st.edit[key] || (st.edit[key] = {}); }
+  function kind(w) { var z = w && w[0] === 'z' ? st.zusatz[+w.slice(1)] : null; return z ? (z.typ === 'copy' ? z.kind : z.typ) : w; }
+  function value(w, k) { var e = own(w); if (e[k] != null) return e[k]; return k === 'rotation' ? st.dreh[w] || 0 : k === 'opacity' || k === 'scale' ? 100 : 0; }
+  function groupFor(w) { return (PASST[w] || [kind(w) === 'copy' ? 'zusatz' : w && w[0] === 'z' ? 'zusatz' : 'schrift'])[0]; }
+  function numberField(key, label, n) { return '<div class="zeile"><label for="n-' + key + '">' + esc(label) + '</label><input id="n-' + key + '" type="number" min="-1500" max="1500" value="' + n + '" data-number="' + key + '"></div>'; }
+  function selectField(key, label, list, val) { return '<div class="zeile"><label for="s-' + key + '">' + esc(label) + '</label><select id="s-' + key + '" data-select="' + key + '">' + list.map(function (v) { return '<option value="' + esc(v) + '"' + (String(v) === String(val) ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></div>'; }
+  function colorField(key, label, val) { return '<div class="zeile"><label for="c-' + key + '">' + esc(label) + '</label><input type="color" id="c-' + key + '" value="' + esc(val) + '" data-color="' + key + '"></div>'; }
+  function extraControls() {
+    var x = st.extra;
+    return gruppe('deko-detail', 'Deko · Feinabstimmung', 'Farben · Größen · Verläufe',
+      '<div class="chips"><button class="chip" data-toggle="extra.leaf" aria-pressed="' + x.leaf + '">Blatt</button><button class="chip" data-toggle="extra.bag" aria-pressed="' + x.bag + '">Einkaufstasche</button><button class="chip" data-toggle="extra.vorrat" aria-pressed="' + x.vorrat + '">Vorratshinweis</button></div>'
+      + regler('extra.leafSize', 'Blattgröße', 16, 50, x.leafSize, ' px') + colorField('extra.leafColor', 'Blatt-/Taschenfarbe', x.leafColor)
+      + regler('extra.borderWidth', 'Rahmenbreite', 0, 20, x.borderWidth, ' px') + colorField('extra.borderColor', 'Rahmenfarbe', x.borderColor)
+      + regler('extra.cardBorderWidth', 'Kartenrahmenbreite', 0, 20, x.cardBorderWidth, ' px') + colorField('extra.cardBorderColor', 'Kartenrahmenfarbe', x.cardBorderColor)
+      + colorField('extra.detailsColor', 'Details', x.detailsColor) + colorField('extra.footerColor', 'Fußzeile', x.footerColor) + colorField('extra.vorratColor', 'Vorratshinweis', x.vorratColor)
+      + colorField('extra.headerBg', 'Kopffläche', x.headerBg) + colorField('extra.headerAccent', 'Kopf-Akzent', x.headerAccent) + colorField('extra.dateColor', 'Datum', x.dateColor)
+      + colorField('extra.dividerColor', 'Trennlinie', x.dividerColor) + colorField('extra.priceBarBg', 'Preisleiste', x.priceBarBg) + colorField('extra.priceBarBorder', 'Preisleistenkontur', x.priceBarBorder) + colorField('extra.tagBg', 'Preisschild-Bildfläche', x.tagBg))
+      + gruppe('verlaeufe', 'Verläufe', 'Hintergrund · Bildfläche',
+        '<div class="chips"><button class="chip" data-toggle="extra.bgGradient" aria-pressed="' + x.bgGradient + '">Flyer-Verlauf</button></div>' + colorField('extra.bg2', 'Zweite Flyerfarbe', x.bg2)
+        + selectField('extra.bgDirection', 'Richtung', ['to bottom', 'to right', 'to bottom right', '135deg'], x.bgDirection) + regler('extra.bgStop', 'Flyer-Farbstopp', 10, 90, x.bgStop, ' %')
+        + colorField('extra.imageBg', 'Bildhintergrund', x.imageBg) + '<div class="chips"><button class="chip" data-toggle="extra.imageGradient" aria-pressed="' + x.imageGradient + '">Bild-Verlauf</button></div>'
+        + colorField('extra.image2', 'Zweite Bildfarbe', x.image2) + selectField('extra.imageDirection', 'Bild-Richtung', ['to bottom', 'to right', 'to bottom right', '135deg'], x.imageDirection) + regler('extra.imageStop', 'Bild-Farbstopp', 10, 90, x.imageStop, ' %'));
+  }
+  function positionGruppe() {
+    var w = st.sel; if (!w) return '';
+    return gruppe('position', 'Position & Drehung', elName(w), numberField('x', 'Position X (px)', value(w, 'x')) + numberField('y', 'Position Y (px)', value(w, 'y'))
+      + regler('object.rotation', 'Drehung', -180, 180, value(w, 'rotation'), '°') + regler('object.opacity', 'Deckkraft', 0, 100, value(w, 'opacity'), ' %')
+      + '<div class="chips"><button class="chip" data-object-action="reset">Auf 0° drehen</button><button class="chip" data-nudge="left" aria-label="Ein Pixel nach links">←</button><button class="chip" data-nudge="right" aria-label="Ein Pixel nach rechts">→</button><button class="chip" data-nudge="up" aria-label="Ein Pixel nach oben">↑</button><button class="chip" data-nudge="down" aria-label="Ein Pixel nach unten">↓</button></div>');
+  }
+  function aktionenGruppe() {
+    var count = st.mehr.length || 1;
+    return gruppe('aktionen', 'Objektaktionen', count + (count === 1 ? ' Objekt' : ' Objekte'), '<div class="chips"><button class="chip" data-object-action="copy">Duplizieren</button><button class="chip" data-object-action="ghost">Ghost hinzufügen</button><button class="chip" data-object-action="forward">Ebene nach vorn</button><button class="chip" data-object-action="back">Ebene zurück</button><button class="chip" data-object-action="hide">Aus-/Einblenden</button><button class="chip" data-object-action="delete">Entfernen</button></div>');
+  }
+  function layersGruppe() {
+    var ids = ['text', 'bild', 'gebinde', 'marker', 'preis', 'statt'].concat(st.zusatz.map(function (z, i) { return 'z' + i; }));
+    return gruppe('ebenen', 'Ebenen & ausgeblendete Objekte', 'Auswählen · Einblenden', '<div class="chips">' + ids.filter(function (w) { var z = w[0] === 'z' ? st.zusatz[+w.slice(1)] : null; return (!z || z.art === st.art) && !own(w).removed; }).map(function (w) { return '<button class="chip" data-layer="' + w + '">' + esc(elName(w)) + (own(w).hidden ? ' · ausgeblendet' : '') + '</button>'; }).join('') + '</div>');
+  }
+
+  function inhalt() {
+    function look() {
+      return '<div class="abschnitt" id="sec-look">Look</div>'
+        + gruppe('stil', 'Stil', st.stil, selectField('stil', 'Aufbau / Stil', ['Landladen', 'Kantig', 'Klassisch', 'Minimal', 'Modern', 'Naturmarkt', 'Plakat', 'Magazin', 'Bild links', 'Preisschild', 'Frisch', 'Kräftig'], st.stil)
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Verhältnis</span>' + chips('verh', ['Fest', 'Frei'], st.verh))
+        + gruppe('hintergrund', 'Hintergrund', 'Farbwelt der Seite', farbenReihe('bgFarbe', [['Papier', '#f7f5ed'], ['Grün', '#e3efe4'], ['Sand', '#f0e6d2']], st.bgFarbe))
+        + gruppe('karte', 'Karte', st.karteStil, chips('karteStil', ['Eckig', 'Abgerundet', 'Schatten'], st.karteStil) + colorField('cardBg', 'Kartenhintergrund', st.cardBg || '#ffffff') + colorField('textColor', 'Textfarbe', st.textColor || '#132a1e'))
+        + gruppe('akzent', '€ Akzent', 'Farbe des Flyerkopfes', farbenReihe('akzent', [['Rot', '#c8323e'], ['Grün', '#195b43'], ['Gold', '#ac7624']], st.akzent))
+        + gruppe('deko', 'Deko & Extras', 'Blatt · Textur · Rahmen',
+          '<span class="l" style="font-size:13px;color:var(--mut)">Deko-Element</span>' + chips('deko', ['Ohne', 'Blatt', 'Einkaufstasche'], st.deko)
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Textur</span>' + chips('textur', ['Ohne', 'Papier'], st.textur)
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Rahmen</span>' + chips('rahmen', ['Ohne', 'Fein', 'Doppelt'], st.rahmen)
+          + '<div class="chips"><button class="chip" data-toggle="kopfVerlauf" aria-pressed="' + !!st.kopfVerlauf + '">Kopf-Verlauf</button><button class="chip" data-toggle="fuss" aria-pressed="' + !!st.fuss + '">Fußzeile</button></div>');
+    }
+    function vorlagen() {
+      return '<div class="abschnitt" id="sec-vorlagen">Vorlagen</div>'
+        + gruppe('vorlagen', 'Vorlagen', 'Laden · Speichern · Dichte',
+          '<div class="chips"><button class="chip" data-vorlage="standard">Standard-Gestaltung laden</button><button class="chip" data-vorlage="eigene">Eigene Vorlage laden …</button><button class="chip" data-vorlage="speichern">Als Vorlage speichern</button><button class="chip" data-vorlage="geladen">Gespeicherten Stand laden</button></div>'
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Dichte (Kacheln je Seite, Wochenangebote)</span>' + chips('dichte', [4, 6], st.dichte)
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Vorlagen-Variante (Bildfläche)</span>' + chips('variante', ['Standard', 'Magazin', 'Magazin XL'], st.variante));
+    }
+    function auswahl() {
+      var teile = {
+        marker: function () {
+          return gruppe('marker', 'Ersparnis-Marker', st.markerTyp + ' · ' + (FARBNAME[st.farbe] || st.farbe) + ' · ' + st.gr + ' %',
+            selectField('markerTyp', 'Markerform', ['Ohne', 'Stern', 'Kreis', 'Kapsel', 'Fahne', 'Sechszack', 'Raute', 'Schild', 'Band', 'Explosion', 'Herz'], st.markerTyp)
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Ersparnis</span>' + chips('typ', ['Prozent', 'Betrag', 'Sparpreis'], st.typ)
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Farbwelt (10)</span>' + farbenReihe('farbe', MARKERFARBEN, st.farbe)
+            + regler('gr', 'Markergröße', 80, 180, st.gr, ' %')
+            + regler('dreh-marker', 'Drehung', -180, 180, st.dreh.marker, '°'));
+        },
+        schrift: function () {
+          return gruppe('schrift', 'Schrift', st.schriftart + ' · ' + st.textAusricht,
+            '<span class="l" style="font-size:13px;color:var(--mut)">Schriftart</span>' + chips('schriftart', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'], st.schriftart)
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Ausrichtung</span>' + chips('textAusricht', ['Links', 'Zentriert', 'Rechts'], st.textAusricht)
+            + regler('nameGr', 'Artikelname-Größe', 80, 140, st.nameGr, ' %')
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Bezeichnung</span>' + chips('w1', ['Normal', 'Halbfett', 'Fett'], 'Fett')
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Zusatztext</span>' + chips('w2', ['Normal', 'Halbfett', 'Fett'], 'Halbfett')
+            + regler('dreh-text', 'Drehung', -180, 180, st.dreh.text, '°'));
+        },
+        gebinde: function () {
+          return gruppe('gebinde', 'Gebinde', 'Größe · Drehung',
+            regler('gebindeGr', 'Schriftgröße (Gebinde · Pfand · Literpreis)', 80, 140, st.gebindeGr, ' %')
+            + regler('dreh-gebinde', 'Drehung', -180, 180, st.dreh.gebinde, '°'));
+        },
+        preis: function () {
+          return gruppe('preis', 'Preisschild', st.preisForm + ' · ' + st.preisGr + ' px',
+            selectField('preisForm', 'Hintergrundform', ['Ohne', 'Rechteck', 'Abgerundet', 'Oval', 'Kapsel', 'Kreis', 'Fahne', 'Stern', 'Sechseck', 'Raute', 'Ticket', 'Zacken', 'Trapez'], st.preisForm)
+            + selectField('preset', 'Preisschild-Farbvorlage', ['Manuell', 'Classic Rot', 'Naturgrün', 'Dark Elegance', 'Gold Banner', 'Ocean Badge', 'Sunrise Stern', 'Berry Hexagon', 'Teal Coupon', 'Rosé Diamant', 'Copper Burst', 'Rot/Gelb'], st.preset || 'Manuell')
+            + '<span class="l">Hintergrundfarbe</span>' + farbenReihe('preisFarbe', PRESETPREIS, st.preisFarbe)
+            + colorField('priceTextColor', 'Preisfarbe', st.priceTextColor || '#132a1e')
+            + regler('extra.radius', 'Eckenradius', 0, 40, st.extra.radius, ' px') + regler('extra.skew', 'Neigung', 0, 30, st.extra.skew, ' %') + regler('extra.priceScale', 'Preisschildgröße', 50, 150, st.extra.priceScale, ' %')
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Kontur</span>' + farbenReihe('preisKontur', [['Weiß', '#ffffff'], ['Schwarz', '#222222'], ['Ohne', 'transparent']], st.preisKontur)
+            + regler('preisGr', 'Preisgröße', 14, 40, st.preisGr, ' px')
+            + regler('dreh-preis', 'Drehung', -180, 180, st.dreh.preis, '°'));
+        },
+        statt: function () {
+          return gruppe('statt', 'Statt-Preis', st.stattAnzeige + ' · ' + st.stattGr + ' %',
+            '<span class="l" style="font-size:13px;color:var(--mut)">Anzeige</span>' + chips('stattAnzeige', ['Statt-Preis', 'Durchgestrichen'], st.stattAnzeige)
+            + selectField('stattFont', 'Stattpreis-Schrift', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'], st.stattFont)
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Durchstreich-Stil</span>' + chips('durchStil', ['Ohne', 'Einfach', 'Doppelt', 'Geschweift'], st.durchStil) + colorField('strikeColor', 'Durchstreichungsfarbe', st.strikeColor)
+            + '<span class="l" style="font-size:13px;color:var(--mut)">Farbe</span>' + farbenReihe('stattFarbe', [['Dunkel', '#333333'], ['Rot', '#c8323e'], ['Weiß', '#ffffff']], st.stattFarbe)
+            + regler('stattGr', 'Größe', 80, 140, st.stattGr, ' %')
+            + regler('dreh-statt', 'Drehung', -180, 180, st.dreh.statt, '°'));
+        },
+        bild: function () {
+          return gruppe('bild', 'Bild', 'Ersetzen · Größe · Drehung',
+            '<div class="chips"><button class="chip" data-bildersetzen>Bild ersetzen …</button></div>'
+            + regler('bg', 'Bildgröße', 20, 200, st.bg, ' %') + regler('extra.imageWidth', 'Bildbreite (relativ)', 20, 80, st.extra.imageWidth, ' %')
+            + regler('dreh-bild', 'Bilddrehung', -180, 180, st.dreh.bild, '°'));
+        },
+        zusatz: function () {
+          var z = st.sel && st.sel[0] === 'z' ? st.zusatz[+st.sel.slice(1)] : null; if (!z) return '';
+          var label = elName(st.sel), t = kind(st.sel);
+          var c = '';
+          if (z.typ === 'text') c += '<div class="zeile"><label for="z-inhalt">Inhalt</label><input id="z-inhalt" type="text" value="' + esc(own(st.sel).text != null ? own(st.sel).text : z.t) + '" data-ztext></div>';
+          if (['text','preis','marker','statt','gebinde'].indexOf(t) >= 0) c += selectField('object.font', 'Schriftart', ['Arial','Georgia','Verdana','Trebuchet MS'], own(st.sel).font || 'Arial') + selectField('object.align', 'Textausrichtung', ['Links','Zentriert','Rechts'], own(st.sel).align || 'Links') + colorField('object.color', 'Textfarbe', own(st.sel).color || '#132a1e') + regler('object.fontSize', 'Schriftgröße', 10, 60, own(st.sel).fontSize || 14, ' px') + '<div class="chips"><button class="chip" data-object-action="bold">Fett ein/aus</button></div>';
+          if (t === 'bild') c += '<div class="chips"><button class="chip" data-bildersetzen>Bild ersetzen …</button></div>';
+          if (z.typ === 'flaeche') c += '<span class="l">Form</span>' + chips('zform', ['Rechteck', 'Abgerundet', 'Oval'], z.form) + colorField('object.fill', 'Flächenfarbe', own(st.sel).fill || st.akzent);
+          c += regler('dreh-' + st.sel, 'Drehung', -180, 180, st.dreh[st.sel] || 0, '°');
+          return gruppe('zusatz', label, 'Eigenes Element', c);
+        }
+      };
+      var reihenfolge = ['marker', 'schrift', 'gebinde', 'preis', 'statt', 'bild'];
+      if (st.sel) {
+        var p = (PASST[st.sel] || (st.sel[0] === 'z' ? ['zusatz'] : []))[0] || 'marker';
+        reihenfolge = [p].concat(reihenfolge.filter(function (g) { return g !== p; }));
+      }
+      var html = '<div class="abschnitt" id="sec-auswahl">Auswahl</div>' + reihenfolge.map(function (g) { return teile[g](); }).join('');
+      if (st.sel) {
+        html = '<div class="abschnitt" id="sec-auswahl">Auswahl</div><div class="chips"><button class="chip" data-object-action="copy">Duplizieren</button><button class="chip" data-object-action="ghost">Ghost hinzufügen</button><button class="chip" data-sprung="position">Position</button><button class="chip" data-sprung="aktionen">Aktionen</button></div>' + reihenfolge.map(function (g) { return teile[g](); }).join('') + positionGruppe() + aktionenGruppe();
+      }
+      return html;
+    }
+    function mehrfach() {
+      function achip(w, label, achse) { return '<button class="chip" data-align="' + w + '" aria-pressed="' + (st.ausricht[achse] === w) + '">' + label + '</button>'; }
+      return '<div class="abschnitt" id="sec-auswahl">Auswahl</div>'
+        + gruppe('ausrichten', 'Ausrichten', st.mehr.length + ' Elemente',
+          '<span class="l" style="font-size:13px;color:var(--mut)">Gewählt</span>'
+          + '<div class="chips">' + st.mehr.map(function (w) { return '<button class="chip" data-mehr-remove="' + w + '" aria-label="' + esc(elName(w)) + ' abwählen">' + esc(elName(w)) + ' ✕</button>'; }).join('') + '</div>'
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Horizontal</span>'
+          + '<div class="chips">' + achip('links', 'Links', 'h') + achip('zentriert', 'Zentriert', 'h') + achip('rechts', 'Rechts', 'h') + '</div>'
+          + '<span class="l" style="font-size:13px;color:var(--mut)">Vertikal</span>'
+          + '<div class="chips">' + achip('oben', 'Oben', 'v') + achip('mitte', 'Mitte', 'v') + achip('unten', 'Unten', 'v') + '</div>'
+          + '<div class="chips"><button class="chip" data-mehraktion="groesse">Gleiche Größe</button><button class="chip" data-mehraktion="verteilen">Verteilen</button></div>');
+    }
+    /* Mehrfachauswahl zeigt gemeinsame Aktionen; bei Auswahl steht der Auswahl-Abschnitt oben (Rückmeldung 15.12.) */
+    var rest = look() + extraControls() + vorlagen() + layersGruppe();
+    return st.mehr.length ? mehrfach() + aktionenGruppe() + rest : st.sel ? auswahl() + rest : rest + auswahl();
+  }
+
+  function blatt() {
+    $('abwaehlen').hidden = !st.sel && !st.mehr.length;
+    var a = ARTIKEL[st.art];
+    $('wo-t').textContent = st.mehr.length ? st.mehr.length + ' Elemente gewählt · ' + a.n : st.sel ? elName(st.sel) + ' · ' + a.n : 'Seite · ' + st.ziel;
+    $('wo-s').textContent = st.mehr.length ? 'Gemeinsame Aktionen' : st.sel ? 'Einstellungen zur Auswahl' : 'Gestaltung der Seitenvorlage';
+    $('schnell').innerHTML = CHIPS.map(function (c) {
+      var passt = st.mehr.length ? false : st.sel ? (PASST[st.sel] || []).indexOf(c[0]) >= 0 : c[0] === 'look';
+      return '<button class="chip" data-sprung="' + c[0] + '" aria-pressed="' + passt + '">' + c[1] + '</button>';
+    }).join('');
+    $('hinzufuegen').innerHTML = [['bild', '+ Bild'], ['text', '+ Text'], ['flaeche', '+ Fläche'], ['logo', '+ Logo']].map(function (a) { return '<button class="chip" data-add="' + a[0] + '">' + a[1] + '</button>'; }).join('');
+    $('inhalt').innerHTML = inhalt();
+    /* Akkordeon: nur die eine offene Gruppe (Rückmeldung 15.12.) */
+    $('inhalt').querySelectorAll('details').forEach(function (d) { d.open = d.dataset.g === st.offen; });
+  }
+
+  function sprung(g) {
+    var ziel = g === 'look' ? 'stil' : g;
+    st.offen = ziel;
+    blatt();
+    var sec = document.getElementById('sec-' + g) || $('inhalt').querySelector('[data-g="' + ziel + '"]');
+    if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  function alles() { zeichne(); blatt(); }
+  function waehle(el, i) {
+    st.sel = el; if (i != null) st.art = i;
+    st.mehr = []; st.ausricht = { h: null, v: null };
+    if (st.sel) st.offen = groupFor(st.sel);
+    alles();
+    $('inhalt').scrollTop = 0;
+  }
+  function passe() {
+    var w = Math.min(1, (window.innerWidth - 24) / 1280);
+    if (w < 1) {
+      $('mass').style.transform = 'scale(' + w + ')';
+      $('mass').style.transformOrigin = 'top left';
+      $('massWrap').style.width = (1280 * w) + 'px';
+      $('massWrap').style.height = (802 * w) + 'px';
+    } else {
+      $('mass').style.transform = '';
+      $('mass').style.transformOrigin = 'top center';
+      $('massWrap').style.width = '';
+      $('massWrap').style.height = '';
+    }
+  }
+  window.addEventListener('resize', passe);
+
+  $('paper').addEventListener('click', function (e) {
+    var k = e.target.closest('.karte'), el = e.target.closest('[data-el]');
+    /* Strg-Klick markiert für die Mehrfachauswahl (Rückmeldung 15.12.) */
+    if (el && (e.ctrlKey || e.metaKey)) {
+      if (st.art !== +el.dataset.i) { st.art = +el.dataset.i; st.mehr = []; st.sel = null; }
+      if (st.sel && !st.mehr.length) st.mehr = [st.sel];
+      var w = el.dataset.el, ix = st.mehr.indexOf(w);
+      if (ix >= 0) st.mehr.splice(ix, 1); else st.mehr.push(w);
+      st.sel = null; st.ausricht = { h: null, v: null };
+      if (st.mehr.length) st.offen = 'ausrichten';
+      alles();
+      return;
+    }
+    if (el) waehle(el.dataset.el, +el.dataset.i);
+    else if (k) { st.art = +k.dataset.i; st.sel = null; st.mehr = []; st.ausricht = { h: null, v: null }; alles(); }
+    else waehle(null);
+  });
+  $('paper').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.el) { e.preventDefault(); e.target.click(); } });
+  $('abwaehlen').onclick = function () { waehle(null); };
+  $('schnell').addEventListener('click', function (e) { var b = e.target.closest('[data-sprung]'); if (b) sprung(b.dataset.sprung); });
+  function applyPreset(name) {
+    var presets = { 'Classic Rot': ['#c8323e','#ffffff','Rechteck'], 'Naturgrün': ['#2e7d4f','#ffffff','Abgerundet'], 'Dark Elegance': ['#222222','#ffffff','Kapsel'], 'Gold Banner': ['#d9a441','#132a1e','Fahne'], 'Ocean Badge': ['#2d6cdf','#ffffff','Kreis'], 'Sunrise Stern': ['#f28c28','#132a1e','Stern'], 'Berry Hexagon': ['#7b5ea7','#ffffff','Sechseck'], 'Teal Coupon': ['#2bbfa4','#132a1e','Ticket'], 'Rosé Diamant': ['#e0559b','#ffffff','Raute'], 'Copper Burst': ['#8a5a2b','#ffffff','Zacken'], 'Rot/Gelb': ['#ffd400','#c8323e','Rechteck'] };
+    st.preset = name; var p = presets[name]; if (!p) return; st.preisFarbe = p[0]; st.priceTextColor = p[1]; st.preisForm = p[2];
+  }
+  function shapeStyle(e, shape) {
+    var star = 'polygon(50% 0,61% 30%,85% 10%,77% 38%,100% 50%,77% 62%,85% 90%,61% 70%,50% 100%,39% 70%,15% 90%,23% 62%,0 50%,23% 38%,15% 10%,39% 30%)';
+    var clips = { Stern: star, Explosion: star, Zacken: star, Sechszack: star, Sechseck: 'polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)', Raute: 'polygon(50% 0,100% 50%,50% 100%,0 50%)', Trapez: 'polygon(10% 0,90% 0,100% 100%,0 100%)', Fahne: 'polygon(0 0,100% 0,88% 50%,100% 100%,0 100%)', Herz: 'polygon(50% 15%,70% 0,95% 10%,100% 40%,50% 100%,0 40%,5% 10%,30% 0)' };
+    e.style.clipPath = clips[shape] || 'none';
+    if (['Kapsel','Kreis','Oval','Ticket'].indexOf(shape) >= 0) e.style.borderRadius = shape === 'Ticket' ? '8px 2px' : '50%';
+    if (shape === 'Ohne') { e.style.backgroundColor = 'transparent'; e.style.borderColor = 'transparent'; e.style.boxShadow = 'none'; }
+    if (clips[shape]) { e.style.border = 'none'; e.style.padding = '8px'; }
+  }
+  function selectedIds() { return st.mehr.length ? st.mehr.slice() : st.sel ? [st.sel] : []; }
+  function setVal(key, val) {
+    if (key.indexOf('extra.') === 0) st.extra[key.slice(6)] = val;
+    else if (key.indexOf('object.') === 0) selectedIds().forEach(function (w) { own(w)[key.slice(7)] = val; });
+    else if (key === 'zform' && st.sel && st.sel[0] === 'z') st.zusatz[+st.sel.slice(1)].form = val;
+    else if (key === 'dichte') { st.dichte = +val; st.seite = Math.floor(st.art / st.dichte) + 1; }
+    else if (key === 'akzent') { st.akzent = val; st.extra.headerBg = val; }
+    else if (key.indexOf('dreh-') === 0) { var w = key.slice(5); if (st.sel === w) own(w).rotation = +val; else st.dreh[w] = +val; }
+    else st[key] = val;
+  }
+  function alignObjects(a) {
+    var ids = selectedIds(); if (!ids.length) return;
+    merk();
+    var rects = ids.map(function (w) { return { w: w, el: $('paper').querySelector('[data-i="' + st.art + '"][data-el="' + w + '"]') }; }).filter(function (r) { return r.el; });
+    if (!rects.length) return;
+    var frame = $('paper').querySelector('.karte[data-i="' + st.art + '"]').getBoundingClientRect(), factor = $('paper').getBoundingClientRect().width / 460;
+    var horizontal = ['links', 'zentriert', 'rechts'].indexOf(a) >= 0;
+    var boxes = rects.map(function (r) { return r.el.getBoundingClientRect(); });
+    var left = rects.length > 1 ? Math.min.apply(null, boxes.map(function (r) { return r.left; })) : frame.left + 10 * factor;
+    var right = rects.length > 1 ? Math.max.apply(null, boxes.map(function (r) { return r.right; })) : frame.right - 10 * factor;
+    var top = rects.length > 1 ? Math.min.apply(null, boxes.map(function (r) { return r.top; })) : frame.top + 10 * factor;
+    var bottom = rects.length > 1 ? Math.max.apply(null, boxes.map(function (r) { return r.bottom; })) : frame.bottom - 10 * factor;
+    rects.forEach(function (r, index) { var b = boxes[index], delta = a === 'links' ? left - b.left : a === 'rechts' ? right - b.right : a === 'zentriert' ? (left + right - b.left - b.right) / 2 : a === 'oben' ? top - b.top : a === 'unten' ? bottom - b.bottom : (top + bottom - b.top - b.bottom) / 2; var k = horizontal ? 'x' : 'y'; own(r.w)[k] = value(r.w, k) + delta / factor; });
+    st.ausricht[horizontal ? 'h' : 'v'] = a; alles();
+  }
+  function jointAction(a) {
+    var ids = selectedIds(); if (ids.length < 2) { toast('Mindestens zwei Objekte auswählen.'); return; }
+    var els = ids.map(function (w) { return { w: w, el: $('paper').querySelector('[data-i="' + st.art + '"][data-el="' + w + '"]') }; }).filter(function (o) { return o.el; });
+    if (els.length < 2) return; merk();
+    if (a === 'groesse') { var first = els[0].el.getBoundingClientRect(); els.slice(1).forEach(function (o) { var r = o.el.getBoundingClientRect(); own(o.w).scale = value(o.w, 'scale') * first.width / r.width; }); }
+    else { var vertical = a === 'vertikal', factor = $('paper').getBoundingClientRect().width / 460; els.sort(function (a, b) { var ra = a.el.getBoundingClientRect(), rb = b.el.getBoundingClientRect(); return vertical ? ra.top - rb.top : ra.left - rb.left; }); var boxes = els.map(function (o) { return o.el.getBoundingClientRect(); }), start = vertical ? boxes[0].top : boxes[0].left, last = boxes[boxes.length - 1], end = vertical ? last.top : last.left; els.forEach(function (o, i) { var k = vertical ? 'y' : 'x', cur = vertical ? boxes[i].top : boxes[i].left; own(o.w)[k] = value(o.w, k) + (start + (end - start) * i / (els.length - 1) - cur) / factor; }); }
+    alles();
+  }
+  function objectAction(a) {
+    var ids = selectedIds(); if (!ids.length) return; merk();
+    ids.forEach(function (w) {
+      var o = own(w);
+      if (a === 'copy' || a === 'ghost') { var zi = st.zusatz.length, id = 'z' + zi; st.zusatz.push({ typ: 'copy', source: w, kind: kind(w), art: st.art }); st.edit[st.art + ':' + id] = Object.assign({}, o, { x: value(w, 'x') + 12, y: value(w, 'y') + 12, rotation: value(w, 'rotation'), scale: value(w, 'scale'), opacity: a === 'ghost' ? 35 : value(w, 'opacity'), hidden: false, removed: false }); st.sel = id; st.mehr = []; st.offen = 'zusatz'; }
+      if (a === 'hide') o.hidden = !o.hidden;
+      if (a === 'delete') o.removed = true;
+      if (a === 'reset') o.rotation = 0;
+      if (a === 'forward' || a === 'back') { var layers = Object.keys(st.edit).filter(function (k) { return k.indexOf(st.art + ':') === 0; }).map(function (k) { return st.edit[k].layer || 1; }); o.layer = a === 'forward' ? Math.max.apply(null, layers.concat([1])) + 1 : Math.min.apply(null, layers.concat([1])) - 1; }
+      if (a === 'smaller' || a === 'larger') o.scale = Math.max(20, Math.min(200, value(w, 'scale') + (a === 'larger' ? 10 : -10)));
+      if (a === 'bold') o.bold = !o.bold;
+    });
+    if (a === 'delete') { st.sel = null; st.mehr = []; st.offen = 'ebenen'; }
+    alles();
+  }
+  function nudge(dir) { if (!selectedIds().length) return; merk(); selectedIds().forEach(function (w) { var k = dir === 'left' || dir === 'right' ? 'x' : 'y'; own(w)[k] = value(w, k) + (dir === 'left' || dir === 'up' ? -1 : 1); }); alles(); }
+  var defaultState = snap(), templateState = defaultState, savedState = defaultState;
+  function templateAction(a) {
+    if (a === 'speichern') { templateState = snap(); toast('Eigene Vorlage für diese Mockup-Sitzung gespeichert.'); return; }
+    if (a === 'geladen') { laden(savedState); st.dirty = false; }
+    else { merk(); laden(a === 'standard' ? defaultState : templateState); st.dirty = true; }
+    st.sel = null; st.mehr = []; alles(); status(); toast(a === 'geladen' ? 'Gespeicherter Mockup-Stand geladen.' : 'Mockup-Vorlage geladen.');
+  }
+  function panelClick(e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.vorlage) { templateAction(b.dataset.vorlage); return; }
+    if (b.dataset.layer) { waehle(b.dataset.layer); return; }
+    if (b.dataset.sprung) { sprung(b.dataset.sprung); return; }
+    if (b.dataset.objectAction) { objectAction(b.dataset.objectAction); return; }
+    if (b.dataset.nudge) { nudge(b.dataset.nudge); return; }
+    if (b.hasAttribute('data-bildersetzen')) { pickImage(); return; }
+    if (b.dataset.mehrRemove) { st.mehr = st.mehr.filter(function (w) { return w !== b.dataset.mehrRemove; }); alles(); return; }
+    if (b.dataset.align) { alignObjects(b.dataset.align); return; }
+    if (b.dataset.mehraktion) { jointAction(b.dataset.mehraktion); return; }
+    if (b.dataset.toggle) { merk(); var k = b.dataset.toggle, v = k.indexOf('extra.') === 0 ? st.extra[k.slice(6)] : st[k]; setVal(k, !v); alles(); return; }
+    if (b.dataset.set) { merk(); setVal(b.dataset.set, b.dataset.v); alles(); }
+  }
+  $('inhalt').addEventListener('click', panelClick);
+  $('hinzufuegen').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-add]'); if (!b) return; merk(); var i = st.zusatz.length, id = 'z' + i;
+    st.zusatz.push({ typ: b.dataset.add, art: st.art, t: 'Eigener Text', form: 'Rechteck' }); own(id).opacity = 100; waehle(id);
+    if (b.dataset.add === 'bild') pickImage();
+  });
+  /* Akkordeon: Klick auf eine Gruppenüberschrift öffnet sie und schließt die anderen */
+  $('inhalt').addEventListener('toggle', function (e) {
+    var d = e.target; if (d.tagName !== 'DETAILS') return;
+    if (d.open) {
+      st.offen = d.dataset.g;
+      document.querySelectorAll('#inhalt details').forEach(function (o) { if (o !== d) o.open = false; });
+    } else if (st.offen === d.dataset.g) st.offen = null;
+  }, true);
+  var beforeInput = null;
+  function inputStart(e) { if (e.target.matches('input,select')) beforeInput = snap(); }
+  function inputLive(e) {
+    var t = e.target, k = t.dataset.range || t.dataset.select || t.dataset.color;
+    if (k) {
+      var v = t.dataset.range ? +t.value : t.value;
+      if (t.dataset.select === 'preset') { applyPreset(v); }
+      else setVal(k, v);
+      if (t.dataset.range) t.nextElementSibling.textContent = t.value + (t.dataset.unit || '');
+      zeichne();
+    }
+    if (t.dataset.number) { var n = +t.value; if (t.value !== '' && Number.isFinite(n)) own(st.sel)[t.dataset.number] = Math.max(-1500, Math.min(1500, n)); zeichne(); }
+    if (t.hasAttribute('data-ztext') && st.sel) { own(st.sel).text = t.value; zeichne(); }
+  }
+  function inputFinish(e) {
+    inputLive(e);
+    if (beforeInput && beforeInput !== snap()) { hist.push(beforeInput); redo = []; st.dirty = true; knoepfe(); status(); }
+    beforeInput = null;
+    if (e.target.matches('select')) { var scroll = $('inhalt').scrollTop; blatt(); $('inhalt').scrollTop = scroll; }
+  }
+  $('inhalt').addEventListener('focusin', inputStart);
+  $('inhalt').addEventListener('pointerdown', inputStart);
+  $('inhalt').addEventListener('input', inputLive);
+  $('inhalt').addEventListener('change', inputFinish);
+  function pickImage() {
+    var w = st.sel, art = st.art; if (!w) return;
+    var input = document.createElement('input'); input.type = 'file'; input.accept = 'image/png,image/jpeg,image/webp';
+    input.onchange = function () { var f = input.files[0]; if (!f) return; if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast('Bitte PNG, JPEG oder WebP wählen.'); return; } if (f.size > 10 * 1024 * 1024) { toast('Bitte ein Bild unter 10 MB wählen.'); return; }
+      var reader = new FileReader(); reader.onload = function () { merk(); own(w, art).image = reader.result; alles(); toast('Lokales Bild eingesetzt — kein Upload.'); }; reader.readAsDataURL(f);
+    }; input.click();
+  }
+
+  $('zm-').onclick = function () { st.zoom = Math.max(50, st.zoom - 10); zeichne(); };
+  $('zm+').onclick = function () { st.zoom = Math.min(200, st.zoom + 10); zeichne(); };
+  $('zm-voll').onclick = function () { toast('Mockup: Vollbild wie bisher'); };
+  $('m-geteilt').onclick = function () { st.modus = 'geteilt'; zeichne(); };
+  $('m-motiv').onclick = function () { st.modus = 'motiv'; zeichne(); };
+  $('ratio-chip').onclick = function () { st.verhSichtbar = !st.verhSichtbar; zeichne(); toast('Verhältnis ' + (st.verhSichtbar ? 'ein' : 'aus') + ' · global ' + st.verh); };
+  function updateHandles() {
+    var box = $('object-handles'), e = st.sel && $('paper').querySelector('[data-i="' + st.art + '"][data-el="' + st.sel + '"]');
+    if (!e || own(st.sel).hidden || st.mehr.length) { box.hidden = true; return; }
+    var r = e.getBoundingClientRect(), m = $('motiv').getBoundingClientRect();
+    box.hidden = r.bottom < m.top || r.top > m.bottom || r.right < m.left || r.left > m.right;
+    box.style.left = r.left + 'px'; box.style.top = r.top + 'px'; box.style.width = r.width + 'px'; box.style.height = r.height + 'px';
+  }
+  function contextMenu(e) {
+    var object = e.target.closest('[data-el]'); if (!object) return;
+    e.preventDefault();
+    if (+object.dataset.i !== st.art || (st.sel !== object.dataset.el && st.mehr.indexOf(object.dataset.el) < 0)) waehle(object.dataset.el, +object.dataset.i);
+    var menu = $('context-menu'), w = st.sel, type = kind(w), html = '<h2>' + esc(st.mehr.length ? st.mehr.length + ' Objekte gewählt' : elName(w)) + '</h2>';
+    if (!st.mehr.length) {
+      html += '<div class="context-properties">' + regler('object.rotation', 'Drehung', -180, 180, value(w, 'rotation'), '°') + regler('object.opacity', 'Deckkraft', 0, 100, value(w, 'opacity'), ' %');
+      if (['bild'].indexOf(type) >= 0) html += '<div class="chips"><button class="chip" data-bildersetzen>Bild ersetzen …</button></div>';
+      if (['text', 'gebinde', 'statt'].indexOf(type) >= 0) html += selectField('object.font', 'Schriftart', ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'], own(w).font || st.schriftart) + colorField('object.color', 'Textfarbe', own(w).color || '#132a1e') + selectField('object.align', 'Textausrichtung', ['Links', 'Zentriert', 'Rechts'], own(w).align || 'Links');
+      if (['preis', 'marker', 'flaeche'].indexOf(type) >= 0) html += colorField('object.fill', 'Flächenfarbe', own(w).fill || (type === 'preis' ? st.preisFarbe : st.farbe));
+      if (type === 'preis') html += selectField('object.shape', 'Preisform', ['Rechteck','Abgerundet','Oval','Kapsel','Kreis','Fahne','Stern','Sechseck','Raute','Ticket','Zacken','Trapez'], own(w).shape || st.preisForm);
+      if (type === 'marker') html += selectField('object.shape', 'Markerform', ['Stern','Kreis','Kapsel','Fahne','Sechszack','Raute','Schild','Band','Explosion','Herz'], own(w).shape || st.markerTyp);
+      if (type === 'text') html += '<div class="chips"><button class="chip" data-object-action="bold">Fett ein/aus</button></div>';
+      if (type === 'text' && w[0] === 'z') html += '<div class="zeile"><label for="ctx-text">Eigener Text</label><input id="ctx-text" type="text" data-ztext value="' + esc(own(w).text || st.zusatz[+w.slice(1)].t || '') + '"></div>';
+    }
+    if (!st.mehr.length) html += '</div><details class="ctx-more"><summary>Ausrichten & Ebenen</summary>';
+    html += '<span class="l">Ausrichten</span><div class="chips">' + [['links','Links'],['zentriert','Horizontal mittig'],['rechts','Rechts'],['oben','Oben'],['mitte','Vertikal mittig'],['unten','Unten']].map(function (a) { return '<button class="chip" data-align="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
+    if (st.mehr.length) html += '<div class="chips"><button class="chip" data-mehraktion="verteilen">Horizontal verteilen</button><button class="chip" data-mehraktion="vertikal">Vertikal verteilen</button><button class="chip" data-mehraktion="groesse">Gleiche Größe</button></div>';
+    html += '<div class="chips"><button class="chip" data-object-action="forward">Nach vorn</button><button class="chip" data-object-action="back">Nach hinten</button><button class="chip" data-object-action="reset">Auf 0° drehen</button></div>' + (!st.mehr.length ? '</details>' : '');
+    html += '<hr><div class="chips"><button class="chip" data-object-action="copy">Duplizieren</button><button class="chip" data-object-action="ghost">Ghost hinzufügen</button><button class="chip" data-object-action="hide">Ausblenden</button><button class="chip" data-object-action="delete">Entfernen</button><button class="chip" data-context-multi>Mehrfachauswahl starten</button><button class="chip" data-context-properties>Eigenschaften öffnen</button></div>';
+    menu.innerHTML = html.replace(/(id|for)="([^"]+)"/g, '$1="ctx-$2"'); menu.hidden = false; menu.style.maxHeight = 'calc(100vh - 24px)';
+    var r = menu.getBoundingClientRect(), top = Math.max(12, Math.min(e.clientY, innerHeight - r.height - 12)); menu.style.left = Math.max(12, Math.min(e.clientX, innerWidth - r.width - 12)) + 'px'; menu.style.top = top + 'px'; menu.style.maxHeight = (innerHeight - top - 12) + 'px';
+    menu.querySelector('input,button').focus({ preventScroll: true });
+  }
+  $('paper').addEventListener('contextmenu', contextMenu);
+  $('context-menu').addEventListener('click', function (e) {
+    if (e.target.closest('[data-context-properties]')) { $('context-menu').hidden = true; st.modus = 'geteilt'; alles(); $('inhalt').scrollTop = 0; return; }
+    if (e.target.closest('[data-context-multi]')) { st.mehr = st.sel ? [st.sel] : st.mehr; st.sel = null; st.offen = 'ausrichten'; alles(); $('context-menu').hidden = true; toast('Strg-Klick fügt weitere Objekte hinzu.'); return; }
+    panelClick(e); if (e.target.closest('[data-object-action]')) $('context-menu').hidden = true;
+  });
+  $('context-menu').addEventListener('focusin', inputStart); $('context-menu').addEventListener('pointerdown', inputStart);
+  $('context-menu').addEventListener('input', inputLive); $('context-menu').addEventListener('change', inputFinish);
+  document.addEventListener('pointerdown', function (e) { if (!e.target.closest('#context-menu')) $('context-menu').hidden = true; });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { $('context-menu').hidden = true; } });
+  var gesture = null;
+  $('object-handles').addEventListener('pointerdown', function (e) {
+    var b = e.target.closest('[data-handle]'); if (!b || !st.sel) return; e.preventDefault();
+    var el = $('paper').querySelector('[data-i="' + st.art + '"][data-el="' + st.sel + '"]'), r = el.getBoundingClientRect();
+    gesture = { w: st.sel, mode: b.dataset.handle, x: e.clientX, y: e.clientY, cx: r.left + r.width / 2, cy: r.top + r.height / 2, rotation: value(st.sel, 'rotation'), px: value(st.sel, 'x'), py: value(st.sel, 'y'), scale: value(st.sel, 'scale'), sx: own(st.sel).sx || 1, sy: own(st.sel).sy || 1, width: r.width, height: r.height, before: snap() };
+    gesture.angle = Math.atan2(e.clientY - gesture.cy, e.clientX - gesture.cx); b.setPointerCapture(e.pointerId);
+  });
+  $('object-handles').addEventListener('pointermove', function (e) {
+    if (!gesture) return; var g = gesture, o = own(g.w), factor = $('paper').getBoundingClientRect().width / 460;
+    if (g.mode === 'rotate') { var delta = (Math.atan2(e.clientY - g.cy, e.clientX - g.cx) - g.angle) * 180 / Math.PI; o.rotation = Math.round(((g.rotation + delta + 540) % 360) - 180); }
+    if (g.mode === 'move') { o.x = Math.round(g.px + (e.clientX - g.x) / factor); o.y = Math.round(g.py + (e.clientY - g.y) / factor); }
+    if (g.mode === 'resize') { var dx = (e.clientX - g.x) / g.width, dy = (e.clientY - g.y) / g.height; if (st.verhSichtbar && st.verh === 'Fest') o.scale = Math.max(20, Math.min(200, g.scale * (1 + Math.max(dx, dy)))); else { o.sx = Math.max(.2, Math.min(3, g.sx * (1 + dx))); o.sy = Math.max(.2, Math.min(3, g.sy * (1 + dy))); } }
+    zeichne();
+  });
+  function gestureEnd() { if (!gesture) return; if (gesture.before !== snap()) { hist.push(gesture.before); redo = []; st.dirty = true; knoepfe(); status(); } gesture = null; blatt(); }
+  $('object-handles').addEventListener('pointerup', gestureEnd); $('object-handles').addEventListener('pointercancel', gestureEnd);
+  $('object-handles').addEventListener('keydown', function (e) { if (!st.sel || e.target.dataset.handle !== 'rotate' || ['ArrowLeft','ArrowRight'].indexOf(e.key) < 0) return; e.preventDefault(); merk(); own(st.sel).rotation = Math.max(-180, Math.min(180, value(st.sel, 'rotation') + (e.key === 'ArrowLeft' ? -1 : 1))); alles(); });
+  $('motiv').addEventListener('scroll', updateHandles); window.addEventListener('resize', updateHandles); window.addEventListener('scroll', updateHandles);
+  function articleStep(delta) { st.art = (st.art + ARTIKEL.length + delta) % ARTIKEL.length; st.seite = Math.floor(st.art / st.dichte) + 1; st.mehr = []; alles(); }
+  $('vor-').onclick = function () { articleStep(-1); };
+  $('vor+').onclick = function () { articleStep(1); };
+  function pageStep(delta) { var count = Math.ceil(ARTIKEL.length / st.dichte); st.seite = (st.seite - 1 + count + delta) % count + 1; st.art = (st.seite - 1) * st.dichte; st.sel = null; st.mehr = []; alles(); }
+  $('seite-').onclick = function () { pageStep(-1); }; $('seite+').onclick = function () { pageStep(1); };
+  $('speichern').onclick = function () { st.dirty = false; savedState = snap(); status(); toast('Mockup-Stand für diese Sitzung gespeichert — keine Produktionsdaten.'); };
+  $('zurueck').onclick = function () { toast('Mockup: zurück zur Ausgabe'); };
+  $('undo').onclick = function () { if (!hist.length) return; redo.push(snap()); laden(hist.pop()); knoepfe(); alles(); };
+  $('redo').onclick = function () { if (!redo.length) return; hist.push(snap()); laden(redo.pop()); knoepfe(); alles(); };
+
+  function menue(auf) { $('menue').hidden = !auf; $('ziel').setAttribute('aria-expanded', String(auf)); }
+  $('ziel').onclick = function () { menue($('menue').hidden); };
+  $('menue').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.ziel) { st.ziel = b.dataset.ziel; $('menue').querySelectorAll('[data-ziel]').forEach(function (x) { x.setAttribute('aria-checked', String(x === b)); }); alles(); }
+    else templateAction(b.dataset.aktion);
+    menue(false);
+  });
+
+  document.querySelectorAll('.zustaende [data-z]').forEach(function (b) {
+    b.onclick = function () {
+      var z = b.dataset.z; menue(false);
+      if (z === 'menue') menue(true);
+      else if (z === 'mehrfa') { st.mehr = ['marker', 'preis', 'statt']; st.sel = null; st.ausricht = { h: null, v: null }; st.offen = 'ausrichten'; alles(); }
+      else if (z === 'motiv' || z === 'geteilt') { st.modus = z; alles(); }
+      else { waehle(z === 'seite' ? null : z, z === 'text' ? 1 : 0); if (z !== 'seite') sprung(PASST[z][0]); }
+      document.querySelectorAll('.zustaende [data-z]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    };
+  });
+  alles(); knoepfe(); status(); passe();
+})();
+</script>
+</body>
+</html>

@@ -1,4 +1,6 @@
-window.AngeboteDataverse = (function () {
+  window.AngeboteDataverse = (function () {
+  'use strict';
+  var lastWrite = 0;
   'use strict';
   var M = window.AngeboteModel;
   var config = { scale_enabled: false, scale_scope: 'cms' };
@@ -98,10 +100,13 @@ window.AngeboteDataverse = (function () {
     }
     if (!saved) throw M.problem('Die Aktion wurde gespeichert, ist aber noch nicht wieder lesbar. Bitte die Übersicht neu laden.');
     pendingIds.delete(data);
+    lastWrite = Date.now();
     return saved;
   }
   async function remove(action) {
-    return M.request('/api/angebote?action=delete', M.json('POST', { aktion_id: action.id, original_ids: action.original_ids, revision: action.revision }));
+    var result = await M.request('/api/angebote?action=delete', M.json('POST', { aktion_id: action.id, original_ids: action.original_ids, revision: action.revision }));
+    lastWrite = Date.now();
+    return result;
   }
   async function productImage(file, key) {
     if (!/^[a-zA-Z0-9._-]{1,128}$/.test(key)) throw M.problem('Bitte einen gültigen Strichcode ohne Leer- oder Sonderzeichen eingeben.');
@@ -140,5 +145,6 @@ window.AngeboteDataverse = (function () {
     }));
   }
   return { actions: actions, load: load, save: save, remove: remove, productImage: productImage, findImage: findImage,
-    restoreImages: restoreImages, settings: function () { return M.clone(config); } };
+    restoreImages: restoreImages, settings: function () { return M.clone(config); },
+    get lastWrite() { return lastWrite; } };
 })();

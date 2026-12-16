@@ -1022,10 +1022,12 @@
       // Pre-load design overrides from Dataverse so they're ready when Design tab opens
       if(typeof cfgLoadFromDataverse==='function') cfgLoadFromDataverse();
       document.getElementById('cms-status').textContent = 'Verbunden';
+      document.getElementById('cms-status').dataset.state = 'ok';
       document.getElementById('cms-status').style.color = document.querySelector('.cmsneu-app') ? 'var(--gr-d)' : '#16a34a';
     }catch(e){
       console.error('CMS init error',e);
       document.getElementById('cms-status').textContent = _cmsErr(e);
+      document.getElementById('cms-status').dataset.state = 'error';
       document.getElementById('cms-status').style.color = '#dc2626';
     }
   }

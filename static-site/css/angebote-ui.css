@@ -1,0 +1,556 @@
+:root {
+  --an-ui-brand: #195b43;
+  --an-ui-brand-strong: #173c30;
+  --an-ui-brand-soft: #e3efe4;
+  --an-ui-page: #f0f3ee;
+  --an-ui-surface: #fff;
+  --an-ui-text: #173c30;
+  --an-ui-muted: #6b7c70;
+  --an-ui-line: #dce6de;
+  --an-ui-focus: #ac7624;
+  --an-ui-tap-min: 44px;
+}
+
+.an-ui-mobile-sheet {
+  --an-ui-sheet-surface: var(--an-ui-surface);
+  --an-ui-sheet-text: var(--an-ui-text);
+  --an-ui-sheet-line: var(--an-ui-line);
+}
+
+.an-ui-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-width: 0;
+  color: var(--an-ui-sheet-text, var(--an-ui-text));
+  background: color-mix(in srgb, var(--an-ui-sheet-surface, #fff) 92%, transparent);
+  border-color: var(--an-ui-sheet-line, var(--an-ui-line));
+}
+
+.an-ui-sheet-grip {
+  position: absolute;
+  top: 5px;
+  left: 50%;
+  width: 34px;
+  height: 4px;
+  border-radius: 4px;
+  background: #cfdad2;
+  transform: translateX(-50%);
+}
+
+.an-ui-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--an-ui-tap-min);
+}
+
+.an-ui-sheet-names {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.an-ui-sheet-toggle {
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--an-ui-tap-min);
+  min-width: var(--an-ui-tap-min);
+  min-height: var(--an-ui-tap-min);
+  color: var(--an-ui-brand-strong);
+}
+
+.an-ui-sheet-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  background: var(--an-ui-sheet-surface, var(--an-ui-surface));
+  border-top: 1px solid var(--an-ui-sheet-line, var(--an-ui-line));
+}
+
+.an-ui-sheet-title {
+  min-width: 0;
+}
+
+.an-ui-sheet-title:is(strong, h2) {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--an-ui-text);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.an-ui-sheet-subtitle {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--an-ui-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.an-ui-sheet-foot :is(button, input, select) {
+  min-height: var(--an-ui-tap-min);
+}
+
+.an-ui-sheet-head :is(button, input, select):focus-visible,
+.an-ui-sheet-foot :is(button, input, select):focus-visible {
+  outline: 3px solid var(--an-ui-focus);
+  outline-offset: 2px;
+}
+
+/* Eigenschaftsfelder (Objektblatt, Telefon): gemeinsame Groessen fuer alle Seiten */
+:root {
+  --an-ui-field-h: 32px;
+  --an-ui-row-h: 36px;
+  --an-ui-swatch: 26px;
+  --an-ui-label: 11px;
+  --an-ui-value: 12px;
+}
+
+@media all {
+  .an-object-inline.an-object-mobile .an-object-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 2px 8px !important;
+    padding: 0 2px !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid > * { grid-column: 1 / -1; }
+  .an-object-inline.an-object-mobile .an-object-grid > label {
+    min-height: var(--an-ui-row-h) !important;
+    margin: 0 !important;
+    padding: 2px 0 !important;
+    gap: 8px !important;
+    align-items: center !important;
+    font-size: var(--an-ui-label) !important;
+    line-height: 1.2 !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid > label:not(.an-cfield, .an-srow, .an-chkrow) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+  .an-object-inline.an-object-mobile .an-object-grid > label > span,
+  .an-object-inline.an-object-mobile .an-object-grid .an-cfield-lab {
+    margin: 0 !important;
+    min-width: 0;
+    font-size: var(--an-ui-label) !important;
+    line-height: 1.2 !important;
+    color: var(--an-ui-muted);
+    white-space: normal;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid > label.an-cfield {
+    grid-column: auto;
+    display: flex !important;
+    padding: 3px 8px !important;
+    border: 1px solid var(--an-ui-line) !important;
+    border-radius: 10px !important;
+    background: var(--an-ui-surface) !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid .an-cfield-lab {
+    flex: 1 1 auto !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid input[type=color] {
+    flex: 0 0 var(--an-ui-swatch) !important;
+    width: var(--an-ui-swatch) !important;
+    height: var(--an-ui-swatch) !important;
+    min-height: 0 !important;
+    padding: 1px !important;
+    border-radius: 7px !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select) {
+    min-height: var(--an-ui-field-h) !important;
+    height: var(--an-ui-field-h) !important;
+    padding: 2px 8px !important;
+    border-radius: 9px !important;
+    font-size: var(--an-ui-value) !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-grid :is(.an-chkrow, .an-srow) { font-size: var(--an-ui-label) !important; }
+  .an-object-inline.an-object-mobile .an-object-grid :is(h3, h4, legend, .an-object-section) {
+    margin: 4px 0 0 !important;
+    font-size: 10px !important;
+  }
+}
+
+/* Designer-Blattinhalt (alle Designer, Telefon): dieselben Groessen wie die Objekteigenschaften */
+@media (max-width: 599px) {
+  [data-designer-sheet] .an-split-mobile .an-designer-body :is(label, legend, summary, .an-cfield-lab, .an-field > span, .an-choice-group h3) {
+    font-size: var(--an-ui-label) !important;
+    line-height: 1.25 !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) {
+    min-height: var(--an-ui-field-h) !important;
+    height: var(--an-ui-field-h) !important;
+    padding: 2px 8px !important;
+    border-radius: 9px !important;
+    font-size: var(--an-ui-value) !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body textarea { height: auto !important; min-height: 64px !important; }
+  [data-designer-sheet] .an-split-mobile .an-designer-body input[type=color] {
+    flex: 0 0 var(--an-ui-swatch) !important;
+    width: var(--an-ui-swatch) !important;
+    height: var(--an-ui-swatch) !important;
+    min-height: 0 !important;
+    padding: 1px !important;
+    border-radius: 7px !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-cfield {
+    min-height: var(--an-ui-row-h) !important;
+    gap: 8px !important;
+    padding: 3px 8px !important;
+    border: 1px solid var(--an-ui-line) !important;
+    border-radius: 10px !important;
+    background: var(--an-ui-surface) !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-cfield-lab {
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body :is(.an-field, .an-srow, .an-chkrow, .an-slider-row) {
+    min-height: var(--an-ui-row-h) !important;
+    margin: 0 0 2px !important;
+    padding-block: 2px !important;
+    gap: 8px !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body :is(.an-choice-group, fieldset) {
+    margin: 0 0 6px !important;
+    padding: 4px 0 !important;
+    border: 0 !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-choice-group > legend,
+  [data-designer-sheet] .an-split-mobile .an-designer-body fieldset > legend {
+    margin: 0 0 4px !important;
+    padding: 0 !important;
+    font-weight: 650 !important;
+    color: var(--an-ui-muted) !important;
+  }
+  [data-designer-sheet] .an-split-mobile .an-designer-body button:not(.an-help-button) {
+    min-height: var(--an-ui-row-h) !important;
+    padding: 2px 10px !important;
+    font-size: var(--an-ui-value) !important;
+    border-radius: 10px !important;
+  }
+}
+
+/* Schieberegler-Zeilen: Beschriftung und Wert oben, Regler in voller Breite darunter - ueberall gleich */
+@media all {
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) label.an-srow {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 0 4px !important;
+    min-height: 0 !important;
+    padding: 2px 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    font-size: var(--an-ui-label) !important;
+  }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-lab {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    font-size: var(--an-ui-label) !important;
+    white-space: normal !important;
+  }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-slider {
+    flex: 0 0 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    min-width: 0 !important;
+  }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-slider input[type=range] {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 22px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+  }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-slider :is(output, span) {
+    flex: 0 0 auto !important;
+    min-width: 34px !important;
+    text-align: right !important;
+    font-size: var(--an-ui-label) !important;
+  }
+}
+
+/* Objektkopf (Name, Mehrfach, Schliessen) - kompakt wie im Mockup */
+@media all {
+  .an-object-inline.an-object-mobile .an-object-inline-head { min-height: 40px !important; padding-bottom: 2px !important; }
+  .an-object-inline.an-object-mobile .an-object-inline-head strong { font-size: 13px !important; }
+  .an-object-inline.an-object-mobile .an-object-inline-head [data-object-multi] {
+    min-width: 0 !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    padding: 0 12px !important;
+    border-radius: 999px !important;
+    font-size: 11px !important;
+    font-weight: 650 !important;
+  }
+  .an-object-inline.an-object-mobile .an-object-inline-head [data-object-inline-close] {
+    min-width: 32px !important;
+    min-height: 32px !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+}
+/* Preis-Panel im Objektblatt: Ueberschrift und Erklaertext gehoeren nicht zum einzelnen Objekt */
+.an-object-inline .an-price-panel.an-price-scoped > :is(h3, p, .an-price-group > h4) { display: none !important; }
+.an-object-inline .an-price-panel.an-price-scoped details > summary { display: none !important; }
+.an-object-inline .an-price-panel.an-price-scoped details[hidden] { display: none !important; }
+
+/* Telefon-Blatt: Drehen, Skalieren und Verschieben liegen in den Objekteigenschaften (Position/Groesse), nicht in einer eigenen Werkzeugleiste */
+@media (max-width: 599px) {
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-direct-tools > .an-element-actions:not(.an-copy-tools),
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-direct-tools > .an-element-dimensions,
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-designer-direct > p { display: none !important; }
+}
+
+/* Schriftskala fuer alle Designer-Seiten (Telefon): Titel 13, Ueberschrift 12, Wert 12, Beschriftung/Hinweis 11 - nie unter 11 px */
+:root { --an-ui-title: 13px; --an-ui-heading: 12px; --an-ui-min: 11px; }
+@media (max-width: 599px) {
+  #cms-panel-cfg.an-design-shell :is(.an-designer-body, .cfg-split-left, #cms-cfg-wp, #cfg-sec-shared, #cms-cfg-hpang, #cms-cfg-hp, #cfg-hp) :is(h2, h3, h4, legend, summary, .cms-card-header, .an-color-heading, .an-settings-heading):not(.an-ui-sheet-title) {
+    font-size: var(--an-ui-heading) !important;
+    font-weight: 650 !important;
+    line-height: 1.25 !important;
+    text-transform: none !important;
+    letter-spacing: normal !important;
+  }
+  #cms-panel-cfg.an-design-shell :is(.an-designer-body, .cfg-split-left, #cfg-sec-shared, #cms-cfg-hp, #cfg-hp) :is(label, .an-field > span, .an-muted, small, .cms-hint) { font-size: var(--an-ui-min) !important; }
+  #cms-panel-cfg.an-design-shell :is(.an-designer-body, .cfg-split-left, #cfg-sec-shared, #cms-cfg-hp, #cfg-hp) :is(input:not([type=checkbox], [type=radio], [type=range], [type=color]), select, textarea) { font-size: var(--an-ui-value) !important; }
+  #cms-panel-cfg .cms-wp-preview-name { font-size: var(--an-ui-min) !important; line-height: 1.2 !important; }
+  #cms-panel-cfg .an-help-button { font-size: 16px !important; }
+  #cms-panel-cfg #cfg-sec-shared > div:first-child, #cms-panel-cfg #cfg-sec-shared .cms-card-header { font-size: var(--an-ui-heading) !important; }
+  #cms-panel-cfg #cfg-sec-shared button:not(.an-help-button):not([data-design-save]) { font-size: var(--an-ui-value) !important; min-height: 40px !important; }
+}
+
+/* Telefon-Blatt im Angebotseditor: dieselben Groessen wie im Designer (gemeinsame Tokens), eine Zeile Chips, alle Ausrichtungen sichtbar */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-sheet-tools .an-sheet-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  #an-root.an-phone-design .an-sheet-chips button,
+  #an-root.an-phone-design .an-object-mobile .an-object-tools button {
+    min-height: 44px !important;
+    padding: 2px 2px !important;
+    gap: 2px !important;
+    border-radius: 12px !important;
+    font-size: var(--an-ui-min) !important;
+    font-weight: 600 !important;
+    line-height: 1.15 !important;
+  }
+  #an-root.an-phone-design .an-sheet-chips button svg,
+  #an-root.an-phone-design .an-object-mobile .an-object-tools button svg { width: 15px !important; height: 15px !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-tools { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important; gap: 4px !important; padding-top: 4px !important; }
+  #an-root.an-phone-design .an-sheet-names strong,
+  #an-root.an-phone-design .an-object-mobile .an-object-inline-head strong { font-size: var(--an-ui-title) !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-inline-head { min-height: 40px !important; padding-bottom: 2px !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-inline-head [data-object-multi] {
+    min-height: 32px !important; height: 32px !important; padding: 0 12px !important; border-radius: 999px !important; font-size: 11px !important;
+  }
+  /* Auswahlzeile: Anzahl, Mehrfach und Details in einer niedrigen Zeile */
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-toolbar { margin: 0 0 4px !important; gap: 4px !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-toolbar button,
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > #an-aspect-lock {
+    min-height: 32px !important; height: 32px !important; padding: 0 12px !important; border-radius: 999px !important; font-size: 11px !important; font-weight: 650 !important;
+  }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > #an-aspect-lock { flex: 0 0 auto !important; margin: 0 !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > #an-aspect-lock span { font-size: 11px !important; }
+  /* Ausrichten: alle Aktionen, vier pro Zeile, niedrig */
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions {
+    display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; margin: 0 0 4px !important;
+  }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions button,
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions button[data-preview-align] {
+    display: flex !important; align-items: center; justify-content: center;
+    min-height: 36px !important; padding: 2px 4px !important; border-radius: 10px !important; font-size: 11px !important; font-weight: 600 !important;
+  }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions button:disabled { display: none !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions .an-align-label-full { display: none !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > .an-element-actions .an-align-label-short { display: inline !important; }
+  /* Elementliste: zwei Spalten, 34 px Zeilen, kleine Schrift */
+  #an-root.an-phone-design .an-motiv-sheet-open .an-motiv-sheet-head .an-selection-row label {
+    min-height: 34px !important; gap: 6px !important; font-size: 11px !important; line-height: 1.2 !important;
+  }
+  #an-root.an-phone-design .an-selection-row input[type=checkbox] { width: 16px !important; height: 16px !important; min-width: 16px !important; min-height: 16px !important; }
+  #an-root.an-phone-design .an-motiv-sheet-open .an-motiv-sheet-head .an-preview-selection > [data-preview-selection-list] { gap: 0 8px !important; }
+  /* Objektgroesse (Regler) wie die uebrigen Regler-Zeilen */
+  #an-root.an-phone-design .an-object-mobile .an-object-scale-field,
+  #an-root.an-phone-design .an-object-mobile .an-object-range-field { font-size: var(--an-ui-label) !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-scale-field > span { font-size: var(--an-ui-label) !important; }
+  #an-root.an-phone-design .an-object-mobile .an-object-scale-field output { font-size: var(--an-ui-label) !important; padding: 2px 8px !important; }
+}
+
+/* Bereichs-Chips: aktiver Bereich sichtbar, Ziel nicht unter dem Blattkopf */
+#an-root.an-phone-design .an-sheet-chips button[aria-pressed=true] { background: var(--an-ui-brand-soft) !important; border-color: #76a285 !important; color: var(--an-ui-brand) !important; box-shadow: inset 0 -2px var(--an-ui-brand) !important; }
+#an-root.an-phone-design #an-design-options :is(fieldset, label) { scroll-margin-top: 64px; }
+
+/* Blattkopf deckend (Inhalt darf nicht durchscheinen); Auswahlzeile einzeilig */
+.an-ui-sheet-head { background: var(--an-ui-sheet-surface, #fff) !important; }
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-motiv-sheet-head[data-has-selection=true] .an-selection-host { flex-wrap: nowrap !important; align-items: center !important; gap: 4px !important; margin: 0 0 4px !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > #an-aspect-lock { flex: 0 1 auto !important; min-width: 0 !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > .an-preview-selection { display: flex !important; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; justify-content: flex-end; min-width: 0; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host .an-selection-toolbar { flex: 0 0 auto !important; margin: 0 !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host .an-element-actions { flex: 1 1 100% !important; }
+}
+.an-ui-sheet-head { z-index: 30 !important; }
+
+/* Auswahl im Blatt (Telefon): Mehrfach sitzt in der Titelzeile; Seitenverhaeltnis nur beim Werkzeug "Groesse"; Ausrichten nur im Mehrfachmodus */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-motiv-sheet-head[data-has-selection=true] .an-selection-host { display: block !important; margin: 0 !important; min-height: 0 !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > .an-preview-selection { display: block !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-toolbar { position: absolute !important; top: 6px; right: 52px; margin: 0 !important; z-index: 2; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-toolbar [data-preview-multi] { min-height: 32px !important; height: 32px !important; padding: 0 12px !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-selection-host > #an-aspect-lock { display: none !important; }
+  #an-root.an-phone-design .an-cms-side:has(.an-object-mobile[data-object-tool=size]:not([hidden])) .an-motiv-sheet-head .an-selection-host > #an-aspect-lock { display: inline-flex !important; margin: 4px 0 0 !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection:not(:has([data-preview-multi][aria-pressed=true])) > .an-element-actions { display: none !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection:has([data-preview-multi][aria-pressed=true]) > .an-element-actions { margin: 4px 0 !important; }
+}
+
+/* Mehrfach-Liste scrollt in einem begrenzten Bereich; Chips/Hauptleiste bleiben darunter sichtbar */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection > [data-preview-selection-list] { max-height: 24dvh !important; overflow: auto !important; }
+  #an-root.an-phone-design .an-motiv-sheet-foot { z-index: 40 !important; background: #fff !important; }
+}
+
+/* Mehrfachauswahl am Handy wie im freigegebenen Mockup: Titel "N Elemente ausgewaehlt", darunter nur die gemeinsame Ausrichtung.
+   Kein Eigenschaften-/Groesse-Knopf und keine Checkbox-Liste; Elemente werden in der Vorschau angetippt. */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-motiv-sheet-head .an-preview-selection:has([data-preview-multi][aria-pressed=true]) :is([data-preview-properties-for], [data-preview-selection-list], .an-selection-hint) { display: none !important; }
+  [data-designer-sheet] .an-split-mobile .an-designer-body .an-preview-selection:has([data-preview-multi][aria-pressed=true]) :is([data-preview-properties-for], .an-selection-hint) { display: none !important; }
+  #an-root.an-phone-design .an-motiv-sheet-head .an-sheet-names small { display: block; color: var(--an-ui-muted); font-size: var(--an-ui-min); }
+}
+
+/* Mehrfachmodus am Handy: kein altes Direktwerkzeug-Menue (Artikel/Element-Auswahl, Drehen/Skalieren) unter der Ausrichtung */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-task-fields > :not(.an-preview-selection):not(#an-selection-host):not(.an-object-inline) { display: none !important; }
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) #an-selection-host { display: block !important; }
+}
+
+/* Seiten-Blaettern (alt) gehoert nicht ins Telefon-Blatt: Seiten wechseln im Flyer-Menue */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side.an-split-tools > #an-page-tools,
+  #an-root.an-phone-design .an-cms-side.an-split-tools > .an-spread { display: none !important; }
+}
+
+/* Alte Aufklapp-Balken im Blatt entfallen am Handy: Bereichs-Chips und Stil-Taste ersetzen sie */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side .an-g-toggle { display: none !important; }
+}
+
+/* Mehrfachmodus: nur gemeinsame Ausrichtung (wie Mockup) - keine Bereichs-Chips, die dort nichts bedeuten */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-motiv-sheet-foot { display: none !important; }
+}
+
+/* Zoomleiste bleibt am oberen Rand der Vorschau stehen, auch wenn das vergroesserte Motiv gescrollt wird */
+@media (max-width: 599px) {
+  #an-root.an-phone-design .an-cms-workspace.an-phone-zoom-open[data-an-tab=phone] > .an-split-picture > .an-zoombar {
+    position: sticky !important; top: 0 !important; z-index: 12 !important;
+    background: var(--an-ui-page, #f0f3ee) !important; padding-bottom: 4px !important; margin-bottom: 0 !important;
+  }
+}
+
+/* Desktop: Blatt-Umschalter und Blatttitel gibt es nur am Telefon (dort Peek/Erweitert); der Kontext steht schon in der Kopfzeile.
+   Die Zeile "Aktion ... Gestaltung dieser Ausgabe" wiederholt nur, was Titel und Zielauswahl zeigen. */
+@media (min-width: 600px) {
+  [data-designer-sheet] .an-designer-sheet-head { display: none !important; }
+  .an-workspace-view .an-workspace-context { display: none !important; }
+  .an-workspace-view:not(:has(select:visible)) { display: none; }
+}
+
+/* Designer-Kontext: eine Zeile (Bereich · Aussehen · Status) mit kleinem Standard-laden-Knopf; der Erklaertext steht als Tooltip */
+[data-designer-sheet] .an-design-context {
+  display: flex !important; flex-wrap: nowrap; align-items: center; gap: 8px;
+  padding: 2px 0 !important; margin: 0 0 2px !important; border: 0 !important; background: transparent !important; min-height: 0 !important; max-height: none !important;
+}
+[data-designer-sheet] .an-design-context [data-design-context] {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--an-ui-min); color: var(--an-ui-muted);
+}
+[data-designer-sheet] .an-design-context [data-save-hint] { display: none !important; }
+[data-designer-sheet] .an-design-context [data-design-load-standard] {
+  flex: none; min-height: 32px !important; height: 32px; padding: 0 10px !important; border-radius: 10px; font-size: var(--an-ui-min) !important; white-space: nowrap;
+}
+
+/* Werkzeugleiste der Objekteigenschaften: alle Werkzeuge in einer Zeile, auf jeder Breite gleich */
+.an-object-inline.an-object-mobile .an-object-tools { grid-template-columns: none !important; grid-auto-flow: column !important; grid-auto-columns: minmax(0, 1fr) !important; }
+
+/* Eigenschaftsfelder mehrspaltig: ab 330 px Blattbreite zwei Spalten (Beschriftung ueber dem Feld), Regler, Farbzeilen mit
+   Schalter und Ueberschriften ueber die volle Breite. Gilt fuer Telefon und Desktop gleich. */
+.an-object-inline.an-object-mobile .an-object-grid { container-type: inline-size !important; }
+@container (min-width: 330px) {
+  .an-object-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px 12px !important; align-content: start; }
+  .an-object-grid > label:not(.an-srow, .an-chkrow, .an-cfield, .an-object-scale-field, .an-object-range-field):not([hidden]) {
+    grid-column: auto !important; display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important;
+    gap: 2px !important; min-height: 0 !important; padding: 2px 0 !important; border: 0 !important;
+  }
+  .an-object-grid > label:not(.an-srow, .an-chkrow, .an-cfield):not([hidden]) > :is(select, input:not([type=checkbox], [type=radio], [type=range], [type=color])) {
+    width: 100% !important; min-width: 0 !important; max-width: none !important; text-align: left !important;
+  }
+  .an-object-grid > label.an-cfield:not([hidden]) { grid-column: auto !important; min-width: 0; }
+  .an-object-grid > :is(label.an-srow, label.an-chkrow, label.an-object-scale-field, label.an-object-range-field, .an-marker-picker, .an-price-panel, h3, h4, legend, fieldset, details, .an-object-section):not([hidden]) { grid-column: 1 / -1 !important; }
+  .an-object-grid .an-price-panel .an-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px 12px !important; }
+  .an-object-grid .an-price-panel .an-fields > label:not(.an-srow, .an-chkrow, .an-cfield, [data-price-wide]):not([hidden]) {
+    grid-column: auto !important; display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-height: 0 !important; padding: 2px 0 !important; border: 0 !important;
+  }
+  .an-object-grid .an-price-panel .an-fields > :is(label.an-srow, label[data-price-wide], .an-marker-picker):not([hidden]) { grid-column: 1 / -1 !important; }
+  .an-object-grid .an-price-panel .an-fields > label.an-cfield:not([hidden]) { grid-column: auto !important; }
+}
+
+@container (min-width: 330px) {
+  .an-object-grid label.an-cfield:not([hidden]), .an-object-grid .an-price-panel .an-fields > label.an-cfield:not([hidden]) {
+    min-height: 36px !important; height: 36px !important; padding: 2px 6px !important; gap: 6px !important; border-radius: 9px !important;
+  }
+  .an-object-grid label.an-cfield > input[type=color], .an-object-grid .an-price-panel .an-fields > label.an-cfield > input[type=color] {
+    flex: 0 0 26px !important; width: 26px !important; height: 26px !important; min-height: 0 !important;
+  }
+  .an-object-grid label.an-cfield .an-cfield-lab { font-size: var(--an-ui-label) !important; }
+}
+
+/* Desktop: bei geoeffneten Objekteigenschaften entfaellt die Auswahlbox (Mehrfach steht im Objektkopf); Ausrichten erscheint im Mehrfachmodus */
+@media (min-width: 600px) {
+  [data-designer-sheet] .an-designer-body:has(.an-object-inline:not([hidden])) .an-preview-selection:not(:has([data-preview-multi][aria-pressed=true])) { display: none !important; }
+  [data-designer-sheet] .an-preview-selection .an-align-label-short, [data-designer-sheet] .an-preview-selection .an-properties-label-short { display: none !important; }
+  [data-designer-sheet] .an-preview-selection > summary { display: none; }
+  [data-designer-sheet] .an-preview-selection { border: 0 !important; padding: 0 !important; background: transparent !important; }
+  [data-designer-sheet] .an-preview-selection .an-selection-toolbar { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
+  [data-designer-sheet] .an-preview-selection > .an-element-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 4px; }
+  [data-designer-sheet] .an-preview-selection > .an-element-actions button { min-height: 36px !important; padding: 2px 4px !important; font-size: var(--an-ui-min) !important; border-radius: 10px !important; }
+  [data-designer-sheet] .an-preview-selection > .an-element-actions button:disabled { display: none; }
+  [data-designer-sheet] .an-preview-selection:has([data-preview-multi][aria-pressed=true]) [data-preview-properties-for] { display: none !important; }
+}
+
+/* Groessen der Eigenschaften endgueltig (hoehere Spezifitaet als die Altregeln): Farbfeld 24, Werkzeugtasten 36 (Maus 32), Zeilen 36 */
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-cfield > input[type=color],
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-grid input[type=color] {
+  flex: 0 0 24px !important; width: 24px !important; height: 24px !important; min-height: 0 !important; min-width: 0 !important; padding: 1px !important; border-radius: 6px !important;
+}
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-cfield,
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-price-panel .an-fields > label.an-cfield {
+  height: 34px !important; min-height: 34px !important; padding: 2px 6px !important;
+}
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-tools button {
+  min-height: 36px !important; height: 36px !important; padding: 2px 4px !important; gap: 4px !important; font-size: var(--an-ui-min) !important; border-radius: 10px !important;
+}
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-tools { padding-top: 4px !important; gap: 4px !important; }
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-inline-head { min-height: 34px !important; padding-bottom: 0 !important; }
+:is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-inline-head button[data-object-inline-close] { min-width: 32px !important; min-height: 32px !important; height: 32px !important; }
+@media (pointer: fine) {
+  :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-tools button { min-height: 32px !important; height: 32px !important; }
+  :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-cfield { height: 32px !important; min-height: 32px !important; }
+  :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline.an-object-mobile .an-object-grid :is(select, input:not([type=checkbox], [type=radio], [type=range], [type=color])) { height: 30px !important; min-height: 30px !important; }
+}

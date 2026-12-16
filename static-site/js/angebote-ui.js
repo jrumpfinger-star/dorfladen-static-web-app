@@ -100,13 +100,20 @@ window.AngeboteUI = (function () {
 
     root.classList.add('an-design');
     root.dataset.designer = options.kind;
+    root.dataset.designerSheet = 'true';
     var idKey = options.idKey || root.id || options.kind;
     var layout = document.createElement('div'), settings = document.createElement('section');
     layout.className = 'an-design-layout an-designer-workspace';
     settings.className = 'an-card an-designer-settings';
-    var title = document.createElement('h2');
-    title.textContent = options.title;
-    settings.appendChild(title);
+    settings.dataset.sheetRest = 'peek';
+    var sheetHeader = createSheetHeader({
+      className: 'an-designer-sheet-head', gripClass: 'an-designer-sheet-grip',
+      title: options.title, titleTag: 'h2', subtitle: null,
+      toggleAttribute: 'data-designer-sheet-toggle',
+      collapsedLabel: 'Eigenschaften öffnen', expandedLabel: 'Eigenschaften schließen',
+      collapsedText: '⌃', expandedText: '⌄'
+    });
+    settings.appendChild(sheetHeader.element);
     settings.insertAdjacentHTML('beforeend', '<div class="an-design-context" role="status"><span data-design-context></span>'
       + '<button type="button" data-design-load-standard>Standard-Gestaltung laden</button></div>'
       + '<small class="an-designer-scope">Designvorgabe · alle Kacheln</small><div class="an-tabs an-designer-tabs" role="tablist" aria-label="Gestaltungswerkzeuge"></div>');
@@ -118,7 +125,12 @@ window.AngeboteUI = (function () {
     panels.dataset.designFields = '';
     body.append(controls, panels); settings.appendChild(body);
     var objectNavigation = !options.tabs && !/^week-/.test(options.kind);
-    if (objectNavigation) root.dataset.designerNavigation = 'objects';
+    if (objectNavigation) {
+      root.dataset.designerNavigation = 'objects';
+      var selectionHost = document.createElement('div');
+      selectionHost.className = 'an-selection-host'; selectionHost.dataset.previewSelectionHost = '';
+      body.insertBefore(selectionHost, panels);
+    }
     var names = (options.tabs || ['Stil', 'Farben', 'Feinabstimmung', 'Weitere Gestaltung', 'Eigene Vorlagen']).concat(['Werkzeuge']);
     var scope = settings.querySelector('.an-designer-scope');
     scope.textContent = options.scopeLabel || 'Designvorgabe · alle Kacheln';
@@ -185,6 +197,19 @@ window.AngeboteUI = (function () {
         helpers.refreshColorValues(root);
       }
     });
+    function setSheetRest(rest) {
+      setSheetState(settings, sheetHeader.toggle, rest, {
+        collapsedState: 'peek', collapsedLabel: 'Eigenschaften öffnen', expandedLabel: 'Eigenschaften schließen',
+        collapsedText: '⌃', expandedText: '⌄'
+      });
+    }
+    sheetHeader.toggle.onclick = function () {
+      setSheetRest(settings.dataset.sheetRest === 'peek' ? 'expanded' : 'peek');
+    };
+    tabs.addEventListener('click', function () { setSheetRest('expanded'); });
+    tabs.addEventListener('keydown', function (event) {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setSheetRest('expanded');
+    });
     function select(index, focus) {
       preferred = typeof index === 'number' ? String(index) : null;
       if (objectNavigation && typeof index === 'number') index = ['look', 'look', 'elements', 'elements', 'presets', 'elements'][index];
@@ -194,7 +219,12 @@ window.AngeboteUI = (function () {
     options.actions.classList.add('an-actions', 'an-designer-save');
     settings.appendChild(options.actions);
     layout.append(settings, options.preview);
+    root._designerSheet = settings;
+    root._designerSheetRest = setSheetRest;
+    var sheetObserver = new ResizeObserver(function () { layout.style.setProperty('--an-sheet-h', settings.offsetHeight + 'px'); });
+    sheetObserver.observe(settings);
     root.replaceChildren(layout);
+    requestAnimationFrame(function () { root.dispatchEvent(new CustomEvent('an-workspace-ready', { bubbles: true })); });
     var splitter = helpers.split(layout, settings, options.preview, options.splitRatio, options.mobileDefaultView);
     layout.querySelector('.an-workspace-context').textContent = options.contextLabel || 'Designvorgabe · ' + options.title + ' · alle Kacheln';
     root._designContextProvider = options.contextProvider || root._designContextProvider;
@@ -207,7 +237,7 @@ window.AngeboteUI = (function () {
     helpers.restyleCheckRows(root);
     helpers.harmonizeColors(root);
     root._designerUi = { select: select, direct: direct, help: help, destroy: function () {
-      splitter.destroy(); options.preview._pictureView.destroy();
+      sheetObserver.disconnect(); splitter.destroy(); options.preview._pictureView.destroy();
     } };
     helpers.refreshDesignContext(root);
     root.addEventListener('input', function () { helpers.refreshDesignContext(root); });
@@ -224,5 +254,69 @@ window.AngeboteUI = (function () {
     });
     return root._designerUi;
   }
-  return { tabbedPanels: tabbedPanels, workspace: workspace };
+  function createSheetHeader(options) {
+    var header = document.createElement(options.wrapperTag || 'header');
+    header.className = 'an-ui-sheet-head ' + (options.className || '');
+
+    var grip = document.createElement('span');
+    grip.className = 'an-ui-sheet-grip ' + (options.gripClass || '');
+    grip.setAttribute('aria-hidden', 'true');
+
+    var row = document.createElement('div');
+    row.className = 'an-ui-sheet-row';
+
+    var names = document.createElement('span');
+    names.className = 'an-sheet-names an-ui-sheet-names';
+    var title = document.createElement(options.titleTag || 'strong');
+    title.className = 'an-ui-sheet-title';
+    title.textContent = options.title || '';
+    title.dataset.sheetTitle = '';
+    names.appendChild(title);
+
+    var subtitle = null;
+    if (options.subtitle != null) {
+      subtitle = document.createElement('small');
+      subtitle.className = 'an-ui-sheet-subtitle';
+      subtitle.textContent = options.subtitle;
+      subtitle.dataset.sheetSub = '';
+      names.appendChild(subtitle);
+    }
+
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'an-ui-sheet-toggle ' + (options.toggleClass || '');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', options.collapsedLabel || 'Eigenschaften öffnen');
+    var indicator = document.createElement('span');
+    indicator.className = 'an-sheet-caret';
+    indicator.setAttribute('aria-hidden', 'true');
+    indicator.textContent = options.collapsedText || '⌃';
+    toggle.appendChild(indicator);
+    if (options.toggleAttribute) toggle.setAttribute(options.toggleAttribute, '');
+
+    row.append(names, toggle);
+    header.append(grip, row);
+    return { element: header, row: row, title: title, subtitle: subtitle, toggle: toggle, indicator: indicator, grip: grip };
+  }
+
+  function setSheetState(element, toggle, rest, options) {
+    if (!element || !toggle || !options) throw new TypeError('Sheet element, toggle and options are required');
+    var collapsed = rest === options.collapsedState;
+    element.dataset[options.datasetKey || 'sheetRest'] = rest;
+    if (options.openClass) element.classList.toggle(options.openClass, !collapsed);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.setAttribute('aria-label', collapsed ? options.collapsedLabel : options.expandedLabel);
+    if (options.collapsedText && options.expandedText) {
+      var indicator = toggle.querySelector('.an-sheet-caret');
+      if (indicator) indicator.textContent = collapsed ? options.collapsedText : options.expandedText;
+    }
+    return !collapsed;
+  }
+
+  return {
+    tabbedPanels: tabbedPanels,
+    workspace: workspace,
+    createSheetHeader: createSheetHeader,
+    setSheetState: setSheetState
+  };
 })();

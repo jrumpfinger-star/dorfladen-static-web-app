@@ -58,7 +58,7 @@ window.CMSAngeboteForm = (function () {
     function actionButton(entry) {
       return '<button type="button" class="' + entry[3] + '" data-action="' + entry[0] + '" data-id="' + id + '" aria-label="' + entry[2]
         + '" title="' + (entry[0] === 'waageAktion' ? 'Als Querformat-Bilder auf die Waage' : entry[2]) + '">' + icon(entry[1])
-        + (entry[0] === 'deleteAktion' ? '' : '<span class="an-action-label">' + entry[2] + '</span>') + '</button>';
+        + (entry[0] === 'deleteAktion' ? '' : '<span class="an-action-label">' + (entry[0] === 'previewAktion' ? 'Vorschau<span class="an-label-long">/Ausgabe</span>' : entry[2]) + '</span>') + '</button>';
     }
     var h = '<div class="cms-ang-card-head">'
       + '<div class="cms-ang-summary" data-action="toggleAngItems" role="button" tabindex="0" aria-expanded="false">'

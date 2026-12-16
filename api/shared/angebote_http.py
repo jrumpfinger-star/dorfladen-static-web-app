@@ -8,7 +8,13 @@ import uuid
 
 import azure.functions as func
 from azure.core.exceptions import AzureError
-from PIL import Image, UnidentifiedImageError
+try:
+    from PIL import Image, UnidentifiedImageError
+    _PIL_FEHLER = None
+except Exception as exc:  # noqa: BLE001
+    Image = UnidentifiedImageError = None
+    _PIL_FEHLER = "%s: %s" % (type(exc).__name__, exc)
+    logging.exception("[angebote] Pillow konnte nicht geladen werden")
 
 from shared.auth import token_valid
 from shared.angebote import AngeboteFehler, AngeboteService, kennung, scale_scope
@@ -33,6 +39,8 @@ def config():
 
 
 def _image_upload(req, store):
+    if Image is None:
+        raise AngeboteFehler(503, "Die Bildverarbeitung ist nicht verfügbar (" + str(_PIL_FEHLER) + ").")
     raw = req.get_body()
     if not raw or len(raw) > 8 * 1024 * 1024:
         raise AngeboteFehler(413, "Bitte ein Bild mit höchstens 8 MB wählen.")

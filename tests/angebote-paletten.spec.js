@@ -93,9 +93,35 @@ async function tool(root, name, index) {
   if (await select.isVisible()) await select.selectOption(key);
   else await root.getByRole('tab', { name: caption, exact: true }).click();
 }
+async function openSheet(root) {
+  const toggle = root.locator('[data-designer-sheet-toggle]');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+}
 async function selectEntry(root, id) {
+  await openSheet(root);
+  const panel = root.locator('.an-preview-selection');
+  if (await panel.count()) {
+    await panel.evaluate(node => { node.open = true; });
+    const multiMode = panel.locator('[data-preview-multi]');
+    if (await multiMode.count() && await multiMode.getAttribute('aria-pressed') !== 'true') await multiMode.click();
+  }
   const entry = root.locator('[data-preview-check="' + id + '"]');
   await entry.check();
+  const multiMode = panel.locator('[data-preview-multi]');
+  if (await multiMode.count() && await multiMode.getAttribute('aria-pressed') === 'true') await multiMode.click();
+}
+async function openElementProperties(root, label) {
+  const activeProperties = root.locator('.an-object-inline:not([hidden])');
+  if (await activeProperties.isVisible()) await activeProperties.locator('[data-object-inline-close]').click();
+  const panel = root.locator('.an-preview-selection');
+  await panel.evaluate(node => { node.open = true; });
+  const multiMode = panel.locator('[data-preview-multi]');
+  if (await multiMode.getAttribute('aria-pressed') !== 'true') await multiMode.click();
+  const ids = await panel.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+  for (const id of ids) await panel.locator('[data-preview-check="' + id + '"]').uncheck();
+  await panel.getByRole('checkbox', { name: label }).first().check();
+  if (await multiMode.getAttribute('aria-pressed') === 'true') await multiMode.click();
+  await panel.locator('[data-preview-properties-for]').click();
 }
 async function area(page, top, sub, selector) {
   await page.evaluate(({ top, sub }) => {
@@ -112,8 +138,7 @@ async function pricePanel(root) {
   }
   await tool(root, 'Weitere Gestaltung', 3);
   if (await root.locator('[data-workspace-panel]').count()) {
-    await tool(root, 'Werkzeuge', 5);
-    await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
+    await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
     return root.locator('.an-object-inline');
   }
   const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
@@ -143,17 +168,18 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     const entries = root.locator('[data-preview-properties-for]');
     await expect(entries.first()).toBeVisible();
     const ids = await root.locator('[data-preview-element] option').evaluateAll(nodes => nodes.map(n => n.value).filter(Boolean));
-    expect(await entries.evaluateAll(nodes => nodes.map(n => n.dataset.previewPropertiesFor))).toEqual(ids);
+    expect(await root.locator('[data-preview-check]').evaluateAll(nodes => nodes.map(n => n.dataset.previewCheck))).toEqual(ids);
+    await expect(entries).toHaveCount(1);
     await expect(root.locator('[data-preview-element]')).toBeHidden();
-    const imageButton = root.getByRole('button', { name: /(?:Produktbild|Bild)(?: · 1)? einstellen/, exact: true }).first();
-    await imageButton.click();
+    await openElementProperties(root, /(?:Produktbild|Bild)(?: · 1)?$/);
     await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
+    await expect(root.locator('.an-designer-body > :not(.an-object-inline):visible')).toHaveCount(0);
+    await root.locator('[data-object-inline-close]').click();
     const transform = root.locator('[data-preview-transform=left]');
     const transformBox = await transform.boundingBox();
     expect(transformBox.width).toBeLessThanOrEqual(80);
     const touch = await page.evaluate(() => matchMedia('(pointer:coarse)').matches || innerWidth < 600);
     expect(transformBox.height).toBe(touch ? 44 : 32);
-    await root.locator('[data-object-inline-close]').click();
     const widths = root.locator('input[data-preview-width]');
     if (await widths.isVisible()) {
       const height = root.locator('[data-preview-height]');
@@ -164,28 +190,29 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
       }
     }
     await page.screenshot({ path: test.info().outputPath(section + '-kompakt.png') });
-    const price = root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first();
-    await price.click();
+    await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
     const frame = root.locator('.an-object-inline[data-object-group=price]');
     await expect(frame).toBeVisible();
+    await expect(root.locator('.an-designer-body > :not(.an-object-inline):visible')).toHaveCount(0);
     await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
     const cmsPresetLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagPreset]') });
     const cmsShapeLabel = frame.locator('label').filter({ has: frame.locator('[data-cms-config$=tagShape]') });
     if (await cmsPresetLabel.count()) await expect(cmsPresetLabel).toHaveText('Vorlage');
     if (await cmsShapeLabel.count()) await expect(cmsShapeLabel).toHaveText('Form');
-    await price.click();
+    await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
     await expect(frame).toBeVisible();
     await expect(frame.locator('.an-object-inline-head')).toBeInViewport({ ratio: .99 });
     const space = await root.evaluate(node => {
       const workspace = node.querySelector('.an-split'), picture = workspace.querySelector('.an-split-picture').getBoundingClientRect();
       const box = workspace.getBoundingClientRect(), mobile = workspace.classList.contains('an-split-mobile');
-      const grid = node.querySelector('.an-object-grid').getBoundingClientRect(), body = node.querySelector('.an-designer-body').getBoundingClientRect();
-      return { share: mobile ? picture.height / box.height : picture.width / box.width,
-        visibleFields: Math.max(0, Math.min(grid.bottom, body.bottom) - Math.max(grid.top, body.top)) };
+      return { share: mobile ? picture.height / box.height : picture.width / box.width };
     });
     expect(space.share).toBeGreaterThanOrEqual(.35);
     expect(space.share).toBeLessThanOrEqual(.45);
-    expect(space.visibleFields).toBeGreaterThanOrEqual(80);
+    const grid = await frame.locator('.an-object-all-fields').boundingBox();
+    const body = await root.locator('.an-designer-body').boundingBox();
+    const visibleFields = Math.max(0, Math.min(grid.y + grid.height, body.y + body.height) - Math.max(grid.y, body.y));
+    expect(visibleFields).toBeGreaterThanOrEqual(80);
     const overlaps = await frame.locator('input,select').evaluateAll(nodes => {
       const controls = nodes.filter(n => n.checkVisibility()).map(n => ({ key: n.dataset.style || n.id, box: n.getBoundingClientRect() }));
       return controls.flatMap((a, i) => controls.slice(i + 1).filter(b =>
@@ -193,9 +220,9 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
         Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 1).map(b => [a.key, b.key]));
     });
     expect(overlaps).toEqual([]);
-    await root.getByRole('button', { name: /^Stattpreis(?: · 1)? einstellen$/ }).first().click();
+    await openElementProperties(root, /^Stattpreis(?: · 1)?$/);
     await expect(root.locator('.an-object-inline[data-object-group=old]')).toBeVisible();
-    await price.click();
+    await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
     await expect(frame.locator('[data-style=price_preset],[id$="-tagPreset"]')).toBeVisible();
     const overflow = await root.locator('.an-object-grid,.an-designer-body,.an-direct-tools,.an-element-dimensions').evaluateAll(nodes =>
       nodes.filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1)
@@ -259,7 +286,7 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     const pixels = () => root.locator('[data-design-preview] canvas').first().evaluate(node => node.toDataURL());
     async function change(key, value) {
       const old = /old_price|price_strike/.test(key);
-      await root.getByRole('button', { name: old ? /^Stattpreis(?: · 1)? einstellen$/ : /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
+      await openElementProperties(root, old ? /^Stattpreis(?: · 1)?$/ : /(?:^| )Preis(?: · 1)?$/);
       const input = panel.locator('[data-style="' + key + '"]'), before = await pixels();
       await input.focus();
       if (await input.evaluate(node => node.tagName === 'SELECT')) await input.selectOption(value);
@@ -303,7 +330,7 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     root = await area(page, 'cfg-plakat', section, selector);
     const reloaded = await pricePanel(root);
     await expect(reloaded.locator('[data-style=price_background]')).toHaveValue('#e7bb44');
-    await root.getByRole('button', { name: /^Stattpreis(?: · 1)? einstellen$/ }).first().click();
+    await openElementProperties(root, /^Stattpreis(?: · 1)?$/);
     await expect(reloaded.locator('[data-style=old_price_font]')).toHaveValue('Georgia');
     await expect(reloaded.locator('[data-style=old_price_size]')).toHaveValue('70');
     expect(state.errors).toEqual([]);
@@ -441,6 +468,8 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   const root = page.locator('#an-design-root');
   async function sendInput(selector, value) {
     const dialog = await pricePanel(root);
+    const tools = dialog.locator('.an-object-tools');
+    if (await tools.isVisible()) await tools.locator('[data-object-tool=' + (selector.includes('color') ? 'color' : 'size') + ']').click();
     const control = dialog.locator(selector);
     const before = await control.inputValue();
     const count = await root.locator('[data-style]').count();
@@ -459,9 +488,7 @@ test('TC-F66-03: color, range, and number input previews immediately and remains
   await sendInput('[data-style=color]', '#123456');
   await sendInput('[data-style="decoration.price_scale"]', '125');
 
-  const picker = root.locator('[data-preview-element]');
-  const nameId = await picker.locator('option').evaluateAll(options => options.find(o => /:name:/.test(o.value)).value);
-  await root.locator('[data-preview-select="' + nameId + '"]').click();
+  await openElementProperties(root, /(?:^| )Artikelname(?: · 1)?$/);
   const inline = root.locator('.an-object-inline[data-object-group=text]');
   await expect(inline).toBeVisible();
   const number = inline.locator('[data-style=name_size]');
@@ -910,7 +937,9 @@ test('TC-F44: phone preview handles compensate cumulative scaling without shrink
     const before = await canvas.evaluate((node) => node._elMeta.find((entry) => entry.ovKey === 'img').w);
     await root.locator('[data-preview-transform=larger]').click();
     await expect.poll(() => canvas.evaluate((node) => node._elMeta.find((entry) => entry.ovKey === 'img').w)).toBeGreaterThan(before);
-    await root.locator('[data-preview-transform=right]').click();
+    /* Telefon: Drehen/Skalieren liegt in den Objekteigenschaften, die Werkzeugleiste entfaellt (Styleguide) */
+    const transform = root.locator('[data-preview-transform=right]');
+    if (await transform.isVisible()) await transform.click();
     /* Beim Neuaufbau der Vorschau ist der Griff kurzzeitig vom Dokument gelöst;
        die Messung wartet deshalb auf den dauerhaft angehängten, sichtbaren Griff. */
     let measurement = null;
@@ -1508,8 +1537,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
       await tool(root, 'Weitere Gestaltung', 3);
-      await tool(root, 'Werkzeuge', 5);
-      await root.getByRole('button', { name: /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/ }).first().click();
+      await openElementProperties(root, /Ersparnis.?[Mm]arker(?: · 1)?$/);
       const select = root.locator('select[data-style=marker_type],select[id$=-savingsMarkerType]');
       const original = await select.inputValue();
       const picker = root.locator('.an-marker-picker:has([data-marker-choice=badge])');
@@ -1584,6 +1612,8 @@ for (const [section, selector] of [
       await tool(root, 'Werkzeuge', 5);
       await selectEntry(root, id);
       if (page.viewportSize().width < 600) await setView('picture');
+      await root.locator('.an-hit-layer [data-preview-width=left]').click({ trial: true });
+      await root.locator('.an-hit-layer [data-preview-width=right]').click({ trial: true });
       const handle = root.locator('[data-preview-resize]');
       await handle.click({ trial: true });
       const box = await handle.boundingBox();
@@ -1648,8 +1678,11 @@ for (const [section, selector] of [
       await expect(inline).toBeVisible();
     };
     await oeffnen();
+    const mobileTools = inline.locator('.an-object-tools');
+    if (await mobileTools.isVisible()) await mobileTools.locator('[data-object-tool=font]').click();
     await inline.locator('[data-style=font]').selectOption('Georgia');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
+    if (await mobileTools.isVisible()) await mobileTools.locator('[data-object-tool=size]').click();
     await inline.locator('[data-style=name_size]').fill('40');
     await inline.locator('[data-style=name_size]').dispatchEvent('change');
     await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(pixels);
@@ -1665,6 +1698,126 @@ for (const [section, selector] of [
     expect(state.errors).toEqual([]);
   });
 
+  test('TC-F81-05: kompakte Auswahl, Griff-Umschaltklick und einseitige Designvorschau im ' + section, async ({ page }) => {
+    await page.addInitScript(() => {
+      const texts = new WeakMap(), fill = CanvasRenderingContext2D.prototype.fillText;
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      window.previewTexts = texts;
+      CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+        const calls = texts.get(this.canvas) || []; calls.push(String(text)); texts.set(this.canvas, calls);
+        return fill.call(this, text, ...args);
+      };
+      CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+        if (texts.has(source)) texts.set(this.canvas, [...(texts.get(this.canvas) || []), ...texts.get(source)]);
+        return draw.call(this, source, ...args);
+      };
+    });
+    const state = await offlineCms(page);
+    const root = await area(page, 'cfg-plakat', section, selector);
+    await tool(root, 'Werkzeuge', 5);
+    const panel = root.locator('.an-preview-selection');
+    const ids = await root.locator('[data-preview-check]').evaluateAll(inputs =>
+      ['image', 'price', 'name'].map(type => inputs.find(input => input.dataset.previewCheck.includes(':' + type + ':')).dataset.previewCheck));
+    await expect(panel.locator('[data-preview-properties-for]')).toHaveCount(1);
+    await expect(panel.locator('[data-preview-multi]')).toBeVisible();
+    await openElementProperties(root, /(?:Produktbild|Bild)(?: · 1)?$/);
+    await expect(root.locator('.an-object-inline')).toBeVisible();
+    const sheetToggle = root.locator('[data-designer-sheet-toggle]');
+    if (page.viewportSize().width < 600 && await sheetToggle.isVisible()) {
+      await sheetToggle.click();
+      await expect(root.locator('.an-designer-body')).toBeHidden();
+      await expect(root.locator('.an-designer-settings')).toHaveAttribute('data-sheet-rest', 'peek');
+      await sheetToggle.click();
+      await expect(root.locator('.an-designer-body')).toBeVisible();
+      await expect(root.locator('.an-object-inline')).toBeVisible();
+    }
+    const multiToggle = root.locator('.an-object-inline [data-object-multi]');
+    await expect(multiToggle).toBeVisible();
+    expect(await multiToggle.evaluate(node => typeof node.onclick)).toBe('function');
+    await multiToggle.click();
+    await expect(panel.locator('[data-preview-multi]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(root.locator('.an-hit-layer')).toHaveClass(/an-multi-select/);
+    await page.screenshot({ path: test.info().outputPath('f96-mehrfachmodus.png') });
+    const hit = id => root.locator('[data-preview-select="' + id + '"]');
+    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+    async function tap(id) {
+      if (!touch) return hit(id).click();
+      await hit(id).scrollIntoViewIfNeeded();
+      const box = await hit(id).boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    }
+    await tap(ids[0]);
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(0);
+    await tap(ids[0]);
+    await tap(ids[1]);
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
+    await expect(root.locator('.an-object-inline')).toBeHidden();
+    await expect(panel.locator('[data-preview-selection-count]')).toHaveText('2 Elemente ausgewählt');
+    await expect(panel.locator('[data-preview-properties-for]')).toBeDisabled();
+    await page.screenshot({ path: test.info().outputPath('f96-mehrfachauswahl.png') });
+    const geometry = () => root.locator('.an-stage>canvas').evaluate((canvas, ids) =>
+      ids.slice(0, 2).map(id => {
+        const element = canvas._offerElements.find(e => e.id === id);
+        return { x: element.x, y: element.y, w: element.w, h: element.h };
+      }), ids);
+    const beforeDrag = await geometry();
+    await hit(ids[0]).scrollIntoViewIfNeeded();
+    const image = await hit(ids[0]).boundingBox();
+    const x = image.x + image.width / 2, y = image.y + image.height / 2;
+    if (touch) {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await page.waitForTimeout(650);
+      await expect(root.locator('[role=menu]')).toBeHidden();
+      for (let n = 1; n <= 4; n++) await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: x + 10 * n / 4, y: y + 6 * n / 4 }]
+      });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await session.detach();
+    } else {
+      await page.mouse.move(x, y); await page.mouse.down();
+      await page.mouse.move(x + 10, y + 6, { steps: 4 }); await page.mouse.up();
+    }
+    await expect.poll(async () => (await geometry())[0].x).toBeGreaterThan(beforeDrag[0].x + .1);
+    const afterDrag = await geometry();
+    expect(afterDrag[1].x - beforeDrag[1].x).toBeCloseTo(afterDrag[0].x - beforeDrag[0].x, 3);
+    expect(afterDrag[1].y - beforeDrag[1].y, JSON.stringify({ beforeDrag, afterDrag })).toBeCloseTo(afterDrag[0].y - beforeDrag[0].y, 3);
+    await page.screenshot({ path: test.info().outputPath('f96-gruppenverschiebung.png') });
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
+    const alignment = panel.locator('[data-preview-align=left]');
+    await expect(alignment).toBeVisible();
+    const positions = await panel.evaluate(node => ({
+      actions: node.querySelector('.an-element-actions').getBoundingClientRect().bottom,
+      list: node.querySelector('[data-preview-selection-list]').getBoundingClientRect().top,
+      height: node.querySelector('[data-preview-selection-list]').clientHeight
+    }));
+    expect(positions.actions).toBeLessThan(positions.list);
+    /* Telefon: die Liste waechst mit dem Blatt (max. 50 %) und scrollt dort, kein eigener 160-px-Rahmen */
+    if (page.viewportSize().width >= 600) expect(positions.height).toBeLessThanOrEqual(160);
+    await alignment.click();
+    await expect.poll(() => root.locator('.an-stage>canvas').evaluate((canvas, ids) => {
+      const elements = ids.slice(0, 2).map(id => canvas._offerElements.find(e => e.id === id));
+      return Math.abs(elements[0].x - elements[1].x);
+    }, ids)).toBeLessThan(.02);
+    await panel.locator('[data-preview-multi]').click();
+    const handle = root.locator('[data-preview-move="' + ids[0] + '"]');
+    await handle.scrollIntoViewIfNeeded();
+    const box = await handle.boundingBox();
+    await page.keyboard.down('Shift');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down(); await page.waitForTimeout(250); await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(1);
+    if (await panel.locator('[data-preview-multi]').getAttribute('aria-pressed') !== 'true')
+      await panel.locator('[data-preview-multi]').click();
+    await panel.locator('[data-preview-check="' + ids[0] + '"]').check();
+    await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
+    const texts = await root.locator('.an-stage>canvas').evaluate(canvas => window.previewTexts.get(canvas));
+    expect(texts).toContain('Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.');
+    expect(texts.filter(text => /^Seite\s+\d/.test(text))).toEqual([]);
+    expect(state.errors).toEqual([]);
+  });
+
   test('TC-F81-01/02: Mehrfachauswahl, Ausrichten, Verteilen und Historie im ' + section, async ({ page }) => {
     const state = await offlineCms(page);
     let root = await area(page, 'cfg-plakat', section, selector);
@@ -1674,18 +1827,23 @@ for (const [section, selector] of [
       ['name', 'image', 'price'].map(type => options.find(o => o.value.includes(':' + type + ':')).value));
     await selectEntry(root, ids[0]);
     await tool(root, 'Werkzeuge', 5);
-    await root.locator('[data-preview-transform=right]').click();
+    /* Telefon: Drehen/Skalieren liegt in den Objekteigenschaften, die Werkzeugleiste entfaellt (Styleguide) */
+    const transform = root.locator('[data-preview-transform=right]');
+    if (await transform.isVisible()) await transform.click();
     const view = root.locator('.an-workspace-choices select');
     if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
     await view.selectOption('split');
     const panel = root.locator('.an-preview-selection');
-    await panel.locator('summary').click();
+    await panel.evaluate(node => { node.open = true; });
     await expect(panel.locator('[data-preview-align=left]')).toBeDisabled();
+    if (await panel.locator('[data-preview-multi]').getAttribute('aria-pressed') !== 'true')
+      await panel.locator('[data-preview-multi]').click();
     for (const id of ids) await panel.locator('input[data-preview-check="' + id + '"]').check();
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
-    await panel.locator('summary').click();
-    await root.locator('[data-zoom-in]').click();
-    await root.locator('[data-zoom-in]').click();
+    await panel.locator('[data-preview-multi]').click();
+    await panel.evaluate(node => { node.open = false; });
+    await page.locator('[data-zoom-in]:visible').first().click();
+    await page.locator('[data-zoom-in]:visible').first().click();
     const hit = id => root.locator('[data-preview-select="' + id + '"]');
     if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
       await hit(ids[2]).scrollIntoViewIfNeeded();
@@ -1700,7 +1858,9 @@ for (const [section, selector] of [
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
     await hit(ids[2]).click({ modifiers: ['Control'] });
     await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(2);
-    await panel.locator('summary').click();
+    await openSheet(root);
+    await panel.evaluate(node => { node.open = true; });
+    await root.locator('[data-preview-multi]:visible,[data-object-multi]:visible').first().click();
     await panel.locator('input[data-preview-check="' + ids[2] + '"]').check();
     async function boxes() {
       return root.locator('[data-design-preview] .an-stage>canvas').evaluate((canvas, ids) => ids.map(id => {
@@ -1711,6 +1871,23 @@ for (const [section, selector] of [
       }), ids);
     }
     const before = await boxes();
+    {
+      await hit(ids[2]).scrollIntoViewIfNeeded();
+      const target = await hit(ids[2]).boundingBox(), cx = target.x + target.width / 2, cy = target.y + target.height / 2;
+      await page.mouse.move(cx, cy); await page.mouse.down();
+      await page.waitForTimeout(650);
+      await expect(root.locator('[role=menu]')).toBeHidden();
+      await page.mouse.move(cx + 30, cy + 20, { steps: 6 }); await page.mouse.up();
+      await expect.poll(async () => (await boxes()).every((box, i) => box.x > before[i].x + 1 && box.y > before[i].y + 1)).toBe(true);
+      const moved = await boxes();
+      for (let i = 1; i < moved.length; i++) {
+        expect(moved[i].x - before[i].x).toBeCloseTo(moved[0].x - before[0].x, 3);
+        expect(moved[i].y - before[i].y).toBeCloseTo(moved[0].y - before[0].y, 3);
+      }
+      await expect(root.locator('.an-hit-layer .an-selected')).toHaveCount(3);
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(boxes).toEqual(before);
+    }
     for (const action of ['left', 'center', 'right', 'top', 'middle', 'bottom', 'distribute-x', 'distribute-y']) {
       await panel.locator('[data-preview-align=' + action + ']').click();
       await expect.poll(async () => {
@@ -1724,7 +1901,7 @@ for (const [section, selector] of [
         }
         const values = current.map(box => box[axis] + (['center', 'middle'].includes(action) ? box[size] / 2 : ['right', 'bottom'].includes(action) ? box[size] : 0));
         return Math.max(...values) - Math.min(...values);
-      }).toBeLessThan(.02);
+      }, { message: action }).toBeLessThan(.02);
       const aligned = await boxes();
       for (let i = 0; i < ids.length; i++) {
         expect(aligned[i].w).toBeCloseTo(before[i].w, 3);
@@ -1762,9 +1939,11 @@ for (const [section, selector] of [
         ? (Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) / innerHeight
         : (Math.min(box.right, innerWidth) - Math.max(box.left, 0)) / node.clientWidth;
     });
+    /* Mobil liegt das Blatt (max. 50 %) ueber dem Motivbereich; das Motiv wird in den freien Rest eingepasst. */
+    const needed = () => workspace.evaluate(node => node.classList.contains('an-split-mobile') ? .3 : .5);
     for (const [name, index] of [['Stil', 0], ['Feinabstimmung', 2], ['Werkzeuge', 5]]) {
       await tool(root, name, index);
-      await expect.poll(fraction).toBeGreaterThanOrEqual(.5);
+      await expect.poll(async () => (await fraction()) >= (await needed())).toBe(true);
       const before = await workspace.locator(':scope>.an-split-picture').boundingBox();
       await root.locator('.an-designer-body').evaluate(node => { node.scrollTop = node.scrollHeight; });
       expect(await workspace.locator(':scope>.an-split-picture').boundingBox()).toEqual(before);
@@ -1788,8 +1967,8 @@ for (const [section, selector] of [
     const view = root.locator('.an-workspace-choices select');
     if (!(await view.isVisible())) await root.locator('[data-workspace-views]').click();
     await view.selectOption('split');
-    await root.locator('[data-zoom-in]').click();
-    await root.locator('[data-zoom-in]').click();
+    await page.locator('[data-zoom-in]:visible').first().click();
+    await page.locator('[data-zoom-in]:visible').first().click();
     await tool(root, 'Stil', 0);
     const canvas = root.locator('[data-design-preview] .an-stage>canvas');
     const ids = await canvas.evaluate(canvas => ['name', 'image', 'price'].map(type =>
@@ -1802,7 +1981,7 @@ for (const [section, selector] of [
         await expect(root.locator('[data-style=name_size]')).toBeVisible();
       }
       else if (index === 2) await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
-      else await expect(root.locator('[data-preview-transform=larger]')).toBeVisible();
+      else await expect(root.locator('.an-object-inline[data-object-group=image]')).toBeVisible();
     }
     expect(state.writes).toEqual([]);
     expect(state.errors).toEqual([]);
@@ -2254,10 +2433,10 @@ test('TC-AEA-F2-02: Design-Bereich teilt Werkzeuge und Vorschau standardmaessig 
 });
 
 for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer']]) {
-  test('TC-F78-08: Klick aufs Motiv �ffnet die Eigenschaften im ' + section, async ({ page }) => {
+  test('TC-F78-08: Klick aufs Motiv �ffnet die Eigenschaften im ' + section, async ({ page }) => {
     const state = await offlineCms(page, true);
     const root = await area(page, 'cfg-plakat', section, selector);
-    /* Menschliche Klickdauer: zwischen Dr�cken und Loslassen baut die Vorschau ihre Ebene neu auf. */
+    /* Menschliche Klickdauer: zwischen Dr�cken und Loslassen baut die Vorschau ihre Ebene neu auf. */
     const click = async (id) => {
       const target = root.locator('[data-preview-select="' + id + '"]').locator('visible=true').first();
       await target.scrollIntoViewIfNeeded();
@@ -2281,16 +2460,27 @@ for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flye
     await expect(root.locator('.an-object-inline[data-object-group=price]')).toBeVisible();
     const selection = root.locator('.an-preview-selection');
     for (const id of ['discount', 'old_price']) {
+      /* Ein offenes Objektblatt blendet fremde Bereiche aus; erst schliessen, dann das naechste Objekt waehlen. */
+      const openFrame = root.locator('.an-object-inline:not([hidden]) [data-object-inline-close]');
+      if (await openFrame.count()) await openFrame.first().click();
+      await selection.evaluate(node => { node.open = true; });
+      const ids = await selection.locator('input:checked').evaluateAll(inputs => inputs.map(input => input.dataset.previewCheck));
+      for (const selectedId of ids) await selection.locator('[data-preview-check="' + selectedId + '"]').uncheck();
+      await selection.locator('[data-preview-check="' + id + '"]').check();
       const propertyButton = selection.locator('[data-preview-properties-for="' + id + '"]');
       if (!(await propertyButton.isVisible())) await selection.locator('summary').click();
       await propertyButton.click();
       const group = id === 'discount' ? 'marker' : 'old';
       const frame = root.locator('.an-object-inline[data-object-group=' + group + ']');
       await expect(frame).toBeVisible();
+      const mobileTools = frame.locator('.an-object-tools');
+      const mobile = await mobileTools.isVisible();
+      if (mobile) await mobileTools.locator('[data-object-tool=more]').click();
       await expect(frame.locator('input:visible,select:visible,.an-marker-picker button:visible').first()).toBeVisible();
       if (id === 'discount') {
         await expect(frame.locator('.an-marker-picker').first()).toBeVisible();
-        await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
+        if (mobile) await expect(mobileTools.locator('[data-object-tool=more]')).toBeFocused();
+        else await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.an-marker-picker'))).toBe(true);
       }
     }
     expect(state.errors).toEqual([]);

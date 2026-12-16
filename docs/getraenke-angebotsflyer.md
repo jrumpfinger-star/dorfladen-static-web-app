@@ -1,5 +1,36 @@
 # Sonderangebote und Getränkeaktionen
 
+## Mehrere Vorschau-Elemente auswählen
+
+Im Getränke-Designer unter **Elemente → Auswählen und ausrichten** steht
+**Mehrfachauswahl**. Bei eingeschaltetem Schalter wählt jedes Antippen ein
+Element hinzu oder ab, ohne Eigenschaften zu öffnen. Alternativ funktioniert
+**Shift + Klick**, auch auf den Elementgriffen. Markierte Elemente können
+gemeinsam gezogen werden; die erste Kachel bleibt die Musterkachel für alle
+Kacheln der Designvorlage.
+Im Mehrfachauswahlmodus werden offene Eigenschaften geschlossen und die
+Einzelgriffe ausgeblendet, damit sie keine anderen Elemente verdecken.
+Zum Verschieben direkt an einem markierten Element ziehen.
+Langsames Ansetzen mit Touch öffnet in diesem Modus kein Menü. Weitere
+Werkzeuge bleiben über Rechtsklick oder **⋯** in der Zoomleiste erreichbar.
+
+Auswahlanzahl und Ausrichten stehen vor der kompakten, separat scrollbar
+begrenzten Checkbox-Liste. **Eigenschaften** gibt es einmal für genau ein
+ausgewähltes Element. Ab zwei Elementen lässt sich ausrichten, ab drei verteilen.
+
+Ein normaler Klick oder ein Antippen in der Angebotsvorschau öffnet die
+passenden Eigenschaften des gewählten Elements und der zugehörigen Kachel,
+auch wenn zuvor ein anderes Eigenschaftenfenster offen war. Stattpreis und
+Rabatt öffnen ihre eigenen Bereiche. Mehrfachauswahl und Ziehen öffnen keine
+neuen Eigenschaften.
+
+Beim Rechtsklick auf ein bereits markiertes Element bleibt die gesamte
+Auswahl erhalten; **Ausrichten** und **Verteilen** sind entsprechend der
+Auswahlanzahl verfügbar. Rechtsklick auf ein unmarkiertes Element wählt nur
+dieses Element. Ein Klick außerhalb des Kontextmenüs, **Escape**, eine
+Menüaktion oder **Zurück** schließt nur das Menü. Der Angebotsdialog bleibt
+offen; Auswahl und Gestaltung gehen nicht verloren.
+
 ## Ein gemeinsamer CMS-Ablauf
 
 **Kiosk → Angebote**, **CMS → Angebote** und die eigenständige Angebotsseite
@@ -25,31 +56,47 @@ Wochenvorlagen werden erst beim Öffnen einer einzelnen Aktion geladen.
 ### Angebote erfassen
 
 1. Direkt **+ Sonderaktion** oder **+ Getränkeaktion** wählen.
-2. Titel und Gültigkeitszeitraum prüfen. Neue Aktionen sind zum Beispiel mit
+2. Titel und Gültigkeitszeitraum in der kompakten Zusammenfassung prüfen;
+   **Aktionsdaten ändern** klappt die standardmäßig geschlossenen Metadaten
+   auf und wieder zu. Neue Aktionen sind zum Beispiel mit
    **Sonderangebote KW 49/2026** oder **Getränkeangebote KW 49/2026** vorbelegt.
    Kalenderwoche und Wochenjahr beziehen sich auf den vorbelegten
    Gültigkeitsbeginn (kommender Montag), nicht auf den Erfassungstag.
    Der Titel ist frei änderbar; spätere Datumseingaben ändern ihn nicht
    automatisch. Bestehende Angebote und Duplikate behalten ihre Titel.
-3. Artikel direkt in den nummerierten Zeilen erfassen. Im Produktfeld nach
+3. Artikel direkt in den nummerierten Karten erfassen. Getränke- und
+   Sonderangebote verwenden denselben Dialog mit Titelzeile, ausgerichteten
+   Reitern und einheitlicher Schrift. Im Produktfeld nach
    Name, Artikelnummer oder EAN suchen und den Treffer übernehmen. Der
    reguläre Stamm-VK bleibt vom separat einzugebenden Angebotspreis getrennt.
    Exakte Namen, Artikelnummern und Strichcodes stehen vor ähnlichen Treffern,
    damit die Ergebnisbegrenzung den gesuchten Artikel nicht verdeckt.
-   Stattpreis und Details sind direkt bearbeitbar.
-4. Das Produktbild bzw. **+ Bild** öffnet das gemeinsame Bildmenü:
+   Angebotspreis und Stattpreis sind direkt bearbeitbar. **Details** im
+   Artikelkopf öffnet Beschreibung und Strichcode; beim Zuklappen bleiben
+   sämtliche Eingaben erhalten.
+4. **Bild ändern** steht im größeren Produktbildfeld und öffnet das gemeinsame Bildmenü:
    **Bild im Bestand suchen**, **Bilddatei auswählen** (PNG/JPEG/WebP),
    **Aus Zwischenablage einfügen** (Strg+V / Cmd+V) und bei vorhandenem Bild
    **Bildzuordnung entfernen**. Die Dateivorschau bleibt bis zum Speichern
    lokal; das Entfernen der Zuordnung löscht kein Stammbild.
-   Reihenfolge am Griff ändern; der Griff kann per Tastatur
-   auch die Zeile nach oben bewegen. **+ Artikel** ergänzt weitere Zeilen.
+   **Reihenfolge ↑ / ↓** im Artikelkopf verschiebt die gesamte Karte samt
+   Werten und Bild; die Pfeile sind auch per Tastatur bedienbar. Die Nummern
+   folgen der Reihenfolge. Das Papierkorbsymbol im Artikelkopf entfernt den Artikel.
+   **+ Artikel** ergänzt weitere Karten.
 5. Bei Getränken Anzahl, Liter je Einheit, Gebindeart und Gesamtpfand oder
    ausdrücklich **Pfandfrei** ergänzen. Der Literpreis enthält kein Pfand.
    Komma und Punkt bei Literangaben sind möglich, bis zu drei Nachkommastellen
-   werden als ganze Milliliter erhalten. Alle Werte bleiben immer direkt
-   editierbar, ohne Aufklappen. Desktop: ausgerichtete Haupt- und Zusatzzeile;
-   kleinere Geräte: Umbruch ohne horizontales Scrollen. Artikeltreffer und
+   werden als ganze Milliliter erhalten. Die Getränkekernfelder bleiben direkt
+   editierbar. Desktop: Bild links, Produkt und Preise rechts,
+   Getränkedaten in einer eigenen Rasterzeile; optionale Details sind zugeklappt.
+   Am Telefon stehen Bild und Produkt/Preise nebeneinander, Getränkefelder
+   darunter über die ganze Breite in zwei Zeilen (drei plus zwei Felder).
+   Nur bei besonders schmalen Ansichten sind weitere Zeilen nötig.
+   Anzahl, Liter und Gesamtpfand haben schmale Zahlenfelder statt
+   unnötig breiter Eingaben. Das Raster bricht bei Bedarf um.
+   Der Artikelbereich scrollt
+   vertikal, Titel, Reiter und Dialogfuß bleiben erreichbar. Kein horizontales
+   Scrollen. Artikeltreffer und
    Bildmenü öffnen bei Bedarf nach oben und werden nicht am Dialogrand
    abgeschnitten. Pfeiltasten und Enter übernehmen einen Artikeltreffer;
    Escape schließt die Auswahl.
@@ -97,25 +144,29 @@ Im Getraenkeflyer- und Getraenke-Einzelflyerstandard aendert der Griff die
 **Elementbreite**, ohne die Hoehe oder Schriftgroesse mitzuaendern.
 Unter den Werkzeugen steht dazu **Elementbreite (%)** (20–200 %).
 Produktbilder bleiben unverzerrt in ihre Bildflaeche eingepasst.
-Unter **Angebote** lassen sich auch die Produktbilder der originalen
-Wochenmotive in Plakat-/Sammelflyer und Einzelflyer direkt skalieren:
-**Seitenverhältnis fest** erhaelt die Proportionen beim Eckgriff,
-**frei** erlaubt getrennte Bildbreite und -hoehe (20–200 % der Ausgangsgroesse).
-Seitliche Griffe aendern nur die Breite und halten die andere Kante fest,
-auch bei gedrehten Bildern. Bei kleinen Bildern stehen die Griffe weiter
-auseinander, damit sie sich nicht gegenseitig verdecken.
-Die automatische Einpassung bestimmt nur die Ausgangsgroesse; anschliessendes
-Ziehen wird auch bei hohen Fotos sichtbar angewendet.
-Die nativen Getraenkemotive behalten ihre eingepassten Bildflaechen.
-Undo/Redo und explizites Speichern erhalten die Masse je Ausgabeziel;
-**Element zurücksetzen** stellt auch Bildbreite und -hoehe wieder her.
-Der Knopf **Eigenschaften** am ausgewaehlten Motiv oeffnet die vorhandenen
-Schrift-, Bild- oder Preiseinstellungen auch in der reinen Motivansicht.
+Die wiederhergestellten Reiter **Look**, **Vorlagen**, **Elemente** und
+**Ansicht** verwenden die bereits freigegebene Designeroberflaeche.
+Unter **Elemente** oeffnet die Elementliste die passenden kompakten
+Eigenschaftenrahmen; Preis, Stattpreis und Ersparnismarker bleiben getrennt.
+Das gilt auch fuer gespeicherte native Getraenkeangebote. Zusaetzliche
+Funktionen wie Duplizieren und eigene Elemente stehen dort unter
+**Weitere Elementwerkzeuge**; die alte Elementauswahl bleibt ausgeblendet.
+Rechtsklick, Langdruck mit Touch/Stift und **⋯** in der Zoomleiste oeffnen
+das Kontextmenue. Gedrueckthalten mit der Maus oeffnet kein Menue.
+Mit Shift+Klick mehrere Elemente markieren; Ziehen eines markierten Elements
+oder seines Verschiebegriffs verschiebt die gesamte Auswahl. Undo nimmt die
+gemeinsame Verschiebung zurueck.
+Die Druckausgabe zeigt Seitennummern nur bei mehreren Seiten. Einseitige
+Ausgaben behalten den Druckhinweis, aber zeigen kein **Seite 1 / 1**.
+Es gibt keine schwebenden Auswahl-/Eigenschaften-Knoepfe ueber dem Motiv,
+kein altes Element-Dropdown und keinen Link **Aktionen individuell gestalten**.
+In **Nur Motiv** liegen keine Auswahl- oder Eigenschaften-Knoepfe ueber
+dem Bild; zum Bearbeiten **Geteilt** oder **Nur Eingaben** waehlen.
 Schriftart und Schriftgroessen lassen sich dort aendern und uebernehmen;
 **Abbrechen** verwirft diese Aenderungen.
-Ein Klick auf ein Textelement zeigt automatisch **Feinabstimmung** mit
-den Schrifteinstellungen; bei Bild oder Preis erscheinen **Werkzeuge**.
-Unter **Auswählen und ausrichten** lassen sich mehrere Elemente ankreuzen
+Ein Motivklick oeffnet dieselben Eigenschaften wie die Elementliste.
+In den Werkzeugen unter **Auswählen und ausrichten** lassen sich mehrere
+Elemente ankreuzen
 und links, mittig, rechts, oben oder unten aneinander ausrichten. Am Rechner
 geht Mehrfachauswahl auch mit Strg-/Umschalt-Klick. Ab drei Elementen ist
 gleichmaessiges Verteilen horizontal und vertikal moeglich. Der Bezug ist
@@ -126,7 +177,9 @@ Die gleiche Auswahl und Ausrichtung ist in **Gestaltung** eines Angebots
 verfuegbar. Dort gilt sie nur fuer den aktuellen Entwurf und das gewaehlte
 Ausgabeziel; Standardvorlagen und andere Angebote werden nicht veraendert.
 
-Die geteilte Gestaltung reserviert mindestens die halbe sichtbare
+Die vierreitrigen Designvorgaben und gemeinsamen objektbasierten
+Angebotsworkspaces starten mit etwa 60 Prozent Werkzeugen und 40 Prozent
+Motiv. Die weiteren Plakat-Motivansichten reservieren mindestens die halbe sichtbare
 Arbeitsflaeche fuer die Vorschau. Auf dem Telefon ist sie mindestens
 halb so hoch wie das Browserfenster, neben den Werkzeugen mindestens
 halb so breit wie der Workspace. Die Trennlinie kann die Vorschau
@@ -218,20 +271,10 @@ Das ist nicht die ältere separate Funktion zum Speichern von Rücksetzvorgaben.
 Unter **Design → Plakate & Flyer** verwenden **Plakat**, **Einzelflyer** und
 **Getränkeflyer** dieselbe Arbeitsfläche: Einstellungen links, bildreine
 Vorschau rechts; auf dem Handy sind Eingaben und Motiv gezielt umschaltbar.
-Die geteilte Ansicht startet mit etwa 60 % Eingaben und 40 % Motiv.
 Kopfzeile und Reiternavigation scrollen nicht mit. Die Werkzeugreiter
-**Look**, **Vorlagen**, **Elemente** und **Ansicht** ordnen die Einstellungen:
-globale Gestaltung unter Look, eigene Gesamtvorlagen unter Vorlagen,
-Elementauswahl und kompakte Bild-/Textwerkzeuge unter Elemente.
-Auch die Gestaltung einzelner Aktionen unter **Angebote** nutzt diese vier
-Reiter; Artikelpflege und Ausgabe bleiben über die Hauptnavigation erreichbar.
-Die Preisschild-Vorlage gehört zum Objekt Preis, nicht zu Gesamtvorlagen.
-Jedes vorhandene Getränkeflyer-Element ist in „Auswählen und ausrichten“
-erreichbar; „Eigenschaften“ öffnet denselben Rahmen wie ein Motivklick.
-Breite und Höhe stehen bei ausreichendem Platz nebeneinander.
-Vorschauformat, Aktualisieren und Auto stehen unter Ansicht; die Zoomleiste
-bleibt direkt am Motiv. Auf schmalen Werkzeugspalten ersetzt eine Auswahl
-die einzeilige Reiterleiste. Speichern und
+**Stil**, **Farben**, **Feinabstimmung**, **Weitere Gestaltung**,
+**Eigene Vorlagen** und **Werkzeuge** begrenzen die angezeigten Einstellungen.
+Eigene Designvorlagen haben einen eigenen Reiter. Speichern und
 Verwerfen erhalten links einen eigenen, dauerhaft erreichbaren Bereich
 und verdecken die Vorschau nicht. Erklärungstexte sind über **ⓘ** per Maus,
 Tastatur oder Antippen erreichbar; **Escape** schließt die Erklärung.
@@ -246,9 +289,8 @@ mindestens 44 px groß.
 Die Live-Vorschau zeigt zunächst ausschließlich die Ausgabe. Erst nach
 Elementauswahl erscheinen die zugehörigen Bearbeitungsanfasser.
 Format, Elementauswahl und Bildwerkzeuge stehen links.
-**Einpassen** zeigt zunächst das ganze Motiv; die Zoomleiste über der Vorschau
-(− / + / Einpassen) vergrößert es, das Vollbild-Symbol oben rechts nutzt den
-Bildschirm mit weiterhin erreichbaren Werkzeugen.
+**Einpassen** zeigt zunächst das ganze Motiv; **Vorschaugröße** vergrößert
+es, **Vollbild** nutzt den Bildschirm mit weiterhin erreichbaren Werkzeugen.
 Nur bei vergrößerter Ausgabe wird die Bildfläche unabhängig gescrollt.
 Auf Desktop und Tablet scrollen Werkzeuge und Vorschau getrennt;
 auf dem Handy vermeidet die Eingabeansicht eine dauerhaft kleine Motivhälfte.
@@ -419,6 +461,32 @@ Download/Druck erhalten; versteckte oder verschobene Fußzeilen können ihn
 nicht entfernen. Unlesbare Fußzeilenfarben werden für diesen Hinweis durch
 eine kontrastreiche Schriftfarbe ersetzt. Sammelflyer behalten ihre Seitenzahl.
 
+**Aktionsdaten** (Titel, Gültig von/bis und bei Getränken die Kacheln je
+Sammelflyer-Seite) lassen sich überall ändern: in der Erfassung (am Telefon über
+die Zeile „Aktionsdaten ändern“), im Menü **⋯** der Aktionskarte und in
+Gestaltung und Ausgabe über die Leiste unter der Werkzeugzeile. Die Vorschau folgt
+sofort, **Rückgängig** funktioniert, gespeichert wird mit **Speichern**.
+Am Telefon stehen die Karten-Aktionen in drei Reihen: *Bearbeiten | Vorschau*,
+*Teilen | Waage* und *Löschen | ⋯*. Beschriftungen bleiben vollständig sichtbar;
+die Touchflächen haben getrennte Abstände.
+
+Im Getränke-Sammelflyer mit **4 Kacheln** füllen Bild, Text und Preisband die
+Viertelseite (A4-Druck unverändert); jede Kachel hat Rahmen, Schatten und einen
+Kopfbalken in der Akzentfarbe. Als Gebinde ist zusätzlich **Kiste** wählbar.
+Bereits gespeicherte Vorlagen erhalten beim Öffnen ebenfalls die verbesserte
+Sammelflyer-Geometrie. Freie Anordnungen werden nicht ersetzt; Artikel, Preise
+und Bilder bleiben erhalten. Die Bildfläche bleibt mindestens 150×160 logische
+Pixel groß, auch bei kurzem Text. Bild, Textblock und Preisband sind innerhalb
+einer Kachelreihe identisch ausgerichtet, auch bei unterschiedlich langen
+Namen; so bleibt die Musterkachel im Designer für alle Kacheln gültig.
+Das Preisband folgt direkt unter Bild oder Text;
+bei weißem Standard-Hintergrund wird es zart in der Akzentfarbe getönt.
+Andere gewählte Preisfarben bleiben erhalten. Pflichtangaben stehen wie im
+Mockup unten auf der Seite; Seitenzahlen erscheinen nur bei mehreren Seiten.
+Alle Datumsfelder zeigen das Datum als **TT.MM.JJJJ** in derselben Schrift wie
+die übrigen Feldwerte; die Kalenderauswahl
+verwendet weiterhin die Sprache des Browsers.
+
 ### Kompakte Homepage-Angebote
 
 Die Homepage verwendet kompakte HTML-Karten, nicht die vollständigen
@@ -490,17 +558,6 @@ Neigung sowie Größe und Position. Unwirksame Felder werden ausgeblendet,
 zum Beispiel Rundung bei einem Stern oder Strichfarbe ohne Durchstreichung.
 Es gibt keine separaten „Einzelnen Preisschildfelder“ und keine zweite
 Preisleistenfarbe, die die Schildfläche übersteuert.
-
-Das Preisschildfenster ist in Gruppen gegliedert: **Vorlage und Form**,
-**Farben**, **Form und Maße**, **Ersparnismarker** sowie die Aufklappbereiche
-**Stattpreis** und **Feineinstellungen · Position**; leere Gruppen entfallen.
-Jede Beschriftung gehört direkt zu ihrem Feld. Farbzeilen sind Knöpfe mit
-Farbfeld und Farbnamen; der Hex-Code steht nur als Quickinfo auf dem Farbfeld,
-nicht als Text im Fenster. Regler zeigen ihren Wert rechts in der
-Beschriftungszeile. Kurze Felder stehen bei ausreichender Breite nebeneinander;
-lange Auswahlfelder und Farbwähler behalten eine eigene Zeile. Der geöffnete
-Preis- bzw. Stattpreis-Rahmen zeigt das gegliederte Fenster komplett; dieselben
-Regeln gelten für die Rahmen von Schrift, Bild und Ersparnismarker.
 
 Änderungen erscheinen sofort im Motiv und gelten für alle Preisschilder
 dieses Standards bzw. Ausgabeziels. Einzelne Elemente können weiterhin

@@ -2,7 +2,277 @@
 
 Spec: [spec.md](./spec.md). Status: zur Implementierung.
 
+## F97: Freigegebener Desktop-Umbau
+
+- Bestehende Controls in benannte, exklusiv geoeffnete Abschnitte umordnen;
+  Desktop-Auswahl zuerst, mobile Shell unveraendert.
+- Originale Eigenschaftsfelder und Aktionshandler verwenden; nur exakte
+  Objekt-Breite/Hoehe entfernen. Gebinde und Stattpreis getrennt zuordnen.
+- Gemeinsames Kontextmenue um direkte objektspezifische Controls ergaenzen;
+  vorhandene Historie/Schliesswege und Ghost-Semantik erhalten.
+- Filigrane SVG-Griffe und globales Fest/Frei fuer beide Vorschaupfade.
+- TC-F97 sowie betroffene Auswahl-/Gesten-/Speicherregressionen pruefen.
+  Browserabnahme lokal mit isolierten API-Fixtures, keine Produktionswrites.
+
+## F81: Eigenschaften zum ausgewaehlten Angebotselement
+
+- Nativen Vorschau-Klickpfad mit offenem Bildrahmen und einem Preis in der
+  zweiten Kachel reproduzieren (TC-F81-06).
+- Elementidentitaet vom Pointerdown bis zum Loslassen erhalten; normale
+  Klickaktivierung unabhaengig von einem erneuerten Overlay behandeln.
+  Click-Doppelverarbeitung, Gruppenbewegung und abgebrochene Gesten vermeiden.
+- Vorhandene Eigenschaften-Zuordnung samt Stattpreis-/Rabatt-Untergruppen
+  in den direkt abhaengigen nativen Aufrufpfaden gemeinsam nutzen.
+- Bestehende Auswahl-, Historie- und Speicherkontrakte mit F81-03/04 und F87-04
+  abnehmen; keine API- oder Layoutaenderung.
+- Rechtsklick/Langdruck auf markierte native Elemente erhaelt die Auswahl.
+  Das gemeinsame Kontextmenue faengt seinen eigenen Verlaufs-Pop vor den
+  globalen Dialoghandlern ab, auch bei programmgesteuertem Schliessen.
+  Offenes Menue wiederverwenden; ausstehende Pops vor neuem Push abwarten.
+  Den gemeinsamen Pop-Dispatcher vor den Dialoghandlern registrieren;
+  Capture allein aendert bei window als Ereignisziel nicht die Reihenfolge.
+  Eigenschaften erst nach dem Menue-Pop oeffnen, damit ein neu geoeffnetes
+  Telefonblatt seinen eigenen Verlaufseintrag behaelt.
+  TC-F81-07 prueft Ausrichtungsaktionen, TC-F81-08 alle Menue-Schliesswege
+  im nativen und Original-CMS-Editor. TC-F81-06 umfasst echte Touchgesten.
+
+## F81: Nachbesserung der kompakten Vorschau-Auswahl
+
+- Im gemeinsamen Vorschaueditor alle Elementgriffe auf dieselbe additive
+  Pointer-Auswahl abbilden; Auswahl beim Loslassen auswerten.
+- `mountSelection` bietet Mehrfachauswahl-Schalter, Auswahlanzahl und einen
+  Eigenschaften-Zugang vor den Ausrichtungen. Die Elementliste wird als
+  kompakte Checkbox-Chipliste mit begrenzter eigener Scrollhoehe dargestellt.
+- Bestehende Auswahl-, Ausrichtungs- und Historie-Callbacks weiterverwenden.
+  Keine Aenderung der Musterkachel-/Speichersemantik.
+- Einzelgriffe im Mehrfachauswahlmodus ausblenden, damit kleine Motive weiter
+  direkt waehlbar sind. Offene Eigenschaften ueber den vorhandenen
+  `close(false)`-Callback schliessen; Gruppen am Element ziehen.
+  Touch am markierten Element nur im eingeschalteten Auswahlmodus als
+  Bearbeitungsgeste behandeln; sonst die vorhandene Scrollgeste erhalten.
+- TC-F81-05 im echten Getraenke- und Einzelflyerdesigner ergaenzen:
+  Klickmodus, langsamer Griff-Umschaltklick, erreichbare Aktionen sowie
+  einseitiger Canvas-Text ohne Seitenzahl bei erhaltenem Pflichttext.
+
+## F93: Mobile Huelle nach freigegebenem Mockup
+
+### Vorgehen
+
+- Die bestehende CMS-Vorschau, Auswahl, Zielwechsel, Renderer, Historie und
+  Speichern beibehalten; keine Demo-Adapter oder Prototypdaten integrieren.
+- Auf Phone-Viewports die vorhandenen Aktionen in eine obere Kopfzeile
+  (Zurueck, Titel/Zeitraum, Undo, Redo, Speichern) und eine separate Ziel-/
+  Zoom-/Statuszeile umordnen. Keine doppelte Kopf- oder Fussleiste.
+- Die bestehende Vorschau flexibel zwischen Zielzeile und kompaktem
+  Eigenschaftenblatt ausfuellen lassen. Zoom bleibt in einer eigenen Zeile
+  ausserhalb der Vorschau; keine Schnellleiste ueber dem Motiv.
+- Das mobile Blatt zeigt bei Elementauswahl die bereits vorhandenen
+  Auswahlaktionen zuerst (Auswahlzahl, Ausrichten, Groesse, Eigenschaften).
+  Ohne Auswahl zeigt es kurze Designbereichs-Einstiege (Vorlage, Hintergrund,
+  Karte, Akzent) und darunter weiterhin alle Originalcontrols/Dialoge.
+- Die bestehende Auswahl- und Inhaltslogik bleibt unangetastet. Blattflaechen,
+  Typografie, Abstaende, Karten/Chips, Rundungen und aktive Zustaende werden
+  anhand des Mockups visuell angeglichen; keine neue vorausgewaehlte Ansicht.
+- Desktop-Layout und den vorhandenen Nicht-Phone-Arbeitsansichtsmodus
+  unveraendert lassen; CSS/DOM-Anpassungen an `.an-cms-phone` begrenzen.
+- Tests auf 320x480, 390x700, Tablet/Desktop verifizieren Struktur, Fokus,
+  Ueberlauf, Zielwechsel, Auswahlaktionen, Undo/Redo, Speichern und
+  Artikeldaten-/Write-Invarianten.
+- Kompakte Objekteigenschaften: `AngeboteDesign.objectProperties` ergaenzt
+  SVG-Bereichskacheln Groesse/Schrift/Farbe/Mehr. Die Originalfelder bleiben
+  erhalten. Groesse bietet zusaetzlich eine separate Objektskalierung von
+  40 bis 180 Prozent, Standard 100 Prozent; sie aendert weder Schriftgroesse
+  noch Automatikwerte.
+- Waehrend ein Objektblatt offen ist, entfaellt mobil die doppelte
+  Auswahlkopfzeile. Herkunft/Ruecksetzen stehen unter Mehr. Nicht passende
+  Bereiche sind deaktiviert; Desktop/Tablet ignorieren den mobilen Filter.
+- Den pauschalen Markerhinweis in `syncSheetHead` entfernen. Markerfelder
+  bleiben im passenden Objektbereich erhalten.
+- Zahlenfelder behalten ihren Typ und ihre Modellschluessel. Zusaetzliche
+  mobile Regler und Schnellfarben delegieren an die Originalevents. Beim
+  Schliessen/Viewportwechsel werden verschobene Felder zurueckgestellt.
+- Die Objektskalierung nutzt vorhandene per-Objekt-Skalierungen, wo
+  verfuegbar (Wochen-CMS-Overrides und Ziel-Adjustments). Freie Elemente
+  muessen einen stabilen, speicherbaren 100-Prozent-Ausgangspunkt erhalten.
+  Canvas, Auswahlrahmen, Undo/Redo und gespeicherter Entwurf muessen dieselbe
+  effektive Geometrie abbilden. Insbesondere bleibt `nameSize: 0` als
+  CMS-Automatikwert unveraendert.
+- Ein DOM-Neuaufbau nach Undo/Redo schliesst zuerst das alte Objektblatt und
+  oeffnet dessen Gruppe erst nach Aufbau der frischen Vorschau erneut;
+  keine veralteten Feld-Nodes in den neuen Editor verschieben.
+- Die gemeinsame Eigenschaftenfunktion auf separaten Designseiten mitpruefen:
+  mobile Bereichswahl, Marker/Stattpreis unter Mehr und unveraenderter
+  Vollzugriff auf beiden Tablets und Desktop.
+- Die neue mobile Aktionsliste nicht als Einstellungsgruppe automatisch
+  aufklappen. Im offenen allgemeinen Blatt scrollt der Auswahlkopf mit,
+  damit er den Markerzugang nicht ueberlagert.
+
+### Betroffene Komponenten
+
+- `static-site/js/angebote-editor.js`: mobile Toolbar-/Zielzeilen und
+  Bottom-Sheet-Reihenfolge; Ereignisse an vorhandene Controls delegieren.
+- `static-site/css/angebote.css`: Phone-Layout fuer Kopf, Zielzeile,
+  Vorschau und Sheet; vorhandene Desktopselektoren nicht aendern.
+- `static-site/js/angebote-design.js`: gemeinsame kompakte Objektleiste,
+  Klassifikation der vorhandenen Felder und mobile Skalensteuerung.
+- `static-site/js/angebote-modell.js` und bei Bedarf
+  `static-site/js/wochenangebote-renderer.js`: Objekt-Skalierung und
+  effektive Geometrie konsistent auf Vorschau, Auswahlrahmen und Persistenz
+  anwenden.
+- `tests/cms-angebote-ablauf.spec.js`: TC-F93-01..11 als gezielte
+  Struktur-/Funktions-/Viewportabnahme.
+- `tests/angebote-paletten.spec.js`: TC-F78-06/08 bedienen auf Telefonen die
+  passenden Bereiche; bestehende Desktop-Fokus- und Live-Rendererpruefungen
+  bleiben erhalten.
+- `specs/getraenke-angebotsflyer/spec.md` und `tasks.md`: Korrektur des
+  vorigen falschen Status „visuell bereits mockupgetreu“ und Nachweise.
+
+### Nicht-Ziele / Sicherheitsgrenzen
+
+- Keine Aenderung an Artikeldaten, Preisen, API-Vertrag oder Artikel-/
+  Bildpflege. Gespeicherte Objektskalierung ist Gestaltung, nicht Produktinhalt.
+- Keine Reduktion der bestehenden Felder/Designprofile auf die im Mockup
+  sichtbaren Schnellaktionen; diese sind Einstieg, nicht Funktionsersatz.
+- Keine Aenderung der Desktopansicht. Ein kontrollierter Phone-Breakpoint
+  schliesst Tablet- und Desktop-Editor aus.
+
+## F94: Nur das geoeffnete Objekt im Einstellungsbereich
+
+- Die bestehende gemeinsame Funktion `AngeboteDesign.objectProperties`
+  beibehalten; keine zweite Eigenschaftenoberflaeche aufbauen.
+- Im Aktionseditor das aktive Panel auf allen Bildschirmgroessen ausserhalb
+  der allgemeinen `.an-task-fields` platzieren. Die bestehende Kommentar-
+  Position fuer die Rueckgabe beim Schliessen weiterverwenden; nicht mehr
+  beim Wechsel auf Tablet/Desktop ins allgemeine Feldraster zuruecksetzen.
+- In `angebote.css` bei aktivem Panel die allgemeinen Aktionsfelder sowie
+  die anderen Kinder der Designer-Feldflaeche mit `display:none` ausblenden.
+  Keine Hoehenbegrenzung als Ersatz: fremde Felder muessen auch aus Scroll-
+  und Fokuspfad verschwinden. Navigations- und Speicherleisten bleiben
+  ausserhalb dieser Ausblendung.
+- Wechsel der Einstellungsreiter im gemeinsamen Controller schliesst das
+  Objektblatt, auch bei Auswahl per Tastatur oder Werkzeug-Auswahlfeld.
+  Die vorhandenen Felder, Events, Ruecksetzen-, Undo-/Redo- und
+  Mehr-Funktionen des Objekts unveraendert erhalten.
+- Bestehende Playwright-Dateien erweitern: Angebotseditor fuer beide
+  Aktionsarten, separate Designseiten fuer Wochenangebote und Getraenke.
+  Sichtbare/fokussierbare fremde Controls, Scrollen ans Ende, Objektwechsel,
+  Schliessen und Wiederherstellung sowie Viewportwechsel pruefen.
+- Direkt abhaengige bestehende Tests waehlen ein anderes Objekt nach
+  Schliessen des Rahmens oder direkt am weiterhin bedienbaren Motiv.
+  Neue Navigation erfordert keinen API-/Modell-/Renderer-Eingriff.
+
+Betroffene Dateien: `static-site/js/angebote-design.js`,
+`static-site/css/angebote.css`, `tests/cms-angebote-ablauf.spec.js`,
+`tests/angebote-paletten.spec.js` sowie diese drei SDD-Dokumente.
+Abnahme: TC-F94-01..03 auf 375x667, 768x1024, 1280x800 und 686x1095;
+gezielte bestehende Eigenschaften-/Undo-Regressionen anschliessen.
+
+## F95: Mobiler Angebotsstil 1:1 nach freigegebenem Mockup
+
+- Die letzte freigegebene Referenz ist massgeblich: mobiles Angebotsausgabe-
+  und Eigenschaftenblatt mit Motiv im freien Mittelbereich, kompakten und
+  fixierten Funktionen unten sowie editierbarem Eigenschafteninhalt oberhalb.
+  Vor Implementierung reale Angebots-/Getraenke-/Designseiten und Mockup-
+  Screenshots bei denselben Viewports vergleichen.
+- Bestehende Fontfamilien, Groessen, Gewichte, Farben, Spacing, Radien,
+  SVG/Lucide-Icons und Zustandsfarben aus dem Projekt wiederverwenden. Keine
+  externen Schriften oder zweite Stylebibliothek einfuehren. Komponenten-
+  varianten sollen aus gemeinsamen Selektoren/Tokens hervorgehen, statt
+  eigene divergierende Mobile-Styles fuer Getraenke und Wochenangebote
+  anzulegen.
+- Die bestehende `.an-output-bar`-Funktionalitaet mit
+  Seiten-/Artikelsteuerung, Zoom, Drucken, PNG und Waage beibehalten.
+  In Phone-Ausgabeansicht die relevante Aktionsauswahl einmalig und
+  schreibgeschuetzt darstellen; Aktionsdaten-Editierleisten, redundante
+  Flyer-/Aussehensangabe und die erneute Ausgabeformat-Auswahl ausblenden.
+  Primaeres Drucken/PDF und Ueberlaufaktionen in einen Safe-Area-sicheren
+  unteren Dock legen. Vorschau
+  bleibt als flexibler Bereich frei und wird nicht ueberlagert.
+- Die gemeinsame `AngeboteDesign.objectProperties`-Ansicht und ihre
+  Originalfelder weiterverwenden. Mobile Eigenschaften als inhaltsabhaengiges
+  Blatt mit maximal 50dvh umsetzen: nur Feldinhalt scrollbar, Werkzeugreihe
+  unten fix; kurze Inhalte verkleinern das Blatt. Keine `display`-Regeln
+  duerfen `[hidden]` oder den aktiven Toolfilter ueberstimmen. Ueberlauf-
+  hinweis nur bei tatsaechlichem Scrollinhalt anzeigen.
+- Styling im Phone-Breakpoint auf Angebotsausgabe/-gestaltung sowie
+  Designvorlagen und separate Wochenangebots-/Getraenkedesigner anwenden.
+  In CMS-Erfassung nur die zur Darstellung des gewaehlten Angebots gehoerige
+  kompakte Metazeile zeigen; Bearbeitung bleibt im vorherigen Erfassungsschritt.
+  Tablet/Desktop-DOM und Layoutverhalten unveraendert lassen.
+- Die Flyer-Pill und das Auswahlblatt verwenden dieselben Formatsymbole:
+  Raster, Einzelblatt, Getraenkegebinde/-blatt, unterschiedlich proportionierte
+  Waagendisplays und Homepagekachel. Die aktive Auswahl erhaelt ein separates
+  Haekchen; ihr Formatsymbol bleibt unveraendert. F95-06 prueft beide Aktionsarten.
+- Das Eigenschaftenblatt ist ein Flex-Container mit Obergrenze 50 Prozent:
+  Panel schrumpft, nur das Feldraster scrollt, die Werkzeugleiste bleibt unten.
+  Unter „Mehr" ordnet ein 6-Spalten-Raster Auswahlfelder, Farbfelder und
+  Zahlenfelder (3, 3 bzw. 2 Spalten) in Zeilen; Schieberegler und Marker
+  nutzen die volle Breite. Das gilt fuer das allgemeine Raster und das
+  Preisschild-Panel. Kontrollen mindestens 40 px; Schrift 11/13 px.
+- Kopf: Undo/Redo/Weitere Aktionen als SVG-Symbole wie im Mockup, Pill ohne
+  Doppelrahmen, Statuszeile nur bei Warnungen. Auswahlblatt wie im Mockup mit
+  linksbuendigen Zeilen, Haekchen rechts und Schliessen oberhalb der Ueberschrift.
+  Die globale Buttonregel des Aktionseditors ueberschreiben, ohne Desktop-CSS zu aendern.
+- Bestehende Controls und Handler erhalten; DOM-Umplatzierung, falls
+  erforderlich, mit Kommentarmarkern zur robusten Rueckgabe bei Viewport-,
+  Tab- und Ausgabewechseln umsetzen. Safe-Area, Tastaturfokus, Menue-
+  Schliessung, Undo/Redo, Druck/PDF, PNG-Downloads und Waage regressions-
+  testen.
+- `cms-angebote-ablauf.spec.js` fuer F95-01..03/05 ergaenzen; `angebote-
+  paletten.spec.js` fuer gemeinsame Objektfelder auf Designerseiten erweitern.
+  Bei 375x667 konkrete Grenzen fuer Dock, Blatt (maximal halbe sichtbare
+  Viewporthoehe), Scrollcontainer, Ueberlauf und fehlenden horizontalen
+  Seitenlauf messen; Screenshots von Ausgabe, Objektwahl, Schrift/Mehr und
+  Getraenkedesigner anfertigen. Die vier Constitution-Viewports fuer
+  Verhalten und Layoutregression abdecken.
+
+Betroffene Komponenten: `static-site/js/angebote-editor.js`,
+`static-site/css/angebote.css`, bei benoetigtem Metakontext
+`static-site/js/cms-angebote.js`; Regressionen in
+`tests/cms-angebote-ablauf.spec.js` und `tests/angebote-paletten.spec.js`;
+Anforderungsnachweis in `spec.md` und `tasks.md`. Kein Modell-, Renderer-,
+API-, Artikel- oder Druckinhaltumbau.
+
 ## Constitution
+
+### F96: Gemeinsame mobile Gestaltung statt abweichender Designer
+
+- Zuerst ein visuelles Abnahme-Mockup aus dem freigegebenen neuen Layout
+  erstellen. Die verbindliche Styleguide-/Komponentenimplementierung beginnt
+  erst nach ausdruecklicher Nutzerfreigabe des Mockups.
+- Im interaktiven Mockup die kontextbezogenen Bereichs-Chips unten im Eigenschaftenblatt
+  fixieren; der Eigenschaftsinhalt waechst nach oben und scrollt innerhalb der
+  Hoehengrenze von 50 Prozent. Die Blattgroesse passt sich dynamisch dem
+  tatsaechlichen Eigenschafteninhalt an. Keine schwebende Objekt-Aktionsleiste
+  ueber der Vorschau; Verschieben, Skalieren und Drehen liegen in den
+  passenden Eigenschaften. Transformationsfelder werden in kompakten Spalten
+  statt ueber die gesamte Blattbreite verteilt.
+- `specs/getraenke-angebotsflyer/ui-styleguide.md` ist die ausschliessliche
+  mobile UI-Referenz nach der Freigabe und beschreibt Tokens, Komponenten,
+  Anordnung und Abnahme anhand des freigegebenen Angebotsmockups. Alte Layouts
+  sind keine Quelle.
+- `angebote-ui.js` und `angebote-ui.css`: gemeinsame Mobile-Shell und
+  Design-Tokens einmal definieren; Angebot und Designer verwenden dieselben
+  Kopf-, Kontext-, Vorschau-, Blatt- und Hauptleisten-Komponenten.
+- `angebote-vorschau-editor.js`: Auswahlzustand und Mehrfachschalter gemeinsam
+  verwalten; Auswahlanzahl und Modus am Editor bekanntmachen. Bei mehreren
+  Elementen Einzel-Eigenschaften schliessen; Shift und Touch gleich behandeln.
+- `angebote-editor.js`: Getraenke-/Waagen-Overlay mit demselben Mehrfachmodus
+  verbinden. Aus offenen Eigenschaften zum Mehrfachmodus wechseln, ohne
+  Aktionsdaten zu veraendern. Wochen-Objekttransformationen im vorhandenen
+  Eigenschaftenblatt als Original-Controls anbieten und live synchronisieren.
+- `angebote-design.js`: alle mobilen Flyerdesigner durch die vorhandene
+  Workspace-Funktion mit Kopf, Flyer-Pill und unterem Blatt ausstatten.
+  Originalfelder und Handler umplatzieren und bei Viewportwechsel
+  wiederherstellen. Eigenschaftenfilter und Mehrfachschalter teilen.
+- `cms.js`: Wochen- und Homepage-Vorschausurfaces ebenfalls mit Mehrfachauswahl
+  verbinden; kein Umbau der Speicher- oder Rendererfunktionen.
+- `angebote.css`: Fachlayout fuer Angebot und Designer; wiederverwendbare
+  Shell-Darstellung liegt ausschliesslich in `angebote-ui.css`.
+- Bestehende Playwright-Dateien um TC-F96-01..04 erweitern. Echte
+  Zeigerinteraktionen fuer alle Ziele, vier Constitution-Viewports und kurze
+  Handys pruefen; Browser-Screenshots direkt mit dem vorhandenen Mockup
+  vergleichen. Keine Veroeffentlichung ohne ausdruecklichen Auftrag.
 
 Spec/Testfälle vorhanden, keine offenen Klärungsmarker. Eigener Feature-Worktree,
 keine Secrets im Repository, keine fremden Assets. Bestehende Vanilla-JS-,
@@ -1056,10 +1326,11 @@ sind im geteilten Telefonlayout unsichtbar. Der Gestaltungskontext wird mit
 seinen bestehenden Nodes in das Blatt verschoben und bei anderen Ansichten
 an seinen urspruenglichen Platz zurueckgesetzt.
 Aufklappzustaende fuer Stil und Marker liegen als Klassen `an-g-*` am
-Workspace. `data-sheet-rest=peek|half|full` steuert ausschliesslich das Blatt;
+Workspace. `data-sheet-rest=peek|expanded` steuert ausschliesslich das Blatt;
 `phoneSheetOpen` bleibt als „Rast ungleich Peek" erhalten (Zurueck-Ebene
-`sheet`, Dock nur im Peek). Der Kopf `.an-motiv-sheet-head` folgt dem
-Mockup (Titel, Zustandszusammenfassung, ▲/▼, horizontale Chips). Schrift,
+`sheet`, keine schwebende Werkzeugleiste). Der gemeinsame Kopf
+`.an-ui-sheet-head` verwendet eine dynamische Inhaltsgroesse bis maximal
+50dvh; Titel, Umschalter und Bereichs-Chips bleiben erreichbar. Schrift,
 Preisschild und Bild delegieren an `root._objectProperties.open`, ohne
 neue Datenadapter oder verlorene Transaktionen. Kein neues Ziel-Menue.
 Die Zoomleiste liegt platzneutral ueber der Vorschau; Bestandszoom und
@@ -1195,9 +1466,31 @@ Telefonsperre wird durch gezielte Hintergrundsperren ersetzt.
 
 ## F78: Textfeldbreite unabhängig von der Schriftgröße
 
-F81: Der gemeinsame Vorschaueditor erhaelt eine optionale Mehrfachauswahl,
-aktiviert nur im Getraenkedesigner. Checkboxen und Ausrichten stehen auch
-in der Motivansicht bereit. Gedrehte Rahmen werden als achsenparallele
+F81: Remote-Wiederherstellung des freigegebenen Designers.
+Mehrfachauswahl beim Ziehstart erhalten und Positionsdelta auf alle
+markierten Elemente anwenden. Maus-Langdruck deaktivieren; Touch/Stift
+und Rechtsklick unveraendert halten. Vorlagenanpassungen nur einmal
+anwenden, damit Vorschau und Ausrichtungsgeometrie uebereinstimmen.
+F84: Seitentext in nativen Renderpfaden nur bei mehrseitigen Sammelflyern
+zeichnen; Druckhinweise und editorseitige Navigation bleiben erhalten.
+Die Wiederherstellung verwendet den gezielten inversen Frontend-/Testdiff
+von `b6271eee`, nicht einen Branch-Reset. Gemeinsame Designer-, Vorschau-
+und Aktionseditorbausteine sowie die dazugehoerigen Bildgroessenvertraege
+werden zusammen uebernommen. Neuere Erfassung, Datum und Flyergeometrie
+bleiben durch Drei-Wege-Integration erhalten. Fuer die vierreitrigen
+Designvorgaben und gemeinsamen objektbasierten Angebotsworkspaces gilt wieder
+die freigegebene 60/40-Aufteilung; die weiteren Plakat-Motivansichten
+behalten ihre Haelftenregel. Die vorlaeufige
+Symptomkorrektur wird durch den freigegebenen Designerstand ersetzt.
+Die gemeinsame Mehrfachauswahl bleibt im Getraenkedesigner und im
+Aktionseditor erhalten. Checkboxen und Ausrichten stehen in
+den vorhandenen Werkzeugen ausserhalb des Motiv-/Zoomcontainers bereit.
+Der gemeinsame Mount verwendet seine `an-direct-tools`; der freie
+Aktionseditor haengt den bestehenden Auswahlbereich bei Inspector-Neuaufbau
+wieder in die Werkzeuge ein, ohne dessen offenen Zustand zu verlieren.
+Die alten Motiv-Knoepfe entfallen wieder; Elementliste, Kontextmenue und
+Zoomleisten-Zugang verwenden die freigegebenen Eigenschaften-Callbacks.
+Gedrehte Rahmen werden als achsenparallele
 sichtbare Grenzen berechnet. Bestehende change/begin/end-Callbacks und
 Vorlagenanpassungen erhalten Positionen und transaktionale Historie.
 Keine neue API oder neues Speicherformat erforderlich.
@@ -1404,3 +1697,81 @@ nach abgeschlossener lokaler Abnahme und erfolgreicher Live-Pruefung.
    PNG-Pixel/Abmessungen pruefen; Farbkontrast und vollstaendige Textbox.
 4. Bedienhilfe aktualisieren; vier Ansichten und direkt betroffene
    Renderer-/Originalgleichheitsregression ausfuehren.
+
+## F85-F87: Telefonkarte, Aktionsdaten, Getraenke-Vierer
+
+1. `angebote.css`/`cms-angebote-form.js`: Container-Query bis 560 px mit
+   Zwei-Reihen-Raster; "/Ausgabe" nur auf breiten Karten sichtbar.
+2. `cms-angebote.js`: Menuepunkt "Aktionsdaten aendern" und Erfassung mit
+   offenen Aktionsdaten; Zeile mit Titel/Zeitraum am Telefon.
+3. `angebote-editor.js`: Leiste `metaStrip()` unter der Werkzeugzeile mit
+   Titel, Zeitraum, Kacheldichte; nutzt Checkpoint/Undo und `changed()`;
+   funktioniert auch im Ausgabebereich, in dem `edit()` gesperrt ist.
+4. `angebote-modell.js`: Geometrie `roomy` fuer Getraenke/4 Kacheln im
+   klassischen Stil; Dekorationsflagge `tile_separation` (Standard fuer
+   Getraenke in `applyTemplate`), Kopfbalken-Shape je Kachel und Schatten/
+   Rahmen nur beim Sammelflyer. `api/shared/angebote.py` erlaubt die Flagge.
+5. Tests in `angebote-flyer.spec.js` und `cms-angebote-ablauf.spec.js`
+   sowie API-Vertrag; vier Ansichten.
+6. F88: `js/de-datum.js` ersetzt die Anzeige aller Datumsfelder durch
+   TT.MM.JJJJ (Wert bleibt ISO; Wertsetter-Hook, MutationObserver) und ist in
+   allen Seiten mit Datumsfeldern eingebunden. F89: "Kiste" in den drei
+   Gebindelisten und in der Stammerkennung.
+7. Bestandskorrektur F87: `ensureTargets` und der gemeinsame Sammelflyer-
+   Renderpfad aktualisieren gespeicherte native Vorlagen ohne Abgrenzungsflagge
+   einmalig. Freie Anordnungen und explizite Flaggen bleiben erhalten.
+   Die Vierer-Geometrie misst Name, Zusatz und Gebinde mit den bestehenden
+   Texthelfern statt leere Beschreibungsboxen als Inhalt zu behandeln.
+   Tests laden ein Altlayout ueber die Dataverse-Anbindung und messen echte
+   Zeichenpositionen, Wiederholbarkeit und unveraenderte Zielgestaltungen.
+   Mockup-Korrektur: mindestens 160 Pixel Bildhoehe im Vierer; das Preisband
+   folgt dem groesseren Bild-/Textrand. Weisses Standard-Preisband mit einem
+   zarten Akzentton zeichnen. Bestehende Tests messen Bildflaeche, Abstand und
+   reale Farb-Pixel; keine neuen Datenfelder oder Aenderungen anderer Ziele.
+8. Lesbarkeitskorrektur F85: Die schmale Aktionskarte verteilt die
+   Sekundaeraktionen auf zwei Zweierspalten-Reihen statt Textbuttons zwischen
+   zwei feste Iconspalten zu quetschen. Keine Ellipsen; umbruchfaehige Labels,
+   mindestens 8 px gemessener Abstand und 44 px Touchziele. Der bestehende
+   Test prueft die Labels selbst und vergroesserte Schrift.
+9. F88-Typografie: Der Datumswrapper erbt die Feldtypografie statt die
+   kleinere Beschriftungsschrift fuer Label-Spans. Tests vergleichen Datum,
+   Titel und Anzeige sowie eine nachtraeglich vergroesserte Feldschrift.
+
+## F90: Freigegebenes Dialogmockup
+
+1. `cms-angebote.js`: Bestehende Knoten/Handler in Titelzeile, Artikelkopf,
+   Bildspalte, Inhaltsraster und Kartenfuss umordnen. Auf/Ab auf denselben
+   Zeilen mit `mark`/`renumber`; Bildaktion nutzt das vorhandene Menue.
+2. `angebote.css`: Einheitliche Schrift und zwei ausgerichtete Kopfzeilen,
+   32-px-Nummer, 112x128-px-Bildflaeche, Produkt/Preis-Raster und vier
+   Getraenkespalten; unter 640 px gestapelte Bildzeile und Zweierspalten.
+3. Bestehende mobile Artikelliste beibehalten, F63-Tests auf die freigegebene
+   groessere scrollende Darstellung umstellen. Neue TC-F90-01/02 pruefen
+   beide Arten, Zeichen-/Elementgeometrie, Auf/Ab und vorhandene Funktionen.
+4. Direkt betroffene Tests auf vier Ansichten, Screenshots visuell pruefen;
+   Bedienhilfe aktualisieren. Kein pauschaler Vollsuite-Lauf.
+
+## F91: Kompakte Artikeldaten
+
+1. Vorhandenen Meta-Toggle standardmaessig schliessen, kompakte Meta-Zeile
+   in beiden Layouts sichtbar machen; `openMeta` bleibt ausdruecklich wirksam.
+2. Beschreibung/Strichcode in einen schaltbaren Artikelbereich verschieben.
+   Gesamtpfand in die Gebindezeile, Entfernen in den Kopf, Bildbeschriftung
+   in den vorhandenen Bildtrigger. Keine neuen Speicher-/Bildpfade.
+3. Mobile Bild-/Hauptdatenzeile mit voller Breite fuer Getraenkefelder;
+   Tests messen die freigegebenen Hoehen und erhaltene Werte beim Zuklappen.
+   Ab 340 px Bereichsbreite nutzt das schmale Getraenkeraster drei plus zwei
+   Felder statt drei Zweierspaltenzeilen; bei kleinerer Breite weitere Umbrueche.
+   Zahlenfelder werden schmal dimensioniert; ein umbruchfaehiges Flexraster
+   unter 520 px verhindert gestreckte Eingaben und erhaelt die DOM-/Tabreihenfolge.
+
+## F92: Mockup-Abgleich
+Kein Austausch des Editors: Der Prototyp-Kern hat nachgebildete Geometrie und
+laesst produktive Formate aus. Umgesetzt (auf Wunsch): Flyer-Auswahl im Kopf
+(ersetzt die reine Zielanzeige, F74-Zielwechsel unter Ausgabe bleibt), Zoomleiste
+in eigener Zeile statt schwebend, Schnellleiste in der Blattkopfzeile (Peek-Hoehe
+152 px statt 100 px). Dateien: `angebote-editor.js`, `angebote.css`, Test
+TC-F92-01.
+Bei der Funktionsabnahme: vorhandene Griffabstaende in
+`angebote-vorschau-editor.js` auch fuer `resizeWidth`-Texte anwenden;
+TC-F78-05 prueft Seiten- und Eckgriffe ohne erzwungene Klicks.

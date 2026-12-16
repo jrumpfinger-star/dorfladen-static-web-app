@@ -184,6 +184,13 @@ window.AngeboteModel = (function () {
     if (!(item.price_cents > 0 && item.old_price_cents > item.price_cents)) return null;
     return Math.round((1 - item.price_cents / item.old_price_cents) * 100) || null;
   }
+  // Weißes Preisfeld auf weißer Kachel wäre unsichtbar; der Vierer-Flyer nutzt dort einen zarten Ton der Preisfarbe.
+  function softTint(color) {
+    var hex = color.slice(1);
+    return '#' + [0, 2, 4].map(function (i) {
+      return Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.12 + 255 * 0.88).toString(16).padStart(2, '0');
+    }).join('');
+  }
   function priceColor(layout) {
     if (layout.price_preset) return layout.color;
     var value = layout.price_background.slice(1);
@@ -343,6 +350,8 @@ window.AngeboteModel = (function () {
   function templates(data) {
     var l = data.layout, density = l.density, compact = density === 6, pages = [], style = Object.assign({}, templateStyle(l.template), { priceImage: priceImage(l) });
     var decoration = l.decoration || {};
+    var roomy = data.kind === 'drinks' && !compact && !style.magazine && !style.tag && !style.half;
+    var measure = roomy ? document.createElement('canvas').getContext('2d') : null;
     style.header = decoration.header_background || style.header;
     style.accent = decoration.header_accent || style.accent;
     style.soft = decoration.tag_background || style.soft;
@@ -361,15 +370,38 @@ window.AngeboteModel = (function () {
           el('period', 40, 143, 714, 28, { font_size: 17, fill: style.original ? l.title_color : l.text_color, font: l.font }));
       }
       elements.push(el('footer', 40, 1060, 714, 40, { font_size: 13, align: 'center', fill: style.original ? l.title_color : l.text_color, font: l.font }));
-      data.items.slice(start, start + density).forEach(function (it, n) {
+      var pageItems = data.items.slice(start, start + density);
+      // Beide Kacheln einer Reihe teilen sich Textblock und Preisband, damit sie deckungsgleich bleiben.
+      function roomyMetrics(it) {
+        var nameFit = fitted(measure, { type: 'name', font: l.font, bold: true, w: 157, h: 100, font_size: Math.min(l.name_size, 26) }, it.name || 'Artikelname ergänzen');
+        var detailFit = fitted(measure, { type: 'description', font: l.font, w: 157, h: 36, font_size: Math.min(l.details_size, 14) }, it.description || '');
+        var packFit = fitted(measure, { type: 'pack', font: l.font, w: 157, h: 55, font_size: Math.min(l.details_size, 18) }, pack(it));
+        var metrics = { nameFit: nameFit, detailFit: detailFit, packFit: packFit,
+          nameHeight: nameFit.lines.length * nameFit.size * 1.18,
+          detailHeight: it.description ? detailFit.lines.length * detailFit.size * 1.18 : 0,
+          packHeight: packFit.lines.length * packFit.size * 1.18 };
+        metrics.detailY = 18 + metrics.nameHeight + 4; metrics.packY = metrics.detailY + metrics.detailHeight + 8;
+        metrics.bottom = Math.max(174, metrics.packY + metrics.packHeight);
+        return metrics;
+      }
+      var rowBottoms = [];
+      if (roomy) pageItems.forEach(function (it, n) {
+        var row = Math.floor(n / 2);
+        rowBottoms[row] = Math.max(rowBottoms[row] || 0, roomyMetrics(it).bottom);
+      });
+      pageItems.forEach(function (it, n) {
         var x = 40 + (n % 2) * 365, y = 190 + Math.floor(n / 2) * (compact ? 282 : 427);
         var h = compact ? 264 : 407;
         var shared = { item_id: it.id, font: l.font, fill: l.text_color };
+        var contentBottom;
         function bound(role, dx, dy, width, height, size, extra) {
           elements.push(el(role, x + dx, y + dy, width, height,
             Object.assign({}, shared, { font_size: size, hidden: !!style.priceImage && role === 'old_price' }, extra)));
         }
         elements.push(el('shape', x, y, 349, h, { item_id: it.id, fill: it.highlight ? '#f2ead8' : l.card_background, shape: l.template === 'classic' ? 'rect' : 'round' }));
+        if (data.kind === 'drinks' && decoration.tile_separation) {
+          elements.push(el('shape', x + 16, y, 317, 6, { item_id: it.id, fill: l.color, shape: 'rect' }));
+        }
         if (style.tag) {
           var tagTop = compact ? 68 : 84, tagHeight = compact ? 138 : 250;
           bound('name', 16, compact ? 8 : 10, 317, compact ? 36 : 44, Math.min(l.name_size, compact ? 20 : 26), { bold: true });
@@ -413,21 +445,28 @@ window.AngeboteModel = (function () {
           bound('image', 14, 12, 321, imageHeight, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
           bound('name', 16, imageHeight + 20, 317, compact ? 40 : 60, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
           if (data.kind === 'drinks') bound('pack', 16, compact ? 151 : 260, 317, compact ? 22 : 24, Math.min(l.details_size, 18));
+        } else if (roomy) {
+          var rm = roomyMetrics(it);
+          contentBottom = rowBottoms[Math.floor(n / 2)];
+          bound('image', 14, 14, 150, contentBottom - 14, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
+          bound('name', 176, 18, 157, rm.nameHeight, rm.nameFit.size, { bold: true });
+          bound('description', 176, rm.detailY, 157, Math.max(1, rm.detailHeight), rm.detailFit.size);
+          bound('pack', 176, rm.packY, 157, rm.packHeight, rm.packFit.size);
         } else {
           bound('image', 14, 14, 122, compact ? 110 : 160, 20, { rotation: l.image_rotation, image_scale: l.image_scale });
           bound('name', 148, 18, 185, compact ? 75 : 100, Math.min(l.name_size, compact ? 22 : 28), { bold: true });
           if (data.kind === 'drinks') bound('pack', 148, compact ? 98 : 130, 185, compact ? 40 : 55, Math.min(l.details_size, 18));
           if (!compact) bound('description', 16, 200, 317, 50, l.details_size);
         }
-        var priceY = style.magazine ? (compact ? 180 : 290) : compact ? 149 : 260;
+        var priceY = style.magazine ? (compact ? 180 : 290) : compact ? 149 : roomy ? contentBottom + 12 : 260;
         var priceHeight = style.magazine ? (compact ? 38 : 45) : compact ? 55 : 70;
         elements.push(el('shape', x + 12, y + priceY - 5, 325, style.magazine ? priceHeight + 10 : compact ? 64 : 78,
-          { item_id: it.id, fill: l.price_background, shape: l.price_shape }));
+          { item_id: it.id, fill: roomy && !l.price_preset && /^#f{6}$/i.test(l.price_background) ? softTint(l.color) : l.price_background, shape: l.price_shape }));
         bound('price', 24, priceY, 205, priceHeight, Math.min(l.price_size, style.magazine ? 36 : compact ? 46 : 70), { bold: true, fill: priceColor(l) });
         bound('old_price', 236, priceY + 9, 96, style.magazine ? 30 : 42, 18, { fill: priceColor(l) });
         if (data.kind === 'drinks') {
-          bound('deposit', 18, compact ? (style.magazine ? 224 : 212) : 354, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
-          bound('base', 18, compact ? (style.magazine ? 244 : 237) : 380, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
+          bound('deposit', 18, compact ? (style.magazine ? 224 : 212) : roomy ? priceY + 86 : 354, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
+          bound('base', 18, compact ? (style.magazine ? 244 : 237) : roomy ? priceY + 114 : 380, 313, compact && style.magazine ? 18 : 24, Math.min(l.details_size, compact && style.magazine ? 14 : 18));
         }
         bound('discount', 14, 12, 80, 60, 16, { bold: true, align: 'center', fill: '#ffffff' });
       });
@@ -774,6 +813,7 @@ window.AngeboteModel = (function () {
     return { item_id: id, elements: elements, background: l.background, width: size.w, height: size.h };
   }
   function ensureTargets(data) {
+    refreshDrinkSheet(data);
     if (!data.layout.targets || typeof data.layout.targets !== 'object') {
       data.layout.targets = { card: [], single: [], scale: [], scale_small: [] };
     }
@@ -814,8 +854,26 @@ window.AngeboteModel = (function () {
   }
   function applyTemplate(data) {
     if (data.layout.cms) { data.layout.density = 6; syncWeeklyOverrides(data); }
-    data.layout.pages = templates(data); data.layout.mode = 'template'; ensureTargets(data);
+    if (data.kind === 'drinks' && !(data.layout.decoration && data.layout.decoration.tile_separation != null)) {
+      data.layout.decoration = Object.assign({}, data.layout.decoration, { tile_separation: true });
+    }
+    data.layout.pages = templates(data); data.layout.mode = 'template';
     data.layout.pages.forEach(function (page) { adjustElements(data, 'sheet', page.elements, W, H); });
+    ensureTargets(data);
+  }
+  function refreshDrinkSheet(data) {
+    var l = data.layout;
+    // Gespeicherte Vorlagen aktualisieren, freie Anordnungen niemals ersetzen.
+    if (data.kind !== 'drinks' || l.mode !== 'template') return;
+    if (!(l.decoration && l.decoration.tile_separation != null)) {
+      l.decoration = Object.assign({}, l.decoration, { tile_separation: true });
+    }
+    var pages = templates(data);
+    pages.forEach(function (page) { adjustElements(data, 'sheet', page.elements, W, H); });
+    if (pages.length !== l.pages.length || pages.some(function (page, n) {
+      return page.background !== l.pages[n].background || signature(page.elements) !== signature(l.pages[n].elements)
+        || page.elements.some(function (element, index) { return element.item_id !== l.pages[n].elements[index].item_id; });
+    })) l.pages = pages;
   }
   function adjustmentKey(data, target, element, elements) {
     var index = data.items.findIndex(function (it) { return it.id === element.item_id; });
@@ -832,6 +890,35 @@ window.AngeboteModel = (function () {
     if (delta.height != null) value.height = Math.max(.2, Math.min(2, (value.height || 1) * delta.height));
     value.rotation = ((value.rotation + (delta.rotation || 0) + 540) % 360) - 180;
     layout.adjustments[key] = value;
+  }
+  function elementScale(data, target, element, elements) {
+    if (!element) return 100;
+    var value = data.layout.adjustments && data.layout.adjustments[adjustmentKey(data, target, element, elements)];
+    return Math.round(value && Number.isFinite(value.scale) ? value.scale * 100 : 100);
+  }
+  function setElementScale(data, target, element, elements, percent) {
+    var scale = Number(percent) / 100;
+    if (!element || !Number.isFinite(scale) || scale < .4 || scale > 1.8) throw problem('Die Objektgröße muss zwischen 40 und 180 Prozent liegen.');
+    var key = adjustmentKey(data, target, element, elements);
+    if (!data.layout.adjustments) data.layout.adjustments = {};
+    var value = data.layout.adjustments[key] || { dx: 0, dy: 0, scale: 1, rotation: 0 };
+    if (!value.base) {
+      var previousScale = Number.isFinite(value.scale) && value.scale > 0 ? value.scale : 1;
+      var centerX = element.x + element.w / 2, centerY = element.y + element.h / 2;
+      var baseWidth = element.w / previousScale, baseHeight = element.h / previousScale;
+      value.base = {
+        x: centerX - baseWidth / 2, y: centerY - baseHeight / 2,
+        w: baseWidth, h: baseHeight,
+        font_size: Number.isFinite(element.font_size) ? element.font_size / previousScale : null
+      };
+    }
+    value.scale = scale;
+    element.w = Math.max(8, value.base.w * scale);
+    element.h = Math.max(8, value.base.h * scale);
+    element.x = value.base.x + (value.base.w - element.w) / 2;
+    element.y = value.base.y + (value.base.h - element.h) / 2;
+    if (value.base.font_size != null) element.font_size = value.base.font_size * scale;
+    data.layout.adjustments[key] = value;
   }
   function adjustElements(data, target, elements, width, height) {
     var decoration = styleFor(data.layout, target).decoration || {};
@@ -964,11 +1051,12 @@ window.AngeboteModel = (function () {
     var prefix = entry.ovKey;
     if (prefix === 'copy') {
       var copy = override.copies[entry.copyIdx];
-      return copy ? { obj: copy, dx: 'dx', dy: 'dy', scale: 'scale', rot: 'rot' } : null;
+      return copy ? { obj: copy, dx: 'dx', dy: 'dy', scale: 'scale', rot: 'rot', width: 'width', height: 'height' } : null;
     }
+    var image = /^(img|ghost|dup|customImg)$/.test(prefix);
     return { obj: override, dx: prefix + 'Dx', dy: prefix + 'Dy', scale: prefix + 'Scale', rot: prefix + 'Rot',
-      width: prefix === 'name' ? 'nameWidth' : prefix === 'img' ? 'imgWidth' : null,
-      height: prefix === 'img' ? 'imgHeight' : null };
+      width: prefix === 'name' || image ? prefix + 'Width' : null,
+      height: image ? prefix + 'Height' : null };
   }
   async function weeklyCompress(file) {
     var url = await new Promise(function (resolve, reject) {
@@ -1001,14 +1089,15 @@ window.AngeboteModel = (function () {
     value[dyKey] = Math.max(-1500, Math.min(1500, (value[dyKey] || 0) + (delta.dy || 0) / unit));
     value[scaleKey] = Math.max(20, Math.min(200, (value[scaleKey] || 100) * (delta.scale || 1)));
     if (prefix === 'name') value.nameWidth = Math.max(20, Math.min(200, (value.nameWidth || 100) * (delta.width || 1)));
-    if (prefix === 'img') {
-      var previousWidth = value.imgWidth || 100, previousHeight = value.imgHeight || 100;
-      value.imgWidth = Math.max(20, Math.min(200, previousWidth * (delta.width || 1)));
-      value.imgHeight = Math.max(20, Math.min(200, previousHeight * (delta.height || 1)));
+    if (element.resizeWidth) {
+      var widthKey = prefix ? prefix + 'Width' : 'width', heightKey = prefix ? prefix + 'Height' : 'height';
+      var previousWidth = value[widthKey] || 100, previousHeight = value[heightKey] || 100;
+      value[widthKey] = Math.max(20, Math.min(200, previousWidth * (delta.width || 1)));
+      value[heightKey] = Math.max(20, Math.min(200, previousHeight * (delta.height || 1)));
       // Renderer verankern Bilder mittig oder links unten; die Griff-Geometrie nutzt links oben.
       var anchor = element.resizeAnchor;
-      if (anchor && delta.width) value.imgDx = Math.max(-1000, Math.min(1000, value.imgDx + element.w * (value.imgWidth / previousWidth - 1) * anchor.x / unit));
-      if (anchor && delta.height) value.imgDy = Math.max(-1500, Math.min(1500, value.imgDy + element.h * (value.imgHeight / previousHeight - 1) * anchor.y / unit));
+      if (anchor && delta.width) value[dxKey] = Math.max(-1000, Math.min(1000, value[dxKey] + element.w * (value[widthKey] / previousWidth - 1) * anchor.x / unit));
+      if (anchor && delta.height) value[dyKey] = Math.max(-1500, Math.min(1500, value[dyKey] + element.h * (value[heightKey] / previousHeight - 1) * anchor.y / unit));
     }
     value[rotKey] = (((value[rotKey] || 0) + (delta.rotation || 0) * element.rotationSign + 540) % 360) - 180;
     if (prefix) overrides[key] = value;
@@ -1058,15 +1147,21 @@ window.AngeboteModel = (function () {
         var override = Object.assign({}, snapshot.config[outputKind + '_inline'], snapshot[group][weeklyKey(it)]),
           sign = !magazine && meta.ovKey === 'img' ? -1 : 1;
         var rot = meta.ovKey === 'copy' ? ((override.copies || [])[meta.copyIdx] || {}).rot : override[meta.ovKey + 'Rot'];
-        var baseRotation = !magazine && meta.ovKey === 'img' ? -snapshot.config.imgRotation * (group === 'plakat_article_overrides' ? .85 : 1) : 0;
+        var copySource = meta.ovKey === 'copy' && (override.copies || [])[meta.copyIdx].source;
+        var baseRotation = copySource ? copySource.rotation : !magazine && meta.ovKey === 'img' ? -snapshot.config.imgRotation * (group === 'plakat_article_overrides' ? .85 : 1) : 0;
+        var resizableImage = /^(img|ghost|dup|copy|customImg)$/.test(meta.ovKey);
+        var dimensions = meta.ovKey === 'copy' ? override.copies[meta.copyIdx] : override;
+        var dimensionPrefix = meta.ovKey === 'copy' ? '' : meta.ovKey;
+        var anchor = meta.ovKey === 'img' ? { x: magazine || group === 'plakat_article_overrides' ? .5 : 0,
+          y: magazine || group === 'plakat_article_overrides' ? .5 : 1 }
+          : copySource || meta.ovKey === 'customImg' || !magazine ? { x: .5, y: .5 } : { x: 0, y: 0 };
         return Object.assign({}, meta, { id: it.id + ':' + meta.id, itemId: it.id, label: meta.label + ' · ' + it.name,
           group: group, rotation: baseRotation + (rot || 0) * sign, rotationSign: sign, unitScale: 1,
           scalePercent: (meta.ovKey === 'copy' ? ((override.copies || [])[meta.copyIdx] || {}).scale : override[meta.ovKey + 'Scale']) || 100,
           scaleLimit: 200,
-          resizeWidth: meta.ovKey === 'img', widthPercent: override[meta.ovKey + 'Width'] || 100,
-          heightPercent: override[meta.ovKey + 'Height'] || 100,
-          resizeAnchor: meta.ovKey === 'img' ? { x: magazine || group === 'plakat_article_overrides' ? .5 : 0,
-            y: magazine || group === 'plakat_article_overrides' ? .5 : 1 } : null });
+          resizeWidth: resizableImage, widthPercent: dimensions[dimensionPrefix ? dimensionPrefix + 'Width' : 'width'] || 100,
+          heightPercent: dimensions[dimensionPrefix ? dimensionPrefix + 'Height' : 'height'] || 100,
+          resizeAnchor: resizableImage ? anchor : null });
       }).filter(Boolean);
       canvas._weeklyWidth = W; canvas._weeklyHeight = H;
       return { canvas: canvas, errors: [] };
@@ -1078,7 +1173,8 @@ window.AngeboteModel = (function () {
       case 'brand': return 'DORFLADEN OBERORNAU';
       case 'title': return data.title;
       case 'period': return 'Gültig ' + date(data.valid_from) + ' – ' + date(data.valid_to);
-      case 'footer': return 'Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.\nSeite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length;
+      case 'footer': return 'Preise inkl. MwSt., zzgl. angegebenem Pfand. Nur solange der Vorrat reicht.'
+        + (data.layout.pages.length > 1 ? '\nSeite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length : '');
       case 'text': return element.text;
       case 'name': return it ? it.name || 'Artikelname ergänzen' : '';
       case 'description': return it ? it.description : '';
@@ -1280,12 +1376,17 @@ window.AngeboteModel = (function () {
         } else if (element.shape === 'ellipse') ctx.ellipse(element.w / 2, element.h / 2, element.w / 2, element.h / 2, 0, 0, 2 * Math.PI);
         else if (element.shape === 'round') ctx.roundRect(0, 0, element.w, element.h, Math.min(16, element.w / 2, element.h / 2));
         else ctx.rect(0, 0, element.w, element.h);
-        ctx.fill();
+        var card = element.item_id && elements.find(function (entry) { return entry.item_id === element.item_id && entry.type === 'shape'; }) === element;
+        var separated = card && !style && decoration.tile_separation;
+        if (separated) {
+          ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 14 * factor; ctx.shadowOffsetY = 4 * factor;
+          ctx.fill(); ctx.restore();
+          ctx.save(); ctx.strokeStyle = 'rgba(90,70,30,.35)'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+        } else ctx.fill();
         if (typeof element.fill === 'string') shapes.push({ x: element.x, y: element.y, w: element.w, h: element.h, fill: element.fill });
         if (priceBackground) {
           ctx.save(); ctx.strokeStyle = decoration.price_bar_border || layout.price_outline_color; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
         }
-        var card = element.item_id && elements.find(function (entry) { return entry.item_id === element.item_id && entry.type === 'shape'; }) === element;
         if (card) {
           if (decoration.card_border_width) {
             ctx.save(); ctx.strokeStyle = decoration.divider_color || decoration.card_border_color || decorationDefaults.card_border_color;
@@ -1384,11 +1485,12 @@ window.AngeboteModel = (function () {
     }
     window.WochenangeboteRenderer.drawOfferNotice(ctx, width, height, {
       color: decoration.vorrat_color || decoration.footer_color || layout.text_color,
-      pageText: style ? '' : 'Seite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length
+      pageText: style || data.layout.pages.length <= 1 ? '' : 'Seite ' + (pageNumber + 1) + ' / ' + data.layout.pages.length
     });
     return { canvas: canvas, errors: errors, issues: issues };
   }
   async function render(data, pageNumber, scale) {
+    refreshDrinkSheet(data);
     var page = data.layout.pages[pageNumber];
     if (!page) throw problem('Diese Flyerseite ist nicht vorhanden.');
     if (data.kind === 'weekly' && data.layout.cms) return weeklyRender(data, pageNumber, scale);
@@ -1840,7 +1942,7 @@ window.AngeboteModel = (function () {
     return Array.from(new Uint8Array(bytes), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, length);
   }
   return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
-    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox,
+    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox, elementScale: elementScale, setElementScale: setElementScale,
     adoptWeekly: adoptWeekly, weeklyKey: weeklyKey, weeklySnapshot: weeklySnapshot,
     changeWeekly: changeWeekly,
     litres: litres, millilitres: millilitres, base: base, pack: pack, date: date,
@@ -1855,6 +1957,7 @@ window.AngeboteModel = (function () {
     designProvenanceState: designProvenanceState, inheritTargetStyle: inheritTargetStyle,
     hash: hash, theme: theme, problem: problem, dialog: dialog, error: error, cardHTML: cardHTML,
     decorationDefaults: decorationDefaults,
+    fonts: ['Arial', 'Segoe UI', 'Calibri', 'Aptos', 'Georgia', 'Verdana', 'Trebuchet MS'],
     styleFamilies: styleFamilies, familyOf: familyOf, palettes: palettes, paletteColors: paletteColors,
     paletteState: paletteState, effectiveColors: effectiveColors, assignColors: assignColors, useStyle: useStyle,
     priceImage: priceImage, groupedElements: groupedElements,

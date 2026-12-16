@@ -20,12 +20,21 @@ window.CMSAngebote = (function () {
     }
     async function overview() {
       root.innerHTML = '<p role="status">Die Angebote werden geladen …</p>';
-      try { list = await A.load(); render(); }
+      try { list = await A.load(); loadedAt = Date.now(); render(); }
       catch (error) {
         root.innerHTML = '<p class="an-status an-error" role="alert">Die Angebote konnten nicht geladen werden.</p><button data-retry>Erneut versuchen</button>';
         root.querySelector('[data-retry]').onclick = overview;
         await M.error(error);
       }
+    }
+    /* Rückweg aus Vorschau/Bearbeitung: die Liste wird nur neu geladen, wenn sich
+       seit dem letzten Laden Daten geändert haben können (Speichern/Löschen oder
+       unsauberer Editor-Zustand). Sonst genügt das Neu-Zeichnen aus dem Cache. */
+    var loadedAt = 0;
+    async function refreshOverview(result) {
+      var changed = A.lastWrite > loadedAt || !!(result && result.dirty);
+      if (changed || !list.length) { await overview(); return; }
+      render();
     }
     function render() {
       root.classList.add('an-cms-overview');
@@ -70,8 +79,10 @@ window.CMSAngebote = (function () {
           var more = document.createElement('details'); more.className = 'an-action-more';
           var moreLabel = document.createElement('summary'); moreLabel.innerHTML = window.CMSAngeboteForm.icon('ellipsis');
           moreLabel.setAttribute('aria-label', 'Weitere Aktionsfunktionen'); moreLabel.title = 'Weitere Aktionsfunktionen';
+          var metaAction = document.createElement('button'); metaAction.type = 'button';
+          metaAction.textContent = 'Aktionsdaten ändern'; metaAction.dataset.metaAction = action.id;
           var menu = document.createElement('div'); more.append(moreLabel, menu);
-          menu.prepend(duplicate); buttons.querySelector('.cms-akt-secondary').appendChild(more);
+          menu.prepend(metaAction, duplicate); buttons.querySelector('.cms-akt-secondary').appendChild(more);
           card.classList.add('an-overview-action');
           return card.outerHTML;
         }).join('') + (selected.length ? '' : '<p>Keine Aktionen in diesem Zeitraum.</p>') + '</div>';
@@ -94,10 +105,11 @@ window.CMSAngebote = (function () {
         if (b.dataset.week) { filter = b.dataset.week; render(); return; }
         if (b.dataset.createKind) { capture(null, b.dataset.createKind).catch(M.error); return; }
         if (b.hasAttribute('data-create')) { choose().catch(M.error); return; }
-        var id = b.dataset.edit || b.dataset.previewAction || b.dataset.shareAction || b.dataset.scaleAction || b.dataset.deleteAction || b.dataset.duplicateAction;
+        var id = b.dataset.edit || b.dataset.previewAction || b.dataset.shareAction || b.dataset.scaleAction || b.dataset.deleteAction || b.dataset.duplicateAction || b.dataset.metaAction;
         var action = list.find(function (item) { return item.id === id; });
         if (!action) return;
         if (b.dataset.duplicateAction) capture(null, action.data.kind, M.duplicateAction(action.data)).catch(M.error);
+        else if (b.dataset.metaAction) capture(action, undefined, undefined, true).catch(M.error);
         else if (b.dataset.edit) capture(action).catch(M.error);
         else if (b.dataset.deleteAction) {
           (async function () {
@@ -109,7 +121,7 @@ window.CMSAngebote = (function () {
               await M.error(error); await overview();
             } finally { b.disabled = false; }
           })().catch(M.error);
-        } else options.preview(action, b.dataset.scaleAction ? 'scale' : b.dataset.shareAction ? 'share' : 'preview', overview);
+        } else options.preview(action, b.dataset.scaleAction ? 'scale' : b.dataset.shareAction ? 'share' : 'preview', refreshOverview);
       };
       root.onkeydown = function (event) {
         if (event.target.matches('[data-cms-toggle],[data-help-topic]') && (event.key === 'Enter' || event.key === ' ')) {
@@ -131,7 +143,7 @@ window.CMSAngebote = (function () {
       dlg.addEventListener('cancel', function (event) { event.preventDefault(); close(); });
       document.body.appendChild(dlg); dlg.showModal();
     }
-    async function capture(action, kind, initial) {
+    async function capture(action, kind, initial, openMeta) {
       var draft = initial || (action ? M.clone(action.data) : M.blank(kind));
       var isNew = !action, drinks = draft.kind === 'drinks', changedRows = false;
       if (action && action.needs_weekly_template) await M.adoptWeekly(draft);
@@ -183,14 +195,26 @@ window.CMSAngebote = (function () {
       footer.className = 'an-capture-footer';
       var actions = top.querySelector('.an-actions'), closeButton = actions.querySelector('[aria-label="Erfassung schließen"]');
       top.appendChild(closeButton); footer.appendChild(actions); dlg.appendChild(footer);
+      var saveNote = document.createElement('small'); saveNote.className = 'an-capture-save-note';
+      saveNote.textContent = 'Änderungen werden erst mit „Speichern“ übernommen.'; footer.prepend(saveNote);
+      var titlebar = document.createElement('header'); titlebar.className = 'an-capture-titlebar';
+      titlebar.append(top.querySelector('h2'), closeButton); top.before(titlebar);
+      titlebar.querySelector('h2').textContent = (drinks ? 'Getränkeaktion' : 'Sonderaktion') + (action ? ' bearbeiten' : ' erstellen');
       var area = document.createElement('select'); area.dataset.captureArea = ''; area.setAttribute('aria-label', 'Aktionsbereich');
       area.innerHTML = '<option value="articles">Artikel / Bilder</option><option value="design">Gestaltung</option><option value="output">Ausgabe</option>';
-      top.insertBefore(area, closeButton);
+      top.appendChild(area);
       var areaNav = window.CMSAngeboteForm.areaNavigation(area);
+      var availabilityNote = document.createElement('small'); availabilityNote.className = 'an-capture-area-note';
+      availabilityNote.id = 'an-capture-area-note'; availabilityNote.textContent = 'Gestaltung und Ausgabe: zuerst die Aktion speichern.';
+      top.after(availabilityNote);
       function syncAreaAvailability() {
         var locked = isNew;
+        availabilityNote.hidden = !locked;
         areaNav.querySelectorAll('[data-action-area]').forEach(function (button) {
           button.disabled = locked && button.dataset.actionArea !== 'articles';
+          button.title = button.disabled ? 'Zuerst die Aktion speichern, um Gestaltung und Ausgabe zu öffnen.' : button.dataset.actionArea === 'articles' ? 'Artikel und Bilder' : button.textContent;
+          if (button.disabled) button.setAttribute('aria-describedby', availabilityNote.id);
+          else button.removeAttribute('aria-describedby');
         });
         Array.from(area.options).forEach(function (option) {
           option.disabled = locked && option.value !== 'articles';
@@ -202,19 +226,24 @@ window.CMSAngebote = (function () {
       areaNav.querySelectorAll('button').forEach(function (button) {
         button.setAttribute('aria-label', button.textContent);
         var value = button.dataset.actionArea, label = value === 'articles' ? 'Artikel' : area.querySelector('[value=' + value + ']').textContent;
-        button.title = value === 'articles' ? 'Artikel und Bilder' : label;
+        button.title = button.disabled ? 'Zuerst die Aktion speichern, um Gestaltung und Ausgabe zu öffnen.' : value === 'articles' ? 'Artikel und Bilder' : label;
         button.innerHTML = window.CMSAngeboteForm.icon({ articles: 'list', design: 'palette', output: 'printer' }[value])
           + '<span class="an-step-label">' + label + '</span>';
       });
       var metaToggle = document.createElement('button'); metaToggle.type = 'button'; metaToggle.dataset.metaToggle = '';
       metaToggle.innerHTML = window.CMSAngeboteForm.icon('calendar-days'); metaToggle.setAttribute('aria-label', 'Aktionsdaten ein- oder ausblenden');
-      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(isNew));
+      metaToggle.title = 'Aktionsdaten'; metaToggle.setAttribute('aria-expanded', String(!!openMeta));
       closeButton.innerHTML = window.CMSAngeboteForm.icon('x'); closeButton.title = 'Zur Angebotsübersicht';
       closeButton.setAttribute('aria-label', 'Zur Angebotsübersicht');
       var headerTools = document.createElement('div'); headerTools.className = 'an-capture-header-tools';
-      headerTools.append(metaToggle, closeButton); top.appendChild(headerTools);
+      headerTools.append(metaToggle, closeButton); titlebar.appendChild(headerTools);
       var mobileList = document.createElement('div'); mobileList.className = 'an-capture-mobile-list';
       host.before(mobileList);
+      var metaBar = document.createElement('div'); metaBar.className = 'an-meta-bar';
+      metaBar.innerHTML = '<div class="an-meta-text"><strong data-meta-bar-title></strong><small data-meta-bar-period></small></div>'
+        + '<button type="button" data-meta-bar-edit aria-expanded="false">✎ <span>Aktionsdaten ändern</span></button>';
+      dlg.querySelector('.an-capture-meta').before(metaBar);
+      metaBar.querySelector('button').onclick = function () { metaToggle.click(); };
       var stepper = document.createElement('div'); stepper.className = 'an-capture-stepper';
       stepper.innerHTML = '<button type="button" data-capture-back aria-label="Zur Artikelliste">← Liste</button><span data-capture-count></span>'
         + '<button type="button" data-capture-prev aria-label="Vorheriger Artikel">←</button><button type="button" data-capture-next aria-label="Nächster Artikel">→</button>';
@@ -224,6 +253,7 @@ window.CMSAngebote = (function () {
       more.innerHTML = '<summary>Weitere Aktionen</summary><div></div>';
       Array.from(actions.children).filter(function (button) { return !button.hasAttribute('data-save') && !button.hasAttribute('data-cancel'); }).forEach(function (button) { more.lastElementChild.appendChild(button); });
       actions.prepend(more);
+      actions.appendChild(actions.querySelector('[data-save]'));
       var layerAnchors = new Map();
       var pointerLayer = null;
       function clearLayerPointer() { pointerLayer = null; }
@@ -290,7 +320,12 @@ window.CMSAngebote = (function () {
       }
       function input(row, field) { return row.querySelector('[data-f="' + field + '"]'); }
       function renumber() {
-        Array.from(host.children).forEach(function (row, index) { row.querySelector('.cms-ang-row-num').textContent = index + 1; });
+        Array.from(host.children).forEach(function (row, index) {
+          row.querySelector('.cms-ang-row-num').textContent = index + 1;
+          row.querySelector('[data-row-title]').textContent = input(row, 'produkt').value.trim() || 'Artikel ' + (index + 1);
+          row.querySelector('[data-row-up]').disabled = index === 0;
+          row.querySelector('[data-row-down]').disabled = index === host.children.length - 1;
+        });
         renderMobile();
       }
       function mark(event) {
@@ -307,8 +342,15 @@ window.CMSAngebote = (function () {
         dlg.classList.toggle('an-capture-phone', narrow);
         dlg.classList.toggle('an-capture-detail', narrow && !!selectedRow);
         dlg.classList.toggle('an-meta-open', metaToggle.getAttribute('aria-expanded') === 'true');
+        var metaTitle = dlg.querySelector('[data-meta="title"]').value.trim(), metaFrom = dlg.querySelector('[data-meta="valid_from"]').value, metaTo = dlg.querySelector('[data-meta="valid_to"]').value;
+        metaBar.querySelector('[data-meta-bar-title]').textContent = metaTitle || 'Ohne Titel';
+        metaBar.querySelector('[data-meta-bar-period]').textContent = metaFrom && metaTo ? M.date(metaFrom) + ' – ' + M.date(metaTo) : 'Zeitraum wählen';
+        metaBar.querySelector('button').setAttribute('aria-expanded', metaToggle.getAttribute('aria-expanded'));
         mobileList.hidden = !narrow || !!selectedRow; stepper.hidden = !narrow || !selectedRow;
-        rows.forEach(function (row) { row.hidden = narrow && row !== selectedRow; });
+        rows.forEach(function (row, index) {
+          row.hidden = narrow && row !== selectedRow;
+          row.querySelector('[data-row-title]').textContent = input(row, 'produkt').value.trim() || 'Artikel ' + (index + 1);
+        });
         if (selectedRow) {
           var index = rows.indexOf(selectedRow);
           stepper.querySelector('[data-capture-count]').textContent = (index + 1) + ' / ' + rows.length;
@@ -326,8 +368,15 @@ window.CMSAngebote = (function () {
           button.onclick = function () { selectRow(row); }; mobileList.appendChild(button);
         });
       }
+      function setRowOpen(row, open) {
+        if (!open) row.querySelectorAll('[popover]').forEach(hideLayer);
+        row.querySelector('.an-capture-row-body').hidden = !open;
+        row.querySelector('[data-row-toggle]').setAttribute('aria-expanded', String(open));
+      }
       function selectRow(row) {
         layerAnchors.forEach(function (anchor, layer) { hideLayer(layer); });
+        if (selectedRow && selectedRow !== row) setRowOpen(selectedRow, false);
+        if (row) setRowOpen(row, true);
         selectedRow = row; metaToggle.setAttribute('aria-expanded', 'false'); renderMobile();
         dlg.querySelector('.an-capture-body').scrollTop = 0;
         if (row) input(row, 'produkt').focus({ preventScroll: true });
@@ -416,6 +465,8 @@ window.CMSAngebote = (function () {
             imageMenu.querySelector('[data-offer-action]:not([disabled])').focus({ preventScroll: true });
           }
         };
+        var imageLabel = document.createElement('span'); imageLabel.className = 'an-image-edit-label';
+        imageLabel.textContent = 'Bild ändern'; trigger.appendChild(imageLabel);
         row.querySelector('[data-image-close]').onclick = function () { hideLayer(imageMenu); trigger.focus(); };
         imageMenu.addEventListener('keydown', function (event) {
           if (event.key === 'Escape') {
@@ -429,9 +480,9 @@ window.CMSAngebote = (function () {
           node.parentNode.insertBefore(label, node); label.appendChild(node); return label;
         }
         labelField(row.querySelector('.cms-art-wrap'), 'Produkt', 'an-capture-product');
-        labelField(input(row, 'preis'), 'Angebot €', 'an-capture-price');
-        labelField(input(row, 'statt_preis'), 'Statt €', 'an-capture-old');
-        labelField(input(row, 'artikelnummer'), 'Strichcode', 'an-capture-barcode');
+        labelField(input(row, 'preis'), 'Angebotspreis €', 'an-capture-price');
+        labelField(input(row, 'statt_preis'), 'Stattpreis €', 'an-capture-old');
+        var barcode = labelField(input(row, 'artikelnummer'), 'Strichcode', 'an-capture-barcode');
         var details = labelField(input(row, 'details'), 'Details / Beschreibung', 'an-capture-description');
         var extra = document.createElement('div'); extra.className = 'an-capture-extra';
         extra.appendChild(details); row.appendChild(extra);
@@ -446,19 +497,60 @@ window.CMSAngebote = (function () {
           extra.insertAdjacentHTML('beforeend', field('units', 'Anzahl', item.units, 'type="number" min="1" step="1"')
             + field('volume_ml', 'Liter je Einheit', M.litres(item.volume_ml), 'inputmode="decimal"')
             + '<label class="an-field"><span>Gebinde</span><select data-f="packaging"><option value="">Bitte wählen</option>'
-            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) { return '<option' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>'; }).join('')
+            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) { return '<option' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>'; }).join('')
             + '</select></label><label class="an-field"><span>Pfand</span><select data-f="deposit_mode"><option value="">Bitte wählen</option>'
             + '<option value="yes"' + (!item.deposit_free && item.deposit_cents > 0 ? ' selected' : '') + '>Mit Pfand</option>'
             + '<option value="no"' + (item.deposit_free ? ' selected' : '') + '>Pfandfrei</option></select></label>'
             + field('deposit_cents', 'Gesamtpfand €', item.deposit_cents == null ? '' : M.money(item.deposit_cents), 'inputmode="decimal"' + (item.deposit_free ? ' disabled' : ''))
             + '<output class="an-muted" data-base-price></output>');
         }
-        var handle = row.querySelector('.cms-ang-drag');
-        handle.setAttribute('role', 'button'); handle.tabIndex = 0; handle.setAttribute('aria-label', 'Artikel nach oben verschieben');
-        handle.onpointerdown = function () { row.draggable = true; };
-        handle.onkeydown = function (event) {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); if (row.previousElementSibling) { host.insertBefore(row, row.previousElementSibling); changedRows = true; mark(); renumber(); } }
+        var head = document.createElement('header'); head.className = 'an-capture-row-head';
+        var heading = document.createElement('button'); heading.type = 'button'; heading.className = 'an-capture-row-heading';
+        heading.dataset.rowToggle = ''; heading.setAttribute('aria-expanded', 'false');
+        heading.setAttribute('aria-controls', row.id + '-body');
+        var rowTitle = document.createElement('strong'); rowTitle.dataset.rowTitle = '';
+        heading.innerHTML = window.CMSAngeboteForm.icon('chevron-down');
+        heading.append(row.querySelector('.cms-ang-row-num'), rowTitle);
+        heading.onclick = function () {
+          var open = heading.getAttribute('aria-expanded') !== 'true';
+          if (phone.matches && !open) selectRow(null);
+          else setRowOpen(row, open);
         };
+        var order = document.createElement('div'); order.className = 'an-capture-row-order';
+        var orderLabel = document.createElement('span'); orderLabel.textContent = 'Reihenfolge';
+        var handle = document.createElement('button'); handle.type = 'button'; handle.className = 'cms-ang-drag';
+        handle.dataset.rowUp = ''; handle.textContent = '↑'; handle.title = 'Nach oben'; handle.setAttribute('aria-label', 'Artikel nach oben verschieben');
+        row.querySelector('.cms-ang-drag').replaceWith(handle);
+        var down = document.createElement('button'); down.type = 'button'; down.dataset.rowDown = ''; down.textContent = '↓';
+        down.title = 'Nach unten'; down.setAttribute('aria-label', 'Artikel nach unten verschieben');
+        order.append(orderLabel, handle, down); head.append(heading, order); row.prepend(head);
+        handle.onpointerdown = function () { row.draggable = true; };
+        handle.onclick = function () {
+          if (row.previousElementSibling) { host.insertBefore(row, row.previousElementSibling); changedRows = true; mark(); renumber(); }
+        };
+        down.onclick = function () {
+          if (row.nextElementSibling) { host.insertBefore(row.nextElementSibling, row); changedRows = true; mark(); renumber(); }
+        };
+        var body = document.createElement('div'); body.className = 'an-capture-row-body';
+        body.id = row.id + '-body'; body.hidden = true;
+        body.addEventListener('invalid', function (event) {
+          setRowOpen(row, true);
+          if (optional.contains(event.target)) { optional.hidden = false; detailsToggle.setAttribute('aria-expanded', 'true'); }
+        }, true);
+        var content = document.createElement('div'); content.className = 'an-capture-row-content';
+        var optional = document.createElement('div'); optional.className = 'an-capture-row-details'; optional.hidden = true;
+        optional.id = row.id + '-details'; optional.append(details, barcode);
+        var detailsToggle = document.createElement('button'); detailsToggle.type = 'button'; detailsToggle.dataset.rowDetailsToggle = '';
+        detailsToggle.textContent = 'Details'; detailsToggle.setAttribute('aria-expanded', 'false');
+        detailsToggle.setAttribute('aria-controls', optional.id);
+        detailsToggle.onclick = function () {
+          optional.hidden = !optional.hidden; detailsToggle.setAttribute('aria-expanded', String(!optional.hidden));
+        };
+        var remove = row.querySelector('.cms-ang-row-close'); remove.innerHTML = window.CMSAngeboteForm.icon('trash-2');
+        remove.title = 'Artikel entfernen';
+        order.insertBefore(detailsToggle, handle); order.appendChild(remove);
+        content.append(row.querySelector('.cms-ang-fields'), extra, optional);
+        body.append(imageBox, content); head.after(body);
         host.appendChild(row); renumber();
         if (item.image_id) {
           var token = invalidateImage(row);
@@ -533,7 +625,7 @@ window.CMSAngebote = (function () {
           if (it.name) return true;
           var hasValue = Array.from(row.querySelectorAll('input:not([type=hidden]),select')).some(function (field) { return field.value.trim() !== ''; });
           if (hasValue || pending.has(row) || it.image_id || it.article_number) {
-            if (phone.matches) selectRow(row);
+            if (phone.matches) selectRow(row); else setRowOpen(row, true);
             throw M.problem('Bitte für jede ausgefüllte Zeile einen Produktnamen eingeben oder die Zeile entfernen.');
           }
           return false;
@@ -546,7 +638,7 @@ window.CMSAngebote = (function () {
         for (var row of host.children) {
           var oldPrice = input(row, 'statt_preis');
           if (oldPrice.value.trim() && M.cents(oldPrice.value) == null) {
-            if (phone.matches) selectRow(row);
+            if (phone.matches) selectRow(row); else setRowOpen(row, true);
             throw M.problem('Bitte einen gültigen Stattpreis eingeben oder das Feld leer lassen.');
           }
         }
@@ -584,6 +676,11 @@ window.CMSAngebote = (function () {
       }
       async function persist() {
         if (!(await prepareDraft())) return null;
+        var issue = M.dataIssues(draft)[0];
+        if (issue && issue.item_id) {
+          var invalidRow = Array.from(host.children).find(function (row) { return states.get(row).id === issue.item_id; });
+          if (invalidRow) { if (phone.matches) selectRow(invalidRow); else setRowOpen(invalidRow, true); }
+        }
         M.validate(draft);
         for (var entry of pending) {
           var it = states.get(entry[0]); if (!draft.items.includes(it)) continue;
@@ -638,12 +735,12 @@ window.CMSAngebote = (function () {
             dlg.classList.remove('an-capture-suspended');
             if (result && result.returnToOverview) {
               await cancel();
-              if (!dlg.isConnected) await overview();
+              if (!dlg.isConnected) await refreshOverview(result);
               else top.querySelector('[data-action-area=articles]').focus();
               return;
             }
             // Der Editor hat die Übersicht im Hintergrund ersetzt; sie muss für den Rückweg wieder stehen.
-            await overview();
+            await refreshOverview(result || {});
             // Im eingebetteten CMS kann das Schließen des Editors den Capture-Dialog mit schließen.
             if (dlg.isConnected && !dlg.open) dlg.showModal();
             (area.checkVisibility() ? area : top.querySelector('[data-action-area=articles]')).focus();
@@ -680,7 +777,14 @@ window.CMSAngebote = (function () {
         if (dirty && !(await M.dialog('Änderungen verwerfen?', 'Nicht gespeicherte Eingaben gehen verloren.', 'Änderungen verwerfen'))) return;
         close();
       }
-      dlg.addEventListener('cancel', function (event) { event.preventDefault(); cancel().catch(M.error); });
+      var pickerOpened = 0;
+      dlg.addEventListener('cancel', function (event) {
+        event.preventDefault();
+        /* Cancel-Events kurz nach dem Öffnen des Datei-Dialogs stammen vom
+           abgebrochenen Datei-Picker, nicht vom Schließenwunsch des Nutzers. */
+        if (Date.now() - pickerOpened < 2000) return;
+        cancel().catch(M.error);
+      });
       dlg.addEventListener('input', mark);
       dlg.addEventListener('change', function (event) {
         var row = event.target.closest('.cms-ang-row');
@@ -809,7 +913,7 @@ window.CMSAngebote = (function () {
             close(); await capture(fresh);
           })().catch(M.error); return;
         }
-        if (b.hasAttribute('data-add')) { var added = add(); changedRows = true; mark(); if (phone.matches) selectRow(added); return; }
+        if (b.hasAttribute('data-add')) { add(); changedRows = true; mark(); if (phone.matches) selectRow(null); return; }
         var row = b.closest('.cms-ang-row'), cmd = b.dataset.offerAction;
         if (cmd === 'removeAngRow') {
           row.querySelectorAll('[popover]').forEach(hideLayer);
@@ -826,7 +930,11 @@ window.CMSAngebote = (function () {
         if (cmd === 'loadBildSharePoint') find(row).catch(M.error);
         if (cmd === 'uploadBildSP') {
           var fileInput = document.createElement('input'); fileInput.type = 'file'; fileInput.accept = 'image/png,image/jpeg,image/webp';
-          fileInput.onchange = function () { if (!fileInput.files.length) return; try { setFile(row, fileInput.files[0]); } catch (error) { M.error(error); } }; fileInput.click();
+          fileInput.onchange = function () { if (!fileInput.files.length) return; try { setFile(row, fileInput.files[0]); } catch (error) { M.error(error); } };
+          /* Der Abbruch des nativen Datei-Dialogs feuert in Chromium ein cancel-Event
+             auf dem offenen modalen Dialog und würde die Erfassung schließen. */
+          pickerOpened = Date.now();
+          fileInput.click();
         }
         if (cmd === 'pasteBildSP') {
           pasteRow = row;

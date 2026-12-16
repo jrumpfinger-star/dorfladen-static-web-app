@@ -8,8 +8,8 @@
   var designTarget = 'sheet', designItemId = '', pendingImages = new Map(), pendingImageUrls = new Map();
   var previewMode = 'paper';
   var overviewFilter = 'all';
-  var weeklySurface = null;
-  var actionSelection = null, actionSelectedIds = new Set();
+  var weeklySurface = null, weeklySelectedElement = null;
+  var actionSelection = null, actionSelectedIds = new Set(), actionMultiMode = false;
   var taskFrame = null;
   var stageMenu = null, anAspektFest = true;
   var objectTransaction = null;
@@ -23,10 +23,29 @@
     name: 'Artikelname', pack: 'Gebinde', description: 'Beschreibung', price: 'Preis',
     old_price: 'Stattpreis', discount: 'Rabatt', deposit: 'Pfand', base: 'Literpreis', image: 'Bild', logo: 'Dorfladen-Logo', text: 'Eigener Text', shape: 'Fläche' };
   var $ = function (id) { return document.getElementById(id); };
+  function phoneTargetIcon(target) {
+    var icons = {
+      sheet: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+      single: 'M14 3H5v18h14V8zM14 3v5h5M8 12h8M8 16h6',
+      drinks_sheet: 'M3 11h18v10H3zM6 11V6h3v5M6 6V3h3v3M15 11V6h3v5M15 6V3h3v3M7 15v2M12 15v2M17 15v2',
+      drinks_single: 'M14 3H5v18h14V8zM14 3v5h5M10 11h3v2l1 2v3H9v-3l1-2z',
+      scale: 'M3 4h18v13H3zM8 21h8M12 17v4M6 8h5M6 11h8',
+      scale_small: 'M3 7h18v8H3zM8 20h8M12 15v5M6 11h6',
+      card: 'M3 3h18v18H3zM3 8h18M8 8v13M12 12h5M12 16h5'
+    };
+    var name = data.kind === 'drinks' && (target === 'sheet' || target === 'single') ? 'drinks_' + target : target;
+    return '<svg data-phone-target-icon aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[name] + '"/></svg>';
+  }
+  /* Der Normalzustand „Gespeichert · …“ braucht am Telefon keinen Platz; Warnungen bleiben sichtbar. */
+  function setPhoneState(node, text) {
+    if (!node) return;
+    node.textContent = text || '';
+    node.hidden = !text || /^Gespeichert\s·/.test(text);
+  }
   function outputMode() { return cmsAction ? cmsTab === 'output' : step === 'output'; }
   function selectArticle(id) {
     if (!data.items.some(function (item) { return item.id === id; })) return;
-    designItemId = id; selected = '';
+    designItemId = id; selected = ''; weeklySelectedElement = null;
     if (designTarget === 'sheet') {
       var index = data.layout.pages.findIndex(function (entry) { return entry.elements.some(function (element) { return element.item_id === id; }); });
       if (index >= 0) page = index;
@@ -56,10 +75,13 @@
     root.querySelectorAll('[data-motiv-next]').forEach(function (node) { node.disabled = atEnd; });
     if ($('an-cms-item')) $('an-cms-item').value = designItemId;
     syncOutput();
-    syncDock();
+    syncMobileSelectionView();
   }
   function syncOutput() {
     root.dataset.outputMode = String(outputMode());
+    root.querySelectorAll('[data-phone-mode]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String((button.dataset.phoneMode === 'output') === outputMode()));
+    });
     var status = root.querySelector('[data-export-state]');
     if (status) {
       status.textContent = dirty ? 'Ungespeicherte Gestaltung · zum Sichern zurück zur Gestaltung.' : '';
@@ -67,20 +89,29 @@
     }
     var download = root.querySelector('[data-cms-download]'), printButton = root.querySelector('[data-cms-print]');
     if (download) download.textContent = designTarget === 'sheet' ? 'Seite als PNG' : 'Als PNG speichern';
-    if (printButton) printButton.textContent = designTarget === 'single' ? 'Artikel drucken / PDF'
-      : designTarget === 'sheet' && data.layout.pages.length > 1 ? 'Drucken / PDF (' + data.layout.pages.length + ' Seiten)' : 'Drucken / PDF';
+    if (printButton) printButton.textContent = designTarget === 'single' ? 'Diesen Artikel drucken / PDF'
+      : designTarget === 'sheet' && data.layout.pages.length > 1 ? 'Drucken / PDF (alle ' + data.layout.pages.length + ' Seiten)' : 'Drucken / PDF';
     var outputTarget = root.querySelector('[data-output-target]');
     if (outputTarget) outputTarget.value = designTarget;
     var batch = root.querySelector('[data-cms-singles]');
     if (batch) batch.hidden = designTarget !== 'single';
+    var printPage = root.querySelector('[data-cms-print-page]');
+    if (printPage) {
+      printPage.hidden = designTarget !== 'sheet' || data.layout.pages.length < 2;
+      printPage.textContent = 'Nur diese Seite drucken (Seite ' + (page + 1) + ')';
+    }
     var printAll = root.querySelector('[data-cms-print-all]');
-    if (printAll) printAll.hidden = designTarget !== 'single' || data.items.length < 2;
+    if (printAll) {
+      printAll.hidden = designTarget !== 'single' || data.items.length < 2;
+      printAll.textContent = 'Alle ' + data.items.length + ' Einzelflyer drucken';
+    }
     var allPages = root.querySelector('[data-cms-all-pages]');
     if (allPages) allPages.hidden = designTarget !== 'sheet';
     syncDesignContext();
-    var outputBar = root.querySelector('.an-output-bar'), pageTools = $('an-page-tools');
-    if (outputBar && pageTools) {
-      if (outputMode()) outputBar.prepend(pageTools);
+    var outputBar = root.querySelector('.an-output-bar'), outputControls = outputBar && outputBar.querySelector('.an-output-controls');
+    var pageTools = $('an-page-tools');
+    if (outputBar && pageTools && outputControls) {
+      if (outputMode()) outputControls.append(pageTools);
       else if (outputBar.contains(pageTools)) root.querySelector('[data-task-panel=view],[data-editor-panel=view]').prepend(pageTools);
     }
     function syncDesignContext() {
@@ -101,12 +132,55 @@
       var bar = root.querySelector('.an-output-bar'), picker = $('an-design-item-wrap');
       if (bar) {
         bar.hidden = !outputMode();
-        if (outputMode()) bar.prepend(picker);
+        if (outputMode()) bar.querySelector('.an-output-controls').append(picker);
         else if (bar.contains(picker)) root.querySelector('[data-editor-panel=element]').prepend(picker);
       }
     }
+    var zoom = root.querySelector('.an-zoombar'), zoomDock = outputBar && outputBar.querySelector('.an-output-zoom');
+    if (zoom && zoomDock && root.classList.contains('an-cms-phone') && outputMode()) {
+      if (!zoom._outputHome) {
+        zoom._outputHome = document.createComment('output-zoom');
+        zoom.before(zoom._outputHome);
+      }
+      zoomDock.append(zoom);
+    } else if (zoom && zoom._outputHome && zoom._outputHome.isConnected) {
+      zoom._outputHome.replaceWith(zoom);
+      zoom._outputHome = null;
+    }
   }
   function weeklyTarget() { return !!data.layout.cms && !M.isScaleTarget(designTarget); }
+  function weeklyScaleValue() {
+    var entry = weeklySelectedElement;
+    if (!entry || !entry.itemId || !entry.group) return null;
+    var item = data.items.find(function (candidate) { return candidate.id === entry.itemId; });
+    if (!item) return null;
+    var defaults = M.weeklyDefaults(entry.group, data, designTarget);
+    var overrides = M.cmsFor(data, designTarget)[entry.group] || {};
+    var current = overrides[M.weeklyKey(item)];
+    var effective = Object.assign(defaults, M.clone(current || {}));
+    var fields = M.weeklyFields(effective, entry);
+    return fields && fields.scale ? Number(fields.obj[fields.scale] == null ? 100 : fields.obj[fields.scale]) : null;
+  }
+  function objectScaleValue() {
+    if (weeklyTarget()) return weeklyScaleValue();
+    var element = selection();
+    return element ? M.elementScale(data, designTarget, element, elements()) : null;
+  }
+  function setObjectScale(percent) {
+    if (weeklyTarget()) {
+      var entry = weeklySelectedElement;
+      if (!entry) throw new Error('Bitte zuerst ein einzelnes Gestaltungselement auswählen.');
+      var override = M.weeklyOverride(data, entry.itemId, entry.group, designTarget);
+      var fields = M.weeklyFields(override, entry);
+      if (!fields || !fields.scale) throw new Error('Für dieses Vorschau-Element gibt es keine Objektskalierung.');
+      fields.obj[fields.scale] = Math.max(40, Math.min(180, Number(percent)));
+    } else {
+      var element = selection();
+      if (!element) throw new Error('Bitte zuerst ein Gestaltungselement auswählen.');
+      M.setElementScale(data, designTarget, element, elements(), percent);
+    }
+    changed(); preview().catch(M.error);
+  }
   function controlLayout() {
     var layout = M.clone(data.layout);
     if (layout.cms && !M.isScaleTarget(designTarget)) layout.cms = M.clone(M.cmsFor(data, designTarget));
@@ -137,10 +211,14 @@
     dirty = true;
     var status = $('an-state');
     if (status) status.textContent = cmsAction ? 'Gestaltung geändert · noch nicht gespeichert' : 'Entwurf geändert · noch nicht gespeichert oder veröffentlicht';
+    var phoneStatus = root.querySelector('[data-phone-state]');
+    if (phoneStatus && status) setPhoneState(phoneStatus, status.textContent);
     root.querySelectorAll('[data-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
     root.querySelectorAll('[data-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
     root.querySelectorAll('[data-motiv-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
     root.querySelectorAll('[data-motiv-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
+    root.querySelectorAll('[data-phone-history="undo"]').forEach(function (button) { button.disabled = !undo.length; });
+    root.querySelectorAll('[data-phone-history="redo"]').forEach(function (button) { button.disabled = !redo.length; });
     syncOutput();
   }
   function checkpoint() { if (objectTransaction || liveApplying) return; liveControl = null; undo.push(M.clone(data)); if (undo.length > 30) undo.shift(); redo = []; }
@@ -201,7 +279,7 @@
     if (!(await discard())) return;
     dropLayer('editor');
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design', 'an-desktop-design'); root.style.removeProperty('height');
     data = null; record = null; dirty = false; paint++;
     root.innerHTML = header('Angebote. Gemeinsam gestalten.') + '<p role="status">Die Angebote werden geladen …</p>';
     var result = await M.request('/api/angebote-verwaltung');
@@ -409,7 +487,7 @@
           ? field('Anzahl Flaschen / Einheiten', 'units', it.units, 'number', 'min="1" step="1"')
             + field('Liter je Einheit', 'volume_ml', M.litres(it.volume_ml), 'text', 'inputmode="decimal"')
             + '<label class="an-field"><span>Gebindeart</span><select data-prop="packaging"><option value="">Bitte wählen</option>'
-            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) {
+            + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) {
               return '<option' + (it.packaging === value ? ' selected' : '') + '>' + value + '</option>';
             }).join('') + '</select></label>'
             + '<label class="an-field"><span>Pfandentscheidung</span><select data-prop="deposit_mode"><option value="">Bitte wählen</option>'
@@ -473,7 +551,7 @@
     var match = /(\d+)\s*[x×]\s*(\d+(?:[,.]\d+)?)\s*(ml|cl|l)?/i.exec(String(value || ''));
     if (!match) return {};
     var factor = /^(?:ml)$/i.test(match[3] || '') ? 1 : /^(?:cl)$/i.test(match[3] || '') ? 10 : 1000;
-    var packaging = /mehrweg/i.test(value) ? 'Mehrweg' : /dose/i.test(value) ? 'Dose' : /einweg/i.test(value) ? 'Einweg' : '';
+    var packaging = /mehrweg/i.test(value) ? 'Mehrweg' : /dose/i.test(value) ? 'Dose' : /einweg/i.test(value) ? 'Einweg' : /kiste/i.test(value) ? 'Kiste' : '';
     return { units: Number(match[1]), volume_ml: Math.round(Number(match[2].replace(',', '.')) * factor), packaging: packaging };
   }
   function readVolume(input) {
@@ -531,6 +609,48 @@
   }
   function activeSize() { return designTarget === 'sheet' ? { w: M.W, h: M.H } : M.targetSizes[designTarget]; }
   function selection() { return elements().find(function (e) { return e.id === selected; }); }
+  function bindSelectionMode(surface) {
+    if (!root._objectProperties) return;
+    root._objectProperties.setSelectionMode(surface ? {
+      isEnabled: function () { return surface.isMultiMode ? surface.isMultiMode() : actionMultiMode; },
+      toggle: function () {
+        if (surface.setMultiMode) surface.setMultiMode(!surface.isMultiMode());
+        else setActionMultiMode(!actionMultiMode);
+      }
+    } : null);
+  }
+  function setActionMultiMode(enabled) {
+    actionMultiMode = !!enabled;
+    if (!actionMultiMode && actionSelectedIds.size > 1) {
+      var keep = actionSelectedIds.has(selected) ? selected : actionSelectedIds.values().next().value;
+      actionSelectedIds.clear();
+      if (keep) actionSelectedIds.add(keep);
+      selected = keep || '';
+    }
+    if (actionMultiMode && root._objectProperties) root._objectProperties.close(false);
+    renderInspector(); overlay(); syncMobileSelectionView();
+  }
+  function openSelectionProperties() {
+    var element = selection(); if (!element || !root._objectProperties) return;
+    bindSelectionMode(weeklyTarget() ? weeklySurface : actionSelection);
+    var group = ['image', 'logo'].includes(element.type) ? 'image'
+      : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
+    root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '', roleNames[element.type]);
+  }
+  function activateSelection(id, event, moved) {
+    var stage = $('an-stage');
+    if (stage && stage._langdruckMenu) { stage._langdruckMenu = false; return; }
+    var additive = actionMultiMode || event.ctrlKey || event.metaKey || event.shiftKey;
+    if (!moved) {
+      if (additive) {
+        if (actionSelectedIds.has(id)) actionSelectedIds.delete(id); else actionSelectedIds.add(id);
+        selected = actionSelectedIds.has(id) ? id : Array.from(actionSelectedIds)[0] || '';
+      } else { selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id); }
+    }
+    syncSelectedArticle(); renderInspector(); overlay(); syncMobileSelectionView();
+    if (!additive && !moved && actionSelectedIds.size === 1) openSelectionProperties();
+    if (stage) stage._dragMoved = false;
+  }
   function constrainElement(e) {
     var size = activeSize(), angle = e.rotation * Math.PI / 180;
     var cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
@@ -553,6 +673,7 @@
       + '<label class="an-field"><span>Statt €</span><input data-cms-article="old_price_cents" inputmode="decimal" value="' + (item.old_price_cents == null ? '' : M.money(item.old_price_cents)) + '"></label></div></details>';
   }
   function renderInspector() {
+    if (root.classList.contains('an-desktop-design') && root._objectProperties) root._objectProperties.close(false);
     renderInspectorBody(); renderCmsArticle(); cmsLayout();
     if (taskFrame) {
       D.compactHelp($('an-inspector'), taskFrame.help);
@@ -560,6 +681,181 @@
       $('an-inspector').querySelectorAll('[data-history]').forEach(function (button) { button.parentElement.remove(); });
     }
     syncArticleNavigation();
+    if (root.classList.contains('an-desktop-design') && selection() && !actionMultiMode && actionSelectedIds.size <= 1) openSelectionProperties();
+  }
+  function desktopLayout() {
+    var workspace = root.querySelector('.an-cms-workspace');
+    if (!workspace) return;
+    var desktop = root.classList.contains('an-desktop-design');
+    var side = workspace.querySelector('.an-cms-side'), fields = side.querySelector('.an-task-fields');
+    if (!fields) return;
+    var toolbar = root.querySelector('.an-toolbar'), footer = root.querySelector('.an-action-footer');
+    workspace._desktopMoved = (workspace._desktopMoved || []).filter(function (node) {
+      if (node._desktopHome.isConnected) return true;
+      node.remove(); delete node._desktopHome; return false;
+    });
+    function move(node, host, before) {
+      if (!node || !host || node.parentElement === host) return;
+      if (!node._desktopHome) {
+        node._desktopHome = document.createComment('desktop-control'); node.before(node._desktopHome);
+        (workspace._desktopMoved || (workspace._desktopMoved = [])).push(node);
+      }
+      host.insertBefore(node, before || null);
+    }
+    function targetLabel() { return { sheet: 'Sammelflyer', single: 'Einzelflyer', scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' }[designTarget]; }
+    function group(host, key, label) {
+      var details = host.querySelector('[data-desktop-group="' + key + '"]');
+      if (!details) {
+        details = document.createElement('details'); details.dataset.desktopGroup = key; details.dataset.groupReady = 'true';
+        details.className = 'an-desktop-group';
+        var summary = document.createElement('summary'); summary.textContent = label;
+        var content = document.createElement('div'); content.className = 'an-desktop-group-fields';
+        details.append(summary, content); host.appendChild(details);
+      }
+      return details.lastElementChild;
+    }
+    if (!desktop) {
+      (workspace._desktopMoved || []).forEach(function (node) {
+        if (node._desktopHome.isConnected) node._desktopHome.replaceWith(node);
+        delete node._desktopHome;
+      });
+      workspace._desktopMoved = [];
+      var oldSelection = root.querySelector('.an-preview-selection');
+      if (oldSelection) { oldSelection.hidden = false; oldSelection.querySelector('summary').textContent = 'Auswahl'; }
+      root.querySelectorAll('[data-desktop-shell]').forEach(function (node) { node.remove(); });
+      return;
+    }
+    move(footer, workspace);
+    move($('an-design-item-wrap'), footer, $('an-state')); move($('an-page-tools'), footer, $('an-state'));
+    var head = side.querySelector('.an-desktop-sheet-head');
+    if (!head) {
+      head = document.createElement('div'); head.className = 'an-desktop-sheet-head'; head.dataset.desktopShell = '';
+      head.innerHTML = '<div><strong data-desktop-title>Seite</strong><small data-desktop-subtitle>Nur Gestaltung</small></div>'
+        + '<button type="button" data-desktop-clear aria-label="Auswahl aufheben">' + window.AngeboteVorschauEditor.handleIcon('rotate').replace(/<path[^>]*\/>/, '<path d="M6 6l12 12M18 6L6 18"/>') + '</button>'
+        + '<nav aria-label="Bereiche" class="an-desktop-chips"><button type="button" data-desktop-jump="look">Look</button><button type="button" data-desktop-jump="presets">Vorlagen</button>'
+        + '<button type="button" data-desktop-select="discount">Marker</button><button type="button" data-desktop-select="name">Schrift</button><button type="button" data-desktop-select="price">Preisschild</button><button type="button" data-desktop-select="image">Bild</button></nav>'
+        + '<div class="an-desktop-add" role="group" aria-label="Element hinzufügen"><button type="button" data-add-element="image">+ Bild</button><button type="button" data-add-element="text">+ Text</button><button type="button" data-add-element="shape">+ Fläche</button><button type="button" data-add-element="logo">+ Logo</button></div>';
+      side.prepend(head);
+      head.onclick = function (event) {
+        var jump = event.target.closest('[data-desktop-jump]');
+        if (jump) {
+          var section = fields.querySelector('[data-desktop-section="' + jump.dataset.desktopJump + '"]');
+          var details = section && section.querySelector('details');
+          if (details) { details.open = true; details.scrollIntoView({ block: 'start' }); }
+        }
+        var choose = event.target.closest('[data-desktop-select]');
+        if (choose) {
+          var select = root.querySelector('#an-select-element,.an-weekly-tools [data-preview-element]');
+          var type = choose.dataset.desktopSelect, expression = { discount: /Ersparnis|Marker/i, name: /Artikelname|Bezeichnung/i, price: /^Preis|Preisschild/i, image: /Produktbild|Bild/i }[type];
+          var option = select && Array.from(select.options).find(function (entry) { return expression.test(entry.textContent); });
+          if (option) { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        if (event.target.closest('[data-desktop-clear]')) {
+          if (root._objectProperties) root._objectProperties.close(false);
+          if (weeklySurface) { weeklySurface.setMultiMode(false); weeklySurface.clearSelection(); weeklySelectedElement = null; }
+          else { selected = ''; actionSelectedIds.clear(); actionMultiMode = false; renderInspector(); overlay(); }
+          desktopLayout();
+        }
+      };
+    }
+    head.querySelectorAll('[data-add-element]').forEach(function (button) { button.hidden = weeklyTarget() && button.dataset.addElement !== 'image'; });
+    var current = weeklyTarget() ? weeklySelectedElement : selection();
+    var selectionPanel = root.querySelector('.an-preview-selection');
+    var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
+    var multiple = selectedCount > 1 || !!root.querySelector('[data-preview-multi][aria-pressed=true]');
+    var count = root.querySelector('[data-preview-selection-count]');
+    head.querySelector('[data-desktop-title]').textContent = multiple ? count.textContent : current ? (current.label || roleNames[current.type]) : 'Seite · ' + targetLabel();
+    head.querySelector('[data-desktop-subtitle]').textContent = multiple ? 'Gemeinsam ausrichten' : current ? data.items.find(function (item) { return item.id === (current.itemId || current.item_id); })?.name || '' : 'Nur Gestaltung';
+    head.querySelector('[data-desktop-clear]').hidden = !current && !multiple;
+    if (multiple && root._objectProperties) root._objectProperties.close(false);
+    if (selectionPanel) {
+      selectionPanel.hidden = !multiple;
+      if (multiple) { move(selectionPanel, fields, fields.firstChild); selectionPanel.open = true; selectionPanel.querySelector('summary').textContent = 'Gemeinsam ausrichten'; }
+      else if (selectionPanel._desktopHome && selectionPanel._desktopHome.isConnected) selectionPanel._desktopHome.after(selectionPanel);
+    }
+    var look = fields.querySelector('[data-desktop-section=look]');
+    if (!look) {
+      look = document.createElement('section'); look.dataset.desktopShell = ''; look.dataset.desktopSection = 'look';
+      look.innerHTML = '<h3 class="an-desktop-section-title">Look</h3>'; fields.appendChild(look);
+    }
+    var groups = {};
+    [['style', 'Stil'], ['background', 'Hintergrund'], ['card', 'Karte'], ['accent', '€ Akzent'], ['deco', 'Deko & Extras'], ['fine', 'Deko · Feinabstimmung'], ['gradients', 'Verläufe']].forEach(function (entry) { groups[entry[0]] = group(look, entry[0], entry[1]); });
+    Array.from(cmsPanel.querySelectorAll('.an-style-families,.an-palette-group,.an-style-variant,.an-density-choice')).forEach(function (node) { if (!node.closest('.an-object-inline')) move(node, groups.style); });
+    Array.from(cmsPanel.querySelectorAll('label')).forEach(function (field) {
+      if (field.closest('.an-object-inline,.an-price-panel,.an-choice-group') || field.hidden || field.dataset.objectUnavailable === 'true') return;
+      var control = field.querySelector('[data-style],[data-cms-config]'); if (!control) return;
+      var key = control.dataset.style || control.dataset.cmsConfig;
+      if (M.propertyGroup(key)) return;
+      var destination = /gradient|color2|direction|pct$|_c2$/.test(key) ? 'gradients' : /card/i.test(key) ? 'card'
+        : /^(background)$|decoBgColor|bgColor$/i.test(key) ? 'background' : /title|header|accent|date_color|divider/i.test(key) ? 'accent'
+        : /show_|texture|border_width/.test(key) ? 'deco' : 'fine';
+      move(field, groups[destination]);
+    });
+    var presets = fields.querySelector('[data-desktop-section=presets]');
+    if (!presets) {
+      presets = document.createElement('section'); presets.dataset.desktopShell = ''; presets.dataset.desktopSection = 'presets';
+      presets.innerHTML = '<h3 class="an-desktop-section-title">Vorlagen</h3>'; fields.appendChild(presets);
+    }
+    var presetContent = group(presets, 'presets', 'Vorlagen');
+    move(fields.querySelector('[data-task-panel=presets]'), presetContent);
+    move($('an-defaults'), presetContent); move($('an-reload-saved'), presetContent);
+    var presetActions = presetContent.querySelector('.an-desktop-preset-actions');
+    if (!presetActions) {
+      presetActions = document.createElement('div'); presetActions.className = 'an-desktop-preset-actions';
+      presetActions.innerHTML = '<label><span>Vorlagenname</span><input maxlength="80" data-desktop-preset-name></label><button type="button" data-desktop-preset-save>Als Vorlage speichern</button><p role="status" data-desktop-preset-status></p>';
+      presetActions.onclick = function (event) { if (event.target.closest('[data-desktop-preset-save]')) run(saveOwnPreset); };
+      presetContent.appendChild(presetActions);
+    }
+    presetActions.hidden = !data.layout.cms || M.isScaleTarget(designTarget);
+    var lock = $('an-aspect-lock'), viewbar = workspace.querySelector('.an-workspace-view');
+    move(lock, viewbar);
+    if (!groups.style.querySelector('[data-desktop-ratio]')) {
+      var ratio = document.createElement('div'); ratio.className = 'an-desktop-ratio'; ratio.dataset.desktopRatio = '';
+      ratio.innerHTML = '<span>Verhältnis</span><button type="button" data-ratio-value="true">Fest</button><button type="button" data-ratio-value="false">Frei</button>';
+      ratio.onclick = function (event) { var choice = event.target.closest('[data-ratio-value]'); if (choice && (choice.dataset.ratioValue === 'true') !== anAspektFest) lock.click(); };
+      groups.style.prepend(ratio);
+    }
+    groups.style.querySelectorAll('[data-ratio-value]').forEach(function (button) { button.setAttribute('aria-pressed', String((button.dataset.ratioValue === 'true') === anAspektFest)); });
+    var mode = viewbar.querySelector('.an-desktop-mode');
+    if (!mode) {
+      mode = document.createElement('div'); mode.className = 'an-desktop-mode'; mode.dataset.desktopShell = ''; mode.setAttribute('role', 'group'); mode.setAttribute('aria-label', 'Arbeitsansicht');
+      mode.innerHTML = '<button type="button" data-desktop-mode="split">Geteilt</button><button type="button" data-desktop-mode="picture">Nur Motiv</button>';
+      mode.onclick = function (event) { var button = event.target.closest('[data-desktop-mode]'); if (!button) return; var select = workspace.querySelector('select[aria-label=Arbeitsansicht]'); select.value = button.dataset.desktopMode; select.dispatchEvent(new Event('change', { bubbles: true })); };
+      viewbar.prepend(mode);
+    }
+    mode.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(workspace.dataset.workspaceView === button.dataset.desktopMode)); });
+    var zoom = workspace.querySelector('.an-zoombar'); move(zoom, viewbar); move(root.querySelector('[data-workspace-fullscreen]'), zoom);
+    var menu = toolbar.querySelector('.an-desktop-target');
+    if (!menu) {
+      menu = document.createElement('details'); menu.className = 'an-desktop-target'; menu.dataset.desktopShell = ''; menu.dataset.groupReady = 'true';
+      menu.innerHTML = '<summary aria-label="Gestalten für"><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></summary><div role="menu">'
+        + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage · groß'], ['scale_small', 'Waage · klein'], ['card', 'Homepage / Kiosk']].map(function (entry) { return '<button type="button" role="menuitemradio" data-desktop-target="' + entry[0] + '">' + entry[1] + '</button>'; }).join('')
+        + '<hr><button type="button" data-desktop-standard>Standard-Gestaltung laden</button><button type="button" data-desktop-presets>Eigene Vorlage laden …</button><button type="button" data-desktop-reload>Gespeicherten Stand laden</button></div>';
+      toolbar.appendChild(menu);
+      workspace.addEventListener('pointerdown', function () { menu.open = false; });
+      toolbar.addEventListener('pointerdown', function (event) { if (!menu.contains(event.target)) menu.open = false; });
+      menu.addEventListener('keydown', function (event) { if (event.key === 'Escape') { event.preventDefault(); menu.open = false; menu.querySelector('summary').focus(); } });
+      menu.onclick = function (event) {
+        var target = event.target.closest('[data-desktop-target]');
+        if (target) { menu.open = false; root.querySelector('[data-layout-target="' + target.dataset.desktopTarget + '"]').click(); }
+        if (event.target.closest('[data-desktop-standard]')) { menu.open = false; $('an-defaults').click(); }
+        if (event.target.closest('[data-desktop-reload]')) { menu.open = false; $('an-reload-saved').click(); }
+        if (event.target.closest('[data-desktop-presets]')) { menu.open = false; presetContent.parentElement.open = true; presetContent.scrollIntoView({ block: 'start' }); }
+      };
+    }
+    menu.querySelector('summary span').textContent = targetLabel();
+    menu.querySelectorAll('[data-desktop-target]').forEach(function (button) { button.setAttribute('aria-checked', String(button.dataset.desktopTarget === designTarget)); });
+    if (!workspace._desktopAccordion) {
+      workspace._desktopAccordion = true;
+      function collapse(details) {
+        fields.querySelectorAll('.an-desktop-group[open],[data-desktop-property][open],.an-preview-selection[open]').forEach(function (other) { if (other !== details) other.open = false; });
+      }
+      fields.addEventListener('click', function (event) {
+        var summary = event.target.closest('summary'), details = summary && summary.parentElement;
+        if (root.classList.contains('an-desktop-design') && details && details.matches('.an-desktop-group,[data-desktop-property],.an-preview-selection') && !details.open) collapse(details);
+      });
+      fields.addEventListener('toggle', function (event) { if (root.classList.contains('an-desktop-design') && event.target.isConnected && event.target.open && event.target.matches('.an-desktop-group,[data-desktop-property],.an-preview-selection')) collapse(event.target); }, true);
+    }
   }
   function syncWeeklyFields() {
     var host = $('an-inspector');
@@ -590,8 +886,11 @@
     /* F73: Am Telefon gibt es in der Gestaltung keine Reiter; alle Bereiche stehen gleichzeitig im Blatt. */
     var phone = !!cmsAction && root.classList.contains('an-cms-phone');
     root.classList.toggle('an-phone-design', phone && cmsTab !== 'output');
+    var phoneTitle = root.querySelector('.an-phone-title strong');
+    if (phoneTitle) phoneTitle.textContent = cmsTab === 'output' ? 'Ausgabe' : 'Gestaltung';
     if (phone && cmsTab !== 'output') cmsTab = 'element';
-    var unified = phone && cmsTab !== 'output';
+    var unified = cmsTab !== 'output';
+    root.classList.toggle('an-desktop-design', unified && !phone);
     if (!tabs.some(function (tab) { return tab[0] === cmsTab; })) cmsTab = 'output';
     var wanted = tabs.map(function (tab) { return tab[0]; }).join();
     if (cmsTabbar.dataset.tabs !== wanted) {
@@ -603,20 +902,85 @@
       button.setAttribute('aria-pressed', String(active)); button.setAttribute('aria-selected', String(active)); button.tabIndex = active ? 0 : -1;
     });
     var workspaceNode = root.querySelector('.an-cms-workspace');
-    workspaceNode.dataset.anTab = unified ? 'phone' : cmsTab;
+    workspaceNode.dataset.anTab = unified ? (phone ? 'phone' : 'desktop') : cmsTab;
     if (workspaceNode._splitView) workspaceNode._splitView.resize();
     root.querySelectorAll('[data-task-panel]').forEach(function (panel) {
-      panel.hidden = unified ? panel.dataset.taskPanel === 'output' : panel.dataset.taskPanel !== cmsTab;
+      panel.hidden = unified ? panel.dataset.taskPanel === 'output' || panel.dataset.taskPanel === 'view' : panel.dataset.taskPanel !== cmsTab;
     });
     $('an-inspector').hidden = previewMode !== 'paper' || (!unified && cmsTab !== 'element') || cmsTab === 'output';
     cmsPanel.hidden = !unified && cmsTab !== 'design' && cmsTab !== 'element';
     root.querySelectorAll('[data-action-fields]').forEach(function (panel) {
       panel.hidden = !unified && (panel.dataset.actionFields === 'look' ? cmsTab !== 'design' : cmsTab !== 'element');
     });
-    var selectionHost = $('an-selection-host');
-    if (selectionHost) selectionHost.hidden = !unified && cmsTab !== 'element';
+    var side = workspaceNode.querySelector('.an-cms-side');
+    var selectionHost = $('an-selection-host'), sheetHead = side.querySelector('.an-motiv-sheet-head');
+    var selectionPanel = workspaceNode.querySelector('.an-split-tools .an-preview-selection') || root.querySelector('.an-preview-selection');
+    if (selectionHost) {
+      if (!selectionHost._home) {
+        selectionHost._home = document.createComment('Vorschauelement-Auswahl');
+        selectionHost.before(selectionHost._home);
+      }
+      if (phone && unified && workspaceNode.dataset.workspaceView === 'split' && sheetHead) {
+        if (selectionHost.parentElement !== sheetHead) sheetHead.appendChild(selectionHost);
+        if (selectionPanel && selectionPanel.parentElement !== selectionHost) {
+          if (!selectionPanel._phoneHome) {
+            selectionPanel._phoneHome = document.createComment('Vorschauelement-Ausrichtung');
+            selectionPanel.before(selectionPanel._phoneHome);
+          }
+          selectionHost.appendChild(selectionPanel);
+        }
+        selectionHost.hidden = false;
+        selectionPanel = selectionHost.querySelector('.an-preview-selection');
+        if (selectionPanel) {
+          if (!selectionPanel._phoneOpen) {
+            selectionPanel._phoneWasOpen = selectionPanel.open;
+            selectionPanel._phoneOpen = true;
+          }
+          selectionPanel.open = true;
+          var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
+          var selectionActions = selectionPanel.querySelector('.an-element-actions');
+          if (propertiesButton) {
+            propertiesButton.dataset.phoneOriginalLabel = propertiesButton.dataset.phoneOriginalLabel || propertiesButton.textContent;
+            if (!propertiesButton._phoneHome) {
+              propertiesButton._phoneHome = document.createComment('Eigenschaften-Aktion');
+              propertiesButton.before(propertiesButton._phoneHome);
+            }
+            propertiesButton.textContent = 'Größe';
+            if (selectionActions && propertiesButton.parentElement !== selectionActions) selectionActions.appendChild(propertiesButton);
+          }
+          var alignmentButtons = selectionPanel.querySelectorAll('[data-preview-align]');
+          alignmentButtons.forEach(function (button) {
+            if (!button.dataset.phoneOriginalLabel) button.dataset.phoneOriginalLabel = button.textContent;
+            var labels = { left: 'Links', center: 'Mittig', top: 'Oben' };
+            if (labels[button.dataset.previewAlign]) button.textContent = labels[button.dataset.previewAlign];
+          });
+        }
+      } else {
+        if (selectionPanel && selectionPanel.parentElement === selectionHost && selectionPanel._phoneHome) {
+          selectionPanel._phoneHome.after(selectionPanel);
+        }
+        if (selectionHost.parentElement !== selectionHost._home.parentElement) selectionHost._home.after(selectionHost);
+        selectionHost.hidden = !unified && cmsTab !== 'element';
+        var desktopSelection = root.querySelector('.an-preview-selection');
+        if (desktopSelection) {
+          if (desktopSelection._phoneOpen) {
+            desktopSelection.open = desktopSelection._phoneWasOpen;
+            delete desktopSelection._phoneOpen;
+            delete desktopSelection._phoneWasOpen;
+          }
+          var desktopProperties = desktopSelection.querySelector('[data-preview-properties-for]');
+          if (desktopProperties) {
+            if (desktopProperties._phoneHome && desktopProperties.parentElement !== desktopProperties._phoneHome.parentElement) desktopProperties._phoneHome.after(desktopProperties);
+            if (desktopProperties.dataset.phoneOriginalLabel) desktopProperties.textContent = desktopProperties.dataset.phoneOriginalLabel;
+          }
+          desktopSelection.querySelectorAll('[data-preview-align]').forEach(function (button) {
+            if (button.dataset.phoneOriginalLabel) button.textContent = button.dataset.phoneOriginalLabel;
+          });
+        }
+      }
+    }
     var article = $('an-cms-article');
-    if (article) article.hidden = !unified && cmsTab !== 'element';
+    if (article) article.hidden = root.classList.contains('an-desktop-design') || !unified && cmsTab !== 'element';
     var markerToggle = root.querySelector('[data-group=marker]');
     if (markerToggle) markerToggle.hidden = !weeklyTarget();
     var outputBar = root.querySelector('.an-output-bar'), itemPicker = $('an-design-item-wrap');
@@ -625,7 +989,6 @@
     syncSheetHead();
     /* Bestehende Kontext- und Seitenelemente wechseln nur den Ort, nicht ihren Besitzer. */
     var designContext = root.querySelector('.an-design-context');
-    var side = workspaceNode.querySelector('.an-cms-side');
     if (designContext) {
       if (!designContext._home) {
         designContext._home = document.createComment('Gestaltungskontext');
@@ -645,7 +1008,7 @@
       }
     }
     if (outputBar && itemPicker) {
-      if (outputMode()) outputBar.prepend(itemPicker);
+      if (outputMode()) outputBar.querySelector('.an-output-controls').append(itemPicker);
       else root.querySelector('.an-task-fields').prepend(itemPicker);
       outputBar.hidden = !outputMode();
     }
@@ -654,6 +1017,7 @@
     var hits = $('an-hit-layer');
     if (hits) { hits.hidden = outputMode(); hits.inert = outputMode(); }
     syncOutput();
+    desktopLayout();
     var area = root.querySelector('.an-workspace-area');
     if (area) {
       area.value = cmsTab === 'output' ? 'output' : 'design';
@@ -662,7 +1026,8 @@
   }
   function renderInspectorBody() {
     var host = $('an-inspector'); if (!host) return;
-    if (weeklySurface) { weeklySurface.destroy(); weeklySurface = null; }
+    var restoreWeeklyId = weeklySelectedElement && weeklySelectedElement.id;
+    if (weeklySurface) { weeklySurface.destroy(); weeklySurface = null; weeklySelectedElement = null; }
     var picture = root.querySelector('.an-weekly-picture');
     if (outputMode()) {
       if (picture) { picture.hidden = true; picture.inert = true; }
@@ -685,28 +1050,57 @@
             }).join('') + '</div>' : '') + '</details>';
       if (!picture) { picture = document.createElement('div'); picture.className = 'an-weekly-picture an-weekly-surface'; $('an-stage').after(picture); }
       picture.hidden = false;
+      /* Drehen, Skalieren und Verschieben mit Maus oder Touch müssen die offenen Eigenschaftsfelder nachführen. */
+      var overrideSyncQueued = false;
+      function syncOverrideFields() {
+        var item = data.items.find(function (candidate) { return candidate.id === designItemId; });
+        var defaults = M.weeklyDefaults(group, data, designTarget);
+        var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
+        root.querySelectorAll('[data-cms-override]').forEach(function (field) {
+          if (document.activeElement === field) return;
+          field.dataset.cmsItem = designItemId;
+          field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
+        });
+        if (root._objectProperties) root._objectProperties.refresh();
+      }
+      function queueOverrideSync() {
+        if (overrideSyncQueued) return;
+        overrideSyncQueued = true;
+        requestAnimationFrame(function () { overrideSyncQueued = false; if (weeklySurface) syncOverrideFields(); });
+      }
       weeklySurface = window.AngeboteVorschauEditor.mount(picture, {
         multiSelect: true,
+        aspectLocked: function () { return anAspektFest; },
+        selectionScope: function () { return designTarget + ':' + page + ':' + designItemId; },
         selectionMountTo: root.querySelector('#an-selection-host') || picture,
-        properties: function (entry) {
-          var group = entry.ovKey === 'img' ? 'image' : entry.ovKey === 'name' ? 'text' : 'price';
-          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '');
+        selectionChanged: function () { if (root.classList.contains('an-desktop-design')) desktopLayout(); },
+        selectionMode: function (enabled) {
+          if (enabled && root._objectProperties) root._objectProperties.close(false);
+          syncMobileSelectionView();
         },
-        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: true, itemId: itemId,
+        properties: function (entry) {
+          weeklySelectedElement = entry;
+          var group = /^(img|customImg)$/.test(entry.ovKey) ? 'image' : /^(name|details|gebinde|pack|text)$/.test(entry.ovKey) ? 'text' : 'price';
+          bindSelectionMode(weeklySurface);
+          if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '', roleNames[entry.type] || entry.label);
+        },
+        toolsHost: host.querySelector('.an-weekly-tools'), selectFirst: !root.classList.contains('an-desktop-design'), selectedId: restoreWeeklyId, itemId: function () { return designItemId || itemId; },
         select: function (entry) {
+          weeklySelectedElement = entry;
           if (entry.itemId) designItemId = entry.itemId;
           syncArticleNavigation();
-          syncWeeklyFields();
+          syncOverrideFields();
           if (cmsAction) { cmsTab = 'element'; cmsTabs(); renderCmsArticle(); }
+          if (root._objectProperties) root._objectProperties.refresh();
         },
         begin: checkpoint,
-        change: function (element, delta) { M.changeWeekly(data, element, delta, designTarget); changed(); preview().catch(M.error); },
+        change: function (element, delta) { M.changeWeekly(data, element, delta, designTarget); changed(); queueOverrideSync(); preview().catch(M.error); },
         override: function (entry) { return M.weeklyOverride(data, entry.itemId, entry.group, designTarget); },
         fields: M.weeklyFields, newCopy: M.weeklyNewCopy,
         mutate: function (entry, fn, quiet) {
           if (!quiet) checkpoint();
           var id = fn(M.weeklyOverride(data, entry.itemId, entry.group, designTarget));
-          changed(); preview().catch(M.error); return id;
+          changed(); queueOverrideSync(); preview().catch(M.error); return id;
         },
         reset: function (entry, scope) {
           run(async function () {
@@ -718,7 +1112,8 @@
               var fields = M.weeklyFields(ov, entry);
               if (fields) ['dx', 'dy', 'scale', 'rot', 'width', 'height'].forEach(function (name) {
                 if (!fields[name]) return;
-                fields.obj[fields[name]] = entry.ovKey === 'copy' ? (name === 'scale' ? 100 : 0) : (defaults[fields[name]] != null ? defaults[fields[name]] : (name === 'scale' ? 100 : 0));
+                var initial = /^(scale|width|height)$/.test(name) ? 100 : 0;
+                fields.obj[fields[name]] = entry.ovKey === 'copy' ? initial : (defaults[fields[name]] != null ? defaults[fields[name]] : initial);
               });
             }
             changed(); await preview();
@@ -730,6 +1125,7 @@
             checkpoint();
             var ov = M.weeklyOverride(data, entry.itemId, entry.group, designTarget);
             ov.customImg = url; ov.customImgDx = 0; ov.customImgDy = 0; ov.customImgScale = 100; ov.customImgRot = 0;
+            ov.customImgWidth = 100; ov.customImgHeight = 100;
             if (ov.customImgAlpha == null) ov.customImgAlpha = 100;
             changed(); await preview();
           });
@@ -737,16 +1133,19 @@
       });
       return;
     }
-    var expanded = step === 'design' || !!(host.querySelector('details') && host.querySelector('details').open);
-    if (!selection()) {
+    var compact = root.dataset.actionNavigation === 'objects';
+    var nativeOpen = !!host.querySelector('.an-native-tools[open]');
+    var expanded = !compact && (step === 'design' || !!(host.querySelector('details') && host.querySelector('details').open));
+    if (!selection() && !root.classList.contains('an-desktop-design')) {
       var candidates = designTarget === 'sheet' && designItemId ? elements().filter(function (e) { return e.item_id === designItemId; }) : elements();
       var first = candidates.find(function (e) { return e.type === 'image' && !e.hidden; }) || candidates[0];
       selected = first ? first.id : '';
     }
     var current = selection();
     var size = activeSize();
-    host.innerHTML = '<fieldset class="an-direct-tools"' + (designTarget !== 'sheet' && !designItemId ? ' disabled' : '') + '><legend>Gestalten</legend>'
-      + '<label class="an-field"><span>Gestaltungselement</span><select id="an-select-element"><option value="">Bitte auswählen</option>'
+    host.innerHTML = (compact ? '<details class="an-native-tools" data-group-ready="true"' + (nativeOpen ? ' open' : '') + '><summary>Weitere Elementwerkzeuge</summary>' : '')
+      + '<fieldset class="an-direct-tools"' + (designTarget !== 'sheet' && !designItemId ? ' disabled' : '') + '><legend>Gestalten</legend>'
+      + '<label class="an-field"' + (compact ? ' hidden' : '') + '><span>Gestaltungselement</span><select id="an-select-element"><option value="">Bitte auswählen</option>'
       + M.groupedElements(data, elements(), controlLayout()).map(function (e, i) { return '<option value="' + e.id + '"' + (e.id === selected ? ' selected' : '') + '>'
         + (i + 1) + ' · ' + roleNames[e.type] + (e.hidden ? ' (ausgeblendet)' : '') + '</option>'; }).join('') + '</select></label>'
       + '<div class="an-element-actions"><button data-add-element="image">+ Eigenes Bild</button>'
@@ -766,18 +1165,18 @@
       + '<details class="an-more-tools"' + (expanded ? ' open' : '') + '><summary>Weitere Werkzeuge · Position, Text und Ebenen</summary>'
       + '<div class="an-element-actions"><button data-add-element="text">+ Text</button><button data-add-element="shape">+ Fläche</button><button data-add-element="logo">+ Dorfladen-Logo</button></div>'
       + (current ? '<div class="an-fields">' + [
-        ['x', 'Position X', 0, size.w], ['y', 'Position Y', 0, size.h], ['w', 'Breite', 8, size.w], ['h', 'Höhe', 8, size.h],
+        ['x', 'Position X', 0, size.w], ['y', 'Position Y', 0, size.h],
         ['font_size', 'Schriftgröße', 10, 160], ['rotation', 'Drehung', -180, 180]
       ].map(function (p) { return '<label class="an-field"><span>' + p[1] + '</span><input type="number" data-element-prop="' + p[0] + '" value="'
           + current[p[0]] + '" min="' + p[2] + '" max="' + p[3] + '" step="1"></label>'; }).join('') + '</div>'
-        + '<div class="an-pair"><label class="an-field"><span>Schrift</span><select data-element-prop="font">' + ['Arial', 'Georgia', 'Verdana', 'Trebuchet MS'].map(function (font) { return '<option' + (current.font === font ? ' selected' : '') + '>' + font + '</option>'; }).join('') + '</select></label>'
+        + '<div class="an-pair"><label class="an-field"><span>Schrift</span><select data-element-prop="font">' + M.fonts.map(function (font) { return '<option' + (current.font === font ? ' selected' : '') + '>' + font + '</option>'; }).join('') + '</select></label>'
         + '<label class="an-field"><span>Ausrichtung</span><select data-element-prop="align">' + [['left', 'Links'], ['center', 'Zentriert'], ['right', 'Rechts']].map(function (p) { return '<option value="' + p[0] + '"' + (current.align === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label></div>'
         + (current.type === 'text' ? '<label class="an-field"><span>Eigener Text</span><textarea data-element-prop="text" maxlength="2000">' + M.esc(current.text) + '</textarea></label>' : '')
         + (current.type === 'shape' ? '<label class="an-field"><span>Form</span><select data-element-prop="shape">' + [['rect', 'Rechteck'], ['round', 'Abgerundet'], ['ellipse', 'Oval']].map(function (p) { return '<option value="' + p[0] + '"' + (current.shape === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' : '')
         + '<div class="an-row"><label class="an-field"><input type="checkbox" data-element-prop="bold"' + (current.bold ? ' checked' : '') + '> Fett</label>'
         + '<label class="an-field"><input type="checkbox" data-element-prop="hidden"' + (current.hidden ? ' checked' : '') + '> Ausblenden</label></div>'
         + '<div class="an-element-actions"><button data-element-action="forward">Ebene nach vorn</button><button data-element-action="back">Ebene zurück</button><button data-element-action="delete">Element entfernen</button></div>' : '')
-      + '</details></fieldset>';
+      + '</details></fieldset>' + (compact ? '</details>' : '');
   }
   function overlay() {
     var host = $('an-hit-layer'); if (!host) return;
@@ -795,10 +1194,8 @@
         mountTo: $('an-selection-host') || $('an-inspector'),
         properties: function (id) {
           selected = id; actionSelectedIds.clear(); actionSelectedIds.add(id);
-          renderInspector(); overlay();
-          var element = selection(); if (!element || !root._objectProperties) return;
-          var group = ['image', 'logo'].includes(element.type) ? 'image' : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-          root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+          syncSelectedArticle(); renderInspector(); overlay();
+          openSelectionProperties();
         },
         choose: function (id, checked) {
           if (busy || outputMode()) return;
@@ -806,6 +1203,7 @@
           else { actionSelectedIds.delete(id); if (selected === id) selected = Array.from(actionSelectedIds)[0] || ''; }
           renderInspector(); overlay();
         },
+        toggleMulti: function (enabled) { setActionMultiMode(enabled); },
         align: function (action) {
           if (busy || outputMode()) return;
           var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
@@ -824,7 +1222,8 @@
     if (visible.some(function (e) { return e.id === selected && !e.hidden; })) actionSelectedIds.add(selected);
     actionSelection.update(visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return { id: e.id, label: roleNames[e.type] };
-    }), actionSelectedIds);
+    }), actionSelectedIds, actionMultiMode);
+    if (root.classList.contains('an-desktop-design')) desktopLayout();
     host.innerHTML = visible.filter(function (e) { return !e.hidden; }).map(function (e) {
       return '<button type="button" data-select="' + e.id + '" data-preview-item="' + M.esc(e.item_id || '') + '" class="' + (actionSelectedIds.has(e.id) ? 'an-selected' : '') + '" aria-label="Element auswählen: ' + roleNames[e.type]
         + '" style="left:' + e.x / size.w * 100 + '%;top:' + e.y / size.h * 100 + '%;width:' + e.w / size.w * 100 + '%;height:' + e.h / size.h * 100
@@ -848,7 +1247,7 @@
     }
     root._previewProperties = properties;
     properties.update(selection());
-    if (current && !current.hidden) {
+    if (current && !current.hidden && !actionMultiMode && actionSelectedIds.size <= 1) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
       var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h, host);
       var griffe = '<button type="button" class="an-resize-handle" data-resize="' + current.id
@@ -871,6 +1270,9 @@
           + kanten.right.x + '%,calc(100% - var(--an-handle-edge)));top:clamp(var(--an-handle-edge),' + kanten.right.y + '%,calc(100% - var(--an-handle-edge)))">‖</button>';
       }
       host.insertAdjacentHTML('beforeend', griffe);
+      host.querySelectorAll('.an-resize-handle,.an-rotate-handle,.an-move-handle,.an-side-handle').forEach(function (handle) {
+        handle.innerHTML = window.AngeboteVorschauEditor.handleIcon(handle.classList.contains('an-rotate-handle') ? 'rotate' : handle.classList.contains('an-move-handle') ? 'move' : handle.classList.contains('an-side-handle') ? 'side' : 'resize');
+      });
     }
   }
   async function preview() {
@@ -951,6 +1353,7 @@
     $('an-page-prev').disabled = designTarget !== 'sheet' || page === 0;
     $('an-page-next').disabled = designTarget !== 'sheet' || page >= data.layout.pages.length - 1;
     $('an-page-tools').hidden = designTarget !== 'sheet';
+    $('an-page-tools').dataset.singlePage = String(data.layout.pages.length < 2);
     $('an-design-item-wrap').hidden = designTarget === 'sheet' && outputMode();
     if ($('an-design-item')) $('an-design-item').value = designItemId;
     syncArticleNavigation();
@@ -995,6 +1398,9 @@
     preview().catch(M.error);
   }
   function renderEditor() {
+    var objectPanel = root.querySelector('.an-object-inline:not([hidden])');
+    var objectGroup = objectPanel && objectPanel.dataset.objectGroup;
+    if (root._objectProperties) root._objectProperties.close(false);
     if (!cmsAction) pushLayer('editor');
     var openProperties = root.querySelector('.an-object-inline:not([hidden])');
     pendingObjectGroup = step === 'design' && !outputMode() && openProperties ? openProperties.dataset.objectGroup : '';
@@ -1046,6 +1452,12 @@
     if (cmsAction) cmsPreviewTools();
     else editorWorkspace();
     if (busy) lock(true);
+    if (objectGroup) {
+      var currentData = data;
+      preview().then(function () {
+        if (data === currentData && !outputMode()) root._objectProperties.open(objectGroup);
+      }).catch(M.error);
+    }
   }
   async function cmsPreview(action, mode, onClose, session) {
     try {
@@ -1112,7 +1524,7 @@
   function cmsCleanup() {
     if (cmsObserver) { cmsObserver.disconnect(); cmsObserver = null; }
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
-    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design'); root.style.removeProperty('height');
+    root.classList.remove('an-task-editor', 'an-cms-phone', 'an-phone-design', 'an-desktop-design'); root.style.removeProperty('height');
     delete root.dataset.actionNavigation;
     cmsPanel = null; cmsTabbar = null;     cmsNarrow = null; phoneSheetOpen = false; phoneSheetRest = 'peek';
   }
@@ -1161,20 +1573,28 @@
        das Auswahl-Panel liegt in der Werkzeugspalte, Eigenschaften öffnen über
        Kontextmenü (Rechtsklick/Langdruck) bzw. „⋯" in der Zoomleiste. */
     var auswahlHost = document.createElement('div'); auswahlHost.className = 'an-selection-host'; auswahlHost.id = 'an-selection-host';
-    var inspectorNode = $('an-inspector'); inspectorNode.after(auswahlHost);
+    var inspectorNode = $('an-inspector'), taskFields = inspectorNode.closest('.an-task-fields');
+    if (taskFields) taskFields.before(auswahlHost);
+    else inspectorNode.before(auswahlHost);
     var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
-    lock.setAttribute('aria-pressed', 'true'); lock.textContent = '🔗 Seitenverhältnis fest';
+    var linkIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
+    lock.setAttribute('aria-pressed', 'true'); lock.innerHTML = linkIcon + '<span>Seitenverhältnis fest</span>';
     lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
     lock.onclick = function () {
       anAspektFest = !anAspektFest;
       lock.setAttribute('aria-pressed', String(anAspektFest));
-      lock.textContent = anAspektFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
+      lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Seitenverhältnis fest' : 'Seitenverhältnis frei') + '</span>';
+      desktopLayout();
     };
     auswahlHost.appendChild(lock);
+    /* Titel des Blatts folgt jeder Aenderung der Auswahl (Anzahl, Mehrfachmodus). */
+    new MutationObserver(function () { syncSheetHead(); }).observe(auswahlHost, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-pressed'] });
     stageMenu = window.AngeboteVorschauEditor.mountContextMenu($('an-stage'), {
       label: function () { var e = selection(); return e ? (roleNames[e.type] || e.type) : 'Kein Element gewählt'; },
       count: function () { return actionSelectedIds.size; },
       hasSelection: function () { return !!selection(); },
+      toggleMulti: function (enabled) { setActionMultiMode(enabled); },
+      isMulti: function () { return actionMultiMode; },
       align: function (action) {
         if (busy || outputMode()) return;
         var moves = window.AngeboteVorschauEditor.alignmentMoves(M.groupedElements(data, elements(), controlLayout()).filter(function (e) {
@@ -1189,10 +1609,31 @@
         }, true);
       },
       properties: function () {
-        var element = selection(); if (!element) return;
-        var group = element.type === 'image' || element.type === 'logo' ? 'image'
-          : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-        if (root._objectProperties) root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '');
+        openSelectionProperties();
+      },
+      quickFields: function () {
+        var e = selection(); if (!e || actionSelectedIds.size > 1) return [];
+        var fields = Array.from(root.querySelectorAll('[data-element-prop]')).filter(function (control) {
+          var key = control.dataset.elementProp;
+          return key === 'rotation' && control.type === 'range' || key === 'opacity' || key === 'fill'
+            || e.type === 'text' && /^(font|font_size|align)$/.test(key)
+            || e.type === 'shape' && key === 'shape';
+        });
+        if (['price', 'old_price', 'discount'].includes(e.type)) {
+          var key = e.type === 'old_price' ? 'old_price_strike' : e.type === 'discount' ? 'marker_type' : 'price_shape';
+          var control = root.querySelector('[data-style="' + key + '"]'); if (control) fields.push(control);
+        }
+        return fields;
+      },
+      actions: function () {
+        var e = selection(); if (!e || actionSelectedIds.size > 1) return [];
+        var actions = [['copy', 'Duplizieren'], ['ghost', 'Ghost hinzufügen'], ['forward', 'Ebene nach vorn'], ['back', 'Ebene zurück'], ['delete', 'Element entfernen']].map(function (entry) {
+          return { label: entry[1], run: function () { var button = root.querySelector('[data-element-action="' + entry[0] + '"]'); if (button) button.click(); } };
+        });
+        var hidden = root.querySelector('[data-element-prop=hidden]');
+        if (hidden) actions.push({ label: hidden.checked ? 'Einblenden' : 'Ausblenden', run: function () { hidden.checked = !hidden.checked; hidden.dispatchEvent(new Event('change', { bubbles: true })); } });
+        if (e.type === 'image') actions.push({ label: 'Bild ersetzen', run: function () { var button = root.querySelector('[data-replace-image]'); if (button) button.click(); } });
+        return actions;
       }
     });
     var stufe = $('an-stage');
@@ -1200,19 +1641,21 @@
     stufe.addEventListener('contextmenu', function (event) {
       var hit = event.target.closest('[data-select]'); if (!hit || busy) return;
       event.preventDefault();
-      selected = hit.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-      syncSelectedArticle(); renderInspector();
+      selected = hit.dataset.select;
+      if (!actionSelectedIds.has(selected)) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+      syncSelectedArticle(); renderInspector(); overlay();
       stageMenu.open(event.clientX, event.clientY);
     });
     var druckTimer = null, druckStart = null;
     stufe.addEventListener('pointerdown', function (event) {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || event.pointerType === 'mouse') return;
       var hit = event.target.closest('[data-select]'); if (!hit) return;
       druckStart = { x: event.clientX, y: event.clientY, id: hit.dataset.select };
       clearTimeout(druckTimer);
       druckTimer = setTimeout(function () {
-        selected = druckStart.id; actionSelectedIds.clear(); actionSelectedIds.add(selected);
-        syncSelectedArticle(); renderInspector();
+        selected = druckStart.id;
+        if (!actionSelectedIds.has(selected)) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
+        syncSelectedArticle(); renderInspector(); overlay();
         stageMenu.open(druckStart.x, druckStart.y);
         stufe._langdruckMenu = true;
         if (navigator.vibrate) navigator.vibrate(15);
@@ -1232,6 +1675,8 @@
     actions.before(issues);
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
+      style: function () { var chip = root.querySelector('.an-sheet-chips [data-sheet-chip=template]'); if (chip) chip.click(); },
+      onClose: function () { syncSheetHead(); },
       open: function () {
         var elementTab = root.querySelector('[data-editor-panel-tab=element]');
         if (elementTab) elementTab.click();
@@ -1244,7 +1689,7 @@
         if (root.classList.contains('an-cms-phone') && bar && bar._motivSetOpen) bar._motivSetOpen(true);
       },
       canvas: function () { return $('an-stage-canvas'); },
-      reveal: function () { placeDock(true); },
+      reveal: function () { placeSelectionAboveSheet(true); },
       priceReveal: function () {
         if (cmsPanel && cmsTabbar) { cmsTab = 'design'; cmsTabs(); }
         var workspace = root.querySelector('.an-cms-workspace');
@@ -1257,6 +1702,11 @@
       canReset: function () { return !!data.layout.design_origin?.targets[designTarget]; },
       reset: function (group) { M.resetObject(data, designTarget, group); changed(); preview().catch(M.error); },
       values: function () { return M.objectValues(data, designTarget); },
+      objectScale: function () {
+        var value = objectScaleValue();
+        return value == null ? null : { value: Math.max(40, Math.min(180, value)) };
+      },
+      setObjectScale: setObjectScale,
       begin: function () { objectTransaction = { data: M.clone(data), dirty: dirty, undo: undo.slice(), redo: redo.slice() }; },
       end: function (commit) {
         var before = objectTransaction; objectTransaction = null;
@@ -1323,7 +1773,7 @@
       bar.hidden = !phone;
       if (!phone) bar._motivSetOpen(false);
       select(activePanel);
-      layout._splitView.resize(); syncDock();
+      layout._splitView.resize(); syncMobileSelectionView();
     }
     var observer = new ResizeObserver(resize); observer.observe(root);
     var destroy = taskFrame.destroy;
@@ -1331,11 +1781,67 @@
     taskFrame.destroy = function () { observer.disconnect(); destroy(); };
     resize();
   }
+  var metaField = '';
+  function metaPeriod() { return M.date(data.valid_from) + ' – ' + M.date(data.valid_to) + (data.kind === 'drinks' ? ' · ' + data.layout.density + ' Kacheln je Seite' : ''); }
+  function metaRefresh(strip) {
+    strip.querySelector('[data-meta-title]').textContent = data.title || 'Ohne Titel';
+    strip.querySelector('[data-meta-period]').textContent = metaPeriod();
+    var phoneName = root.querySelector('.an-phone-title strong'); if (phoneName) phoneName.textContent = 'Gestaltung';
+    var phonePeriod = root.querySelector('.an-phone-title small'); if (phonePeriod) phonePeriod.textContent = metaPeriod();
+    var phoneStatus = root.querySelector('[data-phone-state]'); if (phoneStatus && $('an-state')) setPhoneState(phoneStatus, $('an-state').textContent);
+    var note = strip.querySelector('[data-meta-note]');
+    note.textContent = !data.title.trim() ? 'Bitte einen Titel eingeben.' : data.valid_from > data.valid_to ? '„Gültig bis“ liegt vor „Gültig von“.' : '';
+    strip.classList.toggle('an-meta-invalid', !!note.textContent);
+  }
+  /* Titel, Zeitraum und Kacheldichte lassen sich in jedem Bereich ändern; die Vorschau folgt sofort. */
+  function metaStrip() {
+    var drinks = data.kind === 'drinks', strip = document.createElement('section');
+    strip.className = 'an-meta-strip'; strip.setAttribute('aria-label', 'Aktionsdaten');
+    strip.innerHTML = '<div class="an-meta-line"><div class="an-meta-text"><strong data-meta-title></strong><small data-meta-period></small></div>'
+      + '<button type="button" data-meta-edit aria-expanded="false">✎ <span>Aktionsdaten ändern</span></button></div>'
+      + '<div class="an-meta-panel" hidden>'
+      + '<label class="an-field an-meta-wide"><span>Titel</span><input data-meta-field="title" maxlength="120" value="' + M.esc(data.title) + '"></label>'
+      + '<label class="an-field"><span>Gültig von</span><input type="date" data-meta-field="valid_from" value="' + data.valid_from + '"></label>'
+      + '<label class="an-field"><span>Gültig bis</span><input type="date" data-meta-field="valid_to" value="' + data.valid_to + '"></label>'
+      + (drinks ? '<label class="an-field an-meta-wide"><span>Kacheln je Sammelflyer-Seite</span><select data-meta-density>'
+        + '<option value="4"' + (data.layout.density === 4 ? ' selected' : '') + '>4 Kacheln (2×2)</option>'
+        + '<option value="6"' + (data.layout.density === 6 ? ' selected' : '') + '>6 Kacheln (2×3)</option></select></label>' : '')
+      + '<p class="an-muted an-meta-note" data-meta-note role="status"></p></div>';
+    metaRefresh(strip);
+    var edit = strip.querySelector('[data-meta-edit]'), panel = strip.querySelector('.an-meta-panel');
+    edit.onclick = function () {
+      var open = panel.hidden; panel.hidden = !open; edit.setAttribute('aria-expanded', String(open));
+      if (open) panel.querySelector('input').focus({ preventScroll: true });
+    };
+    strip.addEventListener('input', function (event) {
+      var key = event.target.dataset.metaField; if (!key) return;
+      if ((key === 'valid_from' || key === 'valid_to') && !event.target.value) return;
+      if (metaField !== key) { checkpoint(); metaField = key; }
+      data[key] = event.target.value; changed(); metaRefresh(strip); preview().catch(M.error);
+    });
+    strip.addEventListener('change', function (event) {
+      metaField = '';
+      var target = event.target;
+      if (target.dataset.metaField && !target.value) { target.value = data[target.dataset.metaField] || ''; return; }
+      if (!target.hasAttribute('data-meta-density')) return;
+      var density = Number(target.value);
+      run(async function () {
+        if (density === data.layout.density) return;
+        if (data.layout.mode === 'free' && !(await M.dialog('Sammelflyer neu anordnen?', 'Alle Artikel und Einzelflyer bleiben erhalten. Die geänderte Kachelanzahl erfordert eine neue Anordnung des Sammelflyers.', 'Neu anordnen'))) {
+          target.value = String(data.layout.density); return;
+        }
+        checkpoint(); data.layout.density = density; M.applyTemplate(data); page = 0; selected = '';
+        changed(); metaRefresh(strip); renderInspector(); await preview();
+      });
+    });
+    return strip;
+  }
   function cmsPreviewTools() {
     root.classList.add('an-cms-preview');
     root.dataset.actionNavigation = 'objects';
     var title = root.querySelector('.an-head');
     root.querySelector('.an-toolbar').prepend(title);
+    if (!root.querySelector('.an-meta-strip')) root.querySelector('.an-toolbar').after(metaStrip());
     $('an-state').textContent = M.savedState(data, dirty);
     $('an-save').textContent = cmsSession ? 'Aktion speichern' : 'Gestaltung speichern';
     $('an-reload-saved').hidden = !!cmsSession;
@@ -1355,12 +1861,135 @@
       var areaNav = window.CMSAngeboteForm.areaNavigation(area);
       var outputButton = areaNav.querySelector('[data-action-area=output]');
       outputButton.innerHTML = '<svg class="an-phone-back" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 19-7-7 7-7M5 12h14"/></svg><span>' + outputButton.textContent + '</span>';
-      var phoneTitle = document.createElement('div'); phoneTitle.className = 'an-phone-title';
-      var phoneName = document.createElement('strong'); phoneName.textContent = data.title;
-      var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = 'Angebot Gestaltung';
+        var phoneTitle = document.createElement('div'); phoneTitle.className = 'an-phone-title';
+        var phoneName = document.createElement('strong'); phoneName.textContent = 'Gestaltung';
+        var phoneSubtitle = document.createElement('small'); phoneSubtitle.textContent = metaPeriod();
       phoneTitle.append(phoneName, phoneSubtitle); areaNav.after(phoneTitle);
+      var phoneModes = document.createElement('div'); phoneModes.className = 'an-phone-modes';
+      phoneModes.setAttribute('role', 'group'); phoneModes.setAttribute('aria-label', 'Ansicht');
+      phoneModes.innerHTML = '<button type="button" data-phone-mode="output">Ausgabe</button><button type="button" data-phone-mode="design">Gestaltung</button>';
+      phoneModes.onclick = function (event) {
+        var modeButton = event.target.closest('[data-phone-mode]'); if (!modeButton) return;
+        var modeTarget = root.querySelector('[data-action-area=' + modeButton.dataset.phoneMode + ']');
+        if (modeTarget && !modeTarget.disabled) modeTarget.click();
+      };
+      phoneTitle.after(phoneModes);
       var phoneTarget = document.createElement('span'); phoneTarget.className = 'an-phone-target';
-      phoneTarget.dataset.phoneTarget = ''; phoneTitle.after(phoneTarget);
+      phoneTarget.dataset.phoneTarget = '';
+        phoneTarget.innerHTML = '<button type="button" data-phone-target-select aria-haspopup="dialog" aria-expanded="false">'
+          + phoneTargetIcon(designTarget)
+          + '<span data-phone-target-label></span><svg class="an-phone-target-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 10 5 5 5-5"></path></svg></button>';
+        var phoneTargetPicker = document.createElement('dialog'); phoneTargetPicker.className = 'an-phone-flyer-picker';
+        phoneTargetPicker.setAttribute('aria-labelledby', 'an-phone-picker-title');
+        phoneTargetPicker.setAttribute('aria-describedby', 'an-phone-picker-description');
+        var flyerPrefix = data.kind === 'drinks' ? 'Getränke' : 'Wochen';
+        function targetOption(value, label, description) {
+          return '<button type="button" class="an-phone-flyer-option" data-phone-target-option="' + value + '">'
+            + phoneTargetIcon(value)
+            + '<span><strong>' + label + '</strong><small>' + description + '</small></span><span class="an-phone-flyer-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4L19 6"/></svg></span></button>';
+        }
+        phoneTargetPicker.innerHTML = '<div class="an-phone-flyer-sheet"><span class="an-phone-flyer-grip" aria-hidden="true"></span>'
+          + '<header><button type="button" data-phone-picker-close aria-label="Schließen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
+          + '<h2 id="an-phone-picker-title">Flyer auswählen</h2><p id="an-phone-picker-description">Wähle die Ausgabe dieser Angebotsaktion.</p></header>'
+          + '<div class="an-phone-flyer-options"><section><h3>' + (data.kind === 'drinks' ? 'GETRÄNKE' : 'WOCHENANGEBOTE') + '</h3>'
+          + targetOption('sheet', flyerPrefix + ' · Sammelflyer', data.kind === 'drinks' ? 'Mit Gebinde, Pfand und Literpreis' : 'Vier Angebote auf einem Blatt')
+          + targetOption('single', flyerPrefix + ' · Einzelflyer', data.kind === 'drinks' ? 'A4 mit eigenem Getränkeaufbau' : 'Ein Angebot im A4-Format')
+          + '</section><section><h3>WAAGE</h3>'
+          + targetOption('scale', 'Waage · groß', 'Motiv 800 × 462 px')
+          + targetOption('scale_small', 'Waage · klein', 'Motiv 800 × 280 px')
+          + '</section><section><h3>HOMEPAGE</h3>'
+          + targetOption('card', 'Homepage / Kiosk', 'Kachel für Homepage und Kiosk')
+          + '</section></div><p class="an-phone-flyer-note">Bearbeitungen und gespeicherte Entwürfe bleiben je Flyer getrennt.</p></div>';
+        phoneTargetPicker.querySelector('[data-phone-picker-close]').onclick = function () { phoneTargetPicker.close(); };
+        phoneTargetPicker.addEventListener('close', function () { phoneTarget.querySelector('[data-phone-target-select]').setAttribute('aria-expanded', 'false'); });
+        phoneTargetPicker.addEventListener('click', function (event) {
+          var choice = event.target.closest('[data-phone-target-option]');
+          if (!choice) return;
+          var target = root.querySelector('[data-layout-target="' + choice.dataset.phoneTargetOption + '"]');
+          if (!target) throw new Error('Das gewählte Flyerziel ist nicht verfügbar.');
+          phoneTargetPicker.close();
+          target.click();
+        });
+        phoneTarget.querySelector('[data-phone-target-select]').onclick = function () {
+          if (!phoneTargetPicker.open) phoneTargetPicker.showModal();
+          this.setAttribute('aria-expanded', 'true');
+        };
+        root.appendChild(phoneTargetPicker);
+      var mobileTargetRow = document.createElement('div'); mobileTargetRow.className = 'an-phone-target-row';
+      mobileTargetRow.setAttribute('aria-label', 'Flyer und Vorschau');
+      mobileTargetRow.appendChild(phoneTarget);
+      var zoomToggle = document.createElement('button'); zoomToggle.type = 'button'; zoomToggle.className = 'an-phone-zoom-toggle';
+      zoomToggle.setAttribute('aria-label', 'Zoomwerkzeuge anzeigen'); zoomToggle.setAttribute('aria-expanded', 'false'); zoomToggle.title = 'Vorschau zoomen';
+      zoomToggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5M10.8 7.5v6.6M7.5 10.8h6.6"></path></svg>';
+      zoomToggle.onclick = function () {
+        var workspace = root.querySelector('.an-cms-workspace'), open = !workspace.classList.contains('an-phone-zoom-open');
+        workspace.classList.toggle('an-phone-zoom-open', open);
+        zoomToggle.setAttribute('aria-expanded', String(open));
+        zoomToggle.setAttribute('aria-label', open ? 'Zoomwerkzeuge ausblenden' : 'Zoomwerkzeuge anzeigen');
+      };
+      mobileTargetRow.appendChild(zoomToggle);
+      var phoneStatus = document.createElement('span'); phoneStatus.dataset.phoneState = '';
+      phoneStatus.setAttribute('role', 'status'); setPhoneState(phoneStatus, $('an-state').textContent);
+      mobileTargetRow.appendChild(phoneStatus);
+      var overflow = document.createElement('details'); overflow.className = 'an-phone-overflow';
+      overflow.dataset.groupReady = 'true';
+      overflow.innerHTML = '<summary aria-label="Weitere Aktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div role="menu">'
+        + '<button type="button" data-phone-action="meta">Aktionsdaten ändern</button>'
+        + '<button type="button" data-phone-action="design">Gestaltung</button>'
+        + '<button type="button" data-phone-action="output">Ausgabe / Export</button>'
+        + '<button type="button" data-phone-action="fullscreen">Vollbild</button>'
+        + '<button type="button" data-phone-action="reload">Gespeicherten Stand laden</button>'
+        + '<button type="button" data-phone-action="prev">Vorheriger Artikel</button>'
+        + '<button type="button" data-phone-action="next">Nächster Artikel</button>'
+        + '<button type="button" data-phone-action="page-prev">Vorherige Flyerseite</button>'
+        + '<button type="button" data-phone-action="page-next">Nächste Flyerseite</button></div>';
+      overflow.addEventListener('click', function (event) {
+        var action = event.target.closest('[data-phone-action]');
+        if (!action) return;
+        var targets = {
+          meta: root.querySelector('[data-meta-edit]'),
+          design: root.querySelector('[data-action-area=design]'),
+          output: root.querySelector('[data-action-area=output]'),
+          fullscreen: root.querySelector('[data-workspace-fullscreen]'),
+          reload: $('an-reload-saved'),
+          prev: root.querySelector('[data-motiv-prev]'),
+          next: root.querySelector('[data-motiv-next]'),
+          'page-prev': $('an-page-prev'),
+          'page-next': $('an-page-next')
+        };
+        var target = targets[action.dataset.phoneAction];
+        if (target && !target.disabled) target.click();
+        overflow.open = false;
+      });
+      mobileTargetRow.appendChild(overflow);
+      var metaStripNode = root.querySelector('.an-meta-strip');
+      if (!metaStripNode) {
+        metaStripNode = metaStrip();
+        root.querySelector('.an-toolbar').after(metaStripNode);
+      }
+      metaStripNode.after(mobileTargetRow);
+      phoneTitle.querySelector('small').textContent = metaPeriod();
+      var mobileBack = document.createElement('button'); mobileBack.type = 'button'; mobileBack.className = 'an-phone-back-button';
+      mobileBack.setAttribute('aria-label', 'Zur Angebotsübersicht'); mobileBack.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6M9 12h12"></path></svg>';
+      mobileBack.onclick = function () { $('an-overview').click(); };
+      var mobileUndo = document.createElement('button'); mobileUndo.type = 'button'; mobileUndo.dataset.phoneHistory = 'undo';
+      mobileUndo.setAttribute('aria-label', 'Rückgängig'); mobileUndo.title = 'Rückgängig';
+      mobileUndo.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L4 10l5 5M4 10h9a6 6 0 010 12"/></svg>';
+      mobileUndo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=undo]'); if (target && !target.disabled) target.click(); };
+      var mobileRedo = document.createElement('button'); mobileRedo.type = 'button'; mobileRedo.dataset.phoneHistory = 'redo';
+      mobileRedo.setAttribute('aria-label', 'Wiederholen'); mobileRedo.title = 'Wiederholen';
+      mobileRedo.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l5 5-5 5M20 10h-9a6 6 0 000 12"/></svg>';
+      mobileRedo.onclick = function () { var target = root.querySelector('.an-split-tools [data-history=redo]'); if (target && !target.disabled) target.click(); };
+      var mobileSave = document.createElement('button'); mobileSave.type = 'button'; mobileSave.className = 'an-primary'; mobileSave.dataset.phoneSave = '';
+      mobileSave.setAttribute('aria-label', 'Speichern'); mobileSave.title = 'Speichern';
+      mobileSave.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/></svg><span>Speichern</span>';
+      mobileSave.onclick = function () { var target = $('an-save'); if (target) target.click(); };
+      var mobileActions = document.createElement('div'); mobileActions.className = 'an-phone-actions';
+      mobileActions.append(mobileUndo, mobileRedo, mobileSave);
+      var toolbar = root.querySelector('.an-toolbar');
+      toolbar.prepend(mobileBack);
+      toolbar.appendChild(mobileActions);
+      if (window.MutationObserver) new MutationObserver(function () { setPhoneState(phoneStatus, $('an-state') ? $('an-state').textContent : ''); }).observe($('an-state'), { childList: true, characterData: true, subtree: true });
     }
     var panel = root.querySelector('.an-work-panel');
     panel.hidden = true;
@@ -1422,89 +2051,92 @@
     });
     renderCmsArticle(); cmsLayout();
   }
-  /* F70-F73 Motiv zuerst am Telefon. Das Eigenschaften-Blatt unter der Vorschau hat die Rastpunkte Peek,
-     Halb und Voll (Kopf mit Auswahlname, Ziel-Menü und Kurzwahl-Chips statt Reitern); auf der Vorschau liegt
-     die Schnellleiste (Element, Verschieben, Größe, Drehen); unten bleibt immer die Hauptleiste mit
-     Rückgängig, Wiederholen, Artikelwechsel und Speichern.
-     Die Schnellleiste löst die Knöpfe der vorhandenen Werkzeugspalte aus – die Logik bleibt an einer Stelle. */
-  var DOCK_ACTIONS = [
-    ['nudge', 'links', '←', 'Element nach links schieben'], ['nudge', 'oben', '↑', 'Element nach oben schieben'],
-    ['nudge', 'unten', '↓', 'Element nach unten schieben'], ['nudge', 'rechts', '→', 'Element nach rechts schieben'],
-    ['transform', 'smaller', '−', 'Element verkleinern'], ['transform', 'larger', '+', 'Element vergrößern'],
-    ['transform', 'left', '↺', 'Element nach links drehen'], ['transform', 'right', '↻', 'Element nach rechts drehen']];
-  function dockTarget(kind, key) {
-    var tools = root.querySelector('.an-split-tools'); if (!tools) return null;
-    return kind === 'transform'
-      ? tools.querySelector('[data-transform="' + key + '"],[data-preview-transform="' + key + '"]')
-      : tools.querySelector('[data-nudge][aria-label$="nach ' + key + '"],[data-preview-nudge][aria-label$="nach ' + key + '"]');
-  }
-  function dockElementSource() {
+  /* The selected element stays visible above the property sheet while its controls
+     live in the Position property group rather than on a floating toolbar. */
+  function selectedElementSource() {
     return root.querySelector('.an-split-tools [data-preview-element], .an-split-tools #an-select-element');
   }
-  function syncDock() {
-    var dock = root.querySelector('.an-motiv-dock'); if (!dock) return;
-    dock.querySelectorAll('[data-dock-kind]').forEach(function (button) {
-      var target = dockTarget(button.dataset.dockKind, button.dataset.dockKey);
-      button.disabled = !target || target.disabled;
-    });
-    placeDock(true);
+  function syncMobileSelectionView() {
+    placeSelectionAboveSheet(true);
     syncSheetHead();
   }
   /* F73: Kopf des Eigenschaften-Blatts – Auswahlname bzw. „Seite · Ziel", Zielzeile und Bereichs-Chips. */
   function syncSheetHead() {
     var head = root.querySelector('.an-motiv-sheet-head'); if (!head) return;
-    var source = dockElementSource();
+    var source = selectedElementSource();
     var selection = source && source.value && source.selectedOptions[0] ? source.selectedOptions[0].textContent : '';
     var target = root.querySelector('[data-action-target]');
     var targetButton = root.querySelector('[data-layout-target][aria-pressed=true]');
     var ziel = target && target.selectedOptions[0] ? target.selectedOptions[0].textContent : targetButton ? targetButton.textContent : '';
-    var phoneTarget = root.querySelector('[data-phone-target]');
-    if (phoneTarget) phoneTarget.textContent = ziel;
-    head.querySelector('[data-sheet-title]').textContent = selection || ('Seite · ' + ziel);
-    function value(selector) {
-      var field = root.querySelector(selector);
-      return !field ? '' : field.tagName === 'SELECT' ? field.selectedOptions[0].textContent : field.value + ' %';
+    var phoneTarget = root.querySelector('[data-phone-target-select]');
+    if (phoneTarget) {
+      var flyerPrefix = data.kind === 'drinks' ? 'Getränke' : 'Wochen';
+      var targetNames = { sheet: flyerPrefix + ' · Sammelflyer', single: flyerPrefix + ' · Einzelflyer',
+        scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' };
+      phoneTarget.value = designTarget;
+      phoneTarget.dataset.targetValue = designTarget;
+      phoneTarget.setAttribute('aria-label', 'Flyer auswählen: ' + targetNames[designTarget]);
+      var targetIcon = phoneTarget.querySelector('[data-phone-target-icon]');
+      if (targetIcon) targetIcon.outerHTML = phoneTargetIcon(designTarget);
+      var targetLabel = phoneTarget.querySelector('[data-phone-target-label]');
+      if (targetLabel) targetLabel.textContent = targetNames[designTarget];
+      var picker = root.querySelector('.an-phone-flyer-picker');
+      if (picker) picker.querySelectorAll('[data-phone-target-option]').forEach(function (option) {
+        option.setAttribute('aria-pressed', String(option.dataset.phoneTargetOption === designTarget));
+      });
     }
-    var detail = weeklyTarget()
-      ? 'Marker: ' + [value('[data-cms-config=savingsMarkerType]'), value('[data-cms-config=savingsPalette]'),
-        value('[data-cms-config=' + (designTarget === 'sheet' || designTarget === 'card' ? 'savingsScalePlakat' : 'savingsScaleFlyer') + ']')].filter(Boolean).join(' · ')
-      : 'Schrift · Preisschild · Bild';
-    head.querySelector('[data-sheet-sub]').textContent = detail;
-    head.querySelector('[data-sheet-chip=position]').hidden = !selection;
-    head.querySelector('[data-sheet-chip=marker]').hidden = !weeklyTarget();
+    var selectionPanel = root.querySelector('#an-selection-host .an-preview-selection');
+    var activeElement = selectedElementSource();
+    var selectedCount = selectionPanel ? selectionPanel.querySelectorAll('[data-preview-check]:checked').length : 0;
+    var hasSelection = selectedCount > 0 || !!(activeElement && activeElement.value);
+    head.dataset.hasSelection = String(hasSelection);
+    var selectionHost = $('an-selection-host');
+    if (selectionHost) selectionHost.hidden = !hasSelection;
+    if (selectionPanel) {
+      var selectedCountLabel = selectionPanel.querySelector('[data-preview-selection-count]');
+      var countText = hasSelection ? '1 Element ausgewählt' : '0 ausgewählt';
+      if (selectedCountLabel && !selectedCount && selectedCountLabel.textContent !== countText) selectedCountLabel.textContent = countText;
+      var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
+      if (propertiesButton && !selectedCount && activeElement && activeElement.value) {
+        propertiesButton.dataset.previewPropertiesFor = activeElement.value;
+        propertiesButton.disabled = false;
+        propertiesButton.setAttribute('aria-label', 'Größe / Eigenschaften öffnen');
+      }
+    }
+    var sheetTools = head.querySelector('.an-sheet-tools');
+    if (sheetTools) sheetTools.hidden = false;
+    var multiOn = !!(selectionPanel && selectionPanel.querySelector('[data-preview-multi][aria-pressed=true]'));
+    var multiCount = selectedCount || (hasSelection ? 1 : 0);
+    var objectOpen = !!root.querySelector('.an-object-inline:not([hidden])');
+    head.querySelector('[data-sheet-title]').textContent = multiOn ? multiCount + (multiCount === 1 ? ' Element' : ' Elemente') + ' ausgewählt' : (selection && objectOpen ? selection : ('Seite · ' + ziel));
+    head.querySelector('[data-sheet-sub]').textContent = multiOn ? (multiCount < 2 ? 'Weitere Elemente in der Vorschau antippen' : 'Gemeinsam ausrichten') : hasSelection ? '' : 'Nur Gestaltung';
   }
-  /* Die Schnellleiste liegt als Überlagerung am unteren Rand der Vorschau und reserviert
-     dort konstant Scrollraum in ihrer Höhe – so bleibt auch das untere Ende des Motivs
-     über der Leiste erreichbar, ohne dass die Leiste den Inhalt beim Scrollen verdeckt.
-     Das gewählte Element wird gegebenenfalls über die Leiste hinaus gescrollt
-     (scrollIntoView), statt dass die Leiste nach oben ausweicht: Ein pendelnder Ausgleich
-     ließ die Zoomleiste „mittig" kleben (Sticky-Anker unter dem Padding) und die Vorschau
-     flackern. Chromium erzeugt in Flex-Scrollcontainern keinen Laufbereich unter dem Inhalt
-     (Padding-Bug) – deshalb ein echter Abstandshalter am Ende des Containers. */
-  function dockSpacer(picture) {
-    var spacer = picture.querySelector(':scope>.an-dock-spacer');
+  /* Keep the selected object reachable above the sheet without covering the preview
+     with a separate action toolbar. */
+  function sheetScrollSpacer(picture) {
+    var spacer = picture.querySelector(':scope>.an-sheet-spacer');
     if (!spacer) {
-      spacer = document.createElement('div'); spacer.className = 'an-dock-spacer';
+      spacer = document.createElement('div'); spacer.className = 'an-sheet-spacer';
       spacer.setAttribute('aria-hidden', 'true');
       picture.appendChild(spacer);
     }
     return spacer;
   }
-  function reserveDockSpace(picture, height) {
-    var spacer = dockSpacer(picture);
+  function reserveSheetScrollSpace(picture, height) {
+    var spacer = sheetScrollSpacer(picture);
     if (spacer.style.height !== height + 'px') spacer.style.height = height + 'px';
   }
-  function placeDock(adjust) {
-    var dock = root.querySelector('.an-motiv-dock'), picture = root.querySelector('.an-cms-workspace>.an-split-picture');
-    if (!dock || !picture) return;
-    if (!root.classList.contains('an-phone-design')) { reserveDockSpace(picture, 0); return; }
+  function placeSelectionAboveSheet(adjust) {
+    var picture = root.querySelector('.an-cms-workspace>.an-split-picture');
+    if (!picture) return;
+    if (!root.classList.contains('an-phone-design')) { reserveSheetScrollSpace(picture, 0); return; }
     var area = picture.getBoundingClientRect(), limit = area.bottom;
-    root.querySelectorAll('.an-motiv-dock,.an-cms-side,.an-phone-object[open]').forEach(function (panel) {
+    root.querySelectorAll('.an-cms-side,.an-phone-object[open]').forEach(function (panel) {
       if (!panel.getClientRects().length) return;
       var box = panel.getBoundingClientRect();
       if (box.bottom > area.top && box.top < area.bottom) limit = Math.min(limit, box.top);
     });
-    reserveDockSpace(picture, Math.max(0, area.bottom - limit) + 8);
+    reserveSheetScrollSpace(picture, Math.max(0, area.bottom - limit) + 8);
     if (!adjust) return;
     var selectedBox = picture.querySelector('.an-selected');
     if (!selectedBox) return;
@@ -1518,52 +2150,56 @@
     var delta = top < ceiling || bottom - top > limit - ceiling ? top - ceiling : Math.max(0, bottom - limit);
     picture.scrollTop = Math.max(0, Math.min(picture.scrollHeight - picture.clientHeight, picture.scrollTop + delta));
   }
-  function watchDock(workspace, dock) {
+  function watchSheetScroll(workspace, sideColumn) {
     var picture = workspace.querySelector('.an-split-picture'), frame = 0;
-    /* Beimnutzer-Scrollen nur den Laufraum pflegen; das gewählte Element nur nach
-       Auswahl- oder Layout-Änderungen über die Leiste schieben, nie gegen das Scrollen. */
-    function later(adjust) { cancelAnimationFrame(frame); frame = requestAnimationFrame(function () { placeDock(adjust); }); }
+    function later(adjust) { cancelAnimationFrame(frame); frame = requestAnimationFrame(function () { placeSelectionAboveSheet(adjust); }); }
     picture.addEventListener('scroll', function () { later(false); }, { passive: true });
-    if (window.ResizeObserver) new ResizeObserver(function () { later(true); }).observe(picture);
-    if (window.MutationObserver) new MutationObserver(function () { later(false); }).observe(picture, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
-    dock.addEventListener('transitionend', function () { later(true); });
-  }
-  function dockControls() {    var dock = document.createElement('div'); dock.className = 'an-motiv-dock'; dock.setAttribute('role', 'toolbar');
-    dock.setAttribute('aria-label', 'Schnellwerkzeuge für das gewählte Element');
-    dock.innerHTML = DOCK_ACTIONS.map(function (action) {
-      return '<button type="button" data-dock-kind="' + action[0] + '" data-dock-key="' + action[1] + '" aria-label="' + action[3] + '">' + action[2] + '</button>';
-    }).join('');
-    function fire(button) {
-      var target = dockTarget(button.dataset.dockKind, button.dataset.dockKey);
-      if (target && !target.disabled) target.click();
+    if (window.ResizeObserver) {
+      var observer = new ResizeObserver(function () { later(true); });
+      observer.observe(picture); observer.observe(sideColumn);
     }
-    var delay = 0, repeat = 0;
-    function stop() { clearTimeout(delay); clearInterval(repeat); }
-    dock.addEventListener('pointerdown', function (event) {
-      var button = event.target.closest('[data-dock-kind]');
-      if (!button || button.disabled || event.button > 0) return;
-      event.preventDefault(); stop(); fire(button);
-      delay = setTimeout(function () { repeat = setInterval(function () { fire(button); }, 160); }, 420);
-    });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) { dock.addEventListener(name, stop); });
-    dock.addEventListener('click', function (event) {
-      var button = event.target.closest('[data-dock-kind]');
-      if (button && event.detail === 0) fire(button);
-    });
-    return dock;
+    if (window.MutationObserver) new MutationObserver(function () { later(false); }).observe(picture, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    sideColumn.addEventListener('transitionend', function () { later(true); });
   }
-  var SHEET_REST = ['peek', 'half', 'full'], SHEET_GROUPS = ['marker', 'style'];
-  var SHEET_CHIPS = [['position', 'Position'], ['marker', 'Marker'], ['text', 'Schrift'], ['price', 'Preisschild'], ['image', 'Bild'], ['style', 'Stil']];
+  var SHEET_REST = ['peek', 'expanded'], SHEET_GROUPS = ['marker', 'style'];
+  var SHEET_CHIPS = [['template', 'Vorlage'], ['background', 'Hintergrund'], ['card', 'Karte'], ['accent', 'Akzent']];
+  var SHEET_CHIP_ICONS = {
+    template: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+    background: '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3c-3 4-6 7-6 11a6 6 0 0 0 12 0c0-4-3-7-6-11Z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>',
+    card: '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h6"/></svg>',
+    accent: '<span class="an-sheet-icon-text" aria-hidden="true">€</span>'
+  };
   var GROUP_LABELS = { style: 'Stil', marker: 'Ersparnis-Marker' };
   function phoneMotifBar(workspace, sideColumn) {
-    var head = document.createElement('div'); head.className = 'an-motiv-sheet-head';
-    head.innerHTML = '<div class="an-sheet-row">'
-      + '<button type="button" class="an-sheet-cycle" data-sheet-cycle aria-expanded="false"><span class="an-sheet-grip" aria-hidden="true"></span>'
-      + '<span class="an-sheet-names"><strong data-sheet-title>Seite</strong><small data-sheet-sub></small></span><span class="an-sheet-caret" aria-hidden="true">▲</span></button>'
-      + '<button type="button" class="an-sheet-close" data-sheet-close aria-label="Eigenschaften einklappen" hidden>▼</button></div>'
-      + '<div class="an-sheet-row an-sheet-tools"><div class="an-sheet-chips" role="group" aria-label="Bereiche">'
-      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + chip[1] + '</button>'; }).join('') + '</div></div>';
+    var sheetHeader = window.AngeboteUI.createSheetHeader({
+      wrapperTag: 'div',
+      className: 'an-motiv-sheet-head',
+      gripClass: 'an-sheet-grip',
+      title: 'Seite',
+      titleTag: 'strong',
+      subtitle: '',
+      toggleClass: 'an-sheet-cycle',
+      toggleAttribute: 'data-sheet-cycle',
+      collapsedLabel: 'Blatt erweitern',
+      expandedLabel: 'Blatt verkleinern',
+      collapsedText: '⌃',
+      expandedText: '⌄'
+    });
+    var head = sheetHeader.element;
+    var closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'an-sheet-close';
+    closeButton.dataset.sheetClose = '';
+    closeButton.setAttribute('aria-label', 'Blatt schließen');
+    closeButton.hidden = true;
+    closeButton.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    sheetHeader.row.appendChild(closeButton);
     sideColumn.prepend(head);
+    var sheetFoot = document.createElement('div');
+    sheetFoot.className = 'an-sheet-row an-sheet-tools an-motiv-sheet-foot an-ui-sheet-foot';
+    sheetFoot.innerHTML = '<div class="an-sheet-chips" role="group" aria-label="Bereiche">'
+      + SHEET_CHIPS.map(function (chip) { return '<button type="button" data-sheet-chip="' + chip[0] + '">' + SHEET_CHIP_ICONS[chip[0]] + '<span>' + chip[1] + '</span></button>'; }).join('') + '</div>';
+    sideColumn.appendChild(sheetFoot);
     var bar = document.createElement('div'); bar.className = 'an-motiv-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Hauptfunktionen');
     bar.innerHTML = '<button type="button" data-motiv-history="undo" aria-label="Rückgängig" title="Rückgängig"' + (undo.length ? '' : ' disabled') + '>↶</button>'
@@ -1574,8 +2210,7 @@
       + '<button type="button" data-motiv-next aria-label="Nächster Artikel">→</button></div>'
       + '<button type="button" class="an-primary an-motiv-save" data-motiv-save>Speichern</button>';
     workspace.appendChild(bar);
-    var dock = dockControls();
-    workspace.appendChild(dock); watchDock(workspace, dock);
+    watchSheetScroll(workspace, sideColumn);
     /* Gruppen: aufklappbare Bereiche des Blatts. Zustand als Klasse am Workspace, damit er Neurendern überlebt. */
     var options = $('an-design-options');
     function toggle(group) {
@@ -1602,12 +2237,16 @@
     }
     if (window.ResizeObserver) new ResizeObserver(applySheetOffset).observe(bar);
     function applyRest() {
-      workspace.dataset.sheetRest = phoneSheetRest;
-      workspace.classList.toggle('an-motiv-sheet-open', phoneSheetOpen);
-      head.querySelector('[data-sheet-cycle]').setAttribute('aria-expanded', String(phoneSheetOpen));
-      head.querySelector('.an-sheet-caret').textContent = phoneSheetRest === 'full' ? '▼' : '▲';
+      phoneSheetOpen = window.AngeboteUI.setSheetState(workspace, sheetHeader.toggle, phoneSheetRest, {
+        collapsedState: 'peek',
+        openClass: 'an-motiv-sheet-open',
+        collapsedLabel: 'Blatt erweitern',
+        expandedLabel: 'Blatt verkleinern',
+        collapsedText: '⌃',
+        expandedText: '⌄'
+      });
       head.querySelector('[data-sheet-close]').hidden = !phoneSheetOpen;
-      applySheetOffset(); placeDock(true);
+      applySheetOffset(); placeSelectionAboveSheet(true);
     }
     function setRest(next) {
       if (next === phoneSheetRest) return;
@@ -1619,18 +2258,16 @@
       setRest(SHEET_REST[(SHEET_REST.indexOf(phoneSheetRest) + 1) % SHEET_REST.length]);
     };
     head.querySelector('[data-sheet-close]').onclick = function () { setRest('peek'); };
-    head.querySelector('.an-sheet-tools').onclick = function (event) {
+    sheetFoot.onclick = function (event) {
       var chip = event.target.closest('[data-sheet-chip]'); if (!chip) return;
       var key = chip.dataset.sheetChip;
-      if (key === 'marker' && root.dataset.actionNavigation === 'objects') {
-        root._objectProperties.open('price', chip, 'marker'); return;
-      }
-      if (key === 'text' || key === 'price' || key === 'image') {
-        root._objectProperties.open(key, chip); return;
-      }
-      if (phoneSheetRest === 'peek') setRest('half');
-      var anchor = key === 'position' ? $('an-inspector') : sideColumn.querySelector('[data-group=' + key + ']');
-      if (key !== 'position' && anchor) setGroup(key, true);
+      if (phoneSheetRest === 'peek') setRest('expanded');
+      setGroup('style', true);
+      var settingKeys = { template: 'family', background: 'background', card: 'card_background', accent: 'color' };
+      var field = root.querySelector('#an-design-options [data-style="' + settingKeys[key] + '"]');
+      var anchor = field && (field.closest('fieldset,label') || field);
+      if (!anchor) anchor = root.querySelector('#an-design-options');
+      sheetFoot.querySelectorAll('[data-sheet-chip]').forEach(function (other) { other.setAttribute('aria-pressed', String(other === chip)); });
       if (anchor) requestAnimationFrame(function () { anchor.scrollIntoView({ block: 'start' }); });
     };
     sideColumn.addEventListener('click', function (event) {
@@ -1648,7 +2285,7 @@
       var target = root.querySelector('.an-split-tools [data-history="' + button.dataset.motivHistory + '"]');
       if (target && !target.disabled) target.click();
     });
-    bar._motivSetOpen = function (open) { setRest(open ? (phoneSheetRest === 'peek' ? 'half' : phoneSheetRest) : 'peek'); };
+    bar._motivSetOpen = function (open) { setRest(open ? (phoneSheetRest === 'peek' ? 'expanded' : phoneSheetRest) : 'peek'); };
     /* Das Flag gilt für alle Aktionen; der Splitter verschiebt den Ansichtsknopf erst danach in die Leiste. */
     workspace.classList.add('an-motiv-first');
     if (workspace._splitView) workspace._splitView.resize();
@@ -1657,16 +2294,17 @@
   function createOutputControls(picture) {
     var bar = document.createElement('section'); bar.className = 'an-output-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Ausgabe der Vorschau');
-    bar.innerHTML = '<label class="an-field"><span>Ausgabeformat</span><select data-output-target aria-label="Ausgabeformat">'
-      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label>'
+    bar.innerHTML = '<div class="an-output-controls"><label class="an-field"><span>Ausgabeformat</span><select data-output-target aria-label="Ausgabeformat">'
+      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label></div>'
+      + '<div class="an-output-zoom"></div>'
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
+      + '<button type="button" data-cms-print-page hidden>Nur diese Seite drucken</button>'
+      + '<details class="an-output-more"><summary aria-label="Weitere Ausgabeaktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div class="an-output-menu">'
       + '<button type="button" data-cms-download>Als PNG speichern</button><button type="button" data-cms-singles>Weitere Artikel …</button>'
       + '<button type="button" data-cms-print-all hidden title="Druckt jeden Einzelflyer auf einer eigenen A4-Seite">Alle Einzelflyer drucken</button>'
-      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button></div>'
-      /* „Mehr" enthält nur die Freigabe des alten Aufgaben-Editors; in der CMS-/Kiosk-Vorschau gäbe es ein leeres Aufklappfeld. */
-      + (!cmsAction ? '<details class="an-output-more"><summary>Mehr</summary><div class="an-output-actions">'
-        + '<button type="button" data-output-publish>Für Homepage veröffentlichen</button></div></details>' : '')
-      + '<p data-export-state role="status"></p><button type="button" data-output-back>Zur Gestaltung</button>';
+      + '<button type="button" data-cms-all-pages>Alle Seiten als PNG</button><button type="button" data-cms-scale title="Plakat und Einzelartikel im Wechsel auf die Waage">⚖ Waage</button>'
+      + (!cmsAction ? '<button type="button" data-output-publish>Für Homepage veröffentlichen</button>' : '')
+      + '</div></details></div><p data-export-state role="status"></p><button type="button" data-output-back>Zur Gestaltung</button>';
     picture.prepend(bar);
     bar.querySelector('[data-output-target]').onchange = function () {
       root.querySelector('[data-layout-target="' + this.value + '"]').click();
@@ -1674,6 +2312,7 @@
     bar.querySelector('[data-cms-download]').onclick = function () { run(function () { return exportOutput('png'); }); };
     bar.querySelector('[data-cms-all-pages]').onclick = function () { run(function () { return exportOutput('png', null, true); }); };
     bar.querySelector('[data-cms-print]').onclick = function () { run(function () { return exportOutput('print'); }); };
+    bar.querySelector('[data-cms-print-page]').onclick = function () { run(function () { return exportOutput('print', null, 'current'); }); };
     bar.querySelector('[data-cms-print-all]').onclick = function () {
       run(function () { return exportOutput('print', data.items.map(function (item) { return item.id; })); });
     };
@@ -1685,6 +2324,14 @@
       if (cmsAction) { cmsTab = 'element'; renderInspector(); preview().catch(M.error); }
       else setStep('design');
     };
+    /* Auf dem Desktop stehen alle Aktionen sichtbar in der Leiste; der Chromium-Bug
+       mit display:contents auf geschlossenem details erfordert open=true.
+       Am Telefon bleibt das Menue zu und oeffnet per ⋯. */
+    var wide = matchMedia('(min-width:600px) and (pointer:fine)');
+    var more = bar.querySelector('.an-output-more');
+    function syncMore() { more.open = wide.matches; }
+    if (wide.addEventListener) wide.addEventListener('change', syncMore); else wide.addListener(syncMore);
+    syncMore();
     syncOutput();
   }
   function choosePrintArticles() {
@@ -1719,7 +2366,8 @@
     var ids = itemIds ? itemIds.slice() : [designItemId], names = [], canvases = [];
     if (!draft.items.length) throw M.problem('Bitte zuerst einen Artikel erfassen.');
     if (target === 'sheet') {
-      var pages = method === 'print' || allPages ? draft.layout.pages.map(function (_, index) { return index; }) : [currentPage];
+      var pages = allPages === 'current' ? [currentPage]
+        : method === 'print' || allPages ? draft.layout.pages.map(function (_, index) { return index; }) : [currentPage];
       for (var n of pages) {
         var rendered = await M.render(draft, n, 2);
         if (rendered.errors.length) throw M.problem(rendered.errors[0]);
@@ -1870,7 +2518,7 @@
       + (drinks ? '<label class="an-field"><span>Anzahl Flaschen / Einheiten</span><input data-item-field="units" type="number" min="1" step="1" value="' + (item.units || '') + '"></label>'
         + '<label class="an-field"><span>Liter je Einheit</span><input data-item-field="volume" inputmode="decimal" value="' + M.litres(item.volume_ml) + '"></label>'
         + '<label class="an-field"><span>Gebindeart</span><select data-item-field="packaging"><option value="">Bitte wählen</option>'
-        + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Karton', 'Fass'].map(function (value) {
+        + ['Mehrweg', 'Einweg', 'Dose', 'Flasche', 'Kiste', 'Karton', 'Fass'].map(function (value) {
           return '<option value="' + value + '"' + (item.packaging === value ? ' selected' : '') + '>' + value + '</option>';
         }).join('') + '</select></label>'
         + '<label class="an-field"><span>Pfandentscheidung</span><select data-item-field="deposit_mode"><option value="">Bitte wählen</option>'
@@ -2133,6 +2781,23 @@
     picker.hidden = !list.length;
     if (note) note.textContent = list.length ? '' : 'Noch keine eigenen Vorlagen für dieses Ausgabeziel gespeichert.';
   }
+  async function saveOwnPreset() {
+    var field = root.querySelector('[data-desktop-preset-name]'), name = field.value.trim();
+    var status = root.querySelector('[data-desktop-preset-status]'); status.textContent = '';
+    if (!name) { field.setCustomValidity('Bitte einen Vorlagennamen eingeben.'); field.reportValidity(); field.oninput = function () { field.setCustomValidity(''); }; return; }
+    var result = await M.request('/api/cms-config');
+    if (!result.data || typeof result.data !== 'object') throw M.problem('Die eigenen Vorlagen konnten nicht geladen werden.');
+    var all = M.clone(result.data.design_presets || {}), kind = designTarget === 'single' ? 'flyer' : 'plakat';
+    var list = all[kind] || (all[kind] = []), index = list.findIndex(function (entry) { return entry.name === name; });
+    if (index >= 0 && !(await M.dialog('Vorlage ersetzen?', '„' + name + '“ wird durch die aktuelle Gestaltung ersetzt.', 'Vorlage ersetzen'))) return;
+    var design = M.clone(M.cmsFor(data, designTarget).config); delete design.design_provenance;
+    var entry = { name: name, data: design, ts: Date.now() };
+    if (index < 0) list.push(entry); else list[index] = entry;
+    await M.request('/api/cms-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'design_presets', wert: all }) });
+    presetCache = all; delete root.querySelector('[data-action-preset]').dataset.key;
+    field.value = ''; await refreshPresetPicker();
+    status.textContent = 'Vorlage „' + name + '“ gespeichert.';
+  }
   async function loadOwnPreset(picker) {
     var list = presetCache && presetCache[designTarget === 'single' ? 'flyer' : 'plakat'] || [], entry = list[Number(picker.value)];
     picker.value = ''; if (!entry) return;
@@ -2264,25 +2929,8 @@
       if (outputMode()) return;
       if (b.dataset.select) {
         var stufe = $('an-stage');
-        if (stufe && stufe._langdruckMenu) { stufe._langdruckMenu = false; return; }
-        var zusammengesetzt = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (zusammengesetzt) {
-          if (actionSelectedIds.has(b.dataset.select)) actionSelectedIds.delete(b.dataset.select);
-          else actionSelectedIds.add(b.dataset.select);
-          selected = actionSelectedIds.has(b.dataset.select) ? b.dataset.select : Array.from(actionSelectedIds)[0] || '';
-        } else { selected = b.dataset.select; actionSelectedIds.clear(); actionSelectedIds.add(selected); }
-        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
-        /* Klick aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung");
-           nach einem Ziehen bleibt nur die Auswahl. */
-        if (!zusammengesetzt && !(stufe && stufe._dragMoved)) {
-          var element = selection();
-          if (element && root._objectProperties) {
-            var gruppe = element.type === 'image' || element.type === 'logo' ? 'image'
-              : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
-            root._objectProperties.open(gruppe);
-          }
-        }
-        if (stufe) stufe._dragMoved = false;
+        if (stufe && stufe._pointerDone && event.detail) { stufe._pointerDone = false; return; }
+        activateSelection(b.dataset.select, event, stufe && stufe._dragMoved);
       }
       if (b.dataset.remove) {
         var removedIndex = data.items.findIndex(function (item) { return item.id === b.dataset.remove; });
@@ -2317,6 +2965,18 @@
       }
       if (b.dataset.addElement || b.hasAttribute('data-replace-image')) {
         var type = b.dataset.addElement, imageId = '';
+        if (weeklyTarget()) {
+          if (type === 'image') {
+            var select = root.querySelector('.an-weekly-tools [data-preview-element]');
+            if (!select.value) {
+              var item = designItemId || data.items[0].id;
+              var option = Array.from(select.options).find(function (entry) { return entry.value === item + ':img'; });
+              if (option) { select.value = option.value; select.dispatchEvent(new Event('change', { bubbles: true })); }
+            }
+            root.querySelector('[data-x-image]').click();
+          }
+          return;
+        }
         if (type === 'image' || b.hasAttribute('data-replace-image')) {
           var replace = b.hasAttribute('data-replace-image') ? selection() : null;
           var input = document.createElement('input'); input.type = 'file'; input.accept = 'image/jpeg,image/png,image/webp';
@@ -2522,7 +3182,7 @@
       if (target.id === 'an-design-item') { selectArticle(target.value); return; }
       if (target.id === 'an-select-element') {
         selected = target.value; actionSelectedIds.clear(); if (selected) actionSelectedIds.add(selected);
-        syncSelectedArticle(); renderInspector(); overlay(); syncDock();
+        syncSelectedArticle(); renderInspector(); overlay(); syncMobileSelectionView();
       }
       if (target.dataset.elementProp && selection()) {
         var e = selection();
@@ -2554,23 +3214,38 @@
       liveApplying = true;
       try { root.onchange(event); } finally { liveApplying = false; }
     };
-    $('an-stage').onpointerdown = function (event) {
+    var previewStage = $('an-stage'), pointerSelection = null;
+    // Pointerdown unterdrueckt native Mausklicks; Loslassen aktiviert auch bei erneuertem Overlay.
+    previewStage.addEventListener('pointerup', function (event) {
+      var pending = pointerSelection; pointerSelection = null;
+      if (!pending || pending.pointerId !== event.pointerId || event.button !== 0) return;
+      previewStage._pointerDone = true;
+      activateSelection(pending.id, event, previewStage._dragMoved);
+    });
+    previewStage.addEventListener('pointercancel', function () { pointerSelection = null; });
+    previewStage.onpointerdown = function (event) {
       if (outputMode()) return;
+      previewStage._dragMoved = false; previewStage._pointerDone = false; pointerSelection = null;
       var resize = event.target.closest('[data-resize]'), rotate = event.target.closest('[data-rotate]'), grab = event.target.closest('[data-move]');
       var seite = event.target.closest('[data-wleft],[data-wright]');
       var seitlich = seite ? (seite.dataset.wleft ? -1 : 1) : 0;
       var hit = seite || resize || rotate || grab || event.target.closest('[data-select]');
       if (!hit || busy || event.button !== 0) return;
-      if (!(resize || rotate || grab || seite) && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
-      /* Touch: Antippen wählt (root.onclick), Ziehen am Element scrollt die Vorschau; Verschieben, Größe
+      if (hit.dataset.select) pointerSelection = { id: hit.dataset.select, pointerId: event.pointerId };
+      if (!(resize || rotate || grab || seite) && (actionMultiMode || event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      /* Touch: Antippen wählt beim Loslassen, Ziehen am Element scrollt die Vorschau; Verschieben, Größe
          und Drehen starten nur an den Griffen, damit reines Berühren nie etwas verändert. */
       if (event.pointerType === 'touch' && !(resize || rotate || grab || seite)) return;
       event.preventDefault();
       selected = seite ? hit.dataset.wleft || hit.dataset.wright : resize ? hit.dataset.resize : rotate ? hit.dataset.rotate : grab ? hit.dataset.move : hit.dataset.select;
-      actionSelectedIds.clear(); actionSelectedIds.add(selected);
+      var groupDrag = !(resize || rotate || seite) && actionSelectedIds.size > 1 && actionSelectedIds.has(selected);
+      if (!groupDrag) { actionSelectedIds.clear(); actionSelectedIds.add(selected); }
       syncSelectedArticle(); renderInspector();
       var e = selection(), size = activeSize(), rect = $('an-stage').getBoundingClientRect(), startX = event.clientX, startY = event.clientY, x = e.x, y = e.y, w = e.w, h = e.h, moved = false;
       var surface = window.AngeboteVorschauEditor;
+      var group = groupDrag ? elements().filter(function (item) { return actionSelectedIds.has(item.id) && !item.hidden; }).map(function (item) {
+        return { element: item, x: item.x, y: item.y, w: item.w, h: item.h, rotation: item.rotation };
+      }) : [];
       var centerX = rect.left + (x + w / 2) / size.w * rect.width, centerY = rect.top + (y + h / 2) / size.h * rect.height;
       function drag(ev) {
         if (ev.pointerId !== event.pointerId) return;
@@ -2600,11 +3275,18 @@
               e.w = w * factor; e.h = h * factor;
             }
           } else { e.w = Math.max(8, Math.min(size.w - x, w + along)); e.h = Math.max(8, Math.min(size.h - y, h + across)); }
+        } else if (groupDrag) {
+          var delta = surface.constrainedMove(group, dx, dy, size.w, size.h);
+          group.forEach(function (item) { item.element.x = item.x + delta.dx; item.element.y = item.y + delta.dy; });
         } else {
           e.x = Math.max(0, Math.min(size.w - e.w, x + dx));
           e.y = Math.max(0, Math.min(size.h - e.h, y + dy));
         }
-        constrainElement(e);
+        if (!groupDrag) constrainElement(e);
+        else group.forEach(function (item) {
+          var box = $('an-hit-layer').querySelector('[data-select="' + item.element.id + '"]');
+          if (box) { box.style.left = item.element.x / size.w * 100 + '%'; box.style.top = item.element.y / size.h * 100 + '%'; }
+        });
         var box = $('an-hit-layer').querySelector('[data-select="' + selected + '"]');
         if (box) {
           box.style.left = e.x / size.w * 100 + '%'; box.style.top = e.y / size.h * 100 + '%';
@@ -2632,7 +3314,7 @@
       function end(ev) {
         if (ev.pointerId !== event.pointerId) return;
         document.removeEventListener('pointermove', drag); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end);
-        renderInspector(); preview().catch(M.error);
+        if (moved) { renderInspector(); preview().catch(M.error); }
       }
       document.addEventListener('pointermove', drag); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
     };
