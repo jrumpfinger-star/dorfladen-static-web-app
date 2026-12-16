@@ -4,6 +4,8 @@ window.AngeboteModel = (function () {
   var W = 794, H = 1123;
   var imageCache = new Map();
   var cmsImages = new Map();
+  // Absolute Eingaben benötigen die ungeklemmte Geometrie, aber nicht im gespeicherten Entwurf.
+  var adjustmentBoxes = new WeakMap();
   var theme = {
     font: 'Arial', title_color: '#234c38', text_color: '#24362d',
     card_background: '#ffffff', price_background: '#ffffff', price_shape: 'rect',
@@ -850,6 +852,8 @@ window.AngeboteModel = (function () {
       var angle = element.rotation * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
       var factor = Math.min(value.scale, width / (cos * oldW + sin * oldH), height / (sin * oldW + cos * oldH));
       element.w = Math.max(8, oldW * factor); element.h = Math.max(8, oldH * factor);
+      var requestedWidth = element.w * (value.width == null ? 1 : value.width);
+      var requestedHeight = element.h * (value.height == null ? 1 : value.height);
       if (value.width != null) {
         var availableW = Math.min(cos > .0001 ? (width - sin * element.h) / cos : Infinity,
           sin > .0001 ? (height - cos * element.h) / sin : Infinity);
@@ -865,11 +869,14 @@ window.AngeboteModel = (function () {
       }
       var halfW = (cos * element.w + sin * element.h) / 2, halfH = (sin * element.w + cos * element.h) / 2;
       var centerX = element.x + oldW / 2 + value.dx, centerY = element.y + oldH / 2 + value.dy;
+      adjustmentBoxes.set(element, { x: centerX - element.w / 2, y: centerY - element.h / 2,
+        w: requestedWidth, h: requestedHeight });
       element.x = Math.max(halfW, Math.min(width - halfW, centerX)) - element.w / 2;
       element.y = Math.max(halfH, Math.min(height - halfH, centerY)) - element.h / 2;
       element.font_size = Math.max(10, Math.min(160, element.font_size * factor));
     });
   }
+  function adjustmentBox(element) { return adjustmentBoxes.get(element) || element; }
   function priceShape(elements, element) {
     var next = elements[elements.indexOf(element) + 1];
     return element.type === 'shape' && next && next.type === 'price' && next.item_id === element.item_id;
@@ -1054,6 +1061,8 @@ window.AngeboteModel = (function () {
         var baseRotation = !magazine && meta.ovKey === 'img' ? -snapshot.config.imgRotation * (group === 'plakat_article_overrides' ? .85 : 1) : 0;
         return Object.assign({}, meta, { id: it.id + ':' + meta.id, itemId: it.id, label: meta.label + ' · ' + it.name,
           group: group, rotation: baseRotation + (rot || 0) * sign, rotationSign: sign, unitScale: 1,
+          scalePercent: (meta.ovKey === 'copy' ? ((override.copies || [])[meta.copyIdx] || {}).scale : override[meta.ovKey + 'Scale']) || 100,
+          scaleLimit: 200,
           resizeWidth: meta.ovKey === 'img', widthPercent: override[meta.ovKey + 'Width'] || 100,
           heightPercent: override[meta.ovKey + 'Height'] || 100,
           resizeAnchor: meta.ovKey === 'img' ? { x: magazine || group === 'plakat_article_overrides' ? .5 : 0,
@@ -1426,11 +1435,11 @@ window.AngeboteModel = (function () {
     var day = today();
     return 'Gespeichert · ' + (data.valid_from > day ? 'Geplant' : data.valid_to < day ? 'Abgelaufen' : 'Aktiv');
   }
-  function propertyGroup(key) {
-    if (/old_price|priceOld|priceStrike|statt/i.test(key)) return 'price';
+  function propertyGroup(key, detailed) {
+    if (/old_price|priceOld|priceStrike|price_strike|statt/i.test(key)) return detailed ? 'old' : 'price';
     /* Ersparnis-Marker gehört fachlich zum Preisschild: Klick auf das Marker-Element
        muss Form, Farbwelt und Größe desselben Objekts erreichen. */
-    if (/(?:^|[-_])marker(?:_|$)|savings(?:Marker|Palette|Scale)/i.test(key)) return 'price';
+    if (/(?:^|[-_])marker(?:_|$)|savings(?:Marker|Palette|Scale)/i.test(key)) return detailed ? 'marker' : 'price';
     if (/(?:name(?:Font|Size|Color|Dx|Dy|Scale|Rot|Weight)|detailsWeight|(?:^|[-_])font$|name_size|details_size|text_color)/i.test(key)) return 'text';
     if (/(?:^color$|price|old_price|tag(?:Preset|Shape|Color|Radius|Skew|Scale|Bg|Text)|stattColor)/i.test(key)) return 'price';
     if (/(?:image_|decoration\.image|img(?:Scale|Rot|Dx|Dy|Width|Height))/i.test(key)) return 'image';
@@ -1463,7 +1472,7 @@ window.AngeboteModel = (function () {
     var source = data.layout.design_origin?.targets[target];
     if (!source) return 'Gespeicherte Gestaltung';
     var current = objectValues(data, target);
-    return Object.keys(current).filter(function (key) { return !group || propertyGroup(key) === group; })
+    return Object.keys(current).filter(function (key) { return !group || propertyGroup(key, group === 'old' || group === 'marker') === group; })
       .every(function (key) { return JSON.stringify(current[key]) === JSON.stringify(source[key]); }) ? 'Aus Vorlage' : 'Individuell angepasst';
   }
   function resetObject(data, target, group, supplied) {
@@ -1471,7 +1480,7 @@ window.AngeboteModel = (function () {
     if (!source) throw problem('Für diese gespeicherte Gestaltung ist keine verlässliche Vorlagenherkunft vorhanden.');
     var current = objectValues(data, target), values = {}, removed = [];
     Object.keys(current).forEach(function (key) {
-      if (propertyGroup(key) !== group) return;
+      if (propertyGroup(key, group === 'old' || group === 'marker') !== group) return;
       if (Object.prototype.hasOwnProperty.call(source, key)) values[key] = clone(source[key]);
       else removed.push(key);
     });
@@ -1831,7 +1840,7 @@ window.AngeboteModel = (function () {
     return Array.from(new Uint8Array(bytes), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, length);
   }
   return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
-    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment,
+    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox,
     adoptWeekly: adoptWeekly, weeklyKey: weeklyKey, weeklySnapshot: weeklySnapshot,
     changeWeekly: changeWeekly,
     litres: litres, millilitres: millilitres, base: base, pack: pack, date: date,

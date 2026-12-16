@@ -25,6 +25,7 @@ async function offlineCms(page, design, config) {
     if (!url.pathname.startsWith('/api/')) return route.continue();
     const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
     if (url.pathname === '/api/cms-auth') return json({ success: true, authenticated: true, token: 'waage-test' });
+    if (url.pathname === '/api/track') return json({ success: true });
     if (url.pathname === '/api/cms-config') {
       if (request.method() === 'POST') {
         const body = request.postDataJSON(); state.configWrites.push(body); state.config[body.name] = body.wert;
@@ -73,6 +74,39 @@ test('TC-F1-01: Reiter Waage groß und Waage klein stehen in der Leiste und öff
   const geometry = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }));
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.width);
   expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F7-03: Wochenplan-Waagen behalten getrenntes Undo und Redo nach Speichern', async ({ page }) => {
+  const state = await offlineCms(page);
+  for (const profile of ['large', 'small']) {
+    await page.evaluate((profile) => {
+      window.cmsTab('cfg'); window.cmsCfgSubTab('cfg-wp'); window.wpCfgSwitchSection('wp-sec-waage-' + profile);
+    }, profile);
+    const root = page.locator('#wp-sec-waage-' + profile);
+    const color = root.locator('[data-wpw=bg]'), undo = root.getByRole('button', { name: 'Rückgängig', exact: true });
+    const redo = root.getByRole('button', { name: 'Wiederholen', exact: true });
+    await expect(color).toBeVisible();
+    const original = await color.inputValue(), writes = state.configWrites.length;
+    await expect(undo).toBeDisabled();
+    await color.fill('#123456');
+    await undo.click(); await expect(color).toHaveValue(original);
+    await redo.click(); await expect(color).toHaveValue('#123456');
+    expect(state.configWrites).toHaveLength(writes);
+    await root.locator('[data-wpw-save]').click();
+    await expect.poll(() => state.configWrites.length).toBe(writes + 1);
+    const saved = structuredClone(state.config.wp_waage_design);
+    await undo.click(); await expect(color).toHaveValue(original);
+    expect(state.config.wp_waage_design).toEqual(saved);
+    await redo.click(); await expect(color).toHaveValue('#123456');
+    expect(state.configWrites).toHaveLength(writes + 1);
+    await undo.click();
+    await root.locator('[data-wpw-save]').click();
+    await expect.poll(() => state.configWrites.length).toBe(writes + 2);
+    expect(state.config.wp_waage_design[profile].bg).toBe(original);
+    const other = profile === 'large' ? 'small' : 'large';
+    expect(state.config.wp_waage_design[other]).toEqual(saved[other]);
+  }
   expect(state.errors).toEqual([]);
 });
 
@@ -246,6 +280,36 @@ async function openWeekWaage(page, profile) {
   await expect.poll(() => root.locator('[data-wpw-img]').evaluate((img) => img.src.startsWith('blob:') && img.naturalWidth)).toBeGreaterThan(0);
   return root;
 }
+
+test('TC-F1-04/TC-F3-02: Wochenplan-Waage nutzt Angebote-Akkordeons ohne Eigenschaftsauswahl oder Schreibzugriff', async ({ page }, testInfo) => {
+  const state = await offlineCms(page);
+  const root = await openWeekWaage(page, 'large');
+  await expect(root.locator('.an-designer-workspace')).toBeVisible();
+  await expect(root.locator('.an-designer-tool-select')).toHaveCount(0);
+  const groups = root.locator('details.an-desktop-group');
+  await expect(groups.locator(':scope>summary')).toHaveText(['Farben', 'Schrift', 'Werkzeuge']);
+  await expect(groups.locator(':scope>summary')).toHaveCount(3);
+  const font = root.locator('details[data-designer-group="1"]');
+  await font.locator(':scope>summary').click();
+  await expect(root.locator('[data-wpw=font]')).toBeVisible();
+  await expect(root.locator('[data-wpw=bg]')).toBeHidden();
+  await expect(groups.locator('visible=true')).toHaveCount(3);
+  await expect(root.locator('details.an-desktop-group[open]')).toHaveCount(1);
+  await font.locator(':scope>summary').click();
+  await expect(root.locator('details.an-desktop-group[open]')).toHaveCount(0);
+  await root.locator('[data-designer-tab="0"]').click();
+  await root.locator('[data-wpw=bg]').evaluate((input) => {
+    input.value = '#102030';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await root.locator('details[data-designer-group="0"]>summary').click();
+  await expect(root.locator('details.an-desktop-group[open]')).toHaveCount(0);
+  await expect.poll(() => root.locator('[data-wpw-img]').evaluate((img) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await expect(root.locator('details.an-desktop-group[open]')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('wochenplan-waage-akkordeons.png') });
+  expect(state.configWrites).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
 async function produced(page, profile) {
   return page.evaluate(async (height) => {
     let captured;
@@ -306,6 +370,7 @@ test('TC-F5-02: Schriftgröße und Schriftart verändern das Waagenbild', async 
   await root.locator('[data-wpw=fs]').evaluate((input) => { input.value = '18'; input.dispatchEvent(new Event('input', { bubbles: true })); });
   await expect.poll(bytes).not.toBe(before);
   const sized = await bytes();
+  await root.locator('details[data-designer-group="1"]>summary').click();
   await root.locator('[data-wpw=font]').selectOption('Georgia');
   await expect.poll(bytes).not.toBe(sized);
   await expect(root.locator('[data-wpw-hint]')).toBeHidden();

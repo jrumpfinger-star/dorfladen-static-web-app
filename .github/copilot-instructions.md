@@ -17,6 +17,21 @@ Preserve every existing property and function with a before/after mapping.
 Obtain explicit approval for each proposed functional consolidation,
 simplification or removal; mockup approval alone is not that approval.
 
+## Learnings
+
+The existing **Angebote** UI is the binding reference for every Dorfladen
+designer: look and feel **and interaction must be identical**, not merely
+similar. Reuse its collapsible property accordions, navigation and controls
+through shared components; do not replace them with a CMS-specific property
+dropdown or invent a separate visual variant. Inspect the current Angebote
+implementation before changing a designer; an older worktree is not proof
+that it already matches the reference.
+
+Align controls and labels to shared column axes, including wrapped color/
+gradient rows: center swatches and checkboxes in the same control column and
+start their labels at the same position. Verify actual geometry in single-
+and multi-column layouts; per-field offsets are not a substitute for a grid.
+
 ## Spec-Driven Development (SDD)
 
 This repository uses a spec-driven workflow. **Any non-trivial feature or

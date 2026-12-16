@@ -39,6 +39,15 @@ stillschweigend geändert werden; betroffene Spezifikationen zuerst nachführen.
 
 ## 2. Nicht verhandelbare Grundsätze
 
+**Verbindliche Referenz ist Angebote.** Alle Dorfladen-Designer übernehmen
+dessen UI, Look & Feel und Bedienung identisch über gemeinsame Komponenten.
+Dazu gehören die aufklappbaren Eigenschafts-Akkordeons und ihre Navigation.
+Eine CMS-spezifische Eigenschaftsauswahl anstelle dieser Akkordeons oder
+eine nur ähnlich gestaltete Variante erfüllt diese Vorgabe nicht.
+Vor der Umsetzung ist der aktuelle Angebote-Stand zu prüfen; ein älterer
+Worktree darf nicht ungeprüft als Referenz dienen. Fachliche Felder,
+Zielkontexte und Speicherwege bleiben davon getrennt und vollständig erhalten.
+
 1. **Platz durch Struktur gewinnen, nicht durch Verkleinern.** Keine winzigen
    Schriften, geschrumpften Trefferflächen oder versteckten Pflichtangaben.
 2. **Eine Familie von Komponenten.** Gleiche Felder, Buttons, Reiter,
@@ -227,6 +236,11 @@ und erreichbare Aktionen Vorrang vor starren Höhen.
 - **Speichern** bleibt sichtbar und eindeutig. Es wird nicht zwischen drei
   anderen gleich stark gestalteten Hauptbuttons versteckt.
 - **Undo/Redo** als kompakte Symbolbuttons mit zugänglichem Namen und Hilfe.
+- Jeder Designbereich bietet Undo/Redo für Feldänderungen vor und nach dem
+  Speichern. Speichern löscht die laufende Historie nicht; zurückgenommene
+  Werte sind zunächst wieder ein Entwurf und werden erst explizit gespeichert.
+  Historien bleiben je fachlichem Ziel getrennt. Auch Verwerfen/Laden darf
+  die bisherigen Schritte der Bearbeitungssitzung nicht still löschen.
 - **Vollbild** immer direkt erreichbar, unabhängig vom aktiven Reiter.
 - **Weitere Aktionen** enthält seltene Vorgänge wie Verwerfen,
   Zurücksetzen, Import oder Export, soweit der konkrete Arbeitsablauf sie
@@ -253,6 +267,13 @@ und erreichbare Aktionen Vorrang vor starren Höhen.
   nur auf die Fensterbreite. Lange Texte, Auswahllisten und Schieberegler
   dürfen mehrere Spalten überspannen. Reihenfolge von DOM, Tastatur und
   Darstellung bleibt gleich.
+- **Controls und Beschriftungen an gemeinsamen Achsen ausrichten.**
+  Innerhalb einer Feldspalte stehen Farbmuster und darunter umgebrochene
+  Checkboxen mittig in derselben Kontrollspalte; ihre Beschriftungen beginnen
+  an derselben Textkante. Zusammengehörige Zeilen verwenden gleiche Abstände
+  und vertikale Zentrierung. Das gilt auch bei mehreren Spalten und nach
+  Splitterbewegungen. Reale Positionen prüfen, nicht durch individuelle
+  Feld-Margins oder kleinere Trefferflächen kaschieren.
 - Mindestbreiten mit tatsächlichen Beschriftungen prüfen. Keine
   Wortzerlegung wie „Stattpreisban / d“ und keine neuen kryptischen
   Abkürzungen zugunsten einer zusätzlichen Spalte.

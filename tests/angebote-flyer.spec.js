@@ -369,6 +369,11 @@ async function designTab(page, id) {
 }
 
 async function designerTool(root, index) {
+  const accordion = root.locator(`details[data-designer-group="${index === 'tools' ? 5 : index}"]`);
+  if (await accordion.count()) {
+    if (!await accordion.evaluate((node) => node.open)) await accordion.locator(':scope>summary').click();
+    return;
+  }
   /* Vier kompakte Reiter: die alten Werkzeuge-Indizes landen auf Look/Elemente/Vorlagen. */
   const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
   const numeric = index === 'tools' ? 5 : index;
@@ -1429,9 +1434,140 @@ test('TC-F16-02: Original-Wochenvorschau mit Bild-/Preis-Drehung, Skalierung und
   expect(overrides.imgDx).toBeGreaterThan(0); expect(overrides.imgDy).toBeGreaterThan(0);
   expect(overrides.priceRot).toBe(15); expect(overrides.priceScale).toBeGreaterThan(110);
   await page.reload(); await page.locator('[data-open="' + head.id + '"]').click();
+  await stepTab(page, 'design');
   await workspaceView(page.locator('#an-root'), 'split');
   await expect(page.locator('.an-weekly-surface canvas')).toBeVisible();
   await noOverflow(page);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F7-03: Angebotseditor behält Undo und Redo nach Speicherung einer Aktion', async ({ page }) => {
+  const state = await setup(page);
+  const head = await seed(page, state, { kind: 'drinks' });
+  await openEditor(page, head);
+  const root = page.locator('#an-root');
+  await stepTab(page, 'design'); await selectActionTarget(root, 'card'); await templatePanel(page);
+  const color = root.locator('.an-price-panel [data-style=price_background]');
+  await expect(color).toBeVisible();
+  const original = await color.inputValue();
+  await color.fill('#123456');
+  await saveDraft(page);
+  const saved = structuredClone(state.actions.get(head.id).draft);
+  const writes = state.log.filter((entry) => entry.method === 'PUT').length;
+  const undo = root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first();
+  const redo = root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first();
+  await undo.click();
+  await expect(root.locator('#an-style-controls [data-style=price_background]')).toHaveValue(original);
+  expect(state.actions.get(head.id).draft).toEqual(saved);
+  await redo.click();
+  await expect(root.locator('#an-style-controls [data-style=price_background]')).toHaveValue('#123456');
+  expect(state.log.filter((entry) => entry.method === 'PUT')).toHaveLength(writes);
+  await undo.click();
+  await saveDraft(page);
+  if (!(await root.locator('[data-more-actions]').isVisible())) await workspaceView(root, 'inputs');
+  await root.locator('[data-more-actions]').click();
+  await root.locator('#an-reload-saved').click();
+  await expect(redo).toBeEnabled();
+  await redo.click();
+  await expect(root.locator('#an-style-controls [data-style=price_background]')).toHaveValue('#123456');
+  expect(state.log.filter((entry) => entry.method === 'PUT')).toHaveLength(writes + 1);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-03: freie Aktionselemente zeigen und bearbeiten dieselben tatsächlichen Objektwerte', async ({ page }) => {
+  const state = await setup(page), head = await seed(page, state, { kind: 'drinks' });
+  await openEditor(page, head);
+  const root = page.locator('#an-root');
+  await stepTab(page, 'design'); await selectActionTarget(root, 'card'); await templatePanel(page);
+  await root.locator('[data-editor-panel-tab=element]').click();
+  await root.locator('details.an-preview-selection>summary').click();
+  const button = root.getByRole('button', { name: /(?:Produktbild|Bild)(?: · 1)? einstellen$/ }).first();
+  await button.click();
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  const x = panel.locator('[data-preview-property=x]'), rotation = panel.locator('[data-preview-property=rotation]');
+  const initialX = Number(await x.inputValue()), initialRotation = Number(await rotation.inputValue());
+  const puts = state.log.filter((entry) => entry.method === 'PUT').length;
+  await expect(root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first()).toBeDisabled();
+  await rotation.fill(String(initialRotation + 11));
+  await root.locator('[data-nudge="5,0"]').click();
+  await expect.poll(async () => Number(await x.inputValue())).toBeCloseTo(initialX + 5, 1);
+  const source = () => root.locator('#an-stage-canvas').evaluate((canvas) =>
+    canvas._offerElements.find((element) => element.type === 'image'));
+  await expect.poll(async () => (await source()).rotation).toBeCloseTo(initialRotation + 11, 1);
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(async () => Number(await x.inputValue())).toBeCloseTo(initialX, 1);
+  await root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first().click();
+  await expect.poll(async () => Number(await x.inputValue())).toBeCloseTo(initialX + 5, 1);
+  expect(state.log.filter((entry) => entry.method === 'PUT')).toHaveLength(puts);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-03: Wochenaktions-Properties und bestehende Artikelpositionen folgen Vorschau und History', async ({ page }, testInfo) => {
+  const state = await setup(page);
+  await editSeed(page, state, { kind: 'weekly' });
+  const root = page.locator('#an-root');
+  await stepTab(page, 'design'); await templatePanel(page);
+  await root.locator('#an-defaults').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'CMS-Vorlage übernehmen', exact: true }).click();
+  await root.locator('[data-editor-panel-tab=element]').click();
+  const surface = root.locator('.an-weekly-picture'), tools = root.locator('#an-inspector .an-weekly-tools');
+  const id = await tools.locator('option', { hasText: 'Produktbild' }).first().getAttribute('value');
+  await tools.locator('select').first().selectOption(id);
+  const collapse = root.locator('[data-sheet-close]');
+  if (await collapse.isVisible()) await collapse.click();
+  const imageChip = root.locator('[data-sheet-chip=image]');
+  if (await imageChip.isVisible()) await imageChip.click();
+  else {
+    await root.getByRole('button', { name: 'Werkzeuge zum gewählten Element', exact: true }).click();
+    await surface.locator('[data-cm-props]').click();
+  }
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  const field = key => panel.locator('[data-preview-property=' + key + ']');
+  const rotation = Number(await field('rotation').inputValue());
+  const exact = root.locator('[data-cms-override=imgRot]'), original = Number(await exact.inputValue());
+  const writes = state.log.filter(entry => entry.method === 'PUT').length;
+  await expect(field('rotation')).toBeVisible();
+  await field('rotation').fill(String(rotation + 9));
+  await expect(exact).toHaveValue(String(original - 9));
+  await expect.poll(async () => surface.locator('canvas').evaluate((node, id) =>
+    node._offerElements.find(entry => entry.id === id).rotation, id)).toBeCloseTo(rotation + 9, 1);
+  const scale = Number(await field('scale').inputValue());
+  await tools.locator('[data-preview-transform=larger]').click();
+  await expect.poll(async () => Number(await field('scale').inputValue())).toBeCloseTo(scale * 1.1, 1);
+  await expect(root.locator('[data-cms-override=imgScale]')).toHaveValue(String(scale * 1.1));
+  await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
+  await expect.poll(async () => Number(await field('scale').inputValue())).toBeCloseTo(scale, 1);
+  await expect(root.locator('[data-cms-override=imgScale]')).toHaveValue(String(scale));
+  await root.locator('[data-history=redo]:visible,[data-motiv-history=redo]:visible').first().click();
+  await expect.poll(async () => Number(await field('scale').inputValue())).toBeCloseTo(scale * 1.1, 1);
+  await panel.locator('[data-preview-property=x]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('wochenaktion-objektwerte-aktuell.png') });
+  expect(state.log.filter(entry => entry.method === 'PUT')).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F1-03: Angebotseditor teilt Tabnavigation und Fokusbedienung mit dem CMS-Workspace', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page), head = await editSeed(page, state, { kind: 'weekly' });
+  await page.locator('[data-step=design]').first().click();
+  const root = page.locator('#an-root'), element = root.locator('[data-editor-panel-tab=element]');
+  const design = root.locator('[data-editor-panel-tab=design]');
+  if (!(await element.isVisible())) {
+    await expect(root.locator('.an-motiv-sheet-head')).toBeVisible();
+    await expect(root.locator('.an-sheet-chips')).toBeVisible();
+    expect(state.actions.get(head.id).draft.items).toHaveLength(1);
+    expect(state.errors).toEqual([]);
+    return;
+  }
+  await expect(element).toBeVisible();
+  await element.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(design).toHaveAttribute('aria-selected', 'true');
+  await expect(design).toBeFocused();
+  await expect(root.locator('[data-editor-panel=design]')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(element).toHaveAttribute('aria-selected', 'true');
+  await expect(root.locator('[data-editor-panel=element]')).toBeVisible();
+  expect(state.actions.get(head.id).draft.items).toHaveLength(1);
   expect(state.errors).toEqual([]);
 });
 
@@ -4139,7 +4275,7 @@ test('TC-F38-07: Bild- und Preisposition nutzen breite Container nebeneinander',
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F38-08: Bild- und Preisposition-Pads wirken sofort — auch bei ausgeschalteter Auto-Vorschau', async ({ page }) => {
+test('TC-F38-08: Bild- und Preisposition-Pads aktualisieren die Vorschau automatisch', async ({ page }) => {
   const state = await setup(page, { legacyArticleNumber: 'ART2001' });
   await cms(page);
   await designTab(page, 'sec-flyer');
@@ -4154,9 +4290,7 @@ test('TC-F38-08: Bild- und Preisposition-Pads wirken sofort — auch bei ausgesc
   const padGroup = pad.locator('xpath=..');
   const pricePad = root.locator('#cfg-flyer-priceAnchorX');
   const pricePadGroup = pricePad.locator('xpath=..');
-  const auto = root.locator('#cfg-live-auto-flyer');
-  /* Auto-Vorschau AUS — die Pads müssen trotzdem sofort neu zeichnen. */
-  if (await auto.isVisible()) await auto.uncheck();
+  await expect(root.locator('[id^="cfg-live-auto"],#cfg-lp-refresh-btn')).toHaveCount(0);
   const imgBefore = await imgBtn.boundingBox();
   const priceBefore = await priceBtn.count() ? await priceBtn.boundingBox() : null;
   for (let i = 0; i < 3; i++) await padGroup.locator('button[title="nach rechts"]').click();

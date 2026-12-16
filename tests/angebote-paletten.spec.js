@@ -21,12 +21,16 @@ async function offlineCms(page, visualContent = false) {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:'))
       state.errors.push(message.location().url + ': ' + message.text());
   });
-  await page.addInitScript(() => { localStorage.setItem('cms_auth_token', 'palette-test'); localStorage.setItem('dl_cookies', '1'); });
+  await page.addInitScript((origin) => {
+    if (location.origin !== origin) return;
+    localStorage.setItem('cms_auth_token', 'palette-test'); localStorage.setItem('dl_cookies', '1');
+  }, new URL(BASE).origin);
   await page.route('**/*', async (route) => {
     const request = route.request(), url = new URL(request.url());
     if (url.origin !== new URL(BASE).origin) return route.abort();
     if (!url.pathname.startsWith('/api/')) return route.continue();
     const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/api/track') return route.fulfill({ status: 204 });
     if (url.pathname === '/api/cms-auth') return json({ success: true, authenticated: true, token: 'palette-test' });
     if (url.pathname === '/api/cms-config') {
       if (request.method() === 'POST') { const body = request.postDataJSON(); state.writes.push(body); state.config[body.name] = body.wert; }
@@ -48,6 +52,7 @@ async function offlineCms(page, visualContent = false) {
         dl_wochentag: 101000 + index, dl_gericht: dish, dl_preis: 7.5 + index / 2, dl_status: 101001 })) });
     }
     if (url.pathname === '/api/preisliste') return json({ groups: {} });
+    if (url.pathname === '/api/roterpunkt') return json({ groups: {}, total: 0, generated: '' });
     if (url.pathname === '/api/angebote') return json({ success: true, data: [{ dl_angeboteid: 'palette',
       dl_aktion_id: 'palette', dl_produkt: 'Regionaler Apfelsaft', dl_preis: 2.49, dl_statt_preis: 2.99,
       dl_gueltig_von: '2000-01-01', dl_gueltig_bis: '2099-12-31',
@@ -63,6 +68,7 @@ async function offlineCms(page, visualContent = false) {
     const status = document.querySelector('[data-design-products]');
     return !status || !/werden geladen/.test(status.textContent || '');
   }, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForLoadState('networkidle');
   await page.reload();
   if (state.errors.length) throw new Error('CMS page errors: ' + state.errors.join(' | '));
   await expect(page.locator('#an-design-root [data-style=family]')).toHaveCount(10);
@@ -75,6 +81,11 @@ async function offlineCms(page, visualContent = false) {
   return state;
 }
 async function tool(root, name, index) {
+  const group = root.locator(`details[data-designer-group="${index}"]`);
+  if (await group.count()) {
+    if (!await group.evaluate((node) => node.open)) await group.locator(':scope>summary').click();
+    return;
+  }
   const select = root.locator('.an-designer-tool-select');
   const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
   const key = objectNavigation ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][index] : String(index);
@@ -101,6 +112,7 @@ async function pricePanel(root) {
   }
   await tool(root, 'Weitere Gestaltung', 3);
   if (await root.locator('[data-workspace-panel]').count()) {
+    await tool(root, 'Werkzeuge', 5);
     await root.getByRole('button', { name: /(?:^| )Preis(?: · 1)? einstellen$/ }).first().click();
     return root.locator('.an-object-inline');
   }
@@ -1030,6 +1042,407 @@ test('TC-F60/63: visual reference matrix of all six global designers at six scre
   expect(issues).toEqual([]);
 });
 
+test('TC-F7-03: alle Designer behalten schreibfreies Undo und Redo nach Speichern', async ({ page }) => {
+  test.setTimeout(120000);
+  const state = await offlineCms(page);
+  const areas = [
+    ['cfg-plakat', 'sec-plakat', '#cfg-sec-plakat', 1, '[data-action=savePlakatCfg]'],
+    ['cfg-plakat', 'sec-flyer', '#cfg-sec-flyer', 1, '[data-action=savePlakatCfg]'],
+    ['cfg-plakat', 'sec-drinks', '#an-design-root', 1, '[data-design-save]'],
+    ['cfg-plakat', 'sec-drinks-single', '#an-design-root-drinks-single', 1, '[data-design-save]'],
+    ['cfg-plakat', 'sec-waage-large', '#an-design-root-waage-large', 1, '[data-design-save]'],
+    ['cfg-plakat', 'sec-waage-small', '#an-design-root-waage-small', 1, '[data-design-save]'],
+    ['cfg-wp', 'wp-sec-home', '#wp-sec-home', 1, '[data-action=saveHPCfg]'],
+    ['cfg-wp', 'wp-sec-flyer', '#wp-sec-flyer', 1, '[data-action=saveHPCfg]'],
+    ['cfg-hpang', '', '#cms-cfg-hpang', 0, '[data-action=hpangSave]'],
+    ['cfg-plakat', 'sec-shared', '#cfg-sec-shared', null, '[data-action=savePlakatCfg]']
+  ];
+  for (const [top, sub, selector, index, save] of areas) {
+    const root = index === null ? page.locator(selector) : await area(page, top, sub, selector);
+    if (index === null) await page.evaluate(() => { window.cmsCfgSubTab('cfg-plakat'); window.cfgSwitchSection('sec-shared'); });
+    else await tool(root, 'Farben', index);
+    const first = root.locator('input[type=color]:visible').first();
+    const identity = await first.evaluate((input) => ({ id: input.id, style: input.dataset.style }));
+    const color = root.locator(identity.id ? '#' + identity.id : 'input[data-style="' + identity.style + '"]');
+    const original = await color.inputValue(), next = original === '#123456' ? '#654321' : '#123456';
+    const undo = root.getByRole('button', { name: 'Rückgängig', exact: true });
+    const redo = root.getByRole('button', { name: 'Wiederholen', exact: true });
+    const writes = state.writes.length;
+    await color.fill(next);
+    await undo.click(); await expect(color, selector).toHaveValue(original);
+    await redo.click(); await expect(color, selector).toHaveValue(next);
+    expect(state.writes, selector).toHaveLength(writes);
+    await root.locator(save).first().click();
+    await expect.poll(() => state.writes.length, { message: selector }).toBe(writes + 1);
+    await undo.click(); await expect(color, selector).toHaveValue(original);
+    await redo.click(); await expect(color, selector).toHaveValue(next);
+    expect(state.writes, selector).toHaveLength(writes + 1);
+  }
+  const shared = page.locator('#cfg-sec-shared'), sharedColor = shared.locator('#cfg-leafColor');
+  const previous = await sharedColor.inputValue(), writes = state.writes.length;
+  await sharedColor.fill('#456789');
+  const flyer = await area(page, 'cfg-plakat', 'sec-flyer', '#cfg-sec-flyer');
+  await pricePanel(flyer);
+  const font = flyer.locator('#cfg-priceFontFlyer');
+  const changedFont = String(Number(await font.inputValue()) + 1);
+  await font.evaluate((input, value) => {
+    input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, changedFont);
+  await page.evaluate(() => window.cfgSwitchSection('sec-shared'));
+  await shared.getByRole('button', { name: 'Rückgängig', exact: true }).click();
+  await expect(sharedColor).toHaveValue(previous);
+  await expect(font).toHaveValue(changedFont);
+  await shared.getByRole('button', { name: 'Wiederholen', exact: true }).click();
+  await expect(sharedColor).toHaveValue('#456789');
+  await expect(font).toHaveValue(changedFont);
+  expect(state.writes).toHaveLength(writes);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F4-06: Preisschild-Gruppen haben bündige Labels, Werte und vollständig lesbare Farben', async ({ page }, testInfo) => {
+  const state = await offlineCms(page);
+  for (const [sub, selector, slug] of [
+    ['sec-plakat', '#cfg-sec-plakat', 'plakat'],
+    ['sec-flyer', '#cfg-sec-flyer', 'flyer'],
+    ['sec-drinks', '#an-design-root', 'drinks']
+  ]) {
+    const root = await area(page, 'cfg-plakat', sub, selector);
+    const inventory = () => root.locator('input,select,textarea').evaluateAll((nodes) =>
+      nodes.map((node) => [node.tagName, node.id, node.dataset.style, node.dataset.cmsConfig].join(':')).sort()
+    );
+    const before = await inventory(), panel = await pricePanel(root);
+    await expect(panel).toBeVisible();
+    expect(await inventory(), slug + ': Feldinventur').toEqual(before);
+    const geometry = await panel.locator('.an-price-panel').evaluate((panel) => {
+      const failures = [];
+      for (const row of panel.querySelectorAll('label.an-srow')) {
+        if (!row.checkVisibility()) continue;
+        const caption = row.querySelector(':scope>.an-srow-lab');
+        const output = row.querySelector(':scope>.an-srow-value,:scope>output');
+        const input = row.querySelector(':scope>.an-srow-slider>input');
+        if (!caption || !output || !input) { failures.push(row.outerHTML.slice(0, 500)); continue; }
+        const a = caption.getBoundingClientRect(), b = output.getBoundingClientRect(), c = input.getBoundingClientRect();
+        if (Math.abs(a.left - c.left) > 1 || Math.abs(b.right - c.right) > 1
+            || Math.abs(a.top - b.top) > 1 || c.top < Math.max(a.bottom, b.bottom) - 1) {
+          failures.push({ label: caption.textContent, caption: a.toJSON(), output: b.toJSON(), input: c.toJSON() });
+        }
+      }
+      const fields = [...panel.querySelectorAll('.an-fields>label')].filter((field) => field.checkVisibility());
+      const widths = fields.map((field) => ({ width: field.getBoundingClientRect().width, grid: field.parentElement.clientWidth }));
+      const labels = fields.flatMap((field) => [...field.querySelectorAll(':scope>.an-cfield-lab,:scope>.an-srow-lab,:scope>span:first-child:not(.an-srow-slider)')])
+        .map((label) => ({ text: label.textContent, font: parseFloat(getComputedStyle(label).fontSize),
+          ellipsis: getComputedStyle(label).textOverflow, overflow: label.scrollWidth - label.clientWidth }));
+      return { failures, widths, labels, overflow: panel.scrollWidth - panel.clientWidth };
+    });
+    expect(geometry.failures, slug).toEqual([]);
+    expect(geometry.overflow, slug).toBeLessThanOrEqual(1);
+    for (const width of geometry.widths) expect(width.width, slug).toBeGreaterThanOrEqual(Math.min(220, width.grid) - 1);
+    for (const label of geometry.labels) {
+      expect(label.font, slug + ': ' + label.text).toBeGreaterThanOrEqual(testInfo.project.use.hasTouch || testInfo.project.use.viewport.width < 600 ? 16 : 14);
+      expect(label.ellipsis, slug + ': ' + label.text).not.toBe('ellipsis');
+      expect(label.overflow, slug + ': ' + label.text).toBeLessThanOrEqual(1);
+    }
+    await page.screenshot({ path: testInfo.outputPath(slug + '-preisschild-strukturiert.png') });
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-03: alle Objektwerte synchronisieren Vorschau, Eingaben und History über sechs Designer', { tag: '@ohne-layout' }, async ({ page }) => {
+  test.setTimeout(240000);
+  const state = await offlineCms(page, true);
+  for (const [sub, selector] of [
+    ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'], ['sec-drinks', '#an-design-root'],
+    ['sec-drinks-single', '#an-design-root-drinks-single'], ['sec-waage-large', '#an-design-root-waage-large'],
+    ['sec-waage-small', '#an-design-root-waage-small']
+  ]) {
+    const root = await area(page, 'cfg-plakat', sub, selector);
+    for (const name of [
+      /(?:Produktbild|Bild)(?: · 1)? einstellen$/, /(?:Bezeichnung(?: und Zusatztext)?|Artikelname|Name)(?: · 1)? einstellen$/,
+      /(?:^| )Preis(?: · 1)? einstellen$/, /Stattpreis(?: · 1)? einstellen$/, /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/
+    ]) {
+      await tool(root, 'Werkzeuge', 5);
+      const button = root.getByRole('button', { name }).first(), id = await button.getAttribute('data-preview-properties-for');
+      await button.click();
+      const panel = root.locator('.an-object-inline:not([hidden])');
+      const field = (key) => panel.locator('[data-preview-property=' + key + ']');
+      const canvas = root.locator('.an-split-picture canvas:visible').first();
+      const metadata = () => canvas.evaluate((node, id) => {
+        const entry = node._offerElements.find((entry) => entry.id === id);
+        return { x: entry.x, y: entry.y, w: entry.w, h: entry.h, rotation: entry.rotation || 0, scale: entry.scalePercent,
+          canvasWidth: node._offerWidth, canvasHeight: node.height * node._offerWidth / node.width };
+      }, id);
+      const snapshot = () => panel.locator('input:not([data-preview-property]),select').evaluateAll((nodes) =>
+        nodes.map((node) => [node.id || node.dataset.style, node.type === 'checkbox' ? node.checked : node.value])
+      );
+      const base = await snapshot();
+      const gaps = await panel.locator('label.an-field').evaluateAll(nodes => nodes.filter(label => label.checkVisibility()).flatMap(label => {
+        const caption = label.querySelector(':scope>span'), input = label.querySelector('input,select');
+        return caption && input && input.getBoundingClientRect().top - caption.getBoundingClientRect().bottom > 8.1
+          ? [input.id || input.dataset.style] : [];
+      }));
+      expect(gaps, sub + '/' + id + ': kompakte Grundfelder').toEqual([]);
+      async function synced() {
+        await expect.poll(async () => {
+          const actual = await metadata();
+          const shown = await panel.locator('[data-preview-property]').evaluateAll((nodes) =>
+            Object.fromEntries(nodes.filter((node) => !node.disabled).map((node) => [node.dataset.previewProperty, Number(node.value)]))
+          );
+          return Object.keys(shown).filter((key) => Math.abs(shown[key] - actual[key]) > .011);
+        }, { message: sub + '/' + id + ': Objektwerte' }).toEqual([]);
+      }
+      for (const [operation, key, change] of [
+        ['larger', 'scale', (value) => value * 1.1],
+        ['right', 'rotation', (value) => ((value + 15 + 540) % 360) - 180]
+      ]) {
+        const expected = change(Number(await field(key).inputValue()));
+        await tool(root, 'Werkzeuge', 5);
+        await root.locator('[data-preview-transform=' + operation + ']').click();
+        await expect.poll(async () => Number(await field(key).inputValue()), { message: sub + '/' + id + '/' + key }).toBeCloseTo(expected, 1);
+        await synced();
+      }
+      await tool(root, 'Werkzeuge', 5);
+      await root.locator('[data-preview-nudge="2,0"]').click();
+      await synced();
+      const smaller = Number(await field('scale').inputValue()) * .95;
+      await field('scale').fill(String(smaller));
+      await expect.poll(async () => (await metadata()).scale).toBeCloseTo(smaller, 1);
+      await synced();
+      for (const key of ['w', 'h']) {
+        const independent = !sub.match(/^sec-(?:plakat|flyer)$/) || key === 'w' && id === 'name';
+        await expect(field(key)).toHaveJSProperty('readOnly', !independent);
+        if (!independent) {
+          await expect(panel.locator('[data-preview-dimensions-hint]')).toBeVisible();
+          continue;
+        }
+        const expected = Math.round(Number(await field(key).inputValue()) * .9 * 100) / 100;
+        await field(key).fill(String(expected));
+        await expect.poll(async () => Math.abs((await metadata())[key] - expected), {
+          message: sub + '/' + id + ': ' + key + ' rückwärts (maximal ein Rasterpixel)'
+        }).toBeLessThanOrEqual(1);
+        await synced();
+      }
+      for (const key of ['x', 'y']) {
+        const current = await metadata(), dimension = key === 'x' ? current.w : current.h;
+        const limit = key === 'x' ? current.canvasWidth : current.canvasHeight;
+        const angle = current.rotation * Math.PI / 180;
+        const extent = key === 'x' ? Math.abs(Math.cos(angle)) * current.w + Math.abs(Math.sin(angle)) * current.h
+          : Math.abs(Math.sin(angle)) * current.w + Math.abs(Math.cos(angle)) * current.h;
+        const center = (limit - dimension) / 2;
+        const next = Math.round((Math.abs(current[key] - center) > 1 ? center : center + Math.max(0, Math.min(2, (limit - extent) / 4))) * 100) / 100;
+        await field(key).fill(String(next));
+        await expect.poll(async () => (await metadata())[key], { message: sub + '/' + id + ': ' + key + ' rückwärts' }).toBeCloseTo(next, 1);
+        await synced();
+      }
+      const before = Number(await field('rotation').inputValue()), next = ((before + 7 + 540) % 360) - 180;
+      await field('rotation').fill(String(next));
+      await expect.poll(async () => (await metadata()).rotation).toBeCloseTo(next, 1);
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(async () => Number(await field('rotation').inputValue())).toBeCloseTo(before, 1);
+      await root.locator('[data-design-history=redo]').click();
+      await expect.poll(async () => Number(await field('rotation').inputValue())).toBeCloseTo(next, 1);
+      await synced();
+      expect(await snapshot(), sub + '/' + id + ': Grundgestaltung unverändert').toEqual(base);
+      await root.locator('[data-object-inline-close]').click();
+    }
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F4-07 TC-F5-03: Objektwerte sind in allen Designern kompakt und containerabhängig bedienbar', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const state = await offlineCms(page, true);
+  for (const [sub, selector] of [
+    ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'], ['sec-drinks', '#an-design-root'],
+    ['sec-drinks-single', '#an-design-root-drinks-single'], ['sec-waage-large', '#an-design-root-waage-large'],
+    ['sec-waage-small', '#an-design-root-waage-small']
+  ]) {
+    const root = await area(page, 'cfg-plakat', sub, selector);
+    await tool(root, 'Werkzeuge', 5);
+    const button = root.getByRole('button', { name: /(?:Produktbild|Bild)(?: · 1)? einstellen$/ }).first();
+    const id = await button.getAttribute('data-preview-properties-for');
+    await button.click();
+    const panel = root.locator('.an-object-inline:not([hidden])'), fields = panel.locator('.an-preview-properties');
+    await expect(fields).toBeVisible();
+    const rotation = fields.locator('[data-preview-property=rotation]');
+    const next = Number(await rotation.inputValue()) + 8;
+    await rotation.fill(String(next));
+    await expect.poll(async () => root.locator('.an-split-picture canvas:visible').first().evaluate((node, id) =>
+      node._offerElements.find((entry) => entry.id === id).rotation, id)).toBeCloseTo(next, 1);
+    async function compact() {
+      return fields.evaluate((node) => {
+        const grid = node.querySelector('.an-preview-properties-grid'), bounds = grid.getBoundingClientRect();
+        const touch = matchMedia('(pointer:coarse)').matches || innerWidth < 600;
+        const inputs = [...grid.querySelectorAll('input:not([disabled])')];
+        const issues = inputs.flatMap(input => {
+          const label = input.closest('label'), box = input.getBoundingClientRect(), text = label.querySelector('span');
+          const caption = text.getBoundingClientRect(), gap = box.top - caption.bottom, errors = [];
+          if (box.left < bounds.left - 1 || box.right > bounds.right + 1 || box.width > 140.1) errors.push('Breite');
+          if (Math.abs(box.left - caption.left) > 1 || gap < 0 || gap > 8) errors.push('Beschriftungsachse');
+          if (box.height < (touch ? 44 : 32) || parseFloat(getComputedStyle(text).fontSize) < (touch ? 16 : 14)) errors.push('Bedienmaß');
+          return errors.map(error => input.dataset.previewProperty + ': ' + error);
+        });
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+        if (bounds.width >= 272 && columns < 2) issues.push('Einspaltig trotz Platz');
+        const rows = Math.ceil(inputs.length / columns), rowHeight = Math.max(...inputs.map(input =>
+          input.getBoundingClientRect().height + input.closest('label').querySelector('span').getBoundingClientRect().height + 8));
+        if (bounds.height > rows * rowHeight + (rows - 1) * 8 + 1) issues.push('Überhöhte Zeilen');
+        const scroll = node.closest('.an-object-grid');
+        if (/auto|scroll/.test(getComputedStyle(scroll).overflowY) && scroll.scrollHeight > scroll.clientHeight + 1) issues.push('Zusätzlicher Scrollbereich');
+        return issues;
+      });
+    }
+    expect(await compact(), sub).toEqual([]);
+    const handle = root.locator('.an-split-handle');
+    if (await handle.isVisible()) {
+      for (const key of ['Home', 'End']) {
+        await handle.press(key);
+        await expect.poll(compact, { message: sub + ': Splitter ' + key }).toEqual([]);
+      }
+    }
+    await fields.locator('legend').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(sub + '-kompakte-objektwerte.png') });
+    await root.locator('[data-object-inline-close]').click();
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F4-07: weitere Designer behalten einen nutzbaren Feldbereich ohne verschachteltes Scrollen', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const state = await offlineCms(page, true);
+  for (const [top, sub, selector] of [
+    ['cfg-wp', 'wp-sec-home', '#wp-sec-home'], ['cfg-wp', 'wp-sec-flyer', '#wp-sec-flyer'],
+    ['cfg-wp', 'wp-sec-waage-large', '#wp-sec-waage-large'], ['cfg-wp', 'wp-sec-waage-small', '#wp-sec-waage-small'],
+    ['cfg-hpang', '', '#cms-cfg-hpang'], ['cfg-hp', '', '#cms-cfg-hp']
+  ]) {
+    const root = await area(page, top, sub, selector), settings = root.locator('.an-designer-settings');
+    const body = settings.locator('.an-designer-body'), footer = settings.locator(':scope>.an-designer-save');
+    const groups = body.locator('details[data-designer-group]');
+    for (let index = 0; index < await groups.count(); index++) {
+      const group = groups.nth(index);
+      if (!await group.evaluate(node => node.open)) await group.locator(':scope>summary').click();
+      const controls = group.locator('input:visible,select:visible,textarea:visible');
+      if (await controls.count()) {
+        await controls.first().click({ trial: true });
+        await controls.last().click({ trial: true });
+        const scrolls = await controls.last().evaluate((node, id) => {
+          let count = 0;
+          for (let parent = node.parentElement; parent && parent.id !== id; parent = parent.parentElement) {
+            if (/auto|scroll/.test(getComputedStyle(parent).overflowY) && parent.scrollHeight > parent.clientHeight + 1) count++;
+          }
+          return count;
+        }, await root.getAttribute('id'));
+        expect(scrolls, selector + ': nur ein Feld-Scrollbereich').toBeLessThanOrEqual(1);
+      }
+      const visibleHeight = await body.evaluate(node => {
+        const box = node.getBoundingClientRect(), footer = node.parentElement.querySelector(':scope>.an-designer-save').getBoundingClientRect();
+        return Math.min(box.bottom, footer.top, innerHeight) - Math.max(box.top, 0);
+      });
+      expect(visibleHeight, selector + ': erreichbare Feldzeile').toBeGreaterThanOrEqual(44);
+      await expect(footer, selector + ': sichtbare Speicheraktionen').toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), selector).toBeLessThanOrEqual(1);
+    }
+    const first = groups.first();
+    if (!await first.evaluate(node => node.open)) await first.locator(':scope>summary').click();
+    await first.locator(':scope>summary').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath((sub || top) + '-kompakter-feldbereich.png') });
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-02: Stattpreis und Marker zeigen nur eigene Eigenschaften ohne Feldverlust', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const state = await offlineCms(page);
+  for (const [sub, selector, slug] of [
+    ['sec-plakat', '#cfg-sec-plakat', 'plakat'],
+    ['sec-flyer', '#cfg-sec-flyer', 'flyer'],
+    ['sec-drinks', '#an-design-root', 'drinks']
+  ]) {
+    const root = await area(page, 'cfg-plakat', sub, selector);
+    const inventory = () => root.locator('input,select,textarea').evaluateAll((nodes) =>
+      nodes.map((node) => [node.tagName, node.id, node.dataset.style, node.dataset.cmsConfig].join(':')).sort()
+    );
+    const before = await inventory();
+    const oldButton = root.getByRole('button', { name: /Stattpreis(?: · 1)? einstellen$/ }).first();
+    await tool(root, 'Werkzeuge', 5);
+    await oldButton.click();
+    const panel = root.locator('.an-object-inline[data-object-group=old]');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('input:visible,select:visible').first(), slug + ': erreichbare Eingabe').toBeInViewport();
+    await expect(panel.locator('[data-price-settings=old]')).toBeVisible();
+    const visibleKeys = await panel.locator('input:visible:not([data-preview-property]),select:visible').evaluateAll((nodes) =>
+      nodes.map((node) => node.dataset.style || node.dataset.cmsConfig || node.id)
+    );
+    expect(visibleKeys.length, slug).toBeGreaterThan(0);
+    expect(visibleKeys.filter((key) => !/old_price|priceOld|priceStrike|price_strike|statt/i.test(key)), slug).toEqual([]);
+    const oldColor = root.locator('input[data-style=old_price_color],input[id$=-priceOldColor]');
+    const original = await oldColor.inputValue();
+    const canvas = root.locator('.an-split-picture canvas:visible').first();
+    await expect(canvas).toBeVisible();
+    const pixels = () => canvas.evaluate((node) => node.toDataURL());
+    const originalPixels = await pixels();
+    await oldColor.fill('#c0007f');
+    await expect.poll(pixels, { message: slug + ': Stattpreis-Vorschau' }).not.toBe(originalPixels);
+    await root.locator('[data-design-history=undo]').click();
+    await expect(oldColor, slug).toHaveValue(original);
+    await root.locator('[data-design-history=redo]').click();
+    await expect(oldColor, slug).toHaveValue('#c0007f');
+    await tool(root, 'Werkzeuge', 5);
+    await oldButton.click();
+    await expect(panel.locator('input:visible,select:visible').first(), slug + ': erneutes Öffnen').toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath(slug + '-stattpreis-eigenschaften.png') });
+    await root.locator('[data-object-inline-close]').click();
+    expect(await inventory(), slug + ': nach Schließen').toEqual(before);
+    await pricePanel(root);
+    await expect(root.locator('.an-price-panel [data-price-group=base]')).toBeVisible();
+    await tool(root, 'Werkzeuge', 5);
+    await root.getByRole('button', { name: /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/ }).first().click();
+    const marker = root.locator('.an-object-inline[data-object-group=marker]');
+    await expect(marker).toBeVisible();
+    await expect(marker.locator('[data-price-group=base]')).toBeHidden();
+    await expect(marker.locator('[data-price-settings=old]')).toBeHidden();
+    await expect(marker.locator('.an-marker-picker').first()).toBeVisible();
+    await tool(root, 'Werkzeuge', 5);
+    await oldButton.click();
+    await expect(oldColor, slug).toBeVisible();
+    await expect(oldColor, slug).toHaveValue('#c0007f');
+    expect(await inventory(), slug + ': nach Gruppenwechseln').toEqual(before);
+    await root.locator('[data-object-inline-close]').click();
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-02: Stattpreis-Reset begrenzt Herkunft und Werte auf die eigene Untergruppe', { tag: '@ohne-layout' }, () => {
+  const context = { window: {}, structuredClone, crypto, Intl };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'static-site', 'js', 'angebote-modell.js'), 'utf8'), context);
+  const model = context.window.AngeboteModel, data = model.blank('drinks');
+  model.ensureTargets(data);
+  data.layout.target_styles = { card: {} };
+  model.rememberDesign(data, 'card');
+  const original = model.objectValues(data, 'card');
+  const style = data.layout.target_styles.card;
+  Object.assign(style, { price_background: '#123456', old_price_color: '#c0007f',
+    price_strike_color: '#654321', old_price_size: 125, marker_scale: 129 });
+  expect(model.originStatus(data, 'card', 'old')).toBe('Individuell angepasst');
+  model.resetObject(data, 'card', 'old');
+  const restored = model.objectValues(data, 'card');
+  expect(restored.old_price_color).toBe(original.old_price_color);
+  expect(restored.price_strike_color).toBe(original.price_strike_color);
+  expect(style.old_price_size).toBeUndefined();
+  expect(restored.price_background).toBe('#123456');
+  expect(restored.marker_scale).toBe(129);
+  expect(model.originStatus(data, 'card', 'old')).toBe('Aus Vorlage');
+  expect(model.originStatus(data, 'card', 'marker')).toBe('Individuell angepasst');
+  model.resetObject(data, 'card', 'marker');
+  expect(model.objectValues(data, 'card').marker_scale).toBe(original.marker_scale);
+  expect(model.objectValues(data, 'card').price_background).toBe('#123456');
+  expect(model.originStatus(data, 'card', 'marker')).toBe('Aus Vorlage');
+});
+
 test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price history', async ({ page }) => {
   test.setTimeout(120000);
   const state = await offlineCms(page);
@@ -1049,19 +1462,25 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       const settings = root.querySelector('.an-designer-settings'), tabs = settings.querySelector('.an-designer-tabs');
       const palette = settings.querySelector('.an-palette-grid'), save = settings.querySelector('.an-designer-save>.an-primary,.an-designer-save>[data-action=savePlakatCfg],.an-designer-save>[data-action=saveHPCfg],.an-designer-save>[data-action=hpangSave]');
       const rect = save.getBoundingClientRect(), footer = save.parentElement.getBoundingClientRect();
+      const text = document.createRange(), style = getComputedStyle(save);
+      text.selectNodeContents(save);
+      const labelWidth = text.getBoundingClientRect().width + parseFloat(style.paddingLeft)
+        + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
       const tabRects = [...tabs.children].map((node) => node.getBoundingClientRect());
       const motif = root.querySelector('.an-split-picture').getBoundingClientRect();
       return {
         tabs: tabs.checkVisibility(), columns: new Set(tabRects.map((rect) => rect.left)).size,
         rows: new Set(tabRects.map((rect) => rect.top)).size,
-        wide: settings.clientWidth > 375 && innerHeight > 560,
+        tabOverflow: tabs.scrollWidth - tabs.clientWidth,
+        select: !!settings.querySelector('.an-designer-tool-select'),
+        tabCount: tabs.children.length,
         palette: palette && getComputedStyle(palette).gridTemplateColumns.split(' ').length,
-        saveCompact: rect.width < footer.width * .65 + 2 && Math.abs(footer.right - rect.right) < 14,
+        saveCompact: rect.width <= Math.max(footer.width * .65, labelWidth) + 2 && Math.abs(footer.right - rect.right) < 14,
         mobile: innerWidth < 600, motif: motif.height >= 110 && motif.bottom <= innerHeight,
       };
     });
-    if (metrics.wide) expect([metrics.tabs,metrics.columns,metrics.rows], slug).toEqual(
-      ['plakat', 'flyer', 'drinks'].includes(slug) ? [true,4,1] : [true,3,2]);
+    expect(metrics.tabs !== metrics.select, slug + ': tabs or complete selection').toBe(true);
+    if (metrics.tabs) expect([metrics.columns, metrics.rows], slug).toEqual([metrics.tabCount, 1]);
     if (metrics.palette) expect(metrics.palette, slug).toBe(2);
     expect(metrics.saveCompact, slug).toBe(true);
     if (metrics.mobile) expect(metrics.motif, slug).toBe(true);
@@ -1069,7 +1488,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
     const badLabels = await root.locator('.an-cfield').evaluateAll((fields) => fields.filter((field) => {
       if (!field.checkVisibility()) return false;
       const label = field.querySelector('.an-cfield-lab'), rect = label?.getBoundingClientRect();
-      return !rect || rect.width < 35 || label.scrollHeight > label.clientHeight + 1 || field.querySelectorAll('.an-color-hex').length !== 1;
+      return !rect || rect.width < 35 || label.scrollHeight > label.clientHeight + 1 || field.querySelectorAll('.an-color-hex').length !== 0;
     }).map((field) => field.textContent.trim()));
     expect(badLabels, slug).toEqual([]);
     if (['plakat','flyer','drinks'].includes(slug)) {
@@ -1089,6 +1508,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await root.locator('[data-design-history=undo]').click();
       await expect(dialog.locator('input[type=color]').first()).toHaveValue(before);
       await tool(root, 'Weitere Gestaltung', 3);
+      await tool(root, 'Werkzeuge', 5);
       await root.getByRole('button', { name: /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/ }).first().click();
       const select = root.locator('select[data-style=marker_type],select[id$=-savingsMarkerType]');
       const original = await select.inputValue();
@@ -1117,6 +1537,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await expect(workspace).toHaveAttribute('data-workspace-view', mode);
       if (mode !== 'picture') await expect(root.locator('.an-designer-settings')).toBeVisible();
       if (mode !== 'inputs') await expect(root.locator('.an-split-picture')).toBeVisible();
+      if (mode !== 'picture') await expect(root.locator('.an-workspace-sections')).toBeVisible();
     }
     const offset = await root.locator('.an-split-picture').evaluate((preview) =>
       preview.querySelector('.an-designer-frame').getBoundingClientRect().top - preview.querySelector('.an-zoombar').getBoundingClientRect().bottom);
@@ -1559,6 +1980,28 @@ test('TC-F66-06: saved own templates survive a reload for Plakat and Wochenplan'
   expect(state.errors).toEqual([]);
 });
 
+function expectedFieldDataKey(field, kind) {
+  const sourceId = /^DOM#(.+)$/.exec(field.source);
+  if (sourceId) {
+    const id = sourceId[1];
+    let match = /^cfg-tpl-(plakat|flyer)-(.+)$/.exec(id);
+    if (match) return `design_config.tplColors[${match[1]}:template].${match[2]}`;
+    match = /^hcfg-wpTpl-(home|flyer)-(.+)$/.exec(id);
+    if (match) return `hp_design_config.wpTplColors[${match[1]}:template].${match[2]}`;
+    if (id.startsWith('hpang-')) return `design.homepage.${id.slice(6)}`;
+    if (id.startsWith('hcfg-')) return `hp_design_config.${id.slice(5)}`;
+    if (/^cfg-lp-/.test(id)) return 'UI only · preview';
+    if (/^cfg-(plakat|flyer)-/.test(id)) return `design_config.${id.slice(4).replace('-', '_')}`;
+    if (id.startsWith('cfg-')) return `design_config.${id.slice(4)}`;
+  }
+  const gradient = /^gradient\.([^.]*)\.(.+)$/.exec(field.key);
+  if (gradient) return `design_config.tplColors[${gradient[1]}:template].${gradient[2]}_grad`;
+  const style = /^\[data-style=([^\]]+)\]$/.exec(field.source);
+  if (style) return `design.${kind}.${['family', 'variant'].includes(style[1]) ? 'template' : style[1]}`;
+  if (field.key === 'ui.preset.name' || field.key === 'ui.preset.selected') return '';
+  throw new Error(`Unmapped field source: ${field.source}`);
+}
+
 test('GF102: every original global design field retains its data key and reachable owner', { tag: '@ohne-layout' }, async ({ page }) => {
   const state = await offlineCms(page), report = [];
   for (const [top, sub, selector, saveHandler, tests] of [
@@ -1574,6 +2017,9 @@ test('GF102: every original global design field retains its data key and reachab
     expect(inventory.before.length, selector).toBeGreaterThan(10);
     expect(inventory.missing, selector).toEqual([]);
     expect(inventory.after.filter((field) => !field.tab), selector + ': all fields have a tab owner').toEqual([]);
+    for (const field of inventory.after) {
+      expect(field.dataKey, `${selector}: ${field.key}`).toBe(expectedFieldDataKey(field, inventory.kind));
+    }
     report.push({ ...inventory, saveHandler, tests });
   }
   const filename = test.info().outputPath('GF102-feldinventur.json');
@@ -1588,6 +2034,212 @@ test('GF102: every original global design field retains its data key and reachab
   expect(redundant).toEqual({ extra:0, zooms:10, xl:'modern-mag-xl' });
   expect(state.writes).toEqual([]);
   expect(state.errors).toEqual([]);
+});
+
+test('TC-F13-01/F14-01: homepage visibility payload persists and hero settings apply', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  await page.evaluate(() => window.cmsCfgSubTab('cfg-hp'));
+  const root = page.locator('#cms-cfg-hp');
+  await expect(root.locator('#hcfg-heroOverlay')).toHaveValue('50');
+  await root.evaluate((node) => {
+    const set = (id, value) => {
+      const input = node.querySelector('#' + id);
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    set('hcfg-priColor', '#123456');
+    set('hcfg-priColor2', '#abcdef');
+    set('hcfg-priColorDir', 'to right');
+    set('hcfg-priColorPct', '63');
+    set('hcfg-heroOverlay', '63');
+    set('hcfg-heroFontSize', '2.4');
+    const topbar = node.querySelector('#hcfg-showTopbar');
+    topbar.checked = false;
+    topbar.dispatchEvent(new Event('change', { bubbles: true }));
+    const gradient = node.querySelector('.hcfg-grad-toggle[data-key=priColor]');
+    gradient.checked = true;
+    gradient.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await root.locator('[data-action=saveHPCfg]').click();
+  await expect.poll(() => state.writes.some((entry) => entry.name === 'hp_design_config')).toBe(true);
+
+  const payload = state.writes.find((entry) => entry.name === 'hp_design_config').wert;
+  expect(payload.heroOverlay).toBe(63);
+  expect(payload.heroFontSize).toBe(2.4);
+  expect(payload.showTopbar).toBe(false);
+  expect(payload.priColor_grad).toBe(true);
+  expect(payload.priColor_c2).toBe('#abcdef');
+  expect(payload.priColor_dir).toBe('to right');
+  expect(payload.priColor_pct).toBe(63);
+  expect(payload.wpTplColors['home:classic-red']).toMatchObject({
+    wpHeaderFrom: '#5ea88a', wpHeaderTo: '#4a8e73', wpHeaderDir: '135deg',
+    wpDishColor: '#1a1a1a', wpPriceColor: '#2d7a5e', wpStripeColor: '#f0f7f0',
+    wpDayColor: '#5ea88a', wpDayBg: '#e8f5e9', wpBgColor: '#ffffff',
+  });
+  expect(payload.wpTplColors['flyer:classic-red']).toMatchObject({
+    wpHeaderFrom: '#5ea88a', wpHeaderTo: '#4a8e73', wpHeaderDir: '135deg',
+    wpDishColor: '#1a1a1a', wpPriceColor: '#2d7a5e', wpStripeColor: '#f0f7f0',
+    wpDayColor: '#5ea88a', wpDayBg: '#e8f5e9', wpBgColor: '#ffffff',
+  });
+  expect(state.errors).toEqual([]);
+  await page.goto(BASE + '/');
+  await expect.poll(() => page.locator('#hero-overlay-style').count()).toBe(1);
+  const heroCss = await page.locator('#hero-overlay-style').textContent();
+  expect(heroCss).toContain('rgba(250,249,246,0.63)');
+  expect(heroCss).toContain('font-size:2.4rem');
+});
+
+test('TC-F4-01: homepage offer control families immediately update the customer preview', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  const root = await area(page, 'cfg-hpang', '', '#cms-cfg-hpang');
+  const preview = root.locator('#hpang-preview');
+  const card = preview.locator('.an-hp-card').first();
+  await expect(card).toBeVisible();
+
+  await tool(root, 'Farben', 0);
+  await root.locator('#hpang-cardBg').fill('#eeddcc');
+  await expect.poll(() => card.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(238, 221, 204)');
+  await root.locator('#hpang-nameColor').fill('#203040');
+  await expect.poll(() => card.locator('.ang-name').evaluate((node) => getComputedStyle(node).color)).toBe('rgb(32, 48, 64)');
+  await root.locator('#hpang-headerBg').fill('#345678');
+  await expect.poll(() => preview.locator('.ang-header').evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(52, 86, 120)');
+
+  await tool(root, 'Preis-Tag', 1);
+  await root.locator('#hpang-tagBg').fill('#884422');
+  await expect.poll(() => card.locator('.an-hp-price').evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(136, 68, 34)');
+  await root.locator('#hpang-tagText').fill('#112233');
+  await expect.poll(() => card.locator('.an-hp-price').evaluate((node) => getComputedStyle(node).color)).toBe('rgb(17, 34, 51)');
+  await root.locator('#hpang-tagRadius').fill('14');
+  await expect.poll(() => card.locator('.an-hp-price').evaluate((node) => getComputedStyle(node).borderRadius)).toBe('14px');
+  const originalTransform = await card.locator('.an-hp-price').evaluate((node) => getComputedStyle(node).transform);
+  await root.locator('#hpang-tagSkew').fill('8');
+  await expect.poll(() => card.locator('.an-hp-price').evaluate((node) => getComputedStyle(node).transform)).not.toBe(originalTransform);
+
+  await tool(root, 'Layout', 2);
+  await root.locator('#hpang-cardRadius').fill('18');
+  await expect.poll(() => card.evaluate((node) => getComputedStyle(node).borderRadius)).toBe('18px');
+  await root.locator('#hpang-imgSize').fill('110');
+  await expect.poll(() => card.locator('.an-hp-image').evaluate((node) => getComputedStyle(node).height)).toBe('110px');
+  await root.locator('#hpang-showLeaf').check();
+  await root.locator('#hpang-showBasket').check();
+  await expect(preview).toHaveClass(/an-hp-leaves/);
+  await expect(preview).toHaveClass(/an-hp-baskets/);
+  await expect.poll(() => card.locator('.an-hp-leaf').evaluate((node) => getComputedStyle(node).display)).toBe('block');
+  await expect.poll(() => card.locator('.an-hp-basket').evaluate((node) => getComputedStyle(node).display)).toBe('block');
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F9-01/03: beide Wochenplan-Vorschauen aktualisieren sich immer automatisch ohne manuelle Steuerelemente', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  for (const target of [
+    { kind: 'home', section: 'wp-sec-home', selector: '#wp-sec-home', color: '#ff00ff' },
+    { kind: 'flyer', section: 'wp-sec-flyer', selector: '#wp-sec-flyer', color: '#00cc88' },
+  ]) {
+    const root = await area(page, 'cfg-wp', target.section, target.selector);
+    const image = root.locator('#wp-' + target.kind + '-live-preview img');
+    const digest = () => image.evaluate(async (node) => {
+      await node.decode();
+      const bytes = await (await fetch(node.src)).arrayBuffer();
+      const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      return Array.from(value).map((part) => part.toString(16).padStart(2, '0')).join('');
+    });
+
+    await expect(root.locator('[id^="cfg-live-auto"],#wp-lp-refresh-btn')).toHaveCount(0);
+    await expect(image).toBeVisible();
+    const before = await digest();
+    await root.locator('#hcfg-wpTpl-' + target.kind + '-wpDishColor').evaluate((input, color) => {
+      input.value = color;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, target.color);
+    await expect.poll(digest).not.toBe(before);
+    await tool(root, 'Werkzeuge', 5);
+    await expect(root.getByRole('button', { name: /Aktualisieren/ })).toHaveCount(0);
+    await expect(root.getByRole('checkbox', { name: 'Auto', exact: true })).toHaveCount(0);
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F9-02: changing a flyer template color auto-updates the flyer preview', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  const root = await area(page, 'cfg-wp', 'wp-sec-flyer', '#wp-sec-flyer');
+  const image = root.locator('#wp-flyer-live-preview img');
+  const digest = () => image.evaluate(async (node) => {
+    await node.decode();
+    const bytes = await (await fetch(node.src)).arrayBuffer();
+    const value = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    return Array.from(value).map((part) => part.toString(16).padStart(2, '0')).join('');
+  });
+  await expect(image).toBeVisible();
+  const before = await digest();
+  await root.locator('#hcfg-wpTpl-flyer-wpDishColor').evaluate((input) => {
+    input.value = '#00cc88';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await expect.poll(digest).not.toBe(before);
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F9-03: Plakat und Einzelflyer reagieren ohne Aktualisieren und Auto-Schalter auf input', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  for (const kind of ['plakat', 'flyer']) {
+    const root = await area(page, 'cfg-plakat', 'sec-' + kind, '#cfg-sec-' + kind);
+    await expect(root.locator('[id^="cfg-live-auto"],#cfg-lp-refresh-btn')).toHaveCount(0);
+    const canvas = root.locator('[data-cfg-inline="' + kind + '"] canvas').first();
+    await expect(canvas).toBeVisible();
+    const pixels = () => canvas.evaluate((node) => node.toDataURL());
+    const before = await pixels();
+    await root.locator('#cfg-' + kind + '-decoBgColor').evaluate((input) => {
+      input.value = '#ff00ff';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await expect.poll(pixels).not.toBe(before);
+    await tool(root, 'Werkzeuge', 5);
+    await expect(root.getByRole('button', { name: /Aktualisieren/ })).toHaveCount(0);
+    await expect(root.getByRole('checkbox', { name: 'Auto', exact: true })).toHaveCount(0);
+  }
+  await area(page, 'cfg-plakat', 'sec-plakat', '#cfg-sec-plakat');
+  await expect(page.locator('#cfg-plakat-decoBgColor')).toHaveValue('#ff00ff');
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F9-03: nach einem Renderfehler bleibt ein gezielter Wiederholungsversuch möglich', { tag: '@ohne-layout' }, async ({ page }) => {
+  const state = await offlineCms(page);
+  for (const kind of ['plakat', 'flyer']) {
+    const root = await area(page, 'cfg-plakat', 'sec-' + kind, '#cfg-sec-' + kind);
+    const canvas = root.locator('[data-cfg-inline="' + kind + '"] canvas').first();
+    await expect(canvas).toBeVisible();
+    await page.evaluate(() => {
+      const original = window.__previewContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (...args) {
+        if (args[0] === '2d' && this.width === 794 && this.height === 1123) {
+          throw new Error('fixture-preview-render-failure');
+        }
+        return original.apply(this, args);
+      };
+    });
+    await root.locator('#cfg-' + kind + '-decoBgColor').evaluate((input) => {
+      input.value = '#ff00ff';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const alert = root.getByRole('alert');
+    await expect(alert).toContainText('Vorschau konnte nicht geladen werden');
+    await page.evaluate(() => {
+      HTMLCanvasElement.prototype.getContext = window.__previewContext;
+      delete window.__previewContext;
+    });
+    await alert.getByRole('button', { name: 'Erneut versuchen', exact: true }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(canvas).toBeVisible();
+    await expect(root.locator('#cfg-' + kind + '-decoBgColor')).toHaveValue('#ff00ff');
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors.length).toBeGreaterThanOrEqual(2);
+  expect(state.errors.every((message) => message.includes('fixture-preview-render-failure'))).toBe(true);
 });
 
 test('TC-AEA-F2-02: Design-Bereich teilt Werkzeuge und Vorschau standardmaessig mit rund 40 % Vorschau', async ({ page }) => {

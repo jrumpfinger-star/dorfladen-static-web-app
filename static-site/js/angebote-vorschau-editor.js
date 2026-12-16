@@ -1,5 +1,81 @@
 window.AngeboteVorschauEditor = (function () {
   'use strict';
+  function propertyFields(root, options) {
+    var element = document.createElement('fieldset'), selected = null, values = {}, editing = null, began = false;
+    element.className = 'an-choice-group an-preview-properties';
+    element.hidden = true;
+    element.innerHTML = '<legend>Ausgewähltes Element · Position und Größe</legend><div class="an-preview-properties-grid">'
+      + [['x', 'Position X (px)'], ['y', 'Position Y (px)'], ['w', 'Breite (px)'], ['h', 'Höhe (px)'],
+        ['rotation', 'Drehung (°)'], ['scale', 'Skalierung (%)']].map(function (field) {
+        return '<label class="an-preview-property"><span>' + field[1] + '</span><input type="number" step="any" data-preview-property="'
+          + field[0] + '" aria-label="' + field[1] + '"></label>';
+      }).join('') + '</div><small data-preview-dimensions-hint hidden>Berechnete Maße ändern sich über die Skalierung; separat einstellbare Maße bleiben editierbar.</small>';
+    var inputs = Array.from(element.querySelectorAll('input'));
+    inputs.forEach(function (input) {
+      var key = input.dataset.previewProperty;
+      if (key === 'w' || key === 'h') input.min = '1';
+      if (key === 'scale') { input.min = '20'; input.max = '300'; }
+      if (key === 'rotation') { input.min = '-180'; input.max = '180'; }
+    });
+    element.addEventListener('focusin', function (event) {
+      if (!event.target.matches('input') || editing === event.target) return;
+      if (began && options.end) options.end();
+      editing = event.target;
+      began = false;
+    });
+    element.addEventListener('focusout', function () {
+      if (began && options.end) options.end();
+      editing = null; began = false;
+    });
+    function change(event) {
+      var input = event.target;
+      if (!input.matches('input') || input.readOnly || !selected) return;
+      if (!input.validity.valid || input.value === '') {
+        if (event.type === 'change') input.reportValidity();
+        return;
+      }
+      var key = input.dataset.previewProperty, next = Number(input.value), previous = values[key];
+      if (next === previous || next === Math.round(previous * 100) / 100) return;
+      if (!began && options.begin) { options.begin(); began = true; }
+      values[key] = next;
+      options.change(key, previous, next, selected);
+    }
+    element.addEventListener('input', change);
+    element.addEventListener('change', change);
+    var api = {
+      element: element,
+      selected: function () { return selected; },
+      update: function (entry) {
+        selected = entry || null;
+        if (!entry) {
+          inputs.forEach(function (input) { input.disabled = true; });
+          return;
+        }
+        values = { x: entry.x, y: entry.y, w: entry.w, h: entry.h, rotation: entry.rotation || 0, scale: entry.scalePercent };
+        inputs.forEach(function (input) {
+          var key = input.dataset.previewProperty, available = Number.isFinite(values[key]);
+          input.disabled = !available;
+          input.closest('label').hidden = !available;
+          input.readOnly = (key === 'w' || key === 'h') && !!entry.ovKey
+            && !entry.resizeWidth && !(entry.ovKey === 'name' && key === 'w');
+          input.title = input.readOnly ? 'Berechnetes Maß. Größe über Skalierung (%) ändern.' : '';
+          if (key === 'scale') input.max = String(entry.scaleLimit || 300);
+          if (available) input.value = String(Math.round(values[key] * 100) / 100);
+        });
+        element.querySelector('[data-preview-dimensions-hint]').hidden = !inputs.some(function (input) { return input.readOnly; });
+      },
+      destroy: function () {
+        if (root._previewProperties === api) {
+          if (root._objectProperties) root._objectProperties.close(false);
+          delete root._previewProperties;
+        }
+        if (began && options.end) options.end();
+        element.remove();
+      }
+    };
+    root._previewProperties = api;
+    return api;
+  }
   function handleBox(entry, width, layer) {
     if (!layer || !(entry.ovKey === 'img' || entry.type === 'image' || entry.type === 'logo')) return entry;
     var rect = layer.getBoundingClientRect();
@@ -228,6 +304,21 @@ window.AngeboteVorschauEditor = (function () {
     }
     var stage = host.querySelector('.an-stage'), layer = host.querySelector('.an-hit-layer');
     var select = tools.querySelector('select'), entries = [], chosen = '', width = 1, height = 1, endDrag = null;
+    var propertyRoot = tools.closest('[data-designer],#an-root'), properties = null;
+    if (propertyRoot) {
+      properties = propertyFields(propertyRoot, {
+        begin: options.begin, end: options.end,
+        change: function (key, previous, value, entry) {
+          var delta = {}, box = entry.adjustmentBox || entry;
+          if (key === 'x' || key === 'y') delta[key === 'x' ? 'dx' : 'dy'] = value - box[key];
+          else if (key === 'rotation') delta.rotation = value - previous;
+          else if (key === 'scale') delta.scale = value / previous;
+          else delta[entry.resizeWidth || entry.ovKey === 'name' && key === 'w' ? key === 'w' ? 'width' : 'height' : 'scale'] = value / box[key];
+          options.change(entry, delta);
+        }
+      });
+      tools.appendChild(properties.element);
+    }
     var textWidth = tools.querySelector('[data-preview-width]'), elementHeight = tools.querySelector('[data-preview-height]');
     var lockButton = tools.querySelector('[data-preview-lock]');
     var verhaeltnisFest = false;
@@ -356,6 +447,7 @@ window.AngeboteVorschauEditor = (function () {
       var hasHeight = !!selected && !!selected.resizeWidth;
       elementHeight.closest('label').hidden = !hasHeight; elementHeight.disabled = !hasHeight;
       if (hasHeight) elementHeight.value = Math.round(selected.heightPercent || 100);
+      if (properties) properties.update(selected);
       tools.querySelectorAll('[data-preview-transform],[data-preview-nudge]').forEach(function (button) { button.disabled = !selected; });
       if (typeof refreshExtras === 'function') refreshExtras();
     }
@@ -656,9 +748,9 @@ window.AngeboteVorschauEditor = (function () {
         entries.forEach(function (entry) { var option = document.createElement('option'); option.value = entry.id; option.textContent = entry.label; select.appendChild(option); });
         overlay();
       },
-      destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); }
+      destroy: function () { if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); if (properties) properties.destroy(); }
     };
   }
-  return { mount: mount, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves,
+  return { mount: mount, propertyFields: propertyFields, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves,
     handlePoints: handlePoints, edgePoints: edgePoints, sizeHandles: sizeHandles, pointerAngle: pointerAngle, normalizeTurn: normalizeTurn };
 })();

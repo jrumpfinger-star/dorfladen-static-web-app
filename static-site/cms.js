@@ -1124,7 +1124,7 @@
     if(name==='settings' && !_mbcfgLoaded) loadMetzgerBestConfig();
     if(name==='settings' && !_gkcfgLoaded) loadGetraenkeConfig();
     if(name==='settings' && !_dxcfgLoaded) loadDraxConfig();
-    if(name==='cfg'){ if(window.AngeboteDesign)window.AngeboteDesign.prepareCms(document.getElementById('cms-panel-cfg')); cfgLoadUI(); hpCfgLoadUI(); }
+    if(name==='cfg'){ if(window.AngeboteDesign)window.AngeboteDesign.prepareCms(document.getElementById('cms-panel-cfg')); hpGlobalDesignerMount(); cfgLoadUI(); hpCfgLoadUI(); }
     if(name==='stats' && !_statsLoaded) statsLoad();
     if(name==='orders'){ if(!_ordersLoaded) cmsLoadOrders(); if(!window._bsCfgLoaded) cmsLoadBestellConfig(); }
     if(name==='metzger' && !window._fmCfgLoaded) cmsLoadFleischConfig();
@@ -1374,7 +1374,7 @@
   // Merge per-section values into global keys for rendering (e.g. cfg.flyer_tagShape → cfg.tagShape)
   var PERSEC_COLOR_MAP=window.WochenangeboteRenderer.PERSEC_COLOR_MAP;
   var cfgForKind=_weeklyRenderer.cfgForKind;
-  var _cfgCurrent=null;
+  var _cfgCurrent=null,_cfgLoadedFromServer=false;
   var _offerHistories={};
   var _cfgInline={plakat:{},flyer:{}};
   var _cfgPreviewSurfaces={};
@@ -1525,7 +1525,10 @@
           _cfgCurrent=merged;
           _cfgSaved=_clone(merged);
           cfgApplyUI(merged);
-          Object.keys(_offerHistories).forEach(function(kind){_offerHistories[kind].reset();});
+          Object.keys(_offerHistories).forEach(function(kind){
+            if(_cfgLoadedFromServer)_offerHistories[kind].record();else _offerHistories[kind].reset();
+          });
+          _cfgLoadedFromServer=true;
         }
         // Pre-load HP design config (Wochenplan colors) so previews work without opening Design tab
         var dvHpDef=res.data['hp_design_config_defaults'];
@@ -1626,8 +1629,6 @@
     xEl.dispatchEvent(new Event('input',{bubbles:true}));
     yEl.dispatchEvent(new Event('input',{bubbles:true}));
     xEl.dispatchEvent(new Event('change',{bubbles:true}));
-    /* Auch ohne Auto-Vorschau-Checkbox müssen die Pads sofort wirken
-       (entkoppelt von cfg-live-auto-*): gebündelt neu zeichnen. */
     if(typeof window.cfgLivePreview==='function'){
       clearTimeout(window.__anchorPreviewTimer);
       window.__anchorPreviewTimer=setTimeout(function(){window.cfgLivePreview(sec);},150);
@@ -1981,8 +1982,11 @@
     var suffix=kind==='plakat'?'Plakat':'Flyer';
     var changes=window.AngeboteDesign.history(function(){
       var config=cfgReadUI(),values={},colors={};
-      Object.keys(config).forEach(function(key){
+      if(kind!=='shared')Object.keys(config).forEach(function(key){
         if(key.indexOf(kind+'_')===0||key===kind+'Template'||key==='priceFont'+suffix||key==='savingsScale'+suffix)values[key]=config[key];
+      });
+      if(kind==='shared')root.querySelectorAll('input[id^=cfg-],select[id^=cfg-]').forEach(function(input){
+        var key=input.id.slice(4);if(Object.prototype.hasOwnProperty.call(config,key))values[key]=config[key];
       });
       Object.keys(config.tplColors).forEach(function(key){if(key.indexOf(kind+':')===0)colors[key]=config.tplColors[key];});
       return {values:values,colors:colors,presets:cfgPresetsGet()[kind]||[],
@@ -2023,7 +2027,7 @@
       }else if(secId==='sec-shared'){
         right.appendChild(_offerWorkspacePreview);
         window.AngeboteDesign.mountShared(document.getElementById('cfg-sec-shared'),_offerWorkspacePreview,
-          document.getElementById('cfg-offer-legacy-save'));
+          document.getElementById('cfg-offer-legacy-save'),cfgOfferHistory('shared'));
       }
       right.hidden=secId!=='sec-shared';
     }
@@ -2061,15 +2065,12 @@
     // Toggle sticky sidebar preview container
     var lpPlakat=document.getElementById('cfg-live-preview-plakat');
     var lpFlyer=document.getElementById('cfg-live-preview-flyer');
-    var refreshBtn=document.getElementById('cfg-lp-refresh-btn');
     if(secId==='sec-flyer'){
       if(lpPlakat)lpPlakat.style.display='none';
       if(lpFlyer)lpFlyer.style.display='flex';
-      if(refreshBtn)refreshBtn.setAttribute('data-target','flyer');
     }else{
       if(lpPlakat)lpPlakat.style.display='flex';
       if(lpFlyer)lpFlyer.style.display='none';
-      if(refreshBtn)refreshBtn.setAttribute('data-target','plakat');
     }
     // Auto-trigger preview for the newly activated section
     var target=secId==='sec-flyer'?'flyer':'plakat';
@@ -2169,15 +2170,12 @@
     // Toggle sticky sidebar WP preview container
     var lpHome=document.getElementById('wp-home-live-preview');
     var lpFlyer=document.getElementById('wp-flyer-live-preview');
-    var refreshBtn=document.getElementById('wp-lp-refresh-btn');
     if(secId==='wp-sec-flyer'){
       if(lpHome)lpHome.style.display='none';
       if(lpFlyer)lpFlyer.style.display='flex';
-      if(refreshBtn)refreshBtn.setAttribute('data-kind','flyer');
     }else{
       if(lpHome)lpHome.style.display='flex';
       if(lpFlyer)lpFlyer.style.display='none';
-      if(refreshBtn)refreshBtn.setAttribute('data-kind','home');
     }
     _triggerWpAutoPreview();
   };
@@ -2186,7 +2184,7 @@
   window.cfgRevertUnsaved=function(){
     var saved=cfgGet();
     cfgApplyUI(saved);
-    Object.keys(_offerHistories).forEach(function(kind){_offerHistories[kind].reset();});
+    Object.keys(_offerHistories).forEach(function(kind){_offerHistories[kind].record();});
     _triggerCfgAutoPreview();
     toast('\u00c4nderungen verworfen \u2013 gespeicherter Stand wiederhergestellt','ok');
   };
@@ -2420,7 +2418,8 @@
       var sign=!magazine&&element.ovKey==='img'?-1:1;
       var base=!magazine&&element.ovKey==='img'?-cfgReadUI().imgRotation*(target==='plakat'?.85:1):0;
       return Object.assign({},element,{id:element.ovKey,type:element.ovKey==='img'?'image':element.ovKey,
-        rotation:base+(values[element.ovKey+'Rot']||0)*sign,rotationSign:sign});
+        rotation:base+(values[element.ovKey+'Rot']||0)*sign,rotationSign:sign,
+        scalePercent:values[element.ovKey+'Scale']||100,scaleLimit:200});
     });
     surface.update(canvas,elements,794,1123);
   }
@@ -2456,7 +2455,7 @@
           cfgShowOfferPreview(target,canvas,data.items[0].key,data.items[0]);
         }).catch(function(error){
           console.error('Einzelflyer-Vorschau konnte nicht geladen werden',error);
-          if(gen===_livePreviewGen[target])container.innerHTML='<span role="alert" style="font-size:var(--schrift-klein);color:var(--red)">Einzelflyer-Vorschau konnte nicht geladen werden. Bitte erneut aktualisieren.</span>';
+          if(gen===_livePreviewGen[target])container.innerHTML='<div role="alert">Einzelflyer-Vorschau konnte nicht geladen werden. <button type="button" class="cms-btn cms-btn-gray" data-action="cfgLivePreview" data-target="flyer">Erneut versuchen</button></div>';
         });
       }else{
         generateAngebotPlakat(data,function(canvas){
@@ -2464,7 +2463,7 @@
           cfgShowOfferPreview(target,canvas,data.items[0].key,data.items[0]);
         },cfg,{returnCanvas:true}).catch(function(error){
           console.error('Plakat-Vorschau konnte nicht geladen werden',error);
-          if(gen===_livePreviewGen[target])container.innerHTML='<span role="alert">Plakat-Vorschau konnte nicht geladen werden. Bitte erneut aktualisieren.</span>';
+          if(gen===_livePreviewGen[target])container.innerHTML='<div role="alert">Plakat-Vorschau konnte nicht geladen werden. <button type="button" class="cms-btn cms-btn-gray" data-action="cfgLivePreview" data-target="plakat">Erneut versuchen</button></div>';
         });
       }
     });
@@ -2475,7 +2474,6 @@
     if(_livePreviewTimers[key])clearTimeout(_livePreviewTimers[key]);
     _livePreviewTimers[key]=setTimeout(fn,delay||400);
   }
-  function _autoCheckEnabled(id){var cb=document.getElementById(id);return cb?cb.checked:false;}
 
   // Determine which Angebote section is active
   function _activeCfgSection(){
@@ -2512,14 +2510,12 @@
     Object.keys(_offerPalettePickers).forEach(function(kind){_offerPalettePickers[kind].refresh();});
     var sec=_activeCfgSection();
     if(!sec)return;
-    if(!_autoCheckEnabled('cfg-live-auto-'+sec))return;
     _scheduleAutoPreview('cfg-'+sec,function(){cfgLivePreview(sec);});
   }
   // Auto-trigger for WP design panel
   function _triggerWpAutoPreview(){
     var sec=_activeWpSection();
     if(!sec)return;
-    if(!_autoCheckEnabled('cfg-live-auto-wp-'+sec))return;
     _scheduleAutoPreview('wp-'+sec,function(){wpLivePreview(sec);});
   }
 
@@ -2697,7 +2693,7 @@
   };
   window.hpangRevert=function(){
     hpangApplyUI(hpangGet());
-    if(_hpangHistory)_hpangHistory.reset();
+    if(_hpangHistory)_hpangHistory.record();
     toast('\u00c4nderungen verworfen','ok');
   };
   window.hpangReset=function(){
@@ -2807,7 +2803,7 @@
       .then(function(res){if(!res.success)console.warn('HP custom defaults save failed',res.error);}).catch(function(){});
   }
   var _hpCfgCurrent=null;
-  var _hpCfgSaved=null;
+  var _hpCfgSaved=null,_hpGlobalHistory=null,_hpCfgLoadedFromServer=false;
   function hpCfgGet(){
     if(_hpCfgCurrent){var r2={};for(var k2 in HPCFG_DEFAULTS)r2[k2]=_hpCfgCurrent.hasOwnProperty(k2)?_hpCfgCurrent[k2]:HPCFG_DEFAULTS[k2];if(_hpCfgCurrent.wpTplColors)r2.wpTplColors=_hpCfgCurrent.wpTplColors;if(_hpCfgCurrent.design_provenance)r2.design_provenance=_hpCfgCurrent.design_provenance;return r2;}
     return _clone(HPCFG_DEFAULTS);
@@ -2941,6 +2937,148 @@
     hpCfgSyncWpTplColors('flyer',c);
     _weekTemplateBefore.home=c.wpHomeTemplate||'classic-red';_weekTemplateBefore.flyer=c.wpFlyerTemplate||'classic-red';
     Object.keys(_weekPalettePickers).forEach(function(kind){_weekPalettePickers[kind].refresh();});
+    hpPreviewQueueUpdate();
+  }
+  var _hpPreviewFrame=null,_hpPreviewQueued=false;
+  function hpPreviewSendConfig(){
+    if(!_hpPreviewFrame||_hpPreviewFrame.dataset.previewReady!=='true')return;
+    _hpPreviewFrame.contentWindow.postMessage({type:'cms-home-preview-config',config:hpCfgReadUI()},location.origin);
+  }
+  function hpPreviewQueueUpdate(){
+    if(!_hpPreviewFrame||_hpPreviewQueued)return;
+    _hpPreviewQueued=true;
+    requestAnimationFrame(function(){_hpPreviewQueued=false;hpPreviewSendConfig();});
+  }
+  function hpGlobalHistoryRead(){
+    var config=hpCfgReadUI(),snapshot={};
+    var keys=['priColor','priHover','accColor','bgColor','textColor','baseFontSize','borderRadius',
+      'heroOverlay','heroFontSize','showTopbar','showPromoBar','showMeatPromo','showDoGehIHi',
+      'showInfoCards','showWhatsApp','showCookie'];
+    HPCFG_GRAD_KEYS.forEach(function(key){
+      ['_grad','_c2','_dir','_pct'].forEach(function(suffix){keys.push(key+suffix);});
+    });
+    keys.forEach(function(key){snapshot[key]=config[key];});
+    return snapshot;
+  }
+  function hpGlobalHistoryStatus(){
+    var status=document.querySelector('[data-home-history-status]');
+    if(!status)return;
+    var current=hpGlobalHistoryRead(),saved=_hpCfgSaved||HPCFG_DEFAULTS;
+    var dirty=Object.keys(current).some(function(key){
+      return current[key]!==saved[key];
+    });
+    status.textContent=dirty?'Geändert · noch nicht gespeichert':'Gespeichert';
+  }
+  window.addEventListener('message',function(event){
+    if(!_hpPreviewFrame||event.source!==_hpPreviewFrame.contentWindow||event.origin!==location.origin)return;
+    if(!event.data||event.data.type!=='cms-home-preview-ready')return;
+    _hpPreviewFrame.dataset.previewReady='true';
+    hpPreviewQueueUpdate();
+  });
+  function hpGlobalDesignerMount(){
+    var root=document.getElementById('cms-cfg-hp');
+    if(!root||root.dataset.designer)return;
+    var grid=root.querySelector('.cms-cfg-grid');
+    var actions=root.querySelector('[data-action="saveHPCfg"]');
+    if(!grid||!actions||!window.AngeboteDesign)return;
+    actions=actions.parentElement;
+    var groups=[[],[],[],[]];
+    grid.querySelectorAll('.cms-card').forEach(function(card){
+      var index=card.querySelector('#hcfg-priColor')?0:card.querySelector('#hcfg-heroOverlay')?1
+        :card.querySelector('#hcfg-showTopbar')?2:card.querySelector('#hcfg-baseFontSize')?3:-1;
+      if(index<0)return;
+      var labels=['Farben','Hero-Banner','Sichtbare Bereiche','Schrift und Form'];
+      var details=document.createElement('details'),summary=document.createElement('summary');
+      details.className='an-choice-group';details.open=true;
+      summary.textContent=labels[index];
+      var body=card.querySelector('.cms-card-body');
+      if(!body)throw new Error('Homepage-Designer-Gruppe ohne Bedienelemente: '+labels[index]);
+      body.classList.remove('cms-card-body');
+      body.classList.add('an-group-fields');
+      body.style.padding='8px 0';
+      details.append(summary,body);
+      groups[index].push(details);
+    });
+    if(groups.some(function(group){return group.length!==1;})){
+      toast('Die globalen Homepage-Gruppen konnten nicht vollständig geladen werden.','error');
+      return;
+    }
+    ['Farben speichern','Hero speichern','Sektionen speichern','Schriften speichern'].forEach(function(label,index){
+      var button=groups[index][0].querySelector('[data-action="saveHPCfgSection"]');
+      if(button)button.textContent=label;
+    });
+    var saveButton=actions.querySelector('[data-action="saveHPCfg"]');
+    var resetButton=actions.querySelector('[data-action="resetHPCfg"]');
+    if(saveButton)saveButton.textContent='Als Standard speichern';
+    if(resetButton)resetButton.textContent='Auf Default zurücksetzen';
+    var preview=document.createElement('section');
+    preview.className='an-home-preview';preview.setAttribute('aria-label','Homepage-Vorschau');
+    var note=document.createElement('p');
+    note.className='an-note';note.setAttribute('role','status');
+    note.textContent='Lokale Vorschau mit Live-Daten. Änderungen bleiben Entwurf, bis sie ausdrücklich gespeichert werden.';
+    preview.appendChild(note);
+    var viewports=[
+      {key:'phone',label:'Telefon · 375 × 667',width:375,height:667},
+      {key:'tablet',label:'Tablet · 768 × 1024',width:768,height:1024},
+      {key:'desktop',label:'Desktop · 1280 × 800',width:1280,height:800},
+      {key:'portrait',label:'Hochformat · 686 × 1095',width:686,height:1095}
+    ];
+    viewports.forEach(function(viewport){
+      var button=document.createElement('button');
+      button.type='button';button.className='cms-btn cms-btn-gray cms-btn-sm an-home-viewport';
+      button.dataset.homePreviewViewport=viewport.key;
+      button.dataset.width=String(viewport.width);button.dataset.height=String(viewport.height);
+      button.setAttribute('aria-pressed',String(viewport.key==='desktop'));
+      button.textContent=viewport.label;preview.appendChild(button);
+    });
+    var frame=document.createElement('iframe');
+    frame.className='an-home-preview-frame';frame.title='Startseite in der Live-Vorschau';
+    frame.src='/index.html?cmsPreview=1';
+    frame.style.width='1280px';frame.style.height='800px';
+    preview.appendChild(frame);
+    _hpPreviewFrame=frame;
+    root.addEventListener('input',hpPreviewQueueUpdate);
+    root.addEventListener('change',hpPreviewQueueUpdate);
+    root.addEventListener('click',function(event){
+      var button=event.target.closest('[data-home-preview-viewport]');
+      if(!button||!root.contains(button))return;
+      root.querySelectorAll('[data-home-preview-viewport]').forEach(function(item){
+        item.setAttribute('aria-pressed',String(item===button));
+      });
+      var width=Number(button.dataset.width),height=Number(button.dataset.height);
+      frame.style.width=width+'px';frame.style.height=height+'px';
+      var paper=preview.querySelector('.an-designer-paper');
+      if(paper)paper.style.width=width+'px';
+      if(preview._pictureView)preview._pictureView.size();
+    });
+    var standardActions=actions;
+    grid.remove();
+    root.querySelectorAll('.cms-card').forEach(function(card){card.remove();});
+    window.AngeboteDesign.mountWorkspace(root,{
+      kind:'homepage-global',title:'Globale Homepage-Gestaltung',
+      scopeLabel:'Gilt für die gesamte Startseite · nicht für einzelne Angebote',
+      contextLabel:'Global · Startseite',
+      tabs:['Farben','Hero','Sichtbarkeit','Schrift und Form'],
+      groups:groups,preview:preview,actions:standardActions,splitRatio:.6,mobileDefaultView:'inputs'
+    });
+    var paper=preview.querySelector('.an-designer-paper');
+    if(paper)paper.style.width='1280px';
+    root._homepagePreview={frame:frame,viewports:viewports};
+    var status=document.createElement('p');status.className='an-status';status.dataset.homeHistoryStatus='';
+    status.setAttribute('role','status');standardActions.appendChild(status);
+    _hpGlobalHistory=window.AngeboteDesign.history(hpGlobalHistoryRead,function(snapshot){
+      hpCfgApplyUI(Object.assign(hpCfgReadUI(),snapshot));hpGlobalHistoryStatus();
+    });
+    _hpGlobalHistory.bind(standardActions,root);
+    ['input','change'].forEach(function(type){root.addEventListener(type,function(event){
+      if(!event.target.matches('input,select'))return;
+      _hpGlobalHistory.record();hpGlobalHistoryStatus();
+    });});
+    root.addEventListener('pointerdown',function(event){if(event.target.matches('input[type=range]'))_hpGlobalHistory.begin();});
+    document.addEventListener('pointerup',_hpGlobalHistory.end);
+    document.addEventListener('pointercancel',_hpGlobalHistory.end);
+    hpGlobalHistoryStatus();
+    hpPreviewQueueUpdate();
   }
   function hpCfgToggleGrad(k,on){
     var row=document.querySelector('.hcfg-grad-row[data-key="'+k+'"]');if(!row)return;
@@ -3004,6 +3142,10 @@
           _hpCfgSaved=_clone(merged);
           hpCfgApplyUI(merged);
         }
+        if(_hpGlobalHistory){
+          if(_hpCfgLoadedFromServer)_hpGlobalHistory.record();else _hpGlobalHistory.reset();
+        }
+        _hpCfgLoadedFromServer=true;hpGlobalHistoryStatus();
       })
       .catch(function(e){console.warn('HP Design load from Dataverse failed',e);});
   }
@@ -3067,6 +3209,7 @@
     hpCfgSyncWpTplColors('home',c);
     hpCfgSyncWpTplColors('flyer',c);
     refreshAreaContexts();
+    hpGlobalHistoryStatus();
     toast('Als Standard gespeichert','ok');
   };
   window.saveHPCfg=function(){
@@ -3079,6 +3222,9 @@
     if(!defaults.wpTplColors)defaults.wpTplColors={};
     hpCfgSave(defaults);
     hpCfgApplyUI(defaults);
+    if(_hpGlobalHistory)_hpGlobalHistory.record();
+    Object.keys(_weekHistories).forEach(function(kind){_weekHistories[kind].record();});
+    hpGlobalHistoryStatus();
     delete _loadedPresets['week-home'];delete _loadedPresets['week-flyer'];
     _triggerWpAutoPreview();refreshAreaContexts();
     toast('Auf Werks-Standards zur\u00fcckgesetzt','ok');
@@ -3104,6 +3250,7 @@
     var saved=_hpCfgSaved?_clone(_hpCfgSaved):_clone(HPCFG_DEFAULTS);
     _hpCfgCurrent=_clone(saved);
     hpCfgApplyUI(saved);
+    if(_weekHistories[kind])_weekHistories[kind].record();
     toast('\u00c4nderungen verworfen \u2013 gespeicherter Stand wiederhergestellt','ok');
   };
 
@@ -7599,17 +7746,6 @@
     }
     return d;
   }
-  function wpWaageCss(){
-    if(document.getElementById('wpw-css'))return;
-    var st=document.createElement('style');st.id='wpw-css';
-    st.textContent='.wpw{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.wpw-preview{order:-1}.wpw-preview img{display:block;width:100%;max-width:640px;border:1px solid #d1d5db;border-radius:6px;background:#fff}'
-      +'.wpw-tools{display:grid;gap:8px;align-content:start;max-width:640px}.wpw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px 12px}.wpw-grid label{display:grid;gap:2px;font-size:13px;color:#374151}'
-      +'.wpw-grid input[type=color],.wpw-grid select{width:100%;box-sizing:border-box;min-height:44px;padding:2px 6px;border:1px solid #d1d5db;border-radius:8px}.wpw-grid input[type=range]{width:100%;min-height:44px}.wpw-actions{display:flex;gap:8px;flex-wrap:wrap}.wpw-status{min-height:22px;font-size:13px;color:#6b7280}.wpw-status.dirty{color:#b45309;font-weight:600}'
-      +'.wpw-hint{padding:8px 12px;border:1px solid #f5d9a8;border-radius:8px;background:#fff5e6;color:#b45309;font-size:13px}'
-      +'@media(min-width:900px){.wpw{grid-template-columns:minmax(300px,380px) minmax(0,1fr)}.wpw-preview{order:2}}'
-      +'@media(min-width:600px) and (pointer:fine){.wpw-grid input[type=color],.wpw-grid select,.wpw-grid input[type=range]{min-height:32px}}';
-    document.head.appendChild(st);
-  }
   function wpWaageDirty(profile){
     var s=_wpWaageState[profile];
     return JSON.stringify(s.cur)!==JSON.stringify(s.saved);
@@ -7618,7 +7754,7 @@
     var root=document.getElementById('wp-sec-waage-'+profile),st=root&&root.querySelector('[data-wpw-status]');
     if(!st)return;
     var dirty=wpWaageDirty(profile);
-    st.className='wpw-status'+(dirty?' dirty':'');
+    st.className='an-status wpw-status'+(dirty?' dirty':'');
     st.textContent=dirty?'Geändert · noch nicht gespeichert':'Gespeichert · ohne gespeicherte Einstellung bleibt das Waagenbild wie bisher';
   }
   var _wpWaageTimers={};
@@ -7640,28 +7776,69 @@
     },150);
   }
   function wpWaageBuild(profile){
-    var root=document.getElementById('wp-sec-waage-'+profile),s=_wpWaageState[profile],c=s.cur,label=profile==='small'?'klein':'groß';
-    function color(key,text){return '<label>'+text+'<input type="color" data-wpw="'+key+'" value="'+c[key]+'"></label>';}
-    root.innerHTML='<div class="wpw"><div class="wpw-tools">'
-      +'<div class="cms-card"><div class="cms-card-header">Farben</div><div class="cms-card-body"><div class="wpw-grid">'
-      +color('bg','Hintergrund')+color('stripe','Streifen')+color('dish','Gericht')+color('day','Wochentag')+color('price','Preis')
-      +'</div></div></div>'
-      +'<div class="cms-card"><div class="cms-card-header">Schrift</div><div class="cms-card-body"><div class="wpw-grid">'
-      +'<label>Schriftart<select class="cms-input" data-wpw="font">'+WP_WAAGE_FONTS.map(function(f){return '<option'+(f===c.font?' selected':'')+'>'+f+'</option>';}).join('')+'</select></label>'
-      +'<label>Schriftgröße · <b data-wpw-fs>'+c.fs+'</b> px<input type="range" data-wpw="fs" min="16" max="34" step="1" value="'+c.fs+'"></label>'
-      +'</div></div></div>'
-      +'<div class="wpw-actions"><button type="button" class="cms-btn cms-btn-primary" data-wpw-save>Standard speichern</button>'
-      +'<button type="button" class="cms-btn cms-btn-gray" data-wpw-load>Standard laden</button>'
-      +'<button type="button" class="cms-btn cms-btn-gray" data-wpw-discard>Verwerfen</button></div>'
-      +'<p class="wpw-status" role="status" data-wpw-status></p>'
-      +'<p class="wpw-status">Der Dialog „Auf die Waage“ (Vollbild/Dauerwerbung, Profil, Übertragen) bleibt unverändert.</p></div>'
-      +'<section class="wpw-preview" aria-label="Live-Vorschau"><strong>Live-Vorschau · Wochenplan Waage '+label+' · '+(profile==='small'?'800 × 280':'800 × 462')+' px</strong>'
-      +'<img data-wpw-img alt="Live-Vorschau Wochenplan Waage '+label+'"><p class="wpw-hint" data-wpw-hint role="alert" hidden></p></section></div>';
+    var root=document.getElementById('wp-sec-waage-'+profile),s=_wpWaageState[profile],c=s.cur;
+    var label=profile==='small'?'klein':'groß',width=800,height=profile==='small'?280:462;
+    function field(text,input){
+      var wrap=document.createElement('label'),caption=document.createElement('span');
+      wrap.className='an-field';caption.textContent=text;wrap.append(caption,input);return wrap;
+    }
+    function color(key,text){
+      var input=document.createElement('input');input.type='color';input.dataset.wpw=key;input.value=c[key];
+      return field(text,input);
+    }
+    var colors=document.createElement('fieldset'),colorsLegend=document.createElement('legend');
+    colors.className='an-choice-group';colorsLegend.textContent='Farben';colors.appendChild(colorsLegend);
+    colors.append(color('bg','Hintergrund'),color('stripe','Streifen'),color('dish','Gericht'),color('day','Wochentag'),color('price','Preis'));
+
+    var font=document.createElement('fieldset'),fontLegend=document.createElement('legend');
+    font.className='an-choice-group';fontLegend.textContent='Schrift';font.appendChild(fontLegend);
+    var fontSelect=document.createElement('select');fontSelect.className='cms-input';fontSelect.dataset.wpw='font';
+    WP_WAAGE_FONTS.forEach(function(name){
+      var option=document.createElement('option');option.value=name;option.textContent=name;option.selected=name===c.font;fontSelect.appendChild(option);
+    });
+    font.appendChild(field('Schriftart',fontSelect));
+    var size=document.createElement('input');size.type='range';size.dataset.wpw='fs';size.min='16';size.max='34';size.step='1';size.value=c.fs;
+    var sizeField=field('Schriftgröße',size),sizeValue=document.createElement('b');
+    sizeValue.dataset.wpwFs='';sizeValue.textContent=c.fs+' px';sizeField.appendChild(sizeValue);font.appendChild(sizeField);
+
+    var actions=document.createElement('div'),save=document.createElement('button'),load=document.createElement('button'),discard=document.createElement('button'),status=document.createElement('p');
+    actions.className='an-actions';save.type=load.type=discard.type='button';
+    save.className='cms-btn cms-btn-primary an-primary';save.dataset.wpwSave='';save.textContent='Standard speichern';
+    load.className='cms-btn cms-btn-gray';load.dataset.wpwLoad='';load.textContent='Standard laden';
+    discard.className='cms-btn cms-btn-gray';discard.dataset.wpwDiscard='';discard.textContent='Verwerfen';
+    status.className='an-status wpw-status';status.setAttribute('role','status');status.dataset.wpwStatus='';
+    actions.append(save,load,discard,status);
+
+    var preview=document.createElement('section'),previewTitle=document.createElement('strong'),note=document.createElement('p'),output=document.createElement('div'),img=document.createElement('img'),hint=document.createElement('div');
+    preview.className='wpw-preview';preview.setAttribute('aria-label','Live-Vorschau Wochenplan Waage '+label);
+    previewTitle.textContent='Live-Vorschau · Wochenplan Waage '+label+' · '+width+' × '+height+' px';
+    note.className='an-note';note.textContent='Der Dialog „Auf die Waage“ (Vollbild/Dauerwerbung, Profil, Übertragen) bleibt unverändert.';
+    output.className='wpw-preview-content';img.dataset.wpwImg='';img.alt='Live-Vorschau Wochenplan Waage '+label;
+    hint.className='wpw-hint an-error';hint.dataset.wpwHint='';hint.setAttribute('role','alert');hint.hidden=true;
+    output.append(img,hint);preview.append(previewTitle,note,output);
+    window.AngeboteDesign.mountWorkspace(root,{
+      kind:'week-scale',title:'Wochenplan-Waage',scopeLabel:'Profil '+label+' · '+width+' × '+height+' px',
+      contextLabel:'Wochenplan · Waage '+label,tabs:['Farben','Schrift'],groups:[[colors],[font]],
+      preview:preview,actions:actions
+    });
+    s.history=window.AngeboteDesign.history(function(){return s.cur;},function(snapshot){
+      s.cur=snapshot;wpWaageSync(profile);
+    });
+    s.history.bind(actions,root);
+    root.addEventListener('pointerdown',function(event){if(event.target.matches('input[type=range]'))s.history.begin();});
+    document.addEventListener('pointerup',s.history.end);
+    document.addEventListener('pointercancel',s.history.end);
+    wpWaageStatus(profile);wpWaagePreview(profile);
+  }
+  function wpWaageSync(profile){
+    var root=document.getElementById('wp-sec-waage-'+profile),s=_wpWaageState[profile];
+    if(!root||!s)return;
+    root.querySelectorAll('[data-wpw]').forEach(function(input){input.value=s.cur[input.dataset.wpw];});
+    var size=root.querySelector('[data-wpw-fs]');if(size)size.textContent=s.cur.fs+' px';
     wpWaageStatus(profile);wpWaagePreview(profile);
   }
   window.wpWaageMount=function(profile){
     var root=document.getElementById('wp-sec-waage-'+profile);if(!root)return;
-    wpWaageCss();
     if(_wpWaageState[profile]){wpWaagePreview(profile);return;}
     root.innerHTML='<p class="wpw-status" role="status">Die Waagen-Einstellungen werden geladen …</p>';
     wpWaageStoreLaden().then(function(store){
@@ -7675,9 +7852,10 @@
   };
   function wpWaageProfilOf(node){var sec=node.closest('[id^="wp-sec-waage-"]');return sec?sec.id.replace('wp-sec-waage-',''):'';}
   function wpWaageSet(node){
-    var profile=wpWaageProfilOf(node),s=_wpWaageState[profile];if(!s||!node.dataset.wpw)return;
+    var profile=wpWaageProfilOf(node),s=_wpWaageState[profile],root=document.getElementById('wp-sec-waage-'+profile);if(!s||!node.dataset.wpw)return;
     s.cur[node.dataset.wpw]=node.dataset.wpw==='fs'?Number(node.value):node.value;
-    var fs=node.closest('.wpw').querySelector('[data-wpw-fs]');if(fs)fs.textContent=s.cur.fs;
+    s.history.record();
+    var fs=root&&root.querySelector('[data-wpw-fs]');if(fs)fs.textContent=s.cur.fs+' px';
     wpWaageStatus(profile);wpWaagePreview(profile);
   }
   document.addEventListener('input',function(e){if(e.target.closest&&e.target.closest('[id^="wp-sec-waage-"]'))wpWaageSet(e.target);});
@@ -7709,7 +7887,7 @@
         s.saved=Object.assign({},wpWaageDefaults(profile),fresh[profile]||{});
       }catch(error){console.error('[Wochenplan-Waage] Laden',error);toast('Der Standard konnte nicht geladen werden.','error');return;}
     }
-    s.cur=_clone(s.saved);wpWaageBuild(profile);
+    s.cur=_clone(s.saved);wpWaageSync(profile);s.history.record();
   });
 
   // ── Aktion im Querformat ──

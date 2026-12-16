@@ -17,15 +17,19 @@
   // ALLOW_KEY = gecachte CMS-Freigabe ('1' | '0') für flackerfreien ersten Paint.
   // Legacy-Key 'dl-theme' (manuelle Wahl) wird bewusst NICHT mehr gesetzt und
   // NICHT gelöscht – lediglich ignoriert.
+  var homepagePreview = false;
+  try { homepagePreview = new URLSearchParams(location.search).get('cmsPreview') === '1' && window.parent !== window; } catch (e) {}
   var ALLOW_KEY = 'dl-dark-allowed';
   var mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   var allowedNow = false;
 
   function systemDark() { return mql ? mql.matches : false; }
   function readAllowCache() {
+    if (homepagePreview) return null;
     try { return localStorage.getItem(ALLOW_KEY); } catch (e) { return null; }
   }
   function writeAllowCache(allowed) {
+    if (homepagePreview) return;
     try { localStorage.setItem(ALLOW_KEY, allowed ? '1' : '0'); } catch (e) {}
   }
 

@@ -8,7 +8,9 @@
    werden - das prueft tools/geraete_id_test.py.
    (Spec geraete-kennung, F1) */
 
-if('serviceWorker' in navigator){
+var _cmsHomepagePreviewMode=false;
+try{_cmsHomepagePreviewMode=new URLSearchParams(location.search).get('cmsPreview')==='1'&&window.parent!==window;}catch(e){}
+if('serviceWorker' in navigator&&!_cmsHomepagePreviewMode){
   navigator.serviceWorker.register('/sw.js').then(function(reg){
     // Force waiting SW to activate immediately
     if(reg.waiting){reg.waiting.postMessage({type:'SKIP_WAITING'});}
@@ -32,6 +34,7 @@ if('serviceWorker' in navigator){
 // (die ungelesenen Push-Nachrichten gelten dann als gesehen). Nutzt die
 // Web-Badging-API; auf nicht unterstuetzten Plattformen ein No-Op.
 function dlClearAppBadge(){
+  if(_cmsHomepagePreviewMode)return;
   try{ if(navigator.clearAppBadge) navigator.clearAppBadge(); }catch(e){}
   try{
     if(navigator.serviceWorker){
@@ -416,7 +419,7 @@ window.addEventListener('resize',pwaBannerPlatz);
   // Apple erlaubt Web-Push AUSSCHLIESSLICH in der zum Home-Bildschirm
   // hinzugefuegten App (ab iOS 16.4) – im Safari-Tab gibt es sie nicht.
   var IOS_NEEDS_INSTALL=IS_IOS&&!IS_STANDALONE;
-  var PUSH_SUPPORTED=('PushManager' in window)&&('serviceWorker' in navigator)&&('Notification' in window);
+  var PUSH_SUPPORTED=!_cmsHomepagePreviewMode&&('PushManager' in window)&&('serviceWorker' in navigator)&&('Notification' in window);
 
   // Scanner-Flag unabhaengig vom Push-Support auswerten (greift sonst auf
   // iPhones nie, weil die Push-Pruefung vorher abbricht).

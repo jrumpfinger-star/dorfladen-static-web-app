@@ -1,0 +1,206 @@
+# Plan: Designer-Angleichung
+
+Status: Umsetzung auf `dev`. T001 ist auf Inventur-/Fixture-Ebene abgeschlossen; T002 hat eine gezielte Offline-Baseline, weitere Angebots- und Live-Leseprüfungen sind auf ausdrücklichen Nutzerwunsch zurückgestellt. T003 ist abgeschlossen. T004 hat die CMS-Shell verhaltensneutral extrahiert und den gemeinsamen Tab-/Panel-Host für CMS und Angebotseditor eingeführt. Der Angebotseditor verwendet für seine übergeordnete Aktions-/Schrittstruktur weiterhin `editorWorkspace()`; dieser Shell-Anteil ist noch abzugleichen, ohne Aktionsablauf oder Speicherwege zu ändern.
+
+## Problem und Ziel
+
+Der CMS-Designer und die Angebotsgestaltung teilen zentrale Bearbeitungsmuster. Auf `dev` sind Plakat/Flyer, Wochenplan Homepage/Flyer und HP-Sonderangebote bereits teilweise an `AngeboteDesign` angebunden; globale Homepage-Einstellungen und der Wochenplan-Waageneditor bleiben die größten Legacy-Bereiche. Der vorhandene Mockup-Stand enthält bereits diskutierte Konzepte, ist aber wegen seines nachträglichen DOM-/Style-Patchings keine technische Basis.
+
+Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahmens mit denselben Bedienelementen und Interaktionen. Vorhandene gemeinsame APIs werden zuerst wiederverwendet; nur belegte Komponentenlücken werden extrahiert oder erweitert. Fachseiten, Zielkontexte, Datenmodelle, Vorschauen und Speicherwege bleiben getrennt. Es wird keine globale Speichern-Aktion eingeführt.
+
+## Architekturprinzip
+
+- **Gemeinsame Präsentations- und Interaktionsbausteine:** `AngeboteDesign` und `AngeboteVorschauEditor` enthalten bereits gemeinsam genutzte Controls, Gruppen-, Vorschau-, Splitter-, Objekt- und Interaktionshelfer. Die CMS-Shell liegt in `AngeboteUI.workspace()`; Design-/Preview-Helfer kommen über einen expliziten Adapter. CMS und Angebotseditor nutzen außerdem `AngeboteUI.tabbedPanels()` für gemeinsame Navigation, Panelzuordnung, ARIA-Status und Tastaturbedienung.
+- **Eigene Fachadapter:** Angebote behalten Aktions-/Artikelzustand; CMS-Design behält Homepage-, Wochenplan-, Plakat-/Flyer- und HP-Sonderangebote-Kontexte sowie deren bestehende Dataverse-Schlüssel.
+- **Vorschau:** vorhandene Render-/Manipulationslogik und Ziel-Seitenverhältnisse bleiben zuständig. Globale Homepage-Einstellungen erhalten eine passende Homepage-Vorschau; Objekt-Properties erscheinen nur bei einem gewählten Objekt.
+- **Kein nachträgliches DOM-Patching:** Arbeitsrahmen und Komponenten werden an der gepflegten Quelle eingebunden. Keine MutationObserver-Kaskade, die Controls versteckt, verschiebt oder mit Inline-Styles überschreibt.
+- **Mockup:** bleibt Referenz für besprochene Konzepte (kompakte linke Eingaben, gruppierte Properties, Vorschau rechts, klare Werkzeugnavigation und gemeinsame Controls), nicht Codebasis. Der Mockup-Patch wird nicht kopiert. Die lokale CMS-Oberfläche ist der Review-Einstieg; ein separates Mockup wird nur bei Bedarf direkt mit denselben Komponenten gebaut.
+- **Lokaler Entwicklungsablauf:** Quelländerungen erfolgen auf Branch `dev` und werden lokal gestartet. Die lokale Oberfläche lädt Live-Daten ausschließlich lesend; Entwürfe und Save-/Reset-Bedienung bleiben lokal isoliert. Es gibt in dieser Phase weder ein Dev-/CERT-/PROD-Deployment noch Schreibzugriffe auf Live-Daten.
+
+### Nachtrag: kompakte Homepage-Farben (R17)
+
+- Den vorhandenen Farbzeilen-Adapter in `angebote-design.js` für die Homepage-Struktur verwenden: bestehende Inputs und Handler erhalten, Farbmuster mit ihrem Label verbinden und Verlaufsoptionen zuordnen. Kein zusätzlicher DOM-Observer und keine zweite Farbcontrol-Implementierung.
+- Die gemeinsame Darstellung in `angebote.css` um ein containerabhängiges Ein-/Zwei-/Dreispaltenraster für Farboptionen ergänzen. Systemschrift, Hausfarben, Abstände und Bedienhöhen stammen weiterhin aus dem vorhandenen Designschema.
+- In gemeinsamen Farbzeilen keine zusätzlichen Hexausgaben mehr erzeugen; der native Farbwert bleibt unverändert bearbeitbar. Die vorhandenen Spezialdialoge und Speicheradapter bleiben unverändert.
+- `cms-homepage-design.spec.js` um gemessene Kompaktheit, tatsächliche Spaltenwechsel einschließlich Splitter, beschriftete Verlaufsfelder, Previewwirkung und isolierte Save-Payloads erweitern. Alle vier Zielansichten sowie Screenshots mit ausschließlich künstlichen Testdaten prüfen.
+- Die Schriftauswahl wird nicht beiläufig erweitert: Die vorhandenen Desktop- und Waagen-Mockups enthalten dieselben vier Familien wie der aktuelle Designer.
+
+### Nachtrag: gemeinsame Reiter und vollständige Homepage-Gruppen (R18)
+
+- `AngeboteUI.tabbedPanels()` kennzeichnet die gemeinsame Navigation. Die vorhandene Capsule-Darstellung der Schnellnavigation erhält eine gemeinsame CSS-Quelle; widersprechende Punkt-Raster- und Unterstrichregeln der Designer werden entfernt, nicht durch eine weitere Homepage-Sondergestaltung überlagert.
+- Die vorhandene kompakte Werkzeugauswahl bleibt bei Platzmangel zuständig. Vier kurze Reiter passen ab 350 px, fünf ab 560 px und die sechs längeren Wochenplan-Reiter ab 720 px Werkzeugbreite in eine Zeile.
+- Die numerisch auf Panel 2 bezogenen Legacy-Rasterregeln auf ihre tatsächlichen Feldgruppen begrenzen: Ein semantisches `details` darf dadurch weder halbiert noch in Überschrift-/Feldspalten zerlegt werden.
+- Alle vier migrierten Homepage-Gruppen erhalten gemeinsame Feldcontainer statt der alten CMS-Kartenklasse mit 11,5-px-Zwangsschrift. Sichtbarkeitsschalter nutzen ein breitenabhängiges Raster; lange Slider bleiben über die volle Breite erreichbar.
+- Neue isolierte Tests prüfen Reiterform, einzeilige Darstellung oder vollständige Auswahl, Tastatur/ARIA sowie volle Gruppenbreite und mehrspaltige Schalter auf allen vier Zielansichten. Bestehende Preview-, Payload-, Farb- und gemeinsame Designer-Tests bleiben Abnahmekriterien.
+- Die Breitenprüfung der echten Beschriftungen ergibt: vier kurze Reiter ab 350 px, fünf ab 560 px, die sechs längeren Wochenplan-Reiter erst ab 720 px Werkzeugbreite. Darunter bleibt die vollständige Auswahl sichtbar. Mobile Fußleisten dürfen umbrechen, damit lange Standard-/Reset-Aktionen erreichbar bleiben.
+
+### Nachtrag: immer automatische Vorschau (R19)
+
+- Aktualisierungsbuttons und Auto-Checkboxen in der gepflegten `cms-klassisch.html` entfernen, danach die CMS-Einstiege mit `tools/build-cms-neu.js` erzeugen.
+- Die vorhandenen Input-/Change-Trigger und entprellten Renderpfade in `cms.js` beibehalten, aber nicht mehr an entfernte Checkboxen koppeln. Verwaiste Verweise auf die entfernten Bedienelemente entfernen.
+- Die ausdrücklich genehmigte Entfernung nur auf die Designer-Vorschau beziehen; Aktualisieren in anderen CMS-Fachbereichen bleibt unverändert. Renderfehler behalten eine verständliche Rückmeldung.
+- Vorhandene Pixel-/Previewtests um alle vier Ziele, reine `input`-Änderungen, fehlende manuelle Steuerelemente und schreibfreie Zielwechsel ergänzen.
+
+### Nachtrag: gezielte Schema-Farbakzente (R20, durch R21 präzisiert)
+
+- Aktive Bereichssprünge mit kontrastierendem Schema-Vordergrund gestalten; Eigenschaftsgruppen wie in der Angebote-Referenz neutral lassen.
+- Den vorhandenen gemeinsamen Ziel-/Speicherkontext verwenden, statt dafür eine eigene blaue CMS-Ausprägung einzuführen. Eingaben bleiben neutral; dieselben Regeln gelten für CMS und Angebotseditor.
+- Vorhandene Geometrie-/Interaktionstests behalten; Textkontrast der getönten Gruppen und aktiven Reiter in beiden Themes messen und Screenshots aller Zielansichten prüfen.
+
+### Verbindliche Korrektur: Angebote-Akkordeons statt Eigenschaftsauswahl (R21)
+
+- Dieser Nachtrag ersetzt die Eigenschafts-Select-/Tabwechsel-Entscheidung aus R18. Die aktuelle Angebote-Implementierung verwendet `an-desktop-group` mit nativem `details`/`summary`, Gruppeninhalt und Bereichssprüngen. Diese Struktur wird in der gemeinsamen UI-Quelle bereitgestellt, nicht durch einen nachträglichen Mockup-DOM-Patch.
+- Die vorhandene CMS-Workspace-Fabrik behält alle numerischen Feldpanel- und fachlichen Workspace-Zuordnungen. Sie stellt die bestehenden Gruppen als Akkordeons dar; die gemeinsame Navigation öffnet und fokussiert Gruppen statt andere Kategorien auszublenden.
+- Der Angebotseditor behält seine bestehenden echten Tab-Kontexte. Der gemeinsame Navigationshelfer unterscheidet zugänglich zwischen Tabs und Bereichssprüngen; keine fachlichen Einstiege werden zusammengelegt.
+- Homepage-Details werden übernommen statt doppelt verschachtelt. Wochenplan-Waage erhält Farben, Schrift und Werkzeuge als gleichartige Akkordeons. Die Auswahl ist nur Darstellung; Preview-, History- und Speicheradapter bleiben unverändert.
+- Tests und UI-Standard werden auf die verbindliche Referenz korrigiert: kein Eigenschafts-Select, sichtbare Köpfe, Ein-Gruppen-Öffnung, Tastatur-/Fokusverhalten, unveränderte Feldwerte und schreibfreie Vorschau. Die vier Viewports und bestehenden Payloadprüfungen bleiben Abnahmekriterien.
+
+### Präzisierung: gemeinsame Control-Achsen (R22)
+
+- Den vorhandenen gemeinsamen Farbzeilenstil verwenden. Verlaufsschalter erhalten dieselbe Kontrollspaltenbreite und denselben Textabstand wie die Farbfelder; Checkboxen darin zentrieren, nicht jedes Feld einzeln verschieben.
+- Flexibles Umbrechen sowie Ein-/Zwei-/Dreispaltenraster bleiben erhalten. Die bestehenden 32-/44-px-Trefferhöhen und alle Farb-/Verlaufswerte bleiben unverändert.
+- Den bestehenden Homepage-Farbtest um echte Kontrollmitten/Textkanten und eine schmale zweispaltige Splitterposition ergänzen. Screenshots mit isolierten Testdaten auf vier Ansichten prüfen.
+
+### Nachtrag: Undo/Redo auch nach Speichern (R23)
+
+- `AngeboteDesign.history()` mit denselben kompakten Buttons und Tastaturregeln für globale Homepage, gemeinsamen Designbereich und beide Wochenplan-Waagenprofile anbinden; keine zweite History-Implementierung.
+- Homepage-Snapshots auf ihre globalen Felder begrenzen, Waagen-Snapshots je Profil führen und bestehende Modell-/Vorschauadapter zum Wiederherstellen verwenden. Ansichtswechsel sind keine Gestaltungsschritte.
+- Initiales Datenladen setzt die jeweilige Baseline. Speichern behält die Historie; späteres Laden/Verwerfen wird aufgezeichnet statt die Historie zu löschen. Die bestehenden 30 Schritte bleiben die Grenze, ohne neue persistente Browser-/Serverdaten.
+- Rücknahme von Feldänderungen bleibt ein lokaler Entwurf. Bestehende getrennte Speicheradapter bleiben zuständig; Undo darf keine Speicheranfrage auslösen.
+- Bestehende Designer-/Angebots-Fixtures für schreibfreie Rücknahme/Wiederholung vor/nach Speichern, explizite Rückspeicherung, Profiltrennung, Reset/Verwerfen und Redo-Verzweigung erweitern. Vier Ansichten und visuelle Erreichbarkeit erneut prüfen.
+
+### Nachtrag: ausgerichtete Preisschild-Eigenschaften (R24)
+
+- Vorhandene Preisgruppen und alle Feldzuordnungen beibehalten; Feldraster in der gemeinsamen CSS-Quelle auf lesbare Mindestspaltenbreiten begrenzen.
+- Den vorhandenen `stackSliderValues()`-Helfer auch auf die CMS-Struktur mit zusätzlichem Wrapper und `span`-Wertanzeige anwenden. Originalfelder, IDs und Eventhandler bleiben erhalten; keine zweite Slider-Implementierung.
+- Einheitliche Beschriftungs-/Wertzeile, Slider darunter, normale Zwischenüberschriften und vollständige Farbtexte verwenden. Mehrere Spalten nur nach tatsächlicher Inhaltsbreite; kein neuer visueller Stil.
+- Den bestehenden Mehr-Designer-Test um gemessene Preisgruppen-/Slider-Geometrie und Feldinventur ergänzen; Screenshots und bestehende Preis-/Marker-/History-Fälle auf vier Ansichten prüfen.
+
+### Korrektur: eigene Stattpreis-Eigenschaftsgruppe (R25)
+
+- Ursache: Der Objektrahmen verschiebt für alle Preis-Untergruppen das gesamte Preisschild-Panel und ignoriert anschließend die zuvor ausgewählten Untergruppenfelder.
+- Die bestehenden Originalfelder und Preisgruppen erhalten. Im geöffneten Stattpreis-/Marker-Rahmen nur die passende Untergruppe anzeigen; beim Wechsel und Schließen die reguläre Sichtbarkeit wiederherstellen.
+- Die bestehende Modellklassifikation rückwärtskompatibel um eine detaillierte Untergruppenabfrage ergänzen. Herkunft und Reset verwenden für Stattpreis/Marker diesen engeren Geltungsbereich; normale Preisaktionen behalten ihren Vertrag.
+- Bestehende isolierte Fixtures um echte Objektbutton-Bedienung, Feldinventur, Vorschauänderung, Undo/Redo und Gruppenwechsel ergänzen. Reset-Isolation direkt am bestehenden Modell prüfen.
+
+### Korrektur: Vorschau und tatsächliche Objektwerte synchronisieren (R26)
+
+- Reproduziert: 90 Aktionen über sechs Designer und fünf Objekttypen ändern keine angezeigte Property; 87 Aktionen verändern nachweislich Motivpixel. Die Vorschau schreibt in `*_inline` bzw. `layout.adjustments`, während bestehende Felder Grundwerte darstellen.
+- Einen gemeinsamen Objektwerte-Block beim vorhandenen Vorschaueditor bereitstellen. Werte ausschließlich aus der aktuellen Auswahl lesen; Eingaben als Deltas über die vorhandenen `change`-/History-Adapter leiten.
+- Nur vom Adapter separat unterstützte Breiten/Höhen editieren; aus Schriftgrößen/Skalierung berechnete Maße schreibgeschützt mit Erklärung anzeigen. Keine scheinbar pixelgenaue Eingabe gegen quantisierte Textmaße anbieten.
+- Begrenzte Modellobjekte behalten flüchtige Metadaten ihrer ungekürzten Geometrie außerhalb des serialisierten Entwurfs. Absolute Eingaben berücksichtigen diese Geometrie, damit ein an der Motivgrenze geklemmtes Objekt nicht durch unsichtbare Rest-Offsets an der Grenze hängen bleibt.
+- Den Block mit den Originalnodes in den bestehenden Objektrahmen verschieben und beim Schließen zurückführen. Vorhandene Grundgestaltungsfelder mit unveränderten Daten-/Eventpfaden darunter erhalten und ihren Geltungsbereich beschriften.
+- Für CMS-Standardanpassungen, Modell-Anpassungen und CMS-Aktionsüberschreibungen lediglich die vorhandene Skalierung als Auswahlmetadatum ergänzen. Freie Aktionselemente verwenden dieselbe Komponente mit ihrem bestehenden Edit-Adapter.
+- Gemeinsame UI-Tests für alle fünf Objekttypen, direkte Eingaben, Vorschaugesten, Auswahlwechsel, History und unveränderte Grundwerte ergänzen; vier Ansichten prüfen.
+- Das gemeinsame Vorschau-Werkzeugmenü an die sichtbare aktive Bühne binden. Wochenaktionen enthalten daneben eine versteckte freie Ersatzbühne; diese darf den Menüeinstieg nicht abfangen.
+
+### Korrektur: Platzsparende gemeinsame Eigenschaftsraster (R27)
+
+- Gemeinsame CMS-/Angebotsraster und Feldzeilen mit isolierten Fixtures messen; auch nicht im Screenshot gezeigte Designer und Objektgruppen einbeziehen.
+- Veraltete pauschale Einspalten-/Flexregeln auf ihre ursprünglichen Felder begrenzen. Neue kurze Objektwerte an den bestehenden kompakten, containerabhängigen Rasterregeln ausrichten; keine weitere seitenspezifische Patchschicht.
+- Kurze Geometriefelder erhalten mindestens 130 px je Spalte, sodass bereits ab 272 px zwei Spalten möglich sind; längere Grundfelder behalten ihre Mindestbreite.
+- Den vorhandenen Feldbereich als einzigen vertikalen Scrollbereich verwenden; die reguläre äußere Einstellungskarte scrollt nicht zusätzlich. Bestehende Sonderbehandlung für sehr flache Ansichten erhalten. Erreichbare Eingaben, Speicheraktionen und Überlauf auch in allen vier Wochenplanbereichen prüfen. Funktions- und Feldmapping unverändert halten.
+- Reale Spaltenzahl, Label-/Kontrollabstände, Zahlenfeldbreite und Bedienhöhe auf allen vier Ansichten sowie nach Splitterbewegungen prüfen; betroffene Sync-/History-Fälle mit ausführen.
+
+## Bestandsbefund
+
+- `static-site/cms.js` enthält CMS-Konfiguration, Vorschau, Persistenz und zahlreiche fachliche Handler in einem großen Skript.
+- `static-site/cms.html` enthält die CMS-Zielbereiche und viele direkt verdrahtete Felder.
+- `static-site/js/angebote-design.js` stellt Controls, Property-Dialoge, Gruppen, Splitter, Vollbild, History, Farbpaletten und `workspace()` bereit. `workspace()` ist intern; `mountCms`, `mountWeek`, `mountHomepage` und der Designstandard-`mount` nutzen ihn für CMS-Designkontexte.
+- Der Angebots-Aktionseditor in `static-site/js/angebote-editor.js` baut mit `editorWorkspace()` einen eigenen Shell-/Navigationsrahmen. Er verwendet bereits `AngeboteDesign.controls`, `objectProperties`, `split`, `fullscreen`, `compactHelp`, `expandGroups`, `historyShortcut` und `AngeboteVorschauEditor`; Shell und Aktionsschritte sind aber nicht derselbe Builder wie der CMS-Designstandard.
+- `static-site/js/angebote-vorschau-editor.js` stellt die geteilte Vorschauauswahl, Touch-/Mausbearbeitung, Auswahlgruppen, Ausrichtung und Kontextmenü bereit.
+- `AngeboteDesign` hängt direkt von `window.AngeboteModel` ab. Gemeinsame Präsentationskomponenten dürfen deshalb keine Modell-/CMS-Schlüssel oder Persistenzziele voraussetzen; die Zieladapter bleiben bei CMS bzw. Angebotseditor.
+- Die Code-Inventur erfasste 210 statische `cfg-*`, `hcfg-*` und `hpang-*` Felder; Datenpfade, Preview-Adapter, Defaults und Persistenzziele sind in `specs/designer-angleichung/field-matrix.md` auf Codeebene zugeordnet. Die Runtime-Feldinventur wurde für sechs Mounts ausgeführt, und GF102 prüft deren Soll-`dataKey`-Pfade. Feldweise Previewwirkung und Live-Defaults mit gespeicherten Overrides sind noch nicht vollständig als Tests belegt.
+- Die zusätzliche Funktionsprüfung liegt nur im detached Arbeitsstand und basiert auf `origin/main` (`85a3fec1`), nicht auf `dev`. Sie weist u. a. auf einen möglichen Fallback vom fehlenden Vorlagenziel zum Bereichsstandard hin; dieser wird vor jeder Verhaltensänderung gegen `dev` und fachlich geprüft.
+- Globale Homepage-Einstellungen verbleiben als Legacy-Controls; Wochenplan-Waage (`wpWaageMount`) hat einen separaten Renderer/Save-Pfad. Diese Bereiche müssen an gemeinsame Komponenten/isolierte Adapter angebunden werden.
+- Offline-Baseline: GF102-Feldinventur und Waagenprofil-/Vorschautests bestehen; zwei bestehende Tests nutzen veraltete Tab-Selectoren. Der Mehr-Designer-Layouttest meldet Slider-Überläufe/Clipping auf fünf kleinen bzw. mittleren Viewports in Wochenplan und HP-Sonderangebote; Desktop 1280×800 besteht.
+- Der frühere Mockup-HTML-Stand liegt im separaten detached Worktree, nicht im Branch `dev`. Seine Referenz bleibt unangetastet; der Mockup-Patch wird nicht nach `dev` kopiert.
+- Branch `dev` ist lokal im neuen Arbeits-Worktree eingerichtet; Spezifikation und Plan liegen dort. Es wurden noch keine Anwendungscodes verändert, keine Live-Daten geladen und nichts deployed.
+- Der ursprüngliche detached Worktree enthält bereits fremde bzw. frühere Änderungen an `docs/ui-designstandard.md`, `docs/designstandards/` und weiteren Mockup-Dateien. Diese sind nicht Teil dieses Plans und dürfen nicht zurückgesetzt werden.
+
+## Geplante Arbeitsschritte
+
+### 1. Vollständige Funktions- und Feldinventur
+
+- Zuerst einen sauberen Arbeits-Worktree auf Branch `dev` vorbereiten und aktuelle uncommittete/untracked Dateien erhalten; keine bestehende Nutzeränderung verwerfen.
+- Jede CMS-Zielseite und Unteransicht erfassen: Homepage, Wochenplan (Homepage/Flyer/Waagen), HP-Sonderangebote sowie Plakate/Flyer (einschließlich Getränke- und Einzelflyer).
+- Für jedes statische und dynamisch erzeugte Feld erfassen: ID/Datenpfad, Beschriftung, Typ, Wertebereich, Einheit, Standard-/Leerwert, Geltungsbereich, Vorschauwirkung, Ziel-/Speicherobjekt, Fehler-/Resetverhalten. Die initiale Code-Matrix ist in `field-matrix.md`; fehlende Controls nach Mount und reale Preview-/Payload-Wirkungen sind noch nachzuweisen. Den älteren Funktionsprüfungsbericht nur als Quelle für gezielte Gegenprüfungen verwenden.
+- Funktionen und Auslöser erfassen: Auswahl, Mehrfachauswahl, Alignment, Properties, Vorlagen, Stilfamilien, Farbpaletten/Verläufe, 4/6-Auswahl, Zoom, Einpassen, Vollbild, Undo/Redo, Speichern, Standard, Zurücksetzen und Navigation.
+- Für jedes Element eine Vorher/Nachher-Zuordnung und mindestens einen Testfall dokumentieren. Unvollständige Zuordnung blockiert Implementierung.
+
+### 2. Vorhandene Komponenten und Lücken nachweisen
+
+- Tatsächliche gemeinsame APIs und Aufrufstellen von `AngeboteDesign`, `AngeboteVorschauEditor` und `angebote-editor.js` nachweisen; Modell-/CMS-Abhängigkeiten und unterschiedliche Aktionsabläufe getrennt halten.
+- Gemeinsame APIs für Arbeitsrahmen, lokale Navigation, Property-Gruppen, Felder/Controls, Status-/Save-Aktionen, Preview-Tools, Splitter, Zoom, Vollbild und Undo/Redo festlegen.
+- Komponenten erhalten Daten und Aktionen über Adapter/Callbacks; keine Kenntnis von CMS-Dataverse-Schlüsseln im gemeinsamen UI.
+- Scope-Badges/-Texte machen globales Design, Bereichsstandard, Vorlage und konkrete Aktion sichtbar und unterscheidbar.
+- Nur Lücken, die nicht mit vorhandenen gemeinsamen APIs geschlossen werden können, für eine Extraktion/Erweiterung vormerken.
+- Festlegen, welche Module angepasst oder neu abgeteilt werden; kein unnötiger Framework- oder Bibliothekswechsel.
+
+### 3. Nur belegte Komponentenlücken schließen
+
+- Nur belegte Shell-Lücken zwischen dem internen `AngeboteDesign.workspace()` und `AngeboteEditor.editorWorkspace()` in einer abgestimmten gemeinsamen API schließen. Vorhandene Controls, Objekt-Properties und Vorschauinteraktionen nicht neu implementieren.
+- Bestehende CMS-Mounts und Angebotsgestaltung über dieselbe Komponente weiterbetreiben; keine zweite Implementierung parallel belassen.
+- Verhalten, API-Verträge und CSS-Tokens unverändert halten; Änderungen mit direkten Vorher-/Nachher-Tests absichern.
+- Bestehende Angebote-E2E-Tests müssen vor CMS-Migration grün sein.
+
+### 4. Verbleibende CMS-Legacybereiche schrittweise anbinden
+
+- `static-site/cms.html` auf Einbindung des gemeinsamen Arbeitsrahmens vorbereiten, ohne Fachfelder oder Speicheraktionen zu entfernen.
+- `static-site/cms.js` behält Ziel-/Konfigurationsadapter, Preview-Verknüpfungen, Dataverse-Payloads sowie vorhandene Save-/Reset-/Preset-Wirkungen.
+- Homepage-Farben, Verläufe, sichtbare Sektionen, globale Schrift und Hero in gemeinsamen einklappbaren Gruppen darstellen; als globale Website-Einstellungen kennzeichnen und nicht im Objekt-Inspector führen.
+- Stilfamilien und Vorlagen über gemeinsame kompakte Auswahlbausteine darstellen. Artikelzahl 4/6 als getrennte Auswahl und nur in passenden Sammelflyer-Kontexten anbieten.
+- Flyer-Objektbearbeitung bindet dieselbe Vorschauauswahl, Objekteigenschaften, Mehrfachauswahl, Alignment und Controls ein wie die Angebotsgestaltung. Eine Touch-Alternative zur Shift-Auswahl muss Teil des gemeinsamen Bausteins sein. Der sichtbare „Mehrfach“-Knopf wird entfernt; dadurch werden Auswahl-/Alignment-Funktionen nicht stillschweigend entfernt.
+- Speicherung bleibt nach Ziel und Bereich getrennt; Status und Fehlermeldungen folgen gemeinsamen UI-Komponenten, die Dataverse-Zielwahl bleibt beim Adapter.
+
+### 5. Besprochene Mockup-Konzepte in der lokalen Anwendung prüfen
+
+- Kompakte linke Eingaben, gruppierte Properties, Vorschau rechts, klare Werkzeugnavigation und gemeinsame Controls anhand der Referenz mit den vorhandenen Komponenten abgleichen.
+- Keine Inline-Reparenting-/CSS-/Observer-Patchschicht in die Produktivimplementierung übernehmen. Der Mockup-Stand liegt nicht auf `dev`; eine Kopie ist nicht erforderlich.
+- Die lokale CMS-Oberfläche ist die Review-Oberfläche; falls ein eigener Einstieg gebraucht wird, nur als dünne Hülle um echte Komponenten.
+- Beim interaktiven lokalen Review echte Live-Daten nur lesend laden; Änderungen und Speichern bleiben in einem lokalen Entwurf. Keine Live-Schreibanfragen absetzen oder als Erfolg vortäuschen.
+- Automatisierte Tests verwenden getrennte, isolierte Fixtures/Adapter statt produktiver Daten.
+- Die lokale CMS-Anwendung ist die Review-Oberfläche; die Mockup-Dateien dienen nur als Referenz. Das ist weder Produktionsfreigabe noch Remote-Deployment.
+
+### 6. Verifikation und Abnahme
+
+- E2E: bestehende Angebotsfälle, CMS-Kontextwechsel, alle lokalen Save-/Reset-/Vorlagenpfade, Auswahl und Mehrfachausrichtung, Objektgruppen öffnen/schließen/scrollen.
+- Daten: Vorher-/Nachher-Payloads für jedes Ziel vergleichen; nach Speichern und Neuladen Werte, Vorschau und getrennte Ziele prüfen.
+- Lokaler Live-Lesetest: echte Konfigurationen laden, Änderungen nur als lokalen Entwurf halten, ausgehende POST/PUT/PATCH/DELETE zur Live-API technisch blockieren und nachweisen.
+- Stabilität: Mehrfachauswahl wiederholt ausführen und auf Freeze, Observer-Schleifen, doppelte Handler und Konsolenfehler prüfen.
+- Responsive: exakt 375×667, 768×1024, 1280×800 und 686×1095 testen; reale Geometrie, mindestens 50 % nutzbare Fensterhöhe und Werkzeugspaltenhöhe, 60/40-Startaufteilung, Eingabespalte mindestens 50 %, Scrollbereiche, Touch-Trefferflächen und Overflow messen. Zusätzlich die Entwurfsziele von 80 % Desktop-/70 % kleine Ansicht bewerten.
+- Bekannte Baseline-Probleme als solche nachverfolgen: veraltete Selector für Waagen-„Elemente“ und HP-„Layout“ sowie Slider-/Wertanzeige-Overflow in Wochenplan/HP-Sonderangebote; neue Fehler davon getrennt behandeln.
+- Accessibility: Tastaturbedienung, Fokus, Labels, Kontraste, Touch und reduzierte Bewegung kontrollieren.
+- Review: lokale CMS-Oberfläche mit Live-Lesezugriff und isolierten lokalen Schreibaktionen visuell/funktional abnehmen lassen; die Mockup-Referenz zur Konzeptprüfung nutzen. In dieser Iterationsphase kein Dev-, CERT- oder PROD-Deployment.
+
+## Vorgesehene Dateien/Komponenten
+
+| Bereich | Betroffene Dateien | Zweck |
+|---|---|---|
+| Anforderungen | `specs/designer-angleichung/spec.md` | Funktionsmapping, Anforderungen, Testfälle und bestätigte Entscheidungen |
+| Gemeinsames UI | `static-site/js/angebote-ui.js`, `static-site/js/angebote-design.js`, `static-site/js/angebote-editor.js`, `static-site/js/angebote-vorschau-editor.js` | CMS-Shell extrahieren und anschließend Angebotseditor anbinden; gemeinsame Präsentation, getrennte Daten-/Aktionsadapter |
+| CMS-Struktur | `static-site/cms.html` | Einbindung und semantische Struktur der CMS-Kontexte und Felder |
+| CMS-Verhalten | `static-site/cms.js` | Bestehende Fachadapter, Vorschauen, Dataverse-Payloads und getrennte Save-Wege |
+| Gemeinsame Darstellung | `static-site/css/dl-design.css`, bestehende angebote-CSS | Tokens und gemeinsame Komponentenstile; kein separater Seitenstil |
+| Vorschau/Manipulation | `static-site/js/angebote-vorschau-editor.js` | Bestehende Auswahl-/Manipulationslogik prüfen und wiederverwenden |
+| Feldmatrix | `specs/designer-angleichung/field-matrix.md` | Statische und dynamische Controls, bestehende gemeinsame Mounts, Defaults und Save-Pfade |
+| Mockup-Referenz | detached Mockup-Arbeitsstand außerhalb von `dev` | Konzepte prüfen; keine Patchdateien nach `dev` kopieren |
+| Tests | `tests/angebote-flyer.spec.js`, passende `tests/cms-*.spec.js`, gezielte neue Designer-Spezifikation | Verhaltensparität, Speichern, Responsive, Auswahl und Interaktion belegen |
+
+## Risiken und Schutzmaßnahmen
+
+- **R1: CMS-Monolith und dynamische Controls.** `cms.js` erzeugt/verdrahtet Felder teils dynamisch. Inventar und Datenpfadtests vor dem Umbau; keine reine HTML-Migration.
+- **R2: ähnliche Darstellung, unterschiedliche Semantik.** Ein gleich aussehender Save-Button kann andere Ziele haben. Immer durch expliziten Adapter und Zieltext trennen.
+- **R3: Angebotsregressionen durch Extraktion.** Zuerst baseline erfassen, dann schrittweise extrahieren und bestehende Angebote-Tests jeweils ausführen.
+- **R4: Mockup-Patch verdeckt echte Lücken.** Konzepte nur als Referenz verwenden; Live-Lese-Modus und isolierte Test-Fixtures getrennt behandeln; keine Live-Schreibantworten simulieren. Test auf echte Kontrollwirkung, Payload und Konsolenfehler.
+- **R5: Touch/kleine Viewports.** Keine nur tastaturbasierte Mehrfachauswahl; reale Zielgrößen und aktive Eingabefläche je Zielansicht messen.
+- **R6: versehentliche Live-Schreibzugriffe.** Lokaler Live-Modus blockiert Schreibmethoden technisch; Save-/Reset-E2E läuft nur über lokale Testadapter/Fixtures.
+- **R7: versehentliche Ablösung vom gewünschten Branch.** Vor Beginn einen `dev`-Worktree vorbereiten; detached Planning-Worktree und seine uncommitteten/untracked Dateien unangetastet lassen, bis ihre Übernahme geprüft ist.
+
+## Ausdrücklich nicht Teil dieses Plans
+
+- Zusammenlegung der CMS-Speicheraktionen zu einem globalen „Speichern“.
+- Änderung oder Migration von Dataverse-Schemata/Schlüsseln.
+- Entfernen, Zusammenlegen oder fachliches Vereinfachen existierender Properties und Funktionen ohne spätere ausdrückliche Einzelgenehmigung.
+- Dev-/CERT-/PROD-Deployment in dieser Iterationsphase.
+- Schreibzugriffe auf Live-Daten aus lokaler Entwicklung.

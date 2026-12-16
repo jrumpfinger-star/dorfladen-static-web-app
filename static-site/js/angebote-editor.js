@@ -13,6 +13,7 @@
   var taskFrame = null;
   var stageMenu = null, anAspektFest = true;
   var objectTransaction = null;
+  var pendingObjectGroup = '';
   var liveControl = null, liveValue = '', liveApplying = false;
   var cmsHost = null, cmsAction = null, cmsReturn = null, cmsDialog = null, cmsPlaceholder = null, cmsScrolled = false;
   var cmsTab = 'element', cmsPanel = null, cmsTabbar = null, cmsObserver = null, cmsNarrow = null;
@@ -560,6 +561,18 @@
     }
     syncArticleNavigation();
   }
+  function syncWeeklyFields() {
+    var host = $('an-inspector');
+    if (!host || !weeklyTarget()) return;
+    var group = designTarget === 'sheet' || designTarget === 'card' ? 'plakat_article_overrides' : 'flyer_article_overrides';
+    var item = data.items.find(function (item) { return item.id === designItemId; });
+    var defaults = M.weeklyDefaults(group, data, designTarget);
+    var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
+    host.querySelectorAll('[data-cms-override]').forEach(function (field) {
+      field.dataset.cmsItem = designItemId;
+      field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
+    });
+  }
   function cmsLayout() {
     if (!cmsAction || !cmsDialog) return;
     var narrow = cmsDialog.clientWidth < 1000;
@@ -683,13 +696,7 @@
         select: function (entry) {
           if (entry.itemId) designItemId = entry.itemId;
           syncArticleNavigation();
-          var item = data.items.find(function (item) { return item.id === designItemId; });
-          var defaults = M.weeklyDefaults(group, data, designTarget);
-          var overrides = item && M.cmsFor(data, designTarget)[group][M.weeklyKey(item)] || {};
-          host.querySelectorAll('[data-cms-override]').forEach(function (field) {
-            field.dataset.cmsItem = designItemId;
-            field.value = overrides[field.dataset.cmsOverride] == null ? defaults[field.dataset.cmsOverride] : overrides[field.dataset.cmsOverride];
-          });
+          syncWeeklyFields();
           if (cmsAction) { cmsTab = 'element'; cmsTabs(); renderCmsArticle(); }
         },
         begin: checkpoint,
@@ -824,6 +831,23 @@
         + '%;transform:rotate(' + e.rotation + 'deg)"></button>';
     }).join('');
     var current = visible.find(function (element) { return element.id === selected; });
+    var properties = root._freePreviewProperties;
+    if (!properties || !properties.element.isConnected) {
+      properties = window.AngeboteVorschauEditor.propertyFields(root, {
+        begin: checkpoint,
+        change: function (key, previous, value, entry) {
+          var element = selection();
+          if (!element || element.id !== entry.id) throw M.problem('Das ausgewählte Element ist nicht mehr vorhanden. Bitte erneut auswählen.');
+          liveApplying = true;
+          try { edit(function () { element[key] = value; }, true); } finally { liveApplying = false; }
+          renderInspector();
+        }
+      });
+      root._freePreviewProperties = properties;
+      $('an-style-controls').appendChild(properties.element);
+    }
+    root._previewProperties = properties;
+    properties.update(selection());
     if (current && !current.hidden) {
       window.AngeboteVorschauEditor.sizeHandles(host, current, visible, size.w);
       var points = window.AngeboteVorschauEditor.handlePoints(current, size.w, size.h, host);
@@ -884,7 +908,10 @@
     var canvas = result.canvas; canvas.id = 'an-stage-canvas'; canvas.setAttribute('aria-label', 'Live-Vorschau des Angebotsflyers');
     canvas._offerElements = elements(); canvas._offerWidth = activeSize().w;
     $('an-stage-canvas').replaceWith(canvas);
-    if (weeklyTarget() && weeklySurface) weeklySurface.update(canvas, canvas._weeklyElements || [], canvas._weeklyWidth || activeSize().w, canvas._weeklyHeight || activeSize().h);
+    if (weeklyTarget() && weeklySurface) {
+      weeklySurface.update(canvas, canvas._weeklyElements || [], canvas._weeklyWidth || activeSize().w, canvas._weeklyHeight || activeSize().h);
+      syncWeeklyFields();
+    }
     var names = { card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', scale: 'Waagenmotiv', scale_small: 'Waagenmotiv klein', sheet: 'Sammelflyer' };
     var context = root.querySelector('.an-workspace-context');
     if (context) context.textContent = 'Aktion „' + data.title + '“ · ' + names[designTarget] + (outputMode() ? ' · Ausgabevorschau' : ' · Gestaltung dieser Ausgabe');
@@ -953,6 +980,10 @@
     if (cmsAction && cmsPanel) cmsTabs();
     var targetSelect = root.querySelector('[data-action-target]');
     if (targetSelect) targetSelect.value = designTarget;
+    if (pendingObjectGroup && root._objectProperties) {
+      var group = pendingObjectGroup; pendingObjectGroup = '';
+      root._objectProperties.open(group);
+    }
   }
   function setStep(value) {
     step = value;
@@ -965,6 +996,9 @@
   }
   function renderEditor() {
     if (!cmsAction) pushLayer('editor');
+    var openProperties = root.querySelector('.an-object-inline:not([hidden])');
+    pendingObjectGroup = step === 'design' && !outputMode() && openProperties ? openProperties.dataset.objectGroup : '';
+    if (root._objectProperties) root._objectProperties.close(false);
     if (taskFrame) { taskFrame.destroy(); taskFrame = null; }
     root.innerHTML = header(data.title || 'Dein Angebotsflyer')
       + '<div class="an-row an-preview-head an-toolbar"><span class="an-badge" id="an-state">' + (dirty ? 'Entwurf geändert · noch nicht gespeichert' : record && record.published_revision ? 'Gespeicherter Entwurf · veröffentlichte Fassung bleibt getrennt' : 'Gespeicherter Entwurf · nicht veröffentlicht')
@@ -1199,13 +1233,15 @@
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
       open: function () {
+        var elementTab = root.querySelector('[data-editor-panel-tab=element]');
+        if (elementTab) elementTab.click();
         if (cmsPanel && cmsTabbar) {
           cmsTab = 'element'; cmsTabs();
           var workspace = root.querySelector('.an-cms-workspace');
           workspace.classList.add('an-g-style');
-          var bar = root.querySelector('.an-motiv-bar');
-          if (root.classList.contains('an-cms-phone') && bar && bar._motivSetOpen) bar._motivSetOpen(true);
         }
+        var bar = root.querySelector('.an-motiv-bar');
+        if (root.classList.contains('an-cms-phone') && bar && bar._motivSetOpen) bar._motivSetOpen(true);
       },
       canvas: function () { return $('an-stage-canvas'); },
       reveal: function () { placeDock(true); },
@@ -1249,18 +1285,31 @@
     tools.append($('an-design-item-wrap'), $('an-inspector'));
     styles.appendChild($('an-design-options'));
     view.append(picture.querySelector('.an-preview-head'), $('an-page-tools'), $('an-stage-help'));
-    var tabs = document.createElement('nav'); tabs.className = 'an-task-tabs'; tabs.setAttribute('aria-label', 'Gestaltungswerkzeuge');
-    tabs.innerHTML = '<button type="button" data-editor-panel-tab="element">Element</button><button type="button" data-editor-panel-tab="design">Vorlage</button><button type="button" data-editor-panel-tab="view">Ansicht</button>';
+    var tabs = document.createElement('nav'); tabs.className = 'an-task-tabs';
+    var panelAnchor = designFields.firstChild;
+    designFields.insertBefore(tabs, panelAnchor);
     var activePanel = 'element';
-    function select(name) {
+    function activatePanel(name) {
       activePanel = name;
-      [tools, styles, view].forEach(function (panel) {
-        panel.hidden = root.classList.contains('an-phone-design') ? panel === view : panel.dataset.editorPanel !== name;
-      });
-      tabs.querySelectorAll('button').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.editorPanelTab === name)); });
     }
-    tabs.onclick = function (event) { var button = event.target.closest('button'); if (button) select(button.dataset.editorPanelTab); };
-    designFields.prepend(tabs, tools, styles, view); select('element');
+    if (!window.AngeboteUI || typeof window.AngeboteUI.tabbedPanels !== 'function') {
+      throw new Error('AngeboteUI.tabbedPanels must be loaded before initializing the offer editor.');
+    }
+    var navigation = window.AngeboteUI.tabbedPanels(tabs, designFields, [
+      { key: 'element', label: 'Element', panel: tools, buttonId: 'an-editor-tab-element', panelId: 'an-editor-panel-element' },
+      { key: 'design', label: 'Vorlage', panel: styles, buttonId: 'an-editor-tab-design', panelId: 'an-editor-panel-design' },
+      { key: 'view', label: 'Ansicht', panel: view, buttonId: 'an-editor-tab-view', panelId: 'an-editor-panel-view' }
+    ], {
+      buttonAttribute: 'editorPanelTab',
+      label: 'Gestaltungswerkzeuge',
+      before: panelAnchor,
+      isPanelVisible: function (entry, name) {
+        return root.classList.contains('an-phone-design') ? entry.key !== 'view' : entry.key === name;
+      },
+      activate: activatePanel
+    });
+    function select(name, focus) { navigation.select(name, focus); }
+    select('element');
     finishTaskFrame(layout, left, picture, view);
     createOutputControls(picture);
     phoneMotifBar(layout, left);
@@ -2138,12 +2187,18 @@
     $('an-overview').onclick = function () { run(overview); };
     $('an-reload-saved').onclick = function () { if (record || cmsAction) run(async function () {
       if (!(await discard())) return;
+      var previous = M.clone(data), previousUndo = undo.slice(), previousRedo = redo.slice();
       if (cmsAction) {
         var fresh = (await window.AngeboteDataverse.load()).find(function (entry) { return entry.id === cmsAction.id; });
         if (!fresh) throw M.problem('Diese Aktion ist nicht mehr vorhanden. Bitte die Übersicht erneut öffnen.');
         cmsAction = fresh; data = M.clone(fresh.data); dirty = false; selected = '';
-        designItemId = data.items[0]?.id || ''; undo = []; redo = []; renderEditor();
+        designItemId = data.items[0]?.id || '';
       } else await open(record.id);
+      if (JSON.stringify(previous) !== JSON.stringify(data)) {
+        previousUndo.push(previous); if (previousUndo.length > 30) previousUndo.shift();
+        undo = previousUndo; redo = [];
+      } else { undo = previousUndo; redo = previousRedo; }
+      renderEditor();
     }); };
     $('an-save').onclick = function () { run(save); };
     $('an-add-manual').onclick = function () { var item = M.item(); addItem(item); openItemDialog(item.id); };
