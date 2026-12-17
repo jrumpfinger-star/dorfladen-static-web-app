@@ -88,7 +88,7 @@ async function tool(root, name, index) {
   }
   const select = root.locator('.an-designer-tool-select');
   const objectNavigation = await root.locator('[data-workspace-panel]').count() > 0;
-  const key = objectNavigation ? ['look', 'look', 'elements', 'elements', 'presets', 'elements'][index] : String(index);
+  const key = objectNavigation ? ['look', 'look', 'look', 'look', 'presets', 'elements'][index] : String(index);
   const caption = objectNavigation ? { look: 'Look', elements: 'Elemente', presets: 'Vorlagen', view: 'Ansicht' }[key] : name;
   if (await select.isVisible()) await select.selectOption(key);
   else if (objectNavigation) {
@@ -96,6 +96,7 @@ async function tool(root, name, index) {
     if (await tab.isVisible()) await tab.click();
   }
   else await root.getByRole('tab', { name: caption, exact: true }).click();
+  if (await group.count() && !await group.evaluate(node => node.open)) await group.locator(':scope>summary').click();
 }
 async function previewObjectId(root, pattern) {
   return root.locator('[data-preview-select]').evaluateAll((nodes, source) => {
@@ -124,8 +125,10 @@ async function selectEntry(root, id) {
   if (await multiMode.count() && await multiMode.getAttribute('aria-pressed') === 'true') await multiMode.click();
 }
 async function openElementProperties(root, label) {
+  if (await root.locator('[data-workspace-panel=elements]').count()) await tool(root, 'Werkzeuge', 5);
   const activeProperties = root.locator('.an-object-inline:not([hidden])');
   if (await activeProperties.isVisible()) await activeProperties.locator('[data-object-inline-close]').click();
+  await openSheet(root);
   const panel = root.locator('.an-preview-selection');
   await panel.evaluate(node => { node.open = true; });
   const multiMode = panel.locator('[data-preview-multi]');
@@ -150,10 +153,6 @@ async function pricePanel(root) {
     await ansicht.selectOption('split');
   }
   await tool(root, 'Weitere Gestaltung', 3);
-  if (await root.locator('[data-workspace-panel]').count()) {
-    await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
-    return root.locator('.an-object-inline');
-  }
   const panel = root.getByRole('region', { name: 'Preisschildgestaltung' });
   await expect(panel).toBeVisible();
   for (const group of ['old', 'pos']) await panel.locator('[data-price-settings=' + group + ']').evaluate(node => { node.open = true; });
@@ -273,10 +272,10 @@ for (const [section, selector] of [['sec-drinks', '#an-design-root'], ['sec-drin
     let root = await area(page, 'cfg-plakat', section, selector);
     const panel = await pricePanel(root);
     await expect(panel.locator('[data-style=price_preset]')).toBeInViewport({ ratio: .99 });
-    const preset = panel.locator('.an-price-panel label.an-field:has(>[data-style=price_preset])');
+    const preset = panel.locator('label.an-field:has(>[data-style=price_preset])');
     await expect(preset.locator(':scope > span')).toHaveText('Vorlage');
     await expect(preset.locator('select')).toHaveAttribute('aria-label', 'Preisschild-Farbvorlage');
-    const baseGrid = await panel.locator('.an-price-panel [data-price-group=base] .an-fields')
+    const baseGrid = await panel.locator('[data-price-group=base] .an-fields')
       .evaluate(node => ({ columns: getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length, width: node.clientWidth }));
     expect(baseGrid.columns).toBeGreaterThanOrEqual(baseGrid.width >= 250 ? 2 : 1);
     if (test.info().project.name === 'mobile') expect(baseGrid.columns).toBeGreaterThanOrEqual(2);
@@ -1155,7 +1154,7 @@ test('TC-F4-06: Preisschild-Gruppen haben bündige Labels, Werte und vollständi
     const before = await inventory(), panel = await pricePanel(root);
     await expect(panel).toBeVisible();
     expect(await inventory(), slug + ': Feldinventur').toEqual(before);
-    const geometry = await panel.locator('.an-price-panel').evaluate((panel) => {
+    const geometry = await panel.evaluate((panel) => {
       const failures = [];
       for (const row of panel.querySelectorAll('label.an-srow')) {
         if (!row.checkVisibility()) continue;
@@ -1190,7 +1189,7 @@ test('TC-F4-06: Preisschild-Gruppen haben bündige Labels, Werte und vollständi
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F5-03: direkter Vorschauklick öffnet das passende Objekt-Akkordeon in sechs Designern', { tag: '@ohne-layout' }, async ({ page }) => {
+test('TC-F5-03 TC-F5-04 TC-F5-05: direkter Vorschauklick öffnet das passende Objekt-Akkordeon in sechs Designern', async ({ page }) => {
   test.setTimeout(240000);
   const state = await offlineCms(page, true);
   for (const [sub, selector] of [
@@ -1213,16 +1212,31 @@ test('TC-F5-03: direkter Vorschauklick öffnet das passende Objekt-Akkordeon in 
       expect(navigationRadius, sub + ': eckige Bereichsnavigation').toBeLessThanOrEqual(10);
       const id = await previewObjectId(root, name);
       expect(id, sub + ': Vorschauobjekt für ' + name).not.toBe('');
-      await root.locator('[data-preview-select="' + id + '"]:visible').first().click();
+      const object = root.locator('[data-preview-select="' + id + '"]:visible').first();
+      if (group === 'image') await object.click();
+      else await object.press('Enter');
       const panel = root.locator('.an-object-inline:not([hidden])');
       await expect(panel).toBeVisible();
       await expect(panel).toHaveAttribute('data-object-group', group);
       if (page.viewportSize().width >= 640) {
-        expect(await panel.locator('details[data-desktop-property]:not([hidden])').count()).toBeGreaterThan(0);
-        await expect(panel.locator('details[data-desktop-property]:not([hidden])[open]')).toHaveCount(1);
+        const baseGroups = await panel.locator('details[data-desktop-property]:not([hidden])').count();
+        await expect(panel.locator('details[data-desktop-property]:not([hidden])[open]')).toHaveCount(baseGroups ? 1 : 0);
         await expect(panel.locator('.an-object-tools')).toBeHidden();
       }
-      await expect(panel.locator('.an-preview-properties')).toBeVisible();
+      const geometry = panel.locator('.an-preview-properties');
+      await expect(geometry).toHaveCount(1);
+      await expect(panel.locator('[data-desktop-property=position]')).toHaveCount(0);
+      await expect(geometry).toBeVisible();
+      await expect(geometry).not.toHaveAttribute('open', '');
+      await expect(geometry.locator(':scope>summary')).toHaveText('Position und Größe');
+      await expect(panel.locator('[data-object-title]')).toContainText('gestalten');
+      await expect(panel.getByText('Ausgewähltes Element', { exact: false })).toHaveCount(0);
+      await expect(geometry.locator('input').first()).toBeHidden();
+      await expect(root.locator('[data-preview-transform=right]')).toBeHidden();
+      await geometry.locator(':scope>summary').press('Enter');
+      await root.locator('[data-preview-select="' + id + '"]:visible').first().press('Enter');
+      await expect(geometry).not.toHaveAttribute('open', '');
+      await geometry.locator(':scope>summary').click();
       const field = key => panel.locator('[data-preview-property=' + key + ']');
       const canvas = root.locator('.an-split-picture canvas:visible').first();
       const value = key => canvas.evaluate((node, args) =>
@@ -1230,16 +1244,37 @@ test('TC-F5-03: direkter Vorschauklick öffnet das passende Objekt-Akkordeon in 
       const scale = Number(await field('scale').inputValue()), nextScale = Math.round(scale * .95 * 100) / 100;
       await field('scale').fill(String(nextScale));
       await expect.poll(() => value('scalePercent'), { message: sub + '/' + id + ': Skalierung' }).toBeCloseTo(nextScale, 1);
-      const position = panel.locator('details[data-desktop-property=position]');
-      if (await position.isVisible() && !await position.evaluate(node => node.open)) await position.locator(':scope>summary').click();
       const rotation = Number(await field('rotation').inputValue()), nextRotation = ((rotation + 7 + 540) % 360) - 180;
       await expect(field('rotation')).toBeVisible();
       await field('rotation').fill(String(nextRotation));
       await expect.poll(() => value('rotation'), { message: sub + '/' + id + ': Drehung' }).toBeCloseTo(nextRotation, 1);
+      const rotationRange = geometry.locator('[data-preview-property-range=rotation]');
+      await expect(rotationRange).toHaveValue(String(nextRotation));
+      await rotationRange.focus();
+      await rotationRange.press('ArrowRight');
+      await rotationRange.press('Tab');
+      const nudgedRotation = Math.round((nextRotation + .01) * 100) / 100;
+      await expect.poll(() => value('rotation')).toBeCloseTo(nudgedRotation, 3);
+      await expect(field('rotation')).toHaveValue(String(nudgedRotation));
+      await root.locator('[data-design-history=undo]').click();
+      await expect(rotationRange).toHaveValue(String(nextRotation));
       await root.locator('[data-design-history=undo]').click();
       await expect.poll(async () => Number(await field('rotation').inputValue())).toBeCloseTo(rotation, 1);
       await root.locator('[data-design-history=redo]').click();
       await expect.poll(async () => Number(await field('rotation').inputValue())).toBeCloseTo(nextRotation, 1);
+      await expect(geometry).toHaveAttribute('open', '');
+      const x = await value('x');
+      await geometry.locator('[data-preview-nudge="2,0"]').click();
+      await expect.poll(() => value('x')).toBeCloseTo(x + 2, 1);
+      await root.locator('[data-design-history=undo]').click();
+      await expect.poll(() => value('x')).toBeCloseTo(x, 1);
+      const lock = geometry.locator('[data-preview-lock]');
+      if (await lock.isVisible()) {
+        await lock.click();
+        await expect(geometry.locator('[data-preview-lock-hint]')).toContainText('Fest:');
+        await lock.click();
+        await expect(geometry.locator('[data-preview-lock-hint]')).toContainText('Aus:');
+      }
     }
   }
   expect(state.writes).toEqual([]);
@@ -1262,9 +1297,7 @@ test('TC-F4-07 TC-F5-03: Objektwerte sind in allen Designern kompakt und contain
     const panel = root.locator('.an-object-inline:not([hidden])');
     await expect(panel).toBeVisible();
     await expect(panel).toHaveAttribute('data-object-group', 'image');
-    const position = panel.locator('details[data-desktop-property=position]');
-    if (await position.count()) await position.locator(':scope>summary').click();
-    else await panel.locator('[data-object-tool=position]').click();
+    await panel.locator('.an-preview-properties>summary').click();
     const rotation = panel.locator('[data-preview-property=rotation]');
     await expect(rotation).toBeVisible();
     const next = Number(await rotation.inputValue()) + 8;
@@ -1303,6 +1336,95 @@ test('TC-F4-07 TC-F5-03: Objektwerte sind in allen Designern kompakt und contain
       }
     }
     await page.screenshot({ path: testInfo.outputPath(sub + '-kompakte-objektwerte.png') });
+  }
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F2-04 TC-F4-08: Bereiche zeigen nur passende Gruppen und Objektcontrols bleiben bedienbar', async ({ page }, testInfo) => {
+  test.setTimeout(180000);
+  const state = await offlineCms(page, true);
+  for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-drinks', '#an-design-root']]) {
+    const root = await area(page, 'cfg-plakat', section, selector);
+    const inventory = () => root.locator('input:not([data-object-range],[data-object-scale]),select,textarea').evaluateAll(nodes =>
+      nodes.map(node => [node.id, node.dataset.style, node.dataset.cmsConfig, node.dataset.previewProperty].join(':')).sort());
+    const before = await inventory();
+    const tab = key => root.locator('[role=tab][data-workspace-key=' + key + ']');
+    await tab('elements').click();
+    await expect(root.locator('[data-workspace-panel=elements]')).toBeVisible();
+    await expect(root.locator('.an-object-inline:not([hidden])')).toHaveCount(0);
+    await expect(root.locator('[data-workspace-panel=elements] [data-designer-group]')).toHaveCount(0);
+    await expect(root.locator('[data-preview-check]').first()).toBeVisible();
+    await tab('look').click();
+    await expect(root.locator('[data-workspace-panel=elements]')).toBeHidden();
+    await expect(root.locator('[data-designer-group="0"]>summary')).toBeVisible();
+    await tab('presets').click();
+    await expect(root.locator('.an-own-presets')).toBeVisible();
+    await tab('view').click();
+    await expect(root.locator('[data-workspace-panel=view]')).toBeVisible();
+    await expect(root.locator('[data-workspace-panel=look]')).toBeHidden();
+    for (const [pattern, group] of [[/(?:Produktbild|Bild)(?: · 1)? einstellen$/, 'image'], [/Stattpreis(?: · 1)? einstellen$/, 'old']]) {
+      const id = await previewObjectId(root, pattern);
+      await root.locator('[data-preview-select="' + id + '"]:visible').first().click();
+      const panel = root.locator('.an-object-inline:not([hidden])');
+      await expect(tab('elements')).toHaveAttribute('aria-selected', 'true');
+      await expect(panel).toHaveAttribute('data-object-group', group);
+      await expect(panel.locator('.an-preview-properties')).not.toHaveAttribute('open', '');
+      const more = panel.locator('[data-object-tool=more]');
+      if (await more.isVisible()) await more.click();
+      const issues = await panel.evaluate(node => {
+        const issues = [];
+        for (const row of node.querySelectorAll('label.an-srow')) {
+          if (!row.checkVisibility()) continue;
+          const caption = row.querySelector(':scope>.an-srow-lab');
+          const output = row.querySelector(':scope>output,:scope>.an-srow-value');
+          const input = row.querySelector('.an-srow-slider input[type=range]');
+          if (!caption || !output || !input) { issues.push('Unvollständige Sliderzeile: ' + row.textContent); continue; }
+          const a = caption.getBoundingClientRect(), b = output.getBoundingClientRect(), c = input.getBoundingClientRect();
+          if (c.width < 80 || c.top < Math.max(a.bottom, b.bottom) - 1
+            || Math.abs(a.left - c.left) > 1 || Math.abs(b.right - c.right) > 1
+            || a.right > b.left + 1) issues.push('Sliderachsen: ' + caption.textContent);
+        }
+        for (const row of node.querySelectorAll('label.an-cfield,label.an-chkrow')) {
+          if (!row.checkVisibility()) continue;
+          const input = row.querySelector(':scope>input'), label = row.querySelector(':scope>.an-cfield-lab');
+          if (!input) continue;
+          const a = input.getBoundingClientRect(), r = row.getBoundingClientRect();
+          if (a.top < r.top - 1 || a.bottom > r.bottom + 1) issues.push('Control außerhalb seiner Zeile: ' + row.textContent);
+          if (label) {
+            const b = label.getBoundingClientRect();
+            if (b.left < a.right - 1 || Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) > 1)
+              issues.push({ label: label.textContent, input: a.toJSON(), text: b.toJSON(), row: r.toJSON(),
+                display: getComputedStyle(row).display, direction: getComputedStyle(row).flexDirection });
+          }
+        }
+        return issues;
+      });
+      expect(issues, section + '/' + group).toEqual([]);
+      const range = panel.locator('input[type=range]:visible').first();
+      if (await range.count()) {
+        const original = Number(await range.inputValue());
+        await range.focus();
+        await range.press('ArrowRight');
+        await expect.poll(async () => Number(await range.inputValue())).not.toBe(original);
+        await range.press('Tab');
+        await root.locator('[data-design-history=undo]').click();
+        await expect.poll(async () => Number(await range.inputValue())).toBe(original);
+      }
+      const color = panel.locator('input[type=color]:visible').first();
+      if (await color.count()) await color.click({ trial: true });
+      await page.screenshot({ path: testInfo.outputPath(section + '-' + group + '-objektcontrols.png') });
+      await tab('look').click();
+      await expect(panel).toBeHidden();
+      await expect(root.locator('[data-workspace-panel=elements]')).toBeHidden();
+      await tab('elements').click();
+      await expect(root.locator('.an-object-inline:not([hidden])')).toBeVisible();
+      await expect(root.locator('[data-preview-check="' + id + '"]')).toBeChecked();
+      expect(await inventory()).toEqual(before);
+    }
+    await tab('look').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tab('presets')).toHaveAttribute('aria-selected', 'true');
   }
   expect(state.writes).toEqual([]);
   expect(state.errors).toEqual([]);
@@ -1365,13 +1487,12 @@ test('TC-F5-02: Stattpreis und Marker zeigen nur eigene Eigenschaften ohne Feldv
       nodes.map((node) => [node.tagName, node.id, node.dataset.style, node.dataset.cmsConfig].join(':')).sort()
     );
     const before = await inventory();
-    const oldButton = root.getByRole('button', { name: /Stattpreis(?: · 1)? einstellen$/ }).first();
     await tool(root, 'Werkzeuge', 5);
-    await oldButton.click();
+    await openElementProperties(root, /Stattpreis(?: · 1)?$/);
     const panel = root.locator('.an-object-inline[data-object-group=old]');
     await expect(panel).toBeVisible();
     await expect(panel.locator('input:visible,select:visible').first(), slug + ': erreichbare Eingabe').toBeInViewport();
-    await expect(panel.locator('[data-price-settings=old]')).toBeVisible();
+    await expect(panel.locator('[data-price-group=base]')).toBeHidden();
     const visibleKeys = await panel.locator('input:visible:not([data-preview-property]),select:visible').evaluateAll((nodes) =>
       nodes.map((node) => node.dataset.style || node.dataset.cmsConfig || node.id)
     );
@@ -1390,7 +1511,7 @@ test('TC-F5-02: Stattpreis und Marker zeigen nur eigene Eigenschaften ohne Feldv
     await root.locator('[data-design-history=redo]').click();
     await expect(oldColor, slug).toHaveValue('#c0007f');
     await tool(root, 'Werkzeuge', 5);
-    await oldButton.click();
+    await openElementProperties(root, /Stattpreis(?: · 1)?$/);
     await expect(panel.locator('input:visible,select:visible').first(), slug + ': erneutes Öffnen').toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(slug + '-stattpreis-eigenschaften.png') });
     await root.locator('[data-object-inline-close]').click();
@@ -1398,14 +1519,14 @@ test('TC-F5-02: Stattpreis und Marker zeigen nur eigene Eigenschaften ohne Feldv
     await pricePanel(root);
     await expect(root.locator('.an-price-panel [data-price-group=base]')).toBeVisible();
     await tool(root, 'Werkzeuge', 5);
-    await root.getByRole('button', { name: /Ersparnis.?[Mm]arker(?: · 1)? einstellen$/ }).first().click();
+    await openElementProperties(root, /Ersparnis.?[Mm]arker(?: · 1)?$/);
     const marker = root.locator('.an-object-inline[data-object-group=marker]');
     await expect(marker).toBeVisible();
     await expect(marker.locator('[data-price-group=base]')).toBeHidden();
     await expect(marker.locator('[data-price-settings=old]')).toBeHidden();
     await expect(marker.locator('.an-marker-picker').first()).toBeVisible();
     await tool(root, 'Werkzeuge', 5);
-    await oldButton.click();
+    await openElementProperties(root, /Stattpreis(?: · 1)?$/);
     await expect(oldColor, slug).toBeVisible();
     await expect(oldColor, slug).toHaveValue('#c0007f');
     expect(await inventory(), slug + ': nach Gruppenwechseln').toEqual(before);
@@ -1535,7 +1656,7 @@ test('TC-F60/63 TC-F83-01: compact controls, readable colours and inline price h
       await expect(workspace).toHaveAttribute('data-workspace-view', mode);
       if (mode !== 'picture') await expect(root.locator('.an-designer-settings')).toBeVisible();
       if (mode !== 'inputs') await expect(root.locator('.an-split-picture')).toBeVisible();
-      if (mode !== 'picture') await expect(root.locator('.an-workspace-sections')).toBeVisible();
+      if (mode !== 'picture') await expect(root.locator('.an-workspace-tabs')).toBeVisible();
     }
     const offset = await root.locator('.an-split-picture').evaluate((preview) =>
       preview.querySelector('.an-designer-frame').getBoundingClientRect().top - preview.querySelector('.an-zoombar').getBoundingClientRect().bottom);

@@ -17,6 +17,16 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 - **Mockup:** bleibt Referenz für besprochene Konzepte (kompakte linke Eingaben, gruppierte Properties, Vorschau rechts, klare Werkzeugnavigation und gemeinsame Controls), nicht Codebasis. Der Mockup-Patch wird nicht kopiert. Die lokale CMS-Oberfläche ist der Review-Einstieg; ein separates Mockup wird nur bei Bedarf direkt mit denselben Komponenten gebaut.
 - **Lokaler Entwicklungsablauf:** Quelländerungen erfolgen auf Branch `dev` und werden lokal gestartet. Die lokale Oberfläche lädt Live-Daten ausschließlich lesend; Entwürfe und Save-/Reset-Bedienung bleiben lokal isoliert. Es gibt in dieser Phase weder ein Dev-/CERT-/PROD-Deployment noch Schreibzugriffe auf Live-Daten.
 
+### Korrektur: getrennte Reiter und bedienbare Objektgruppen (R28–R32)
+
+- Nutzerfreigabe: Die vier objektbasierten Bereiche werden echte Reiter. `AngeboteUI.tabbedPanels()` unterstützt dies bereits; andere Workspace-Kontexte behalten den bestehenden Bereichssprungmodus.
+- Vorher/nachher: Stil/Farben bleiben unter Look; Feinabstimmung und weitere Gestaltung wechseln von der allgemeinen Elementeliste nach Look; eigene Vorlagen bleiben unter Vorlagen; Vorschauwerkzeuge bleiben unter Ansicht. Die Auswahl wird in den Elemente-Panelhost aufgenommen. Die Werkzeuggruppe enthält danach nur den technischen Host und wird ohne redundanten Akkordeonrahmen eingebunden. Kein Feld und keine Aktion entfällt.
+- `propertyFields()` erzeugt die gemeinsame native Gruppe „Position und Größe“. Das Element bleibt beim Umhängen atomar; Öffnung nur auf ausdrückliche Bedienung, Schließen bei Auswahlwechsel. Der Objektrahmen nennt das konkrete Objekt und bewahrt die bisherigen Adapter.
+- Das CSS-Zweispaltenlayout der Objektfelder durch ein echtes responsives Raster ersetzen. Bestehende Slider-/Farbzeilenregeln auf ihre semantischen Feldcontainer erweitern, statt Input-/Labelpositionen einzeln zu überschreiben.
+- Die importierte `angebote-ui.css` an der Quelle berücksichtigen: Sliderzeilen als gemeinsames Grid, vollständig umbrechende Farblabels und lokale 16-px-/44-px-Tokens für mobile Preis-/Objektfelder. Der gemeinsame kleine Reiterradius gilt unabhängig von der Zeigerart.
+- Freigegebene Konsolidierung R32: Die separate Positions-Untergruppe entfällt im Objektrahmen. Grundwert-Offsets/-Skalierungen verbleiben unter Look; die tatsächliche Objektgeometrie bekommt gepaarte Zahl-/Reglereingaben mit einem gemeinsamen Änderungsadapter. Vorhandene Transformationsaktionen werden mit Originalnodes in dieselbe Geometriegruppe eingebunden und beim Schließen zurückgeführt. Kein neuer Speicherpfad.
+- Bestehende Tests gezielt an die bewusste Gruppenöffnung anpassen. Neue Assertions messen echte Sliderbreiten, Überschneidungen, Farb-/Checkboxachsen, Tabtrennung, unveränderte Feldinventur und Schreibfreiheit auf vier Ansichten. Screenshots mit künstlichen Daten visuell prüfen.
+
 ### Nachtrag: kompakte Homepage-Farben (R17)
 
 - Den vorhandenen Farbzeilen-Adapter in `angebote-design.js` für die Homepage-Struktur verwenden: bestehende Inputs und Handler erhalten, Farbmuster mit ihrem Label verbinden und Verlaufsoptionen zuordnen. Kein zusätzlicher DOM-Observer und keine zweite Farbcontrol-Implementierung.

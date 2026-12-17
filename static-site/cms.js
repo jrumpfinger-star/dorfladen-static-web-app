@@ -2360,7 +2360,7 @@
           }
           changes.end();
         },
-        select:function(element){root._designerUi.select(element.ovKey==='name'?2:root.querySelectorAll('[data-designer-tab]').length-1);},
+        select:function(){root._designerUi.select('elements');},
         properties:function(element){
           var group=element.ovKey==='img'?'image':element.ovKey==='name'?'text':'price';
           var hint=element.ovKey==='discount'?'marker':element.ovKey==='old_price'?'old_price':'';

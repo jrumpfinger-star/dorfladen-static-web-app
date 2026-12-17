@@ -1,16 +1,19 @@
 window.AngeboteVorschauEditor = (function () {
   'use strict';
   function propertyFields(root, options) {
-    var element = document.createElement('fieldset'), selected = null, values = {}, editing = null, began = false;
+    var element = document.createElement('details'), selected = null, values = {}, editing = null, began = false;
     element.className = 'an-choice-group an-preview-properties';
+    element.dataset.groupReady = 'true';
     element.hidden = true;
-    element.innerHTML = '<legend>Ausgewähltes Element · Position und Größe</legend><div class="an-preview-properties-grid">'
+    element.innerHTML = '<summary>Position und Größe</summary><div class="an-preview-properties-grid">'
       + [['x', 'Position X (px)'], ['y', 'Position Y (px)'], ['w', 'Breite (px)'], ['h', 'Höhe (px)'],
         ['rotation', 'Drehung (°)'], ['scale', 'Skalierung (%)']].map(function (field) {
         return '<label class="an-preview-property"><span>' + field[1] + '</span><input type="number" step="any" data-preview-property="'
-          + field[0] + '" aria-label="' + field[1] + '"></label>';
-      }).join('') + '</div><small data-preview-dimensions-hint hidden>Berechnete Maße ändern sich über die Skalierung; separat einstellbare Maße bleiben editierbar.</small>';
-    var inputs = Array.from(element.querySelectorAll('input'));
+          + field[0] + '" aria-label="' + field[1] + '"><input type="range" data-preview-property-range="'
+          + field[0] + '" aria-label="' + field[1] + ' · Regler"></label>';
+      }).join('') + '</div><small data-preview-dimensions-hint hidden>Berechnete Maße ändern sich über die Skalierung; separat einstellbare Maße bleiben editierbar.</small>'
+      + '<div class="an-preview-geometry-actions"></div>';
+    var inputs = Array.from(element.querySelectorAll('[data-preview-property]'));
     function focusin(event) {
       if (!event.target.matches('input') || editing === event.target) return;
       if (began && options.end) options.end();
@@ -43,11 +46,23 @@ window.AngeboteVorschauEditor = (function () {
       input.addEventListener('focusout', focusout);
       input.addEventListener('input', change);
       input.addEventListener('change', change);
+      var range = element.querySelector('[data-preview-property-range=' + key + ']');
+      range.step = '.01';
+      range.addEventListener('focusin', focusin);
+      range.addEventListener('focusout', focusout);
+      ['input', 'change'].forEach(function (type) {
+        range.addEventListener(type, function () {
+          input.value = range.value;
+          input.dispatchEvent(new Event(type, { bubbles: true }));
+        });
+      });
     });
     var api = {
       element: element,
+      tools: options.tools,
       selected: function () { return selected; },
       update: function (entry) {
+        if (!entry || !selected || entry.id !== selected.id) element.open = false;
         selected = entry || null;
         if (!entry) {
           inputs.forEach(function (input) { input.disabled = true; });
@@ -56,13 +71,23 @@ window.AngeboteVorschauEditor = (function () {
         values = { x: entry.x, y: entry.y, w: entry.w, h: entry.h, rotation: entry.rotation || 0, scale: entry.scalePercent };
         inputs.forEach(function (input) {
           var key = input.dataset.previewProperty, available = Number.isFinite(values[key]);
+          var range = element.querySelector('[data-preview-property-range=' + key + ']');
+          var bounds = options.bounds();
           input.disabled = !available;
+          range.disabled = !available;
           input.closest('label').hidden = !available;
           input.readOnly = (key === 'w' || key === 'h') && !!entry.ovKey
             && !entry.resizeWidth && !(entry.ovKey === 'name' && key === 'w');
           input.title = input.readOnly ? 'Berechnetes Maß. Größe über Skalierung (%) ändern.' : '';
           if (key === 'scale') input.max = String(entry.scaleLimit || 300);
+          range.min = key === 'x' ? String(Math.floor(-entry.w * 100) / 100)
+            : key === 'y' ? String(Math.floor(-entry.h * 100) / 100) : input.min || '0';
+          range.max = key === 'x' || key === 'w' ? String(Math.max(bounds.w, values[key]))
+            : key === 'y' || key === 'h' ? String(Math.max(bounds.h, values[key])) : input.max;
+          range.hidden = input.readOnly;
+          range.disabled = !available || input.readOnly;
           if (available) input.value = String(Math.round(values[key] * 100) / 100);
+          if (available) range.value = input.value;
         });
         element.querySelector('[data-preview-dimensions-hint]').hidden = !inputs.some(function (input) { return input.readOnly; });
       },
@@ -447,6 +472,7 @@ window.AngeboteVorschauEditor = (function () {
     if (propertyRoot) {
       properties = propertyFields(propertyRoot, {
         begin: options.begin, end: options.end,
+        tools: tools, bounds: function () { return { w: width, h: height }; },
         change: function (key, previous, value, entry) {
           var delta = {}, box = entry.adjustmentBox || entry;
           if (key === 'x' || key === 'y') delta[key === 'x' ? 'dx' : 'dy'] = value - box[key];
@@ -459,7 +485,7 @@ window.AngeboteVorschauEditor = (function () {
       tools.appendChild(properties.element);
     }
     var textWidth = tools.querySelector('[data-preview-width]'), elementHeight = tools.querySelector('[data-preview-height]');
-    var lockButton = tools.querySelector('[data-preview-lock]');
+    var lockButton = tools.querySelector('[data-preview-lock]'), lockHint = tools.querySelector('[data-preview-lock-hint]');
     var verhaeltnisFest = false;
     function aspectLocked() { return options.aspectLocked ? options.aspectLocked() : verhaeltnisFest; }
     if (lockButton && options.aspectLocked) lockButton.closest('.an-aspect-row').hidden = true;
@@ -469,8 +495,7 @@ window.AngeboteVorschauEditor = (function () {
         verhaeltnisFest = !verhaeltnisFest;
         lockButton.setAttribute('aria-pressed', String(verhaeltnisFest));
         lockButton.textContent = verhaeltnisFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
-        var hint = tools.querySelector('[data-preview-lock-hint]');
-        if (hint) hint.textContent = verhaeltnisFest
+        if (lockHint) lockHint.textContent = verhaeltnisFest
           ? 'Fest: der Eckgriff skaliert proportional · seitliche Griffe ändern nur die Breite'
           : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
       };
@@ -601,6 +626,7 @@ window.AngeboteVorschauEditor = (function () {
       });
       var selected = current();
       if (selectionPanel) selectionPanel.update(entries, selectedIds, multiMode);
+      if (properties && selectedIds.size !== 1 && propertyRoot._objectProperties) propertyRoot._objectProperties.close(false);
       if (options.selectionChanged) options.selectionChanged(selectedIds.size, multiMode);
       if (selected) {
         sizeHandles(layer, selected, entries, width);
@@ -808,7 +834,10 @@ window.AngeboteVorschauEditor = (function () {
     /* Ohne Mehrfachauswahlmodus scrollt Touch am Element; Bearbeitung startet nur an Griffen. */
     stage.onclick = function (event) {
       if (stage._langdruckMenu) { stage._langdruckMenu = false; return; }
-      if (stage._pointerDone) { stage._pointerDone = false; return; }
+      if (stage._pointerDone) {
+        stage._pointerDone = false;
+        if (event.detail !== 0) return;
+      }
       var hit = event.target.closest('[data-preview-select]');
       if (hit) activate(hit.dataset.previewSelect, event);
     };

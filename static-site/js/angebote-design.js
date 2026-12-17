@@ -666,7 +666,7 @@ window.AngeboteDesign = (function () {
         var active = null, panel = null, positions = [], openerNode = null;
         var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(),
           mobileInlineStyles = new WeakMap(), scaleTransaction = false;
-        var currentLabel = '', desktopOpen = 'object';
+        var currentLabel = '', desktopOpen = 'object', suspended = null;
         var phoneMedia = window.matchMedia('(max-width:639px)');
         function desktopProperties() {
           return root.classList.contains('an-desktop-design')
@@ -704,13 +704,32 @@ window.AngeboteDesign = (function () {
           if (/size|scale|priceFont/i.test(key) && /^(number|range)$/.test(control.type)) return 'more';
           return 'more';
         }
+        function geometryControl(control) {
+          var key = control.dataset.style || control.dataset.cmsConfig || control.dataset.cmsOverride || control.id || '';
+          return /scale|(?:Dx|Dy|Rot)$/i.test(key)
+            || /(?:^|[-_])(?:x|y|left|top|rotation)$|(?:img|name|price)(?:Width|Height)(?:Pct)?$/i.test(key);
+        }
+        function geometryTools() {
+          var properties = root._previewProperties;
+          var host = properties && properties.tools;
+          var target = panel.querySelector('.an-preview-geometry-actions');
+          if (!host || !target) return;
+          host.querySelectorAll(':scope>.an-element-actions,.an-quick-nudge,:scope>.an-aspect-row,:scope>.an-element-dimensions>.an-aspect-row').forEach(function (actions) {
+            if (actions.classList.contains('an-element-actions')
+              && !actions.querySelector('[data-transform],[data-preview-transform],[data-preview-nudge]')) return;
+            var marker = document.createComment('object-geometry-actions');
+            actions.replaceWith(marker); mobilePositions.push([marker, actions]); target.appendChild(actions);
+          });
+        }
         function finishScale(commit) {
           if (!scaleTransaction) return;
           scaleTransaction = false;
           if (options.end) options.end(commit);
         }
         function objectScaleField() {
-          var info = options.objectScale && options.objectScale();
+          var properties = root._previewProperties, selected = properties && properties.selected();
+          var actualScale = selected && Number.isFinite(selected.scalePercent) && panel.contains(properties.element);
+          var info = !actualScale && options.objectScale && options.objectScale();
           var field = panel.querySelector('[data-object-scale-field]');
           if (!info) { if (field) field.remove(); return null; }
           if (!field) {
@@ -840,7 +859,7 @@ window.AngeboteDesign = (function () {
           panel.querySelector('[data-object-title]').textContent = (currentLabel || labels[active.dataset.objectGroup]) + ' gestalten';
           var raster = panel.querySelector('.an-object-all-fields');
           var sections = {};
-          [['object', currentLabel || labels[active.dataset.objectGroup]], ['position', 'Position & Drehung'], ['actions', 'Objektaktionen']].forEach(function (entry) {
+          [['object', currentLabel || labels[active.dataset.objectGroup]], ['actions', 'Objektaktionen']].forEach(function (entry) {
             var section = document.createElement('details'); section.dataset.desktopProperty = entry[0]; section.dataset.groupReady = 'true';
             var summary = document.createElement('summary'); summary.textContent = entry[1];
             var content = document.createElement('div'); content.className = 'an-desktop-property-fields';
@@ -856,15 +875,15 @@ window.AngeboteDesign = (function () {
               && (!panel.dataset.priced || priceSubgroup(field.querySelector('input,select,textarea')) === panel.dataset.objectGroup);
           }).forEach(function (field) {
             var control = field.querySelector('input,select,textarea');
-            if (control && field.querySelectorAll('input:not([data-object-range]),select,textarea').length === 1) moveField(field, toolFor(control) === 'position' ? 'position' : 'object');
+            if (control && !geometryControl(control) && field.querySelectorAll('input:not([data-object-range]),select,textarea').length === 1) moveField(field, 'object');
           });
           var native = root.querySelector('#an-inspector .an-direct-tools');
           if (native) {
             Array.from(native.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.querySelector('#an-select-element'); }).forEach(function (field) {
               var control = field.querySelector('input,select,textarea'); if (!control) return;
               var key = control.dataset.elementProp || '';
-              if (key === 'rotation' && control.type === 'number') return;
-              moveField(field, /^(x|y|rotation)$/.test(key) ? 'position' : 'object');
+              if (/^(x|y|w|h|rotation)$/.test(key)) return;
+              moveField(field, 'object');
             });
             Array.from(native.querySelectorAll('.an-element-actions,.an-quick-nudge')).forEach(function (actions) { moveField(actions, 'actions'); });
           }
@@ -872,7 +891,7 @@ window.AngeboteDesign = (function () {
           if (weekly) {
             Array.from(weekly.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.closest('.an-element-actions,[hidden]') && !field.querySelector('[data-preview-element]'); }).forEach(function (field) {
               var control = field.querySelector('input,select'); if (!control) return;
-              moveField(field, control.hasAttribute('data-x-rot') ? 'position' : 'object');
+              if (!control.hasAttribute('data-x-rot')) moveField(field, 'object');
             });
             Array.from(weekly.querySelectorAll('.an-element-actions,[data-x-copies]')).forEach(function (actions) { moveField(actions, 'actions'); });
           }
@@ -884,7 +903,7 @@ window.AngeboteDesign = (function () {
             var section = sections[key]; section.hidden = !section.lastElementChild.children.length;
           });
           if (!sections[desktopOpen] || sections[desktopOpen].hidden) desktopOpen = 'object';
-          sections[desktopOpen].open = true;
+          if (!sections[desktopOpen].hidden) sections[desktopOpen].open = true;
           panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = true; });
           syncSelectionModeControl();
         }
@@ -909,6 +928,7 @@ window.AngeboteDesign = (function () {
             syncSelectionModeControl();
             return;
           }
+          geometryTools();
           if (desktop) {
             desktopTools();
             syncMobilePropertySizes(!!active && window.matchMedia('(pointer:coarse)').matches);
@@ -939,6 +959,8 @@ window.AngeboteDesign = (function () {
           var fields = Array.from(grid.querySelectorAll('label')).filter(function (field) {
             var controls = field.querySelectorAll('input:not([data-object-range]),select,textarea');
             return controls.length === 1 && !field.hidden && field.dataset.priceAlias == null
+              && !field.closest('.an-preview-properties')
+              && !geometryControl(controls[0])
               && field.dataset.objectUnavailable !== 'true'
               && (!panel.dataset.priced || priceSubgroup(controls[0]) === panel.dataset.objectGroup);
           });
@@ -947,7 +969,9 @@ window.AngeboteDesign = (function () {
             var tool = button.dataset.objectTool;
             button.disabled = tool !== 'more' && tool !== 'style' && !fields.some(function (field) { return toolFor(field.querySelector('input,select,textarea')) === tool; })
               && !(tool === 'size' && scaleField);
+            button.hidden = button.disabled || tool === 'style' && !options.style || tool === 'more' && !fields.length;
           });
+          panel.querySelector('.an-object-tools').hidden = !panel.querySelector('[data-object-tool]:not([hidden])');
           var chosen = panel.querySelector('[data-object-tool="' + mobileTool + '"]');
           if (!chosen || chosen.disabled) mobileTool = 'more';
           panel.dataset.objectTool = mobileTool;
@@ -978,6 +1002,7 @@ window.AngeboteDesign = (function () {
         phoneMedia.addEventListener('change', syncMobileTools);
         root.addEventListener('click', function (event) {
           if (!active || panel && panel.contains(event.target)) return;
+          if (root.dataset.designerNavigation === 'objects' && event.target.closest('.an-designer-tabs button')) return;
           if (event.target.closest('[data-action-area],[data-cms-tab],[data-editor-panel-tab],[data-designer-key],.an-designer-tabs button')) close(false);
         }, true);
         root.addEventListener('change', function (event) {
@@ -1056,7 +1081,7 @@ window.AngeboteDesign = (function () {
               });
             });
           });
-          var host = root.dataset.designer ? root.querySelector('.an-designer-body') : root.querySelector('.an-designer-body,[data-editor-panel=element],#an-style-controls');
+          var host = root.dataset.designer ? root.querySelector('[data-workspace-panel=elements],.an-designer-body') : root.querySelector('.an-designer-body,[data-editor-panel=element],#an-style-controls');
           if (host) host.prepend(panel);
           else root.prepend(panel);
           return panel;
@@ -1077,6 +1102,7 @@ window.AngeboteDesign = (function () {
             if (!group || !field || field.dataset.objectUnavailable === 'true' || field.querySelectorAll('input,select,textarea').length !== 1) return;
             if (field.hidden && !field.dataset.objectField) return;
             field.dataset.objectField = group;
+            if (geometryControl(control)) field.dataset.objectGeometryBase = 'true';
             groups[group].push(field);
           });
           Object.keys(groups).forEach(function (group) {
@@ -1174,10 +1200,13 @@ window.AngeboteDesign = (function () {
           return nodes;
         }
         function open(group, opener, focusHint, label) {
-          currentLabel = label || '';
+          var previewSelection = root._previewProperties && root._previewProperties.selected();
+          if (root._previewProperties) root._previewProperties.element.open = false;
+          currentLabel = label || previewSelection && previewSelection.label || '';
           var priced = group === 'price' || group === 'old' || group === 'marker';
           if (group === 'price') group = focusHint === 'marker' ? 'marker' : focusHint === 'old_price' ? 'old' : 'price';
           if (options.open) options.open();
+          if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
           if (active && active.dataset.objectGroup === group) {
             syncValues(); refresh(); active.scrollIntoView({ block: 'start', inline: 'nearest' });
             if (root._designerSheetRest) root._designerSheetRest('expanded');
@@ -1185,11 +1214,13 @@ window.AngeboteDesign = (function () {
           }
           if (active) close(false);
           refresh();
-          var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
+          var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) {
+            var control = field.querySelector('input,select,textarea');
+            return field.isConnected && field.dataset.objectUnavailable !== 'true' && control && !geometryControl(control);
+          });
           var desktop = desktopProperties();
-          if (priced && !nodes.length && !desktop) { openPriceTab(focusHint); return; }
-          if (!nodes.length && !desktop) return;
-          if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
+          if (priced && !nodes.length && !desktop && !previewSelection) { openPriceTab(focusHint); return; }
+          if (!nodes.length && !desktop && !previewSelection) return;
           /* In der reinen Vorschau-Ansicht ist das Einstellungsblatt ausgeblendet:
              Eigenschaften öffnen schaltet auf „Geteilt" um, damit das Panel sichtbar wird. */
           if (root.dataset.designer) {
@@ -1234,7 +1265,8 @@ window.AngeboteDesign = (function () {
             var baseHeading = document.createElement('h4');
             baseHeading.className = 'an-object-base-heading';
             baseHeading.textContent = 'Grundgestaltung · gesamtes Ausgabeziel';
-            raster.prepend(properties.element, baseHeading);
+            ziel.querySelector('.an-object-inline-head').after(properties.element);
+            if (raster.querySelector('input,select,textarea')) raster.prepend(baseHeading);
             properties.element.hidden = false;
           }
           ziel.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
@@ -1250,7 +1282,7 @@ window.AngeboteDesign = (function () {
           if (priced) refreshPricePanel(root);
           var erster = group === 'marker' && raster.querySelector('.an-marker-picker [aria-pressed=true]')
             || Array.from(ziel.querySelectorAll('input:not([disabled]),select:not([disabled])')).find(function (control) { return control.getClientRects().length; });
-          if (ziel.classList.contains('an-object-mobile')) erster = ziel.querySelector('[data-object-tool][aria-pressed=true]');
+          if (ziel.classList.contains('an-object-mobile')) erster = ziel.querySelector('[data-object-tool][aria-pressed=true]:not([hidden]),.an-preview-properties>summary');
           ziel.scrollIntoView({ block: 'start', inline: 'nearest' });
           if (desktop) {
             var scroll = root.querySelector('.an-cms-side .an-task-fields');
@@ -1283,6 +1315,21 @@ window.AngeboteDesign = (function () {
           if (options.reveal) options.reveal();
         }
         root._objectProperties = { refresh: refresh, open: open, close: close, syncValues: syncValues,
+          setContext: function (visible) {
+            var selection = root._previewProperties && root._previewProperties.selected();
+            if (!visible && active) {
+              var geometry = active.querySelector('.an-preview-properties');
+              suspended = { group: active.dataset.objectGroup, label: currentLabel, id: selection && selection.id,
+                geometryOpen: !!geometry && geometry.open };
+              close(false);
+            } else if (visible && suspended) {
+              var previous = suspended; suspended = null;
+              if (!selection || selection.id !== previous.id) return;
+              open(previous.group, null, null, previous.label);
+              var geometry = panel.querySelector('.an-preview-properties');
+              if (geometry) geometry.open = previous.geometryOpen;
+            }
+          },
           setSelectionMode: function () { syncSelectionModeControl(); } };
         refresh(); return root._objectProperties;
       }
@@ -1901,6 +1948,7 @@ window.AngeboteDesign = (function () {
       if (/pct/i.test(range.id || '')) return;
       if (range.closest('.an-quickbar,.an-quick,.an-gradopts,.cfg-tpl-grad-opts,.an-image-tools,.an-nudge,.hcfg-grad-opts')) return;
       var label = range.closest('label');
+      if (range.closest('.an-preview-properties')) return;
       var row = label || range.parentElement;
       if (row.dataset.srow) return;
       if (row !== label && row.parentElement !== label && row !== range.parentElement) return;
@@ -2673,6 +2721,7 @@ window.AngeboteDesign = (function () {
       function refreshFields() {
         var activePanel = root.querySelector('.an-object-inline:not([hidden])');
         var activeGroup = activePanel && activePanel.dataset.objectGroup;
+        var geometry = root._previewProperties, geometryOpen = geometry && geometry.element.open;
         if (root._objectProperties) root._objectProperties.close(false);
         var fields = document.createElement('div'); fields.innerHTML = controls(design[kind]);
         fieldGroups(fields.firstElementChild).forEach(function (nodes, index) {
@@ -2681,7 +2730,10 @@ window.AngeboteDesign = (function () {
         });
         if (root._objectProperties) root._objectProperties.refresh();
         restyleSliderRows(root); restyleCheckRows(root); harmonizeColors(root);
-        if (activeGroup) root._objectProperties.open(activeGroup);
+        if (activeGroup) {
+          root._objectProperties.open(activeGroup);
+          if (geometry) geometry.element.open = geometryOpen;
+        }
       }
       function html() {
         if (root._designerUi) root._designerUi.destroy();
@@ -2757,8 +2809,7 @@ window.AngeboteDesign = (function () {
             begin: changes.begin, end: changes.end,
             select: function (element) {
               if (root._designerSheetRest) root._designerSheetRest('expanded');
-              var text = ['name', 'description', 'pack', 'deposit', 'base', 'title', 'brand', 'period', 'footer', 'text'].includes(element.type);
-              root._designerUi.select(text ? 2 : root.querySelectorAll('[data-designer-tab]').length - 1);
+              root._designerUi.select('elements');
             },
             properties: function (element) {
               var group = ['image', 'logo'].includes(element.type) ? 'image'

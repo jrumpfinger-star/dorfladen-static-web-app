@@ -151,8 +151,8 @@ window.AngeboteUI = (function () {
     });
     if (objectNavigation) {
       var fieldGroups = entries.map(function (entry) { return entry.panel; });
-      var destinations = ['look', 'look', 'elements', 'elements', 'presets', 'elements'];
-      entries = [['look', 'Look'], ['presets', 'Vorlagen'], ['elements', 'Elemente'], ['view', 'Ansicht']].map(function (item, index) {
+      var destinations = ['look', 'look', 'look', 'look', 'presets', 'elements'];
+      entries = [['look', 'Look'], ['presets', 'Vorlagen'], ['elements', 'Elemente'], ['view', 'Vorschauformat']].map(function (item, index) {
         var panel = document.createElement('div');
         panel.dataset.workspacePanel = item[0];
         fieldGroups.forEach(function (group, n) {
@@ -163,6 +163,7 @@ window.AngeboteUI = (function () {
         return { key: item[0], label: item[1], panel: panel, buttonId: buttonId, panelId: buttonId + '-panel',
           buttonData: { designerTab: index, designerKey: item[0] } };
       });
+      entries.find(function (entry) { return entry.key === 'elements'; }).panel.prepend(selectionHost);
       entries.find(function (entry) { return entry.key === 'view'; }).panel.appendChild(help);
     }
     var viewHost = objectNavigation ? entries.find(function (entry) { return entry.key === 'view'; }).panel : controls;
@@ -174,6 +175,7 @@ window.AngeboteUI = (function () {
       if (!fieldPanels.length) fieldPanels = [entry.panel];
       var accordions = fieldPanels.map(function (panel) {
         var index = panel.dataset.designerPanel;
+        if (objectNavigation && index === String(names.length - 1)) return null;
         var accordion = propertyAccordion(panel, index === undefined ? entry.label : names[Number(index)],
           index === undefined ? entry.key : index, groupName);
         accordion.addEventListener('toggle', function () {
@@ -183,17 +185,36 @@ window.AngeboteUI = (function () {
           });
         });
         return accordion;
-      });
+      }).filter(Boolean);
       groups.set(entry.key, accordions);
     });
     var navigation = tabbedPanels(tabs, panels, entries, {
       buttonAttribute: 'designerTab',
       label: 'Gestaltungswerkzeuge',
-      mode: 'sections',
+      mode: objectNavigation ? 'tabs' : 'sections',
       activate: function (index) {
-        var group = groups.get(index).find(function (node) { return node.dataset.designerGroup === preferred; }) || groups.get(index)[0];
-        group.open = true;
-        group.scrollIntoView({ block: 'nearest' });
+        if (objectNavigation && root._objectProperties) root._objectProperties.setContext(index === 'elements');
+        groups.get(index).forEach(function (group) {
+          group.hidden = !Array.from(group.querySelectorAll('input,select,textarea,button,summary,a[href]')).some(function (control) {
+            if (control === group.firstElementChild) return false;
+            while (control && control !== group) {
+              if (control.hidden) return false;
+              control = control.parentElement;
+            }
+            return true;
+          });
+        });
+        var group = groups.get(index).find(function (node) { return !node.hidden && node.dataset.designerGroup === preferred; })
+          || groups.get(index).find(function (node) { return !node.hidden; });
+        if (group) {
+          group.open = true;
+          group.scrollIntoView({ block: 'nearest' });
+        }
+        var objectPanel = root.querySelector('.an-object-inline');
+        if (objectNavigation && objectPanel) {
+          var elementPanel = entries.find(function (entry) { return entry.key === 'elements'; }).panel;
+          if (objectPanel.parentElement !== elementPanel) elementPanel.prepend(objectPanel);
+        }
         helpers.refreshColorValues(root);
       }
     });
@@ -212,7 +233,7 @@ window.AngeboteUI = (function () {
     });
     function select(index, focus) {
       preferred = typeof index === 'number' ? String(index) : null;
-      if (objectNavigation && typeof index === 'number') index = ['look', 'look', 'elements', 'elements', 'presets', 'elements'][index];
+      if (objectNavigation && typeof index === 'number') index = ['look', 'look', 'look', 'look', 'presets', 'elements'][index];
       navigation.select(index, focus);
       preferred = null;
     }

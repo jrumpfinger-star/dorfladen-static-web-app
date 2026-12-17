@@ -159,9 +159,9 @@
   }
   .an-object-inline.an-object-mobile .an-object-grid .an-cfield-lab {
     flex: 1 1 auto !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
   }
   .an-object-inline.an-object-mobile .an-object-grid input[type=color] {
     flex: 0 0 var(--an-ui-swatch) !important;
@@ -216,9 +216,9 @@
     background: var(--an-ui-surface) !important;
   }
   [data-designer-sheet] .an-split-mobile .an-designer-body .an-cfield-lab {
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
   }
   [data-designer-sheet] .an-split-mobile .an-designer-body :is(.an-field, .an-srow, .an-chkrow, .an-slider-row) {
     min-height: var(--an-ui-row-h) !important;
@@ -250,10 +250,10 @@
 @media all {
   :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) label.an-srow {
     grid-column: 1 / -1 !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 0 4px !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start !important;
+    gap: 2px 8px !important;
     min-height: 0 !important;
     padding: 2px 0 !important;
     border: 0 !important;
@@ -261,12 +261,24 @@
     font-size: var(--an-ui-label) !important;
   }
   :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-lab {
+    grid-column: 1;
+    grid-row: 1;
     flex: 1 1 auto !important;
     min-width: 0 !important;
     font-size: var(--an-ui-label) !important;
     white-space: normal !important;
   }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) label.an-srow > :is(output, .an-srow-value) {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) label.an-srow > :is(.an-srow-lab, output, .an-srow-value) {
+    line-height: 1.35 !important;
+  }
   :is([data-designer-sheet] .an-split-mobile .an-designer-body, .an-object-inline.an-object-mobile .an-object-grid) .an-srow-slider {
+    grid-column: 1 / -1;
+    grid-row: 2;
     flex: 0 0 100% !important;
     display: flex !important;
     align-items: center !important;
@@ -324,6 +336,13 @@
 /* Schriftskala fuer alle Designer-Seiten (Telefon): Titel 13, Ueberschrift 12, Wert 12, Beschriftung/Hinweis 11 - nie unter 11 px */
 :root { --an-ui-title: 13px; --an-ui-heading: 12px; --an-ui-min: 11px; }
 @media (max-width: 599px) {
+  #cms-panel-cfg.an-design-shell :is(.an-price-panel, .an-preview-properties, .an-object-inline) {
+    --an-ui-min: 16px;
+    --an-ui-label: 16px;
+    --an-ui-value: 16px;
+    --an-ui-field-h: 44px;
+    --an-ui-row-h: 44px;
+  }
   #cms-panel-cfg.an-design-shell :is(.an-designer-body, .cfg-split-left, #cms-cfg-wp, #cfg-sec-shared, #cms-cfg-hpang, #cms-cfg-hp, #cfg-hp) :is(h2, h3, h4, legend, summary, .cms-card-header, .an-color-heading, .an-settings-heading):not(.an-ui-sheet-title) {
     font-size: var(--an-ui-heading) !important;
     font-weight: 650 !important;

@@ -1720,6 +1720,7 @@ test('TC-F5-03: freie Aktionselemente zeigen und bearbeiten dieselben tatsächli
   const button = root.getByRole('button', { name: /(?:Produktbild|Bild)(?: · 1)? einstellen$/ }).first();
   await button.click();
   const panel = root.locator('.an-object-inline:not([hidden])');
+  await panel.locator('.an-preview-properties>summary').click();
   const x = panel.locator('[data-preview-property=x]'), rotation = panel.locator('[data-preview-property=rotation]');
   const initialX = Number(await x.inputValue()), initialRotation = Number(await rotation.inputValue());
   const puts = state.log.filter((entry) => entry.method === 'PUT').length;
@@ -1758,6 +1759,7 @@ test('TC-F5-03: Wochenaktions-Properties und bestehende Artikelpositionen folgen
     await surface.locator('[data-cm-props]').click();
   }
   const panel = root.locator('.an-object-inline:not([hidden])');
+  await panel.locator('.an-preview-properties>summary').click();
   const field = key => panel.locator('[data-preview-property=' + key + ']');
   const rotation = Number(await field('rotation').inputValue());
   const exact = root.locator('[data-cms-override=imgRot]'), original = Number(await exact.inputValue());
@@ -1768,7 +1770,7 @@ test('TC-F5-03: Wochenaktions-Properties und bestehende Artikelpositionen folgen
   await expect.poll(async () => surface.locator('canvas').evaluate((node, id) =>
     node._offerElements.find(entry => entry.id === id).rotation, id)).toBeCloseTo(rotation + 9, 1);
   const scale = Number(await field('scale').inputValue());
-  await tools.locator('[data-preview-transform=larger]').click();
+  await panel.locator('[data-preview-transform=larger]').click();
   await expect.poll(async () => Number(await field('scale').inputValue())).toBeCloseTo(scale * 1.1, 1);
   await expect(root.locator('[data-cms-override=imgScale]')).toHaveValue(String(scale * 1.1));
   await root.locator('[data-history=undo]:visible,[data-motiv-history=undo]:visible').first().click();
@@ -4190,9 +4192,11 @@ test('TC-F82-01: Getraenkeangebot behaelt die Vorschau ohne schwebende Werkzeugl
     await selectPriceProperties(root);
     const properties = root.locator('.an-object-inline:not([hidden])');
     await expect(properties).toBeVisible();
-    await expect(properties.locator('[data-object-tool=position]')).toBeEnabled();
-    await properties.locator('[data-object-tool=position]').click();
-    await expect(properties.locator('.an-object-quick-fields input:visible,.an-object-quick-fields select:visible')).not.toHaveCount(0);
+    await expect(properties.locator('[data-object-tool=position]')).toBeHidden();
+    const geometry = properties.locator('.an-preview-properties');
+    await expect(geometry).not.toHaveAttribute('open', '');
+    await geometry.locator(':scope>summary').click();
+    await expect(geometry.locator('[data-preview-property=x]')).toBeVisible();
     await properties.locator('[data-object-inline-close]').click();
     await expect(properties).toBeHidden();
   }

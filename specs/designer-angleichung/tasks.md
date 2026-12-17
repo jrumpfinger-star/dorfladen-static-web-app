@@ -236,6 +236,18 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
 
 **Status:** abgeschlossen für diesen Darstellungsschritt. Die isolierte Platzprüfung über zwölf Designerbereiche besteht in 324 Gruppen-/Objektkontexten auf vier Zielansichten ohne Layoutauffälligkeit, Schreibanfrage oder Browserfehler. Der sechs Felder umfassende Geometrieblock benötigt bei 526 px Breite 118 statt 585 px Höhe; bei 274 px Handybreite sind zwei Spalten mit 225 px Inhaltshöhe nutzbar. Die beiden TC-F4-07-Fälle bestehen auf allen vier Zielansichten einschließlich Splitter, Labelachsen, Feldmaßen, erreichbaren Eingaben und sichtbaren Speicheraktionen. Aktuelle Screenshots wurden geprüft; Preis-, Stattpreis- und History-Fälle bleiben nach gezielter Nachprüfung grün. Übergeordnete Shell-/Designabnahme bleibt offen. Kein Deployment.
 
+### Aktuelle Fehlerkorrektur: getrennte Reiter und Objektgruppen (R28–R32)
+
+**Bereiche:** `angebote-ui.js`, `angebote-design.js`, `angebote-vorschau-editor.js`, `angebote-editor.js`, `cms.js`, `angebote.css`, importierte `angebote-ui.css` und bestehende Playwright-Dateien
+
+1. TC-F2-04: vorhandenen Tabmodus für die vier objektbasierten Bereiche verwenden; Originalfeldgruppen nach Look/Vorlagen/Elemente/Ansicht zuordnen und Auswahl erhalten.
+2. TC-F5-04: Geometrie atomar in eine eigene, zunächst geschlossene native Gruppe überführen; Auswahlkontext und bestehende Änderungs-/History-Adapter erhalten.
+3. TC-F4-08: responsives Objektfeldraster und vollständige Slider-/Farb-/Checkboxzeilen korrigieren; echte Bedienbarkeit und Geometrie statt nur Inputwerte prüfen.
+   TC-F5-05: Nutzerfreigabe „unified“ umsetzen: genau eine Geometriegruppe mit synchronen Reglern/Zahlenfeldern und bisherigen Transformationsaktionen; allgemeine Versatz-/Skalierungswerte nur unter Look.
+4. TC-F2-04, TC-F5-04, TC-F4-08 sowie betroffene F5-03/F81-Fälle auf vier Zielansichten mit isolierten Daten prüfen und Screenshots sichten; erst danach auf dev veröffentlichen.
+
+**Status:** lokal abgeschlossen. Der kohärente Vier-Ansichten-Lauf besteht mit 28/28 Fällen für direkte Auswahl, die gemeinsame geschlossene Geometrie, Regler/Zahlenfelder, History, Kontextreiter, Feldinventur, Controlachsen und Mehrfachausrichtung. Vier ergänzende Angebotsfälle für freie Elemente, Wochenaktionen, Original-CMS-Ausrichtung und das mobile Eigenschaftenblatt bestehen ebenfalls. Screenshots aller vier Zielansichten wurden gesichtet; Syntax und Diff-Prüfung sind fehlerfrei. Die importierte UI-CSS ist mitgeprüft. Keine Funktion oder Speicherzuordnung entfernt; keine Live-Schreibzugriffe. Veröffentlichung ausschließlich auf dev folgt nach dieser lokalen Abnahme.
+
 ## T006 – Flyer-Objektbearbeitung und Mehrfachauswahl anbinden
 
 **Abhängigkeiten:** T004, T005  

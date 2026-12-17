@@ -44,6 +44,12 @@ dessen UI, Look & Feel und Bedienung identisch über gemeinsame Komponenten.
 Dazu gehören die aufklappbaren Eigenschafts-Akkordeons und ihre Navigation.
 Eine CMS-spezifische Eigenschaftsauswahl anstelle dieser Akkordeons oder
 eine nur ähnlich gestaltete Variante erfüllt diese Vorgabe nicht.
+Die objektbasierten Bereiche „Look“, „Vorlagen“, „Elemente“ und „Vorschauformat“
+sind auf ausdrücklichen Nutzerwunsch getrennte Reiter; innerhalb eines
+Bereichs bleiben native Eigenschafts-Akkordeons zuständig. „Position und
+Größe“ ist genau eine gemeinsame, bei ausdrücklicher Objektauswahl geschlossene
+Gruppe mit synchronen Zahlenfeldern/Reglern und den Transformationsaktionen.
+Allgemeine Transformations-Grundwerte bleiben unter „Look“.
 Vor der Umsetzung ist der aktuelle Angebote-Stand zu prüfen; ein älterer
 Worktree darf nicht ungeprüft als Referenz dienen. Fachliche Felder,
 Zielkontexte und Speicherwege bleiben davon getrennt und vollständig erhalten.

@@ -675,6 +675,10 @@
   function renderInspector() {
     if (root.classList.contains('an-desktop-design') && root._objectProperties) root._objectProperties.close(false);
     renderInspectorBody(); renderCmsArticle(); cmsLayout();
+    if (!weeklyTarget() && root._freePreviewProperties) {
+      root._freePreviewProperties.tools = root.querySelector('#an-inspector .an-direct-tools');
+      if (root._objectProperties) root._objectProperties.refresh();
+    }
     if (taskFrame) {
       D.compactHelp($('an-inspector'), taskFrame.help);
       D.expandGroups($('an-inspector'));
@@ -1234,6 +1238,7 @@
     if (!properties || !properties.element.isConnected) {
       properties = window.AngeboteVorschauEditor.propertyFields(root, {
         begin: checkpoint,
+        bounds: activeSize, tools: root.querySelector('#an-inspector .an-direct-tools'),
         change: function (key, previous, value, entry) {
           var element = selection();
           if (!element || element.id !== entry.id) throw M.problem('Das ausgewählte Element ist nicht mehr vorhanden. Bitte erneut auswählen.');
@@ -1400,6 +1405,7 @@
   function renderEditor() {
     var objectPanel = root.querySelector('.an-object-inline:not([hidden])');
     var objectGroup = objectPanel && objectPanel.dataset.objectGroup;
+    var geometry = root._previewProperties, geometryOpen = geometry && geometry.element.open;
     if (root._objectProperties) root._objectProperties.close(false);
     if (!cmsAction) pushLayer('editor');
     var openProperties = root.querySelector('.an-object-inline:not([hidden])');
@@ -1455,7 +1461,10 @@
     if (objectGroup) {
       var currentData = data;
       preview().then(function () {
-        if (data === currentData && !outputMode()) root._objectProperties.open(objectGroup);
+        if (data === currentData && !outputMode()) {
+          root._objectProperties.open(objectGroup);
+          if (root._previewProperties) root._previewProperties.element.open = !!geometryOpen;
+        }
       }).catch(M.error);
     }
   }
