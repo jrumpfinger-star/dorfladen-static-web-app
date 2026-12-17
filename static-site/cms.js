@@ -2351,7 +2351,7 @@
     if(!surface){
       var host=document.createElement('div');host.dataset.cfgInline=target;container.replaceChildren(host);
       surface=window.AngeboteVorschauEditor.mount(host,{
-        toolsHost:root.querySelector('.an-designer-direct'),begin:changes.begin,
+        toolsHost:root.querySelector('.an-designer-direct'),begin:changes.begin,multiSelect:true,showMultiToggle:false,alignmentAccordion:true,
         end:function(){
           var sample=_cfgSampleOv[target];
           if(sample&&sample.dirty&&sample.item&&sample.ov){

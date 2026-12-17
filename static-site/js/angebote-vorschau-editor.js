@@ -11,22 +11,16 @@ window.AngeboteVorschauEditor = (function () {
           + field[0] + '" aria-label="' + field[1] + '"></label>';
       }).join('') + '</div><small data-preview-dimensions-hint hidden>Berechnete Maße ändern sich über die Skalierung; separat einstellbare Maße bleiben editierbar.</small>';
     var inputs = Array.from(element.querySelectorAll('input'));
-    inputs.forEach(function (input) {
-      var key = input.dataset.previewProperty;
-      if (key === 'w' || key === 'h') input.min = '1';
-      if (key === 'scale') { input.min = '20'; input.max = '300'; }
-      if (key === 'rotation') { input.min = '-180'; input.max = '180'; }
-    });
-    element.addEventListener('focusin', function (event) {
+    function focusin(event) {
       if (!event.target.matches('input') || editing === event.target) return;
       if (began && options.end) options.end();
       editing = event.target;
       began = false;
-    });
-    element.addEventListener('focusout', function () {
+    }
+    function focusout() {
       if (began && options.end) options.end();
       editing = null; began = false;
-    });
+    }
     function change(event) {
       var input = event.target;
       if (!input.matches('input') || input.readOnly || !selected) return;
@@ -40,8 +34,16 @@ window.AngeboteVorschauEditor = (function () {
       values[key] = next;
       options.change(key, previous, next, selected);
     }
-    element.addEventListener('input', change);
-    element.addEventListener('change', change);
+    inputs.forEach(function (input) {
+      var key = input.dataset.previewProperty;
+      if (key === 'w' || key === 'h') input.min = '1';
+      if (key === 'scale') { input.min = '20'; input.max = '300'; }
+      if (key === 'rotation') { input.min = '-180'; input.max = '180'; }
+      input.addEventListener('focusin', focusin);
+      input.addEventListener('focusout', focusout);
+      input.addEventListener('input', change);
+      input.addEventListener('change', change);
+    });
     var api = {
       element: element,
       selected: function () { return selected; },
@@ -161,17 +163,20 @@ window.AngeboteVorschauEditor = (function () {
     var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
       ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
       ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
+    var alignButtons = actions.map(function (action) {
+      return '<button type="button" data-preview-align="' + action[0] + '" aria-label="' + action[1] + '" title="' + action[1] + '">'
+        + '<span class="an-align-label-full">' + action[1] + '</span><span class="an-align-label-short">'
+        + ({ left: 'Links', center: 'Mitte', right: 'Rechts', top: 'Oben', middle: 'V-Mitte', bottom: 'Unten',
+          'distribute-x': 'X verteilen', 'distribute-y': 'Y verteilen' }[action[0]]) + '</span></button>';
+    }).join('');
     panel.innerHTML = '<summary>Auswahl</summary>'
       + '<div class="an-selection-toolbar"><strong data-preview-selection-count>0 ausgewählt</strong>'
-      + (options.toggleMulti ? '<button type="button" data-preview-multi aria-label="Mehrfachauswahl umschalten" aria-pressed="false">Mehrfach</button>' : '')
+      + (options.toggleMulti && options.showMultiToggle !== false ? '<button type="button" data-preview-multi aria-label="Mehrfachauswahl umschalten" aria-pressed="false">Mehrfach</button>' : '')
       + (options.properties ? '<button type="button" data-preview-properties-for="" disabled>'
         + '<span class="an-properties-label-full">Eigenschaften</span><span class="an-properties-label-short">Details</span></button>' : '') + '</div>'
-      + '<div class="an-element-actions">' + actions.map(function (action) {
-        return '<button type="button" data-preview-align="' + action[0] + '" aria-label="' + action[1] + '" title="' + action[1] + '">'
-          + '<span class="an-align-label-full">' + action[1] + '</span><span class="an-align-label-short">'
-          + ({ left: 'Links', center: 'Mitte', right: 'Rechts', top: 'Oben', middle: 'V-Mitte', bottom: 'Unten',
-            'distribute-x': 'X verteilen', 'distribute-y': 'Y verteilen' }[action[0]]) + '</span></button>';
-      }).join('') + '</div>'
+      + (options.alignmentAccordion
+        ? '<details data-preview-alignment hidden><summary>Gemeinsam ausrichten</summary><div class="an-element-actions">' + alignButtons + '</div></details>'
+        : '<div class="an-element-actions">' + alignButtons + '</div>')
       + '<p class="an-selection-hint">Shift + Klick: mehrere Elemente wählen · markierte Elemente gemeinsam ziehen</p>'
       + '<div data-preview-selection-list></div>';
     var list = panel.querySelector('[data-preview-selection-list]');
@@ -218,6 +223,13 @@ window.AngeboteVorschauEditor = (function () {
       panel.querySelectorAll('[data-preview-align]').forEach(function (button) {
         button.disabled = selectedIds.size < (button.dataset.previewAlign.indexOf('distribute-') === 0 ? 3 : 2);
       });
+      var alignment = panel.querySelector('[data-preview-alignment]');
+      if (alignment) {
+        var multiple = selectedIds.size > 1;
+        if (multiple && alignment.hidden) alignment.open = true;
+        if (!multiple) alignment.open = false;
+        alignment.hidden = !multiple;
+      }
     }, destroy: function () { panel.remove(); } };
   }
   /* Kontextmenü am Element: Rechtsklick (Maus) bzw. Langdruck (Touch) öffnet Ausrichten und
@@ -234,7 +246,7 @@ window.AngeboteVorschauEditor = (function () {
       + '<details class="an-context-more" data-cm-more><summary>Gemeinsam ausrichten</summary><div role="group" aria-label="Ausrichten">' + actions.map(function (action) {
         return '<button type="button" role="menuitem" data-cm-align="' + action[0] + '">' + action[1] + '</button>';
       }).join('') + '</div></details>'
-      + (options.toggleMulti ? '<button type="button" role="menuitem" data-cm-multi></button>' : '')
+      + (options.toggleMulti && options.showMultiToggle !== false ? '<button type="button" role="menuitem" data-cm-multi></button>' : '')
       + '<button type="button" role="menuitem" data-cm-props>Eigenschaften öffnen</button>';
     menu.popover = 'manual';
     menu.style.position = 'fixed'; menu.style.inset = 'auto'; menu.style.margin = '0';
@@ -490,6 +502,8 @@ window.AngeboteVorschauEditor = (function () {
           overlay();
         }, align: align,
         toggleMulti: options.multiSelect ? setMultiMode : null,
+        showMultiToggle: options.showMultiToggle,
+        alignmentAccordion: options.alignmentAccordion,
         properties: objectNavigation && options.properties ? function (id) {
           choose(id, false); overlay();
           var entry = current();
@@ -507,6 +521,7 @@ window.AngeboteVorschauEditor = (function () {
       count: function () { return selectedIds.size; },
       hasSelection: function () { return !!current(); },
       toggleMulti: options.multiSelect ? setMultiMode : null,
+      showMultiToggle: options.showMultiToggle,
       isMulti: function () { return multiMode; },
       align: align,
       quickFields: function () {
@@ -808,7 +823,9 @@ window.AngeboteVorschauEditor = (function () {
       }
       else if (!bewegt && selectedIds.size > 1) { choose(id, false); overlaySoon(); }
       stage._dragMoved = false;
-      var entry = current(); if (entry && options.select) options.select(entry);
+      var entry = current();
+      if (entry && properties) properties.update(entry);
+      if (entry && options.select) options.select(entry);
       /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
          nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
       if (!zusammengesetzt && !bewegt && selectedIds.size === 1 && entry && options.properties) options.properties(entry);
@@ -858,7 +875,9 @@ window.AngeboteVorschauEditor = (function () {
         stage._downSelect = hitId;
         return;
       }
-      if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select') && !multiMode) return;
+      if (event.pointerType === 'touch' && hit.hasAttribute('data-preview-select') && !multiMode
+        && !(selectedIds.size > 1 && selectedIds.has(hitId))) return;
+      if (event.pointerType === 'touch' && selectedIds.size > 1 && selectedIds.has(hitId)) event.preventDefault();
       /* Ziehen eines markierten Elements (oder seines Verschiebegriffs) bewegt die ganze Mehrfachauswahl. */
       var groupId = hit.dataset.previewSelect || hit.dataset.previewMove;
       var groupDrag = !!options.multiSelect && selectedIds.size > 1 && !!groupId && selectedIds.has(groupId);

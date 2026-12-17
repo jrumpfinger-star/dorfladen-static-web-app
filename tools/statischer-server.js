@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', 'static-site');
+const PORT = Number(process.env.PORT) || 8099;
 const LIVE_ORIGIN = 'https://kind-pebble-072605b03.7.azurestaticapps.net';
 const LIVE_READONLY = process.argv.includes('--cms-live-readonly');
 const READONLY_GET_PATHS = new Set([
@@ -73,7 +74,7 @@ http.createServer((req, res) => {
   const typ = TYP[path.extname(datei)] || 'text/html; charset=utf-8';
   res.writeHead(200, { 'Content-Type': typ });
   fs.createReadStream(datei).pipe(res);
-}).listen(8099, '127.0.0.1', () => {
-  console.log('Server laeuft auf http://127.0.0.1:8099'
+}).listen(PORT, '127.0.0.1', () => {
+  console.log('Server laeuft auf http://127.0.0.1:' + PORT
     + (LIVE_READONLY ? ' (Live-Lesen aktiv; Schreibzugriffe gesperrt)' : ''));
 });

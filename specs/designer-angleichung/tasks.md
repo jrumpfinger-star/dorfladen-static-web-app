@@ -242,8 +242,11 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
 **Bereiche:** `static-site/js/angebote-vorschau-editor.js`, `static-site/js/angebote-design.js`, `static-site/cms.js`
 
 - Motivklick öffnet das passende Eigenschafts-Panel mit vollständigen Feldern.
+- Den direkten Klick/Touch auf jedes geprüfte Vorschauelement testen; ein erfolgreicher Listen-/Checkboxaufruf zählt nicht als Nachweis für die Vorschauinteraktion.
+- Navigations- und Ansichtsbuttons in der Desktop- und Touch-Ansicht mit dem gemeinsamen kleinen Radius statt Pillenrundung darstellen und messen.
 - Gemeinsame Mehrfachauswahl, Alignment, Undo/Redo, Zoom und Vollbild an den Flyer-Kontext anschließen.
 - Mehrfachauswahl auf Touch ohne Shift erreichbar machen.
+- Die Mehrfachausrichtung exakt wie Angebote über dieselbe aufklappbare „Gemeinsam ausrichten“-Bedienung, gleiche Aktionen/Reihenfolge und Checkbox-Alternative bereitstellen; sichtbare Mehrfachmodus-Schalter entfernen.
 - Gruppen müssen zuverlässig öffnen, schließen und bei Überlauf im vorgesehenen Panel scrollen.
 - Keine Funktion durch Ausblenden von Auswahlwerkzeugen oder Properties entfernen.
 

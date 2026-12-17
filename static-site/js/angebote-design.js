@@ -664,9 +664,14 @@ window.AngeboteDesign = (function () {
         var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', old: 'Stattpreis', marker: 'Ersparnismarker' };
         function baseGroup(group) { return group === 'old' || group === 'marker' ? 'price' : group; }
         var active = null, panel = null, positions = [], openerNode = null;
-        var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(), scaleTransaction = false;
-        var selectionMode = null, currentLabel = '', desktopOpen = 'object';
+        var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(),
+          mobileInlineStyles = new WeakMap(), scaleTransaction = false;
+        var currentLabel = '', desktopOpen = 'object';
         var phoneMedia = window.matchMedia('(max-width:639px)');
+        function desktopProperties() {
+          return root.classList.contains('an-desktop-design')
+            || root.dataset.designerNavigation === 'objects' && !phoneMedia.matches;
+        }
         /* Kompakte Eigenschaften (Werkzeugleiste unten, ein Bereich zur Zeit) gelten auf dem Telefon und in Angebotseditor/Designer auch auf dem Desktop. */
         function compact() {
           return phoneMedia.matches || root.dataset.actionNavigation === 'objects' || root.dataset.designerNavigation === 'objects' || root.dataset.designerSheet === 'true';
@@ -793,6 +798,38 @@ window.AngeboteDesign = (function () {
             && content.scrollTop + content.clientHeight < content.scrollHeight - 2;
           if (hint) hint.hidden = !overflow;
         }
+        function syncMobilePropertySizes(enabled) {
+          if (!panel) return;
+          function setInlineStyle(element, property, value) {
+            var original = mobileInlineStyles.get(element);
+            if (enabled) {
+              if (!original) { original = {}; mobileInlineStyles.set(element, original); }
+              if (!Object.prototype.hasOwnProperty.call(original, property))
+                original[property] = [element.style.getPropertyValue(property), element.style.getPropertyPriority(property)];
+              element.style.setProperty(property, value, 'important');
+            } else if (original && Object.prototype.hasOwnProperty.call(original, property)) {
+              var previous = original[property];
+              if (previous[0]) element.style.setProperty(property, previous[0], previous[1]);
+              else element.style.removeProperty(property);
+              delete original[property];
+              if (!Object.keys(original).length) mobileInlineStyles.delete(element);
+            }
+          }
+          panel.querySelectorAll('.an-object-quick-fields input:not([type=checkbox]):not([type=range]):not([type=color]),'
+            + '.an-object-quick-fields select,.an-object-quick-fields textarea,'
+            + '.an-object-all-fields input:not([type=checkbox]):not([type=range]):not([type=color]),'
+            + '.an-object-all-fields select,.an-object-all-fields textarea,'
+            + '.an-desktop-property-fields input:not([type=checkbox]):not([type=range]):not([type=color]),'
+            + '.an-desktop-property-fields select,.an-desktop-property-fields textarea').forEach(function (control) {
+            setInlineStyle(control, 'height', '44px');
+            setInlineStyle(control, 'min-height', '44px');
+            setInlineStyle(control, 'font-size', '16px');
+          });
+          panel.querySelectorAll('.an-object-quick-fields>label>span,.an-object-all-fields>label>span,.an-desktop-property-fields>label>span')
+            .forEach(function (label) {
+              setInlineStyle(label, 'font-size', '16px');
+            });
+        }
         function desktopTools() {
           var side = root.querySelector('.an-cms-side .an-task-fields');
           if (side && panel.parentElement !== side) {
@@ -858,10 +895,11 @@ window.AngeboteDesign = (function () {
           restoreMobileFields();
           panel.classList.remove('an-object-desktop');
           panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = false; });
-          var desktop = root.classList.contains('an-desktop-design');
+          var desktop = desktopProperties();
           var phone = !!active && compact() && !desktop;
           panel.classList.toggle('an-object-mobile', phone);
           root.classList.toggle('an-mobile-properties', phone);
+          syncMobilePropertySizes(!!active && (phone || window.matchMedia('(pointer:coarse)').matches));
           if (!active) {
             var hint = panel.querySelector('.an-object-scroll-hint');
             if (hint) hint.hidden = true;
@@ -871,7 +909,11 @@ window.AngeboteDesign = (function () {
             syncSelectionModeControl();
             return;
           }
-          if (desktop) { desktopTools(); return; }
+          if (desktop) {
+            desktopTools();
+            syncMobilePropertySizes(!!active && window.matchMedia('(pointer:coarse)').matches);
+            return;
+          }
           var side = root.dataset.designer ? null : root.querySelector('.an-cms-side');
           if (side && panel.parentElement !== side) {
             panelHome = document.createComment('object-panel');
@@ -931,27 +973,7 @@ window.AngeboteDesign = (function () {
         }
         function syncSelectionModeControl() {
           if (!panel) return;
-          var head = panel.querySelector('.an-object-inline-head');
-          var button = head && head.querySelector('[data-object-multi]');
-          if (!active || !selectionMode || root.classList.contains('an-desktop-design')) {
-            if (button) button.remove();
-            return;
-          }
-          if (!button) {
-            button = document.createElement('button');
-            button.type = 'button';
-            button.dataset.objectMulti = '';
-            button.setAttribute('aria-label', 'Mehrfachauswahl umschalten');
-            button.textContent = 'Mehrfach';
-            var close = head.querySelector('[data-object-inline-close]');
-            head.insertBefore(button, close || null);
-            button.onclick = function () {
-              if (!selectionMode) return;
-              selectionMode.toggle();
-              syncSelectionModeControl();
-            };
-          }
-          button.setAttribute('aria-pressed', String(!!selectionMode.isEnabled()));
+          panel.querySelectorAll('[data-object-multi]').forEach(function (button) { button.remove(); });
         }
         phoneMedia.addEventListener('change', syncMobileTools);
         root.addEventListener('click', function (event) {
@@ -1164,7 +1186,7 @@ window.AngeboteDesign = (function () {
           if (active) close(false);
           refresh();
           var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) { return field.isConnected && field.dataset.objectUnavailable !== 'true'; });
-          var desktop = root.classList.contains('an-desktop-design');
+          var desktop = desktopProperties();
           if (priced && !nodes.length && !desktop) { openPriceTab(focusHint); return; }
           if (!nodes.length && !desktop) return;
           if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
@@ -1261,7 +1283,7 @@ window.AngeboteDesign = (function () {
           if (options.reveal) options.reveal();
         }
         root._objectProperties = { refresh: refresh, open: open, close: close, syncValues: syncValues,
-          setSelectionMode: function (mode) { selectionMode = mode; syncSelectionModeControl(); } };
+          setSelectionMode: function () { syncSelectionModeControl(); } };
         refresh(); return root._objectProperties;
       }
   var helpId = 0;
@@ -2729,12 +2751,10 @@ window.AngeboteDesign = (function () {
             toolsHost: root.querySelector('.an-designer-direct'),
             selectionMountTo: root.querySelector('[data-preview-selection-host]') || undefined,
             multiSelect: true,
+            showMultiToggle: false,
+            alignmentAccordion: true,
             selectionScope: function () { return kind + ':' + target; },
             begin: changes.begin, end: changes.end,
-            selectionMode: function (enabled) {
-              if (enabled && root._objectProperties) root._objectProperties.close(false);
-              if (enabled && root._designerSheetRest) root._designerSheetRest('expanded');
-            },
             select: function (element) {
               if (root._designerSheetRest) root._designerSheetRest('expanded');
               var text = ['name', 'description', 'pack', 'deposit', 'base', 'title', 'brand', 'period', 'footer', 'text'].includes(element.type);
@@ -2744,10 +2764,6 @@ window.AngeboteDesign = (function () {
               var group = ['image', 'logo'].includes(element.type) ? 'image'
                 : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
               root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '', element.label);
-              root._objectProperties.setSelectionMode({
-                isEnabled: function () { return !!surface && surface.isMultiMode(); },
-                toggle: function () { if (surface) surface.setMultiMode(!surface.isMultiMode()); }
-              });
             },
             change: function (element, delta) {
               if (delta.dx) delta.dx /= element.unitScale;

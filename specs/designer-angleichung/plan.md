@@ -27,7 +27,7 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 
 ### Nachtrag: gemeinsame Reiter und vollständige Homepage-Gruppen (R18)
 
-- `AngeboteUI.tabbedPanels()` kennzeichnet die gemeinsame Navigation. Die vorhandene Capsule-Darstellung der Schnellnavigation erhält eine gemeinsame CSS-Quelle; widersprechende Punkt-Raster- und Unterstrichregeln der Designer werden entfernt, nicht durch eine weitere Homepage-Sondergestaltung überlagert.
+- `AngeboteUI.tabbedPanels()` kennzeichnet die gemeinsame Navigation. Schnellnavigation und Ansichtsbuttons verwenden den gemeinsamen kleinen Radius statt Capsule-/Pillenrundung; widersprechende Punkt-Raster- und Unterstrichregeln der Designer werden entfernt, nicht durch eine weitere Homepage-Sondergestaltung überlagert.
 - Die vorhandene kompakte Werkzeugauswahl bleibt bei Platzmangel zuständig. Vier kurze Reiter passen ab 350 px, fünf ab 560 px und die sechs längeren Wochenplan-Reiter ab 720 px Werkzeugbreite in eine Zeile.
 - Die numerisch auf Panel 2 bezogenen Legacy-Rasterregeln auf ihre tatsächlichen Feldgruppen begrenzen: Ein semantisches `details` darf dadurch weder halbiert noch in Überschrift-/Feldspalten zerlegt werden.
 - Alle vier migrierten Homepage-Gruppen erhalten gemeinsame Feldcontainer statt der alten CMS-Kartenklasse mit 11,5-px-Zwangsschrift. Sichtbarkeitsschalter nutzen ein breitenabhängiges Raster; lange Slider bleiben über die volle Breite erreichbar.
@@ -61,6 +61,12 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 - Flexibles Umbrechen sowie Ein-/Zwei-/Dreispaltenraster bleiben erhalten. Die bestehenden 32-/44-px-Trefferhöhen und alle Farb-/Verlaufswerte bleiben unverändert.
 - Den bestehenden Homepage-Farbtest um echte Kontrollmitten/Textkanten und eine schmale zweispaltige Splitterposition ergänzen. Screenshots mit isolierten Testdaten auf vier Ansichten prüfen.
 
+### Nachtrag: Mehrfachausrichtung wie Angebote
+
+- Die Angebotsgestaltung ist die verbindliche Referenz für die Mehrfachauswahl: gleiche aufklappbare „Gemeinsam ausrichten“-Bedienung, identische Aktionen/Reihenfolge und Checkboxauswahl als Touch-Alternative.
+- Den sichtbaren Mehrfachmodus-Schalter in Auswahlblatt, Objektkopf und Kontextmenü entfernen; Auswahl per Modifiern und Mehrfachausrichtung bleiben vollständig erhalten.
+- CMS-Plakat, Flyer und übrige Designer auf vier Zielansichten mit isolierten Fixtures prüfen; keine Live-Schreibzugriffe.
+
 ### Nachtrag: Undo/Redo auch nach Speichern (R23)
 
 - `AngeboteDesign.history()` mit denselben kompakten Buttons und Tastaturregeln für globale Homepage, gemeinsamen Designbereich und beide Wochenplan-Waagenprofile anbinden; keine zweite History-Implementierung.
@@ -92,6 +98,8 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 - Den Block mit den Originalnodes in den bestehenden Objektrahmen verschieben und beim Schließen zurückführen. Vorhandene Grundgestaltungsfelder mit unveränderten Daten-/Eventpfaden darunter erhalten und ihren Geltungsbereich beschriften.
 - Für CMS-Standardanpassungen, Modell-Anpassungen und CMS-Aktionsüberschreibungen lediglich die vorhandene Skalierung als Auswahlmetadatum ergänzen. Freie Aktionselemente verwenden dieselbe Komponente mit ihrem bestehenden Edit-Adapter.
 - Gemeinsame UI-Tests für alle fünf Objekttypen, direkte Eingaben, Vorschaugesten, Auswahlwechsel, History und unveränderte Grundwerte ergänzen; vier Ansichten prüfen.
+- Direkten Klick/Touch auf das Vorschauobjekt selbst in allen sechs Designer-Kontexten prüfen; die Auswahl per Checkbox/Eigenschaften-Schaltfläche ist kein Ersatz für diesen Nachweis.
+- Schnellnavigation, Objektbereichsauswahl und Ansichtsbuttons auf den vier Zielansichten gegen den gemeinsamen kleinen Radius messen; keine pillenförmigen Rundungen übernehmen.
 - Das gemeinsame Vorschau-Werkzeugmenü an die sichtbare aktive Bühne binden. Wochenaktionen enthalten daneben eine versteckte freie Ersatzbühne; diese darf den Menüeinstieg nicht abfangen.
 
 ### Korrektur: Platzsparende gemeinsame Eigenschaftsraster (R27)

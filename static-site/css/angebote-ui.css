@@ -523,7 +523,7 @@
 
 /* Desktop: bei geoeffneten Objekteigenschaften entfaellt die Auswahlbox (Mehrfach steht im Objektkopf); Ausrichten erscheint im Mehrfachmodus */
 @media (min-width: 600px) {
-  [data-designer-sheet] .an-designer-body:has(.an-object-inline:not([hidden])) .an-preview-selection:not(:has([data-preview-multi][aria-pressed=true])) { display: none !important; }
+  [data-designer-sheet] .an-designer-body:has(.an-object-inline:not([hidden])) .an-preview-selection:not(:has([data-preview-align]:not(:disabled))) { display: none !important; }
   [data-designer-sheet] .an-preview-selection .an-align-label-short, [data-designer-sheet] .an-preview-selection .an-properties-label-short { display: none !important; }
   [data-designer-sheet] .an-preview-selection > summary { display: none; }
   [data-designer-sheet] .an-preview-selection { border: 0 !important; padding: 0 !important; background: transparent !important; }
