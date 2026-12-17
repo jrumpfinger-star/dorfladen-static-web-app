@@ -136,7 +136,7 @@
     font-size: var(--an-ui-label) !important;
     line-height: 1.2 !important;
   }
-  .an-object-inline.an-object-mobile .an-object-grid > label:not(.an-cfield, .an-srow, .an-chkrow) {
+  .an-object-inline.an-object-mobile .an-object-grid > label:not(.an-cfield, .an-srow, .an-chkrow, .an-marker-legacy) {
     display: grid !important;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   }
@@ -513,7 +513,7 @@
 .an-object-inline.an-object-mobile .an-object-grid { container-type: inline-size !important; }
 @container (min-width: 330px) {
   .an-object-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px 12px !important; align-content: start; }
-  .an-object-grid > label:not(.an-srow, .an-chkrow, .an-cfield, .an-object-scale-field, .an-object-range-field):not([hidden]) {
+  .an-object-grid > label:not(.an-srow, .an-chkrow, .an-cfield, .an-object-scale-field, .an-object-range-field, .an-marker-legacy):not([hidden]) {
     grid-column: auto !important; display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important;
     gap: 2px !important; min-height: 0 !important; padding: 2px 0 !important; border: 0 !important;
   }
@@ -523,7 +523,7 @@
   .an-object-grid > label.an-cfield:not([hidden]) { grid-column: auto !important; min-width: 0; }
   .an-object-grid > :is(label.an-srow, label.an-chkrow, label.an-object-scale-field, label.an-object-range-field, .an-marker-picker, .an-price-panel, h3, h4, legend, fieldset, details, .an-object-section):not([hidden]) { grid-column: 1 / -1 !important; }
   .an-object-grid .an-price-panel .an-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px 12px !important; }
-  .an-object-grid .an-price-panel .an-fields > label:not(.an-srow, .an-chkrow, .an-cfield, [data-price-wide]):not([hidden]) {
+  .an-object-grid .an-price-panel .an-fields > label:not(.an-srow, .an-chkrow, .an-cfield, .an-marker-legacy, [data-price-wide]):not([hidden]) {
     grid-column: auto !important; display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 2px !important; min-height: 0 !important; padding: 2px 0 !important; border: 0 !important;
   }
   .an-object-grid .an-price-panel .an-fields > :is(label.an-srow, label[data-price-wide], .an-marker-picker):not([hidden]) { grid-column: 1 / -1 !important; }
@@ -542,9 +542,9 @@
 
 /* Desktop: bei geoeffneten Objekteigenschaften entfaellt die Auswahlbox (Mehrfach steht im Objektkopf); Ausrichten erscheint im Mehrfachmodus */
 @media (min-width: 600px) {
-  [data-designer-sheet] .an-designer-body:has(.an-object-inline:not([hidden])) .an-preview-selection:not(:has([data-preview-align]:not(:disabled))) { display: none !important; }
+  [data-designer-sheet] .an-designer-body:has(.an-object-inline:not([hidden])) .an-preview-selection:not([data-direct-properties]):not(:has([data-preview-align]:not(:disabled))) { display: none !important; }
   [data-designer-sheet] .an-preview-selection .an-align-label-short, [data-designer-sheet] .an-preview-selection .an-properties-label-short { display: none !important; }
-  [data-designer-sheet] .an-preview-selection > summary { display: none; }
+  [data-designer-sheet] .an-preview-selection:not([data-direct-properties]) > summary { display: none; }
   [data-designer-sheet] .an-preview-selection { border: 0 !important; padding: 0 !important; background: transparent !important; }
   [data-designer-sheet] .an-preview-selection .an-selection-toolbar { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; }
   [data-designer-sheet] .an-preview-selection > .an-element-actions { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 4px; }

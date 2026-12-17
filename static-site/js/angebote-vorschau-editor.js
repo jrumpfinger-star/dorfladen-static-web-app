@@ -185,6 +185,7 @@ window.AngeboteVorschauEditor = (function () {
   }
   function mountSelection(stage, options) {
     var panel = document.createElement('details'); panel.className = 'an-preview-selection';
+    if (options.directProperties) panel.dataset.directProperties = 'true';
     var actions = [['left', 'Links'], ['center', 'Horizontal mittig'], ['right', 'Rechts'],
       ['top', 'Oben'], ['middle', 'Vertikal mittig'], ['bottom', 'Unten'],
       ['distribute-x', 'Horizontal verteilen'], ['distribute-y', 'Vertikal verteilen']];
@@ -194,10 +195,10 @@ window.AngeboteVorschauEditor = (function () {
         + ({ left: 'Links', center: 'Mitte', right: 'Rechts', top: 'Oben', middle: 'V-Mitte', bottom: 'Unten',
           'distribute-x': 'X verteilen', 'distribute-y': 'Y verteilen' }[action[0]]) + '</span></button>';
     }).join('');
-    panel.innerHTML = '<summary>Auswahl</summary>'
+    panel.innerHTML = '<summary>' + (options.directProperties ? 'Elemente auswählen' : 'Auswahl') + '</summary>'
       + '<div class="an-selection-toolbar"><strong data-preview-selection-count>0 ausgewählt</strong>'
       + (options.toggleMulti && options.showMultiToggle !== false ? '<button type="button" data-preview-multi aria-label="Mehrfachauswahl umschalten" aria-pressed="false">Mehrfach</button>' : '')
-      + (options.properties ? '<button type="button" data-preview-properties-for="" disabled>'
+      + (options.properties && !options.directProperties ? '<button type="button" data-preview-properties-for="" disabled>'
         + '<span class="an-properties-label-full">Eigenschaften</span><span class="an-properties-label-short">Details</span></button>' : '') + '</div>'
       + (options.alignmentAccordion
         ? '<details data-preview-alignment hidden><summary>Gemeinsam ausrichten</summary><div class="an-element-actions">' + alignButtons + '</div></details>'
@@ -221,7 +222,7 @@ window.AngeboteVorschauEditor = (function () {
     (options.mountTo || stage).appendChild(panel);
     return { element: panel, update: function (entries, selectedIds, multiMode) {
       var existing = new Map(Array.from(list.querySelectorAll('input')).map(function (input) { return [input.dataset.previewCheck, input.closest('.an-selection-row')]; }));
-      entries.forEach(function (entry) {
+      entries.forEach(function (entry, index) {
         var row = existing.get(entry.id);
         if (!row) {
           row = document.createElement('div'); row.className = 'an-selection-row';
@@ -231,9 +232,12 @@ window.AngeboteVorschauEditor = (function () {
           row.appendChild(label);
         }
         row.querySelector('input').checked = selectedIds.has(entry.id);
-        list.appendChild(row); existing.delete(entry.id);
+        row.querySelector('input').disabled = !!entry.hidden;
+        if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+        existing.delete(entry.id);
       });
       existing.forEach(function (label) { label.remove(); });
+      if (options.directProperties) panel.querySelector(':scope>summary').textContent = selectedIds.size ? 'Auswahl ändern' : 'Elemente auswählen';
       panel.querySelector('[data-preview-selection-count]').textContent = selectedIds.size
         + (selectedIds.size === 1 ? ' Element ausgewählt' : ' Elemente ausgewählt');
       var multi = panel.querySelector('[data-preview-multi]');
@@ -255,6 +259,51 @@ window.AngeboteVorschauEditor = (function () {
         if (!multiple) alignment.open = false;
         alignment.hidden = !multiple;
       }
+      if (options.directProperties && selectedIds.size !== 1) panel.open = true;
+    }, destroy: function () { panel.remove(); } };
+  }
+  function mountVisibility(host, options) {
+    var panel = document.createElement('section'); panel.className = 'an-preview-visibility';
+    panel.setAttribute('aria-label', 'Sichtbare Motivelemente');
+    panel.innerHTML = '<p>Was soll auf dem Flyer erscheinen?</p>'
+      + '<div data-visibility-group="page"><h3>Seite</h3><div></div></div>'
+      + '<div data-visibility-group="item"><h3>Artikel</h3><div></div></div>';
+    panel.onclick = function (event) {
+      var button = event.target.closest('[data-preview-visibility]');
+      if (button) options.toggle(button.dataset.previewVisibility);
+    };
+    host.appendChild(panel);
+    return { update: function (entries) {
+      ['page', 'item'].forEach(function (group) {
+        var section = panel.querySelector('[data-visibility-group="' + group + '"]'), list = section.lastElementChild;
+        var existing = new Map(Array.from(list.children).map(function (row) { return [row.dataset.visibilityId, row]; }));
+        entries.filter(function (entry) { return !!entry.itemId === (group === 'item'); }).forEach(function (entry, index) {
+          var row = existing.get(entry.id);
+          if (!row) {
+            row = document.createElement('div'); row.className = 'an-visibility-row'; row.dataset.visibilityId = entry.id;
+            var name = document.createElement('span'); name.className = 'an-visibility-name';
+            var label = document.createElement('span'), status = document.createElement('small'); name.append(label, status);
+            row.appendChild(name);
+            if (entry.type === 'footer') {
+              var note = document.createElement('small'); note.textContent = 'Verbindlicher Hinweis'; row.appendChild(note);
+            } else {
+              var button = document.createElement('button'); button.type = 'button'; button.dataset.previewVisibility = entry.id; row.appendChild(button);
+            }
+          }
+          row.dataset.previewHidden = String(!!entry.hidden);
+          row.querySelector('.an-visibility-name>span').textContent = entry.type === 'footer' ? 'Vorratshinweis' : entry.label;
+          row.querySelector('.an-visibility-name>small').textContent = entry.type === 'footer' ? 'Immer sichtbar' : entry.hidden ? 'Ausgeblendet' : 'Sichtbar';
+          var button = row.querySelector('button');
+          if (button) {
+            button.textContent = entry.hidden ? 'Einblenden' : 'Ausblenden';
+            button.setAttribute('aria-label', button.textContent + ': ' + entry.label);
+          }
+          if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+          existing.delete(entry.id);
+        });
+        existing.forEach(function (row) { row.remove(); });
+        section.hidden = !list.childElementCount;
+      });
     }, destroy: function () { panel.remove(); } };
   }
   /* Kontextmenü am Element: Rechtsklick (Maus) bzw. Langdruck (Touch) öffnet Ausrichten und
@@ -469,6 +518,7 @@ window.AngeboteVorschauEditor = (function () {
     var stage = host.querySelector('.an-stage'), layer = host.querySelector('.an-hit-layer');
     var select = tools.querySelector('select'), entries = [], chosen = '', width = 1, height = 1, endDrag = null;
     var propertyRoot = tools.closest('[data-designer],#an-root'), properties = null;
+    var directProperties = !!propertyRoot && propertyRoot.dataset.designerNavigation === 'objects';
     if (propertyRoot) {
       properties = propertyFields(propertyRoot, {
         begin: options.begin, end: options.end,
@@ -500,7 +550,7 @@ window.AngeboteVorschauEditor = (function () {
           : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
       };
     }
-    var selectedIds = new Set(), selectionPanel = null, multiMode = false;
+    var selectedIds = new Set(), selectionPanel = null, visibilityPanel = null, multiMode = false;
     var selectionScope = options.selectionScope ? options.selectionScope() : null;
     function setMultiMode(enabled) {
       if (!options.multiSelect) return;
@@ -519,16 +569,23 @@ window.AngeboteVorschauEditor = (function () {
       requestAnimationFrame(function () { overlayQueued = false; overlay(); });
     }
     if (options.multiSelect || objectNavigation) {
+      var selectionMountTo = options.selectionMountTo || directProperties && propertyRoot.querySelector('[data-preview-selection-host]');
       selectionPanel = mountSelection(stage, {
-        mountTo: options.selectionMountTo || tools,
+        mountTo: selectionMountTo || tools,
         choose: function (id, checked) {
           if (checked) { if (!options.multiSelect) selectedIds.clear(); selectedIds.add(id); chosen = id; }
           else { selectedIds.delete(id); if (chosen === id) chosen = Array.from(selectedIds)[0] || ''; }
           overlay();
+          if (directProperties && selectedIds.size === 1) {
+            var entry = current();
+            if (entry && options.select) options.select(entry);
+            if (entry && options.properties) options.properties(entry);
+          }
         }, align: align,
         toggleMulti: options.multiSelect ? setMultiMode : null,
         showMultiToggle: options.showMultiToggle,
         alignmentAccordion: options.alignmentAccordion,
+        directProperties: directProperties,
         properties: objectNavigation && options.properties ? function (id) {
           choose(id, false); overlay();
           var entry = current();
@@ -538,7 +595,15 @@ window.AngeboteVorschauEditor = (function () {
       });
       if (objectNavigation) {
         selectionPanel.element.open = true;
-        if (!options.selectionMountTo) tools.prepend(selectionPanel.element);
+        if (!selectionMountTo) tools.prepend(selectionPanel.element);
+      }
+      if (options.visibility) {
+        var visibilityHost = propertyRoot && propertyRoot.querySelector('[data-preview-visibility-host]');
+        if (!visibilityHost) throw new Error('Der Sichtbarkeitsbereich für die Vorschau fehlt.');
+        visibilityPanel = mountVisibility(visibilityHost, { toggle: function (id) {
+          var entry = entries.find(function (entry) { return entry.id === id; });
+          if (entry) options.change(entry, { hidden: !entry.hidden });
+        } });
       }
     }
     var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
@@ -616,6 +681,7 @@ window.AngeboteVorschauEditor = (function () {
       layer.classList.toggle('an-multi-select', multiMode);
       layer.replaceChildren();
       entries.forEach(function (entry) {
+        if (entry.hidden) return;
         var button = document.createElement('button'); button.type = 'button'; button.dataset.previewSelect = entry.id;
         button.dataset.previewItem = entry.itemId || '';
         button.setAttribute('aria-label', 'Vorschauelement auswählen: ' + entry.label);
@@ -625,7 +691,8 @@ window.AngeboteVorschauEditor = (function () {
         layer.appendChild(button);
       });
       var selected = current();
-      if (selectionPanel) selectionPanel.update(entries, selectedIds, multiMode);
+      if (selectionPanel) selectionPanel.update(entries.filter(function (entry) { return !entry.hidden; }), selectedIds, multiMode);
+      if (visibilityPanel) visibilityPanel.update(entries);
       if (properties && selectedIds.size !== 1 && propertyRoot._objectProperties) propertyRoot._objectProperties.close(false);
       if (options.selectionChanged) options.selectionChanged(selectedIds.size, multiMode);
       if (selected) {
@@ -857,7 +924,10 @@ window.AngeboteVorschauEditor = (function () {
       if (entry && options.select) options.select(entry);
       /* Klick/Antippen aufs Element öffnet dessen Eigenschaften direkt (Mockup „Objekt-Zuordnung“);
          nach einem Ziehen und bei Mehrfachauswahl bleibt nur die Auswahl. */
-      if (!zusammengesetzt && !bewegt && selectedIds.size === 1 && entry && options.properties) options.properties(entry);
+      if ((directProperties || !zusammengesetzt && !bewegt) && selectedIds.size === 1 && entry && options.properties) {
+        if (directProperties && selectionPanel) selectionPanel.element.open = false;
+        options.properties(entry);
+      }
     }
     stage.addEventListener('pointerup', function (event) {
       var id = stage._downSelect; stage._downSelect = null;
@@ -1002,19 +1072,20 @@ window.AngeboteVorschauEditor = (function () {
           if (options.selectionMode) options.selectionMode(false);
         }
         width = logicalWidth; height = logicalHeight; entries = elements;
-        selectedIds.forEach(function (id) { if (!entries.some(function (entry) { return entry.id === id; })) selectedIds.delete(id); });
+        selectedIds.forEach(function (id) { if (!entries.some(function (entry) { return entry.id === id && !entry.hidden; })) selectedIds.delete(id); });
         if (pending && elements.some(function (entry) { return entry.id === pending; })) { chosen = pending; pending = ''; }
         if (options.selectedId && elements.some(function (entry) { return entry.id === options.selectedId; })) {
           chosen = options.selectedId; selectedIds.clear(); selectedIds.add(chosen); options.selectedId = '';
         }
-        if (!entries.some(function (entry) { return entry.id === chosen; })) {
+        if (!entries.some(function (entry) { return entry.id === chosen && !entry.hidden; })) {
           var wantedItem = typeof options.itemId === 'function' ? options.itemId() : options.itemId;
-          var candidates = wantedItem ? entries.filter(function (entry) { return entry.itemId === wantedItem; }) : entries;
-          var first = candidates.find(function (entry) { return entry.type === 'image' || entry.ovKey === 'img'; }) || candidates[0] || entries[0];
+          var candidates = entries.filter(function (entry) { return !entry.hidden && (!wantedItem || entry.itemId === wantedItem); });
+          var first = candidates.find(function (entry) { return entry.type === 'image' || entry.ovKey === 'img'; }) || candidates[0];
           chosen = first && (!options.toolsHost || options.selectFirst) ? first.id : '';
         }
         var selectedEntry = entries.find(function (entry) { return entry.id === chosen; });
-        if (selectedEntry && options.select) options.select(selectedEntry);
+        var elementPanel = directProperties && propertyRoot.querySelector('[data-workspace-panel=elements]');
+        if (selectedEntry && options.select && (!elementPanel || !elementPanel.hidden)) options.select(selectedEntry);
         if (canvas.isConnected) {
           var displayed = document.createElement('canvas'); displayed.width = canvas.width; displayed.height = canvas.height;
           displayed.getContext('2d').drawImage(canvas, 0, 0); canvas = displayed;
@@ -1033,7 +1104,7 @@ window.AngeboteVorschauEditor = (function () {
       setMultiMode: setMultiMode,
       clearSelection: function () { chosen = ''; selectedIds.clear(); overlay(); },
       isMultiMode: function () { return multiMode; },
-      destroy: function () { controlEvents.abort(); if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); if (properties) properties.destroy(); }
+      destroy: function () { controlEvents.abort(); if (endDrag) endDrag(); if (selectionPanel) selectionPanel.destroy(); if (visibilityPanel) visibilityPanel.destroy(); if (properties) properties.destroy(); }
     };
   }
   return { mount: mount, propertyFields: propertyFields, mountSelection: mountSelection, mountContextMenu: mountContextMenu, alignmentMoves: alignmentMoves, constrainedMove: constrainedMove,

@@ -888,6 +888,7 @@ window.AngeboteModel = (function () {
     value.scale = Math.max(.2, Math.min(3, value.scale * (delta.scale || 1)));
     if (delta.width != null) value.width = Math.max(.2, Math.min(2, (value.width || 1) * delta.width));
     if (delta.height != null) value.height = Math.max(.2, Math.min(2, (value.height || 1) * delta.height));
+    if (delta.hidden != null) value.hidden = delta.hidden;
     value.rotation = ((value.rotation + (delta.rotation || 0) + 540) % 360) - 180;
     layout.adjustments[key] = value;
   }
@@ -934,6 +935,7 @@ window.AngeboteModel = (function () {
         if (isImage && decoration.image_width_pct != null) element.w *= decoration.image_width_pct / 50;
       }
       if (!value) return;
+      if (value.hidden) element.hidden = true;
       var oldW = element.w, oldH = element.h;
       element.rotation = ((element.rotation + value.rotation + 540) % 360) - 180;
       var angle = element.rotation * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
@@ -1277,12 +1279,13 @@ window.AngeboteModel = (function () {
   function groupedElements(data, elements, layout) {
     var ctx = document.createElement('canvas').getContext('2d'), groups = new Map();
     var result = elements.filter(function (element) {
-      return element.type !== 'description' || !elements.some(function (name) { return name.type === 'name' && name.item_id === element.item_id; });
+      return element.type !== 'description' || !elements.some(function (name) { return name.type === 'name' && name.item_id === element.item_id && !name.hidden; });
     }).map(function (element) {
-      if (element.type !== 'name') return element;
+      if (element.type !== 'name' || element.hidden) return element;
       var item = data.items.find(function (item) { return item.id === element.item_id; });
       if (!item || !item.description) return element;
       var old = elements.find(function (entry) { return entry.type === 'description' && entry.item_id === item.id; });
+      if (old && old.hidden) return element;
       var details = Object.assign({}, element, { type: 'description', font_size: old ? old.font_size : layout.details_size });
       ctx.font = fontFor(details, details.font_size);
       var detailLines = lines(ctx, item.description, element.w), detailHeight = detailLines.length * details.font_size * 1.18;
@@ -1307,7 +1310,7 @@ window.AngeboteModel = (function () {
       bgColor_dir: decoration[key + '_direction'], bgColor_pct: decoration[key + '_pct']
     }, 'bgColor', 0, 0, width, height);
   }
-  async function renderElements(data, elements, width, height, background, scale, pageNumber, light, style) {
+  async function renderElements(data, elements, width, height, background, scale, pageNumber, light, style, target) {
     if (priceImage(style || data.layout)) await window.WochenangeboteRenderer.loadPriceFont();
     var canvas = document.createElement('canvas'), factor = scale || 1;
     canvas.width = Math.round(width * factor); canvas.height = Math.round(height * factor);
@@ -1333,7 +1336,11 @@ window.AngeboteModel = (function () {
       if (element.type === 'footer') continue;
       var priceBackground = element.type === 'shape' && priceShape(elements, element);
       var pricePart = priceBackground || element.type === 'old_price';
-      if (element.hidden && !(layout.price_preset && pricePart && !priceImage(layout))) continue;
+      if (element.hidden) {
+        var original = elements.find(function (entry) { return entry.id === element.id; });
+        var adjustment = (data.layout.adjustments || {})[adjustmentKey(data, target || 'sheet', original, elements)];
+        if (adjustment && adjustment.hidden || !(layout.price_preset && pricePart && !priceImage(layout))) continue;
+      }
       if (priceImage(layout) && pricePart) continue;
       if (layout.price_preset && priceBackground) element = Object.assign({}, element, { fill: layout.price_background, shape: layout.price_shape });
       if (layout.price_preset && element.type === 'price') element = Object.assign({}, element, { fill: priceColor(layout) });
@@ -1521,7 +1528,7 @@ window.AngeboteModel = (function () {
       window.WochenangeboteRenderer.drawOfferNotice(ctx, size.w, size.h);
       return { canvas: output, errors: [] };
     }
-    return renderElements(data, selected.elements, size.w, size.h, selected.background || data.layout.background, scale, 0, light, styleFor(data.layout, target));
+    return renderElements(data, selected.elements, size.w, size.h, selected.background || data.layout.background, scale, 0, light, styleFor(data.layout, target), target);
   }
   async function paintCards(host, data) {
     var canvases = Array.from(host.querySelectorAll('[data-card-item]'));

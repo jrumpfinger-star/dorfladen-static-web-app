@@ -152,7 +152,10 @@ window.AngeboteUI = (function () {
     if (objectNavigation) {
       var fieldGroups = entries.map(function (entry) { return entry.panel; });
       var destinations = ['look', 'look', 'look', 'look', 'presets', 'elements'];
-      entries = [['look', 'Look'], ['presets', 'Vorlagen'], ['elements', 'Elemente'], ['view', 'Vorschauformat']].map(function (item, index) {
+      var areas = [['look', 'Look'], ['presets', 'Vorlagen'], ['elements', 'Bearbeiten']];
+      if (options.visibility) areas.push(['visibility', 'Sichtbarkeit']);
+      areas.push(['view', 'Vorschauformat']);
+      entries = areas.map(function (item, index) {
         var panel = document.createElement('div');
         panel.dataset.workspacePanel = item[0];
         fieldGroups.forEach(function (group, n) {
@@ -165,6 +168,20 @@ window.AngeboteUI = (function () {
       });
       entries.find(function (entry) { return entry.key === 'elements'; }).panel.prepend(selectionHost);
       entries.find(function (entry) { return entry.key === 'view'; }).panel.appendChild(help);
+      if (options.visibility) {
+        var visibilityHost = document.createElement('div'); visibilityHost.dataset.previewVisibilityHost = '';
+        entries.find(function (entry) { return entry.key === 'visibility'; }).panel.appendChild(visibilityHost);
+      }
+    }
+    var areaChoice = null;
+    if (objectNavigation) {
+      var choiceLabel = document.createElement('label'); choiceLabel.className = 'an-designer-area-choice';
+      var caption = document.createElement('span'); caption.textContent = 'Bereich';
+      areaChoice = document.createElement('select'); areaChoice.className = 'an-designer-tool-select';
+      areaChoice.setAttribute('aria-label', 'Gestaltungsbereich');
+      entries.forEach(function (entry) { var option = document.createElement('option'); option.value = entry.key; option.textContent = entry.label; areaChoice.appendChild(option); });
+      choiceLabel.append(caption, areaChoice); tabs.after(choiceLabel);
+      areaChoice.onchange = function () { select(areaChoice.value); setSheetRest('expanded'); };
     }
     var viewHost = objectNavigation ? entries.find(function (entry) { return entry.key === 'view'; }).panel : controls;
     viewHost.appendChild(helpers.previewTools(options.preview));
@@ -175,7 +192,7 @@ window.AngeboteUI = (function () {
       if (!fieldPanels.length) fieldPanels = [entry.panel];
       var accordions = fieldPanels.map(function (panel) {
         var index = panel.dataset.designerPanel;
-        if (objectNavigation && index === String(names.length - 1)) return null;
+        if (objectNavigation && (entry.key === 'visibility' || index === String(names.length - 1))) return null;
         var accordion = propertyAccordion(panel, index === undefined ? entry.label : names[Number(index)],
           index === undefined ? entry.key : index, groupName);
         accordion.addEventListener('toggle', function () {
@@ -193,6 +210,10 @@ window.AngeboteUI = (function () {
       label: 'Gestaltungswerkzeuge',
       mode: objectNavigation ? 'tabs' : 'sections',
       activate: function (index) {
+        if (areaChoice) {
+          areaChoice.value = index;
+          areaChoice.setAttribute('aria-controls', entries.find(function (entry) { return entry.key === index; }).panel.id);
+        }
         if (objectNavigation && root._objectProperties) root._objectProperties.setContext(index === 'elements');
         groups.get(index).forEach(function (group) {
           group.hidden = !Array.from(group.querySelectorAll('input,select,textarea,button,summary,a[href]')).some(function (control) {
@@ -213,14 +234,15 @@ window.AngeboteUI = (function () {
         var objectPanel = root.querySelector('.an-object-inline');
         if (objectNavigation && objectPanel) {
           var elementPanel = entries.find(function (entry) { return entry.key === 'elements'; }).panel;
-          if (objectPanel.parentElement !== elementPanel) elementPanel.prepend(objectPanel);
+          if (objectPanel.parentElement !== elementPanel) selectionHost.after(objectPanel);
         }
         helpers.refreshColorValues(root);
       }
     });
     function setSheetRest(rest) {
       setSheetState(settings, sheetHeader.toggle, rest, {
-        collapsedState: 'peek', collapsedLabel: 'Eigenschaften öffnen', expandedLabel: 'Eigenschaften schließen',
+        collapsedState: 'peek', collapsedLabel: objectNavigation ? 'Arbeitsbereich aufklappen' : 'Eigenschaften öffnen',
+        expandedLabel: objectNavigation ? 'Arbeitsbereich einklappen' : 'Eigenschaften schließen',
         collapsedText: '⌃', expandedText: '⌄'
       });
     }

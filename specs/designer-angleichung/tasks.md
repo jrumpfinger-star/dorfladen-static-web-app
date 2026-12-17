@@ -246,7 +246,54 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
    TC-F5-05: Nutzerfreigabe „unified“ umsetzen: genau eine Geometriegruppe mit synchronen Reglern/Zahlenfeldern und bisherigen Transformationsaktionen; allgemeine Versatz-/Skalierungswerte nur unter Look.
 4. TC-F2-04, TC-F5-04, TC-F4-08 sowie betroffene F5-03/F81-Fälle auf vier Zielansichten mit isolierten Daten prüfen und Screenshots sichten; erst danach auf dev veröffentlichen.
 
-**Status:** lokal abgeschlossen. Der kohärente Vier-Ansichten-Lauf besteht mit 28/28 Fällen für direkte Auswahl, die gemeinsame geschlossene Geometrie, Regler/Zahlenfelder, History, Kontextreiter, Feldinventur, Controlachsen und Mehrfachausrichtung. Vier ergänzende Angebotsfälle für freie Elemente, Wochenaktionen, Original-CMS-Ausrichtung und das mobile Eigenschaftenblatt bestehen ebenfalls. Screenshots aller vier Zielansichten wurden gesichtet; Syntax und Diff-Prüfung sind fehlerfrei. Die importierte UI-CSS ist mitgeprüft. Keine Funktion oder Speicherzuordnung entfernt; keine Live-Schreibzugriffe. Veröffentlichung ausschließlich auf dev folgt nach dieser lokalen Abnahme.
+**Status:** erste lokale Abnahme mit 28/28 Vier-Ansichten-Fällen und vier Angebotsfällen bestanden, auf dev veröffentlicht. Nachfolgende lokale Nachprüfung abgeschlossen: asynchronen Vorschauaufbau vor der Feldinventur abwarten, den Elemente-Panelhost eindeutig bevorzugen und abhängige Bestandsfälle an die freigegebene Geometriebedienung anpassen. Keine Funktion oder Speicherzuordnung entfernt; keine Live-Schreibzugriffe. Der nachfolgende lokale Stand ist nicht veröffentlicht.
+
+### Aktuelle Fehlerkorrektur: Marker vollständig in der Property-Gruppe (R33)
+
+**Abhängigkeiten:** gemeinsame Objektgruppen R28–R32
+**Bereiche:** `angebote-design.js`, `angebote.css`, bestehender TC-F5-02 mit TC-F5-06
+
+1. Marker-Picker, Originalselects und zugehörige Felder als vorhandene Einheit in die Marker-Property-Gruppe übernehmen.
+2. Doppelte Selectdarstellung und redundante Zwischenüberschrift vermeiden; Optionen, Originalnodes und Handler erhalten.
+3. TC-F5-06 mit Form/Farbwelt, History, Wiederöffnen, Feldinventur und Schreibfreiheit auf vier Ansichten prüfen; aktuelle Screenshots sichten.
+
+**Status:** lokal abgeschlossen. TC-F5-02/06 einschließlich atomarer Markergruppe, Originalselects, History und Feldinventur besteht auf vier Zielansichten.
+
+### Aktuelle Bedienkorrektur: auswahlgebundener Inspector (R34–R35)
+
+**Abhängigkeiten:** getrennte Kontextreiter R28–R32
+**Bereiche:** gemeinsame Vorschauauswahl, Objektpanel, Workspace-Styles und bestehende Playwright-Datei
+
+1. Checkbox-/Vorschau-Einzelwahl unmittelbar an den vorhandenen Property-Adapter anbinden; keine neuen Fachwerte oder Speicherwege.
+2. Auswahlgruppe unabhängig erreichbar halten und X/Eigenschaften-Umweg nur im freigegebenen CMS-Modus entfernen.
+3. TC-F5-07 mit keiner, einer und mehreren Auswahlen, Kontextwechsel und vier Zielansichten prüfen; bisherige Geometrie-/Marker-/History-Fälle erhalten.
+4. R35/TC-F5-08: Flächen vom Text-Fallback trennen, eindeutig benennen und ihre Geometrie/History ohne Textfelder prüfen.
+
+**Status:** lokal abgeschlossen. TC-F5-07/08, Kontextwechsel, Geometrie und History bestehen auf vier Zielansichten; keine visuelle Nutzer-Endabnahme behauptet.
+
+### Sichtbarkeit je Getränke-Designvorgabe (R36)
+
+**Abhängigkeiten:** getrennte Auswahl und direkter Inspector R34
+**Bereiche:** `angebote-modell.js`, `angebote-design.js`, `angebote-vorschau-editor.js`, `angebote.css`, `api/shared/angebote.py`, bestehende Tests
+
+1. Optionale boolesche Sichtbarkeit in zielgebundenen Anpassungen erhalten und API-Vertrag mit Positiv-/Negativfällen prüfen.
+2. Eigenen Sichtbarkeitsreiter mit wiederherstellbaren Listeneinträgen und Ausschluss aus Auswahl/Hitflächen integrieren; Geometrie, History und ausdrückliche Speicherwege erhalten.
+3. TC-F5-09 auf vier Ansichten sowie Renderer-/Pflichtfeld-/Vererbungsfälle isoliert prüfen; Screenshots sichten, keine echten Daten schreiben.
+
+**Status:** lokal abgeschlossen, Platzierung gemäß R37 ersetzt. TC-F5-09 besteht auf vier Zielansichten einschließlich Verbleib im Sichtbarkeitsreiter, Canvas-Ausgabe, Undo/Redo, Zieltrennung und isoliertem Speichern/Neuladen. API-Positiv-/Negativfälle bestehen.
+
+### Freigegebener Alternativentwurf lokal (R37–R38)
+
+**Abhängigkeiten:** R34–R36; Mockup-Freigabe „approve-local“
+**Bereiche:** gemeinsame Workspace-/Vorschau-/Inspector-Komponenten, Styles und bestehende Tests
+
+1. Eigenen Sichtbarkeitsreiter mit separater Liste integrieren; Bearbeiten von Statusaktionen trennen, aktiven Kontext beim Rendern erhalten.
+2. Schmale Bereichsauswahl, eindeutigen Objektkopf und semantische Preisgruppen einbinden; Originalfelder und separate Grundwerte erhalten.
+3. TC-F5-09/10 und betroffene Inspector-/Auswahl-/History-Fälle auf vier Zielansichten mit isolierten Daten prüfen und Screenshots sichten. Kein Deployment.
+
+**Status:** lokal umgesetzt und geprüft. Die 72 ausgewählten UI-Fälle sind nach gezielter Nachprüfung bestanden, dazu 62 API-Tests. Der größere Hauptlauf bestand mit 54 Fällen; ein veralteter Exakthöhenvergleich auf dem Touch-Tablet wurde auf die vorgeschriebene Mindesthöhe korrigiert. Danach bestehen die restlichen 17 Tablet-Fälle und 15 erneute Sichtbarkeits-/Gruppen-/History-Prüfungen auf Handy, iPad und Desktop, einschließlich des zuvor unterbrochenen Desktop-Falls. Nach der abschließenden Schrifttoken-Korrektur bestehen zusätzlich 16 Auswahl-/Sichtbarkeits-/Preisgruppenfälle und acht Mehrfachauswahl-/Alignment-/History-Fälle auf allen vier Zielansichten. Aktuelle Screenshots wurden auf allen vier Zielansichten gesichtet. Kein Commit, Push, Deployment oder Live-Schreibzugriff; visuelle Nutzer-Endabnahme bleibt offen.
+
+**Abgrenzung:** Keine vollständige Testsuite. Der zusätzlich angestoßene ältere TC-F60/63/F83-01 scheitert bereits mit unveränderten HEAD-Assets: Eine unsichtbare Palette liefert `repeat(2, minmax(0px, 1fr))`; der Test zählt per Leerzeichen drei statt zwei Spalten. Dieser unabhängig reproduzierte Altfehler wurde nicht mit dieser Änderung behoben.
 
 ## T006 – Flyer-Objektbearbeitung und Mehrfachauswahl anbinden
 

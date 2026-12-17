@@ -298,6 +298,26 @@ class AngeboteTests(unittest.TestCase):
             data["layout"][field] = value
             self.error(400, normalize, data)
 
+    def test_TC_F5_09_visibility_survives_design_and_publication(self):
+        for hidden in (True, False):
+            with self.subTest(hidden=hidden):
+                data = draft()
+                adjustments = {"sheet:0:image:0": {"dx": 12, "dy": -23, "scale": 1.1, "rotation": 15, "hidden": hidden}}
+                data["layout"]["adjustments"] = adjustments
+                head = self.service.create(data)
+                self.service.publish(head["id"], head["version"])
+                self.assertEqual(self.service.public()[-1]["data"]["layout"]["adjustments"], adjustments)
+                current = self.service.design()
+                current["drinks"]["adjustments"] = adjustments
+                saved = self.service.save_design(current["version"], current)
+                self.assertEqual(saved["drinks"]["adjustments"], adjustments)
+                self.assertEqual(self.service.design()["drinks"]["adjustments"], adjustments)
+        for hidden in (0, 1, "false", None, [], {}):
+            with self.subTest(invalid=hidden):
+                data = draft()
+                data["layout"]["adjustments"] = {"sheet:0:image:0": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "hidden": hidden}}
+                self.error(400, normalize, data)
+
     def test_TC_F78_05_element_height_survives_and_rejects_invalid_values(self):
         for height in (.2, 1.5, 2):
             data = draft()

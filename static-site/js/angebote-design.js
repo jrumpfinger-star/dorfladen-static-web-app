@@ -40,7 +40,7 @@ window.AngeboteDesign = (function () {
     return { kind:source.kind, controlCountBefore:source.count, controlCountAfter:root.querySelectorAll('input,select,textarea').length, before:source.fields, after:after,
       missing:source.fields.filter(function (field) { return !present.has(field.key); }).map(function (field) { return field.key; }) };
   }
-  var elementLabels = { image: 'Produktbild', logo: 'Dorfladen-Logo', shape: 'Fläche', text: 'Eigener Text',
+  var elementLabels = { image: 'Produktbild', logo: 'Dorfladen-Logo', shape: 'Grafikfläche', text: 'Eigener Text',
     brand: 'Marke', title: 'Überschrift', period: 'Zeitraum', footer: 'Fußzeile', name: 'Artikelname',
     description: 'Beschreibung', pack: 'Gebinde', price: 'Preis', old_price: 'Stattpreis',
     discount: 'Ersparnismarker', deposit: 'Pfand', base: 'Literpreis' };
@@ -661,16 +661,17 @@ window.AngeboteDesign = (function () {
   }
       function objectProperties(root, options) {
         if (root._objectProperties) { root._objectProperties.refresh(); return root._objectProperties; }
-        var groups = { text: [], price: [], image: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', old: 'Stattpreis', marker: 'Ersparnismarker' };
+        var groups = { text: [], price: [], image: [], shape: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', shape: 'Grafikfläche', old: 'Stattpreis', marker: 'Ersparnismarker' };
         function baseGroup(group) { return group === 'old' || group === 'marker' ? 'price' : group; }
         var active = null, panel = null, positions = [], openerNode = null;
         var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(),
           mobileInlineStyles = new WeakMap(), scaleTransaction = false;
         var currentLabel = '', desktopOpen = 'object', suspended = null;
+        var directInspector = root.dataset.designerNavigation === 'objects';
         var phoneMedia = window.matchMedia('(max-width:639px)');
         function desktopProperties() {
           return root.classList.contains('an-desktop-design')
-            || root.dataset.designerNavigation === 'objects' && !phoneMedia.matches;
+            || directInspector;
         }
         /* Kompakte Eigenschaften (Werkzeugleiste unten, ein Bereich zur Zeit) gelten auf dem Telefon und in Angebotseditor/Designer auch auf dem Desktop. */
         function compact() {
@@ -856,11 +857,18 @@ window.AngeboteDesign = (function () {
             side.prepend(panel);
           }
           panel.classList.add('an-object-desktop');
-          panel.querySelector('[data-object-title]').textContent = (currentLabel || labels[active.dataset.objectGroup]) + ' gestalten';
+          panel.querySelector('[data-object-title]').textContent = (currentLabel || labels[active.dataset.objectGroup]) + (directInspector ? '' : ' gestalten');
           var raster = panel.querySelector('.an-object-all-fields');
           var sections = {};
-          [['object', currentLabel || labels[active.dataset.objectGroup]], ['actions', 'Objektaktionen']].forEach(function (entry) {
+          var group = active.dataset.objectGroup;
+          var sectionNames = { text: 'Schrift und Farbe', image: 'Bildgestaltung', price: 'Vorlage und Form',
+            old: 'Stattpreisgestaltung', marker: 'Form und Farbwelt', shape: 'Flächengestaltung' };
+          var sectionList = [['object', directInspector ? sectionNames[group] : currentLabel || labels[group]]];
+          if (directInspector && group === 'price') sectionList.push(['appearance', 'Farben und Schriftgröße']);
+          sectionList.push(['actions', 'Objektaktionen']);
+          sectionList.forEach(function (entry) {
             var section = document.createElement('details'); section.dataset.desktopProperty = entry[0]; section.dataset.groupReady = 'true';
+            if (directInspector) section.name = 'an-object-fields-' + root.id;
             var summary = document.createElement('summary'); summary.textContent = entry[1];
             var content = document.createElement('div'); content.className = 'an-desktop-property-fields';
             section.append(summary, content); raster.appendChild(section); sections[entry[0]] = section;
@@ -870,12 +878,17 @@ window.AngeboteDesign = (function () {
             var marker = document.createComment('desktop-object-field'); field.replaceWith(marker); mobilePositions.push([marker, field]);
             sections[target].lastElementChild.appendChild(field);
           }
+          var markerGroup = raster.querySelector('[data-price-group=marker]');
+          if (panel.dataset.objectGroup === 'marker' && markerGroup) moveField(markerGroup, 'object');
           Array.from(raster.querySelectorAll('label')).filter(function (field) {
             return !field.closest('[data-desktop-property]') && !field.hidden && field.dataset.objectUnavailable !== 'true'
               && (!panel.dataset.priced || priceSubgroup(field.querySelector('input,select,textarea')) === panel.dataset.objectGroup);
           }).forEach(function (field) {
             var control = field.querySelector('input,select,textarea');
-            if (control && !geometryControl(control) && field.querySelectorAll('input:not([data-object-range]),select,textarea').length === 1) moveField(field, 'object');
+            if (control && !geometryControl(control) && field.querySelectorAll('input:not([data-object-range]),select,textarea').length === 1) {
+              var key = control.dataset.style || control.dataset.cmsConfig || control.id || '';
+              moveField(field, sections.appearance && (control.type === 'color' || /price(?:[_-]?size|Font)/i.test(key)) ? 'appearance' : 'object');
+            }
           });
           var native = root.querySelector('#an-inspector .an-direct-tools');
           if (native) {
@@ -901,9 +914,13 @@ window.AngeboteDesign = (function () {
           if (scale) { scale.hidden = false; sections.object.lastElementChild.appendChild(scale); }
           Object.keys(sections).forEach(function (key) {
             var section = sections[key]; section.hidden = !section.lastElementChild.children.length;
+            if (directInspector && !section.hidden && key !== 'actions' && root.dataset.designer) {
+              var scope = document.createElement('p'); scope.className = 'an-object-group-scope';
+              scope.textContent = 'Gestaltung für diese Vorgabe.'; section.lastElementChild.prepend(scope);
+            }
           });
-          if (!sections[desktopOpen] || sections[desktopOpen].hidden) desktopOpen = 'object';
-          if (!sections[desktopOpen].hidden) sections[desktopOpen].open = true;
+          if (desktopOpen && (!sections[desktopOpen] || sections[desktopOpen].hidden)) desktopOpen = 'object';
+          if (desktopOpen && !sections[desktopOpen].hidden) sections[desktopOpen].open = true;
           panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = true; });
           syncSelectionModeControl();
         }
@@ -911,6 +928,7 @@ window.AngeboteDesign = (function () {
           if (!panel) return;
           var opened = panel.querySelector('[data-desktop-property][open]');
           if (opened) desktopOpen = opened.dataset.desktopProperty;
+          else if (active && panel.classList.contains('an-object-desktop') && panel.querySelector('[data-desktop-property]')) desktopOpen = null;
           restoreMobileFields();
           panel.classList.remove('an-object-desktop');
           panel.querySelectorAll('.an-price-panel').forEach(function (price) { price.hidden = false; });
@@ -1007,6 +1025,7 @@ window.AngeboteDesign = (function () {
         }, true);
         root.addEventListener('change', function (event) {
           if (!active || panel && panel.contains(event.target)) return;
+          if (directInspector && event.target.matches('.an-designer-tool-select')) return;
           if (event.target.matches('.an-designer-tool-select,.an-workspace-view select,.an-workspace-choices select,[data-action-target]')) close(false);
         }, true);
         function classify(control) {
@@ -1035,11 +1054,12 @@ window.AngeboteDesign = (function () {
           if (panel && panel.isConnected) return panel;
           panel = document.createElement('section');
           panel.className = 'an-object-inline';
+          if (directInspector) panel.dataset.directInspector = 'true';
           panel.hidden = true;
           panel.innerHTML = '<header class="an-object-inline-head"><strong data-object-title></strong>'
             + '<small data-object-origin></small>'
             + '<button type="button" data-object-inline-reset aria-label="Auf Vorlagenwert zurücksetzen">↺</button>'
-            + '<button type="button" data-object-inline-close aria-label="Objekt-Eigenschaften schließen">✕</button></header>'
+            + (directInspector ? '' : '<button type="button" data-object-inline-close aria-label="Objekt-Eigenschaften schließen">✕</button>') + '</header>'
             + '<div class="an-object-tools" role="group" aria-label="Eigenschaftsbereiche"></div>'
             + '<div class="an-object-grid an-object-quick-fields"></div>'
             + '<div class="an-object-grid an-object-all-fields"></div>'
@@ -1060,7 +1080,8 @@ window.AngeboteDesign = (function () {
           panel.querySelectorAll('.an-object-grid').forEach(function (grid) {
             grid.addEventListener('scroll', syncObjectOverflow, { passive: true });
           });
-          panel.querySelector('[data-object-inline-close]').onclick = function () { close(false); };
+          var closeButton = panel.querySelector('[data-object-inline-close]');
+          if (closeButton) closeButton.onclick = function () { close(false); };
           panel.querySelector('[data-object-inline-reset]').onclick = function () {
             if (!options.reset || !active) return;
             if (options.begin) options.begin();
@@ -1070,7 +1091,7 @@ window.AngeboteDesign = (function () {
             refreshColors();
           };
           panel.addEventListener('keydown', function (event) {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || directInspector) return;
             event.preventDefault(); event.stopPropagation(); close(false);
           });
           ['input', 'change'].forEach(function (type) {
@@ -1081,8 +1102,12 @@ window.AngeboteDesign = (function () {
               });
             });
           });
-          var host = root.dataset.designer ? root.querySelector('[data-workspace-panel=elements],.an-designer-body') : root.querySelector('.an-designer-body,[data-editor-panel=element],#an-style-controls');
-          if (host) host.prepend(panel);
+          var host = root.querySelector('[data-workspace-panel=elements]') || (root.dataset.designer
+            ? root.querySelector('.an-designer-body') : root.querySelector('.an-designer-body,[data-editor-panel=element],#an-style-controls'));
+          if (host) {
+            var selectionHost = directInspector && host.querySelector(':scope>.an-selection-host');
+            if (selectionHost) selectionHost.after(panel); else host.prepend(panel);
+          }
           else root.prepend(panel);
           return panel;
         }
@@ -1255,18 +1280,21 @@ window.AngeboteDesign = (function () {
           });
           var properties = root._previewProperties, selected = properties && properties.selected();
           var selectedType = selected && (selected.ovKey || selected.type);
-          var selectedGroup = ['img', 'image', 'logo'].includes(selectedType) ? 'image'
+          var selectedGroup = selectedType === 'shape' ? 'shape' : ['img', 'image', 'logo'].includes(selectedType) ? 'image'
             : selectedType === 'old_price' ? 'old' : selectedType === 'discount' ? 'marker'
               : selectedType === 'price' ? 'price' : 'text';
           if (selected && selectedGroup === group) {
             var propertyMarker = document.createComment('object-properties');
             properties.element.replaceWith(propertyMarker);
             positions.push([propertyMarker, properties.element, true]);
-            var baseHeading = document.createElement('h4');
-            baseHeading.className = 'an-object-base-heading';
-            baseHeading.textContent = 'Grundgestaltung · gesamtes Ausgabeziel';
-            ziel.querySelector('.an-object-inline-head').after(properties.element);
-            if (raster.querySelector('input,select,textarea')) raster.prepend(baseHeading);
+            if (directInspector) raster.after(properties.element);
+            else {
+              var baseHeading = document.createElement('h4');
+              baseHeading.className = 'an-object-base-heading';
+              baseHeading.textContent = 'Grundgestaltung · gesamtes Ausgabeziel';
+              ziel.querySelector('.an-object-inline-head').after(properties.element);
+              if (raster.querySelector('input,select,textarea')) raster.prepend(baseHeading);
+            }
             properties.element.hidden = false;
           }
           ziel.querySelectorAll('.an-price-section,[data-price-colors]').forEach(function (section) {
@@ -1307,25 +1335,35 @@ window.AngeboteDesign = (function () {
           active.querySelectorAll('.an-object-base-heading').forEach(function (heading) { heading.remove(); });
           active.hidden = true; active = null;
           if (options.onClose) options.onClose();
-          if (root._designerSheetRest) root._designerSheetRest('peek');
+          if (root._designerSheetRest && !directInspector) root._designerSheetRest('peek');
           syncMobileTools();
           refresh();
           if (fokus !== false && openerNode && openerNode.isConnected) openerNode.focus({ preventScroll: true });
           openerNode = null;
           if (options.reveal) options.reveal();
         }
+        function restoreGroupState(state) {
+          panel.querySelectorAll('[data-desktop-property]').forEach(function (section) { section.open = section.dataset.desktopProperty === state; });
+          desktopOpen = state; syncMobileTools();
+        }
+        function groupState() {
+          var opened = panel && panel.querySelector('[data-desktop-property][open]');
+          return opened ? opened.dataset.desktopProperty : null;
+        }
         root._objectProperties = { refresh: refresh, open: open, close: close, syncValues: syncValues,
+          groupState: groupState, restoreGroupState: restoreGroupState,
           setContext: function (visible) {
             var selection = root._previewProperties && root._previewProperties.selected();
             if (!visible && active) {
               var geometry = active.querySelector('.an-preview-properties');
               suspended = { group: active.dataset.objectGroup, label: currentLabel, id: selection && selection.id,
-                geometryOpen: !!geometry && geometry.open };
+                geometryOpen: !!geometry && geometry.open, propertyGroup: groupState() };
               close(false);
             } else if (visible && suspended) {
               var previous = suspended; suspended = null;
               if (!selection || selection.id !== previous.id) return;
               open(previous.group, null, null, previous.label);
+              restoreGroupState(previous.propertyGroup);
               var geometry = panel.querySelector('.an-preview-properties');
               if (geometry) geometry.open = previous.geometryOpen;
             }
@@ -1862,7 +1900,7 @@ window.AngeboteDesign = (function () {
     var subgroup = objectGroup === 'old' || objectGroup === 'marker' ? objectGroup : '';
     controls.forEach(function (control) {
       var field = control.closest('label'), id = key(control);
-      var hidden = !!field.dataset.priceAlias || field.dataset.objectUnavailable === 'true';
+      var hidden = !!field.dataset.priceAlias || field.dataset.objectUnavailable === 'true' || field.classList.contains('an-marker-legacy');
       if (subgroup) hidden = hidden || M.propertyGroup(id, true) !== subgroup;
       if (/radius$/i.test(id)) hidden = hidden || image || !!shape && !['rect', 'round', 'rounded'].includes(shape.value);
       if (/price_strike_color|priceStrikeColor/i.test(id)) hidden = hidden || !!strike && strike.value === 'none';
@@ -2721,6 +2759,7 @@ window.AngeboteDesign = (function () {
       function refreshFields() {
         var activePanel = root.querySelector('.an-object-inline:not([hidden])');
         var activeGroup = activePanel && activePanel.dataset.objectGroup;
+        var groupState = activePanel && root._objectProperties.groupState();
         var geometry = root._previewProperties, geometryOpen = geometry && geometry.element.open;
         if (root._objectProperties) root._objectProperties.close(false);
         var fields = document.createElement('div'); fields.innerHTML = controls(design[kind]);
@@ -2732,6 +2771,7 @@ window.AngeboteDesign = (function () {
         restyleSliderRows(root); restyleCheckRows(root); harmonizeColors(root);
         if (activeGroup) {
           root._objectProperties.open(activeGroup);
+          root._objectProperties.restoreGroupState(groupState);
           if (geometry) geometry.element.open = geometryOpen;
         }
       }
@@ -2781,7 +2821,7 @@ window.AngeboteDesign = (function () {
         var note = root.querySelector(':scope>.an-note');
         var workspaceUi = workspace(root, { kind: 'drinks', idKey: kind, title: areaLabel + '-Design', groups: groups,
           preview: root.querySelector('.an-preview'), actions: actions, contextProvider: layoutContext,
-          loadStandard: loadAreaStandard });
+          loadStandard: loadAreaStandard, visibility: true });
         changes.bind(actions, root);
         workspaceUi.help.appendChild(note); compactHelp(workspaceUi.help, workspaceUi.help);
         var link = root.parentElement.querySelector(':scope>p');
@@ -2805,6 +2845,7 @@ window.AngeboteDesign = (function () {
             multiSelect: true,
             showMultiToggle: false,
             alignmentAccordion: true,
+            visibility: true,
             selectionScope: function () { return kind + ':' + target; },
             begin: changes.begin, end: changes.end,
             select: function (element) {
@@ -2812,7 +2853,7 @@ window.AngeboteDesign = (function () {
               root._designerUi.select('elements');
             },
             properties: function (element) {
-              var group = ['image', 'logo'].includes(element.type) ? 'image'
+              var group = element.type === 'shape' ? 'shape' : ['image', 'logo'].includes(element.type) ? 'image'
                 : ['price', 'old_price', 'discount'].includes(element.type) ? 'price' : 'text';
               root._objectProperties.open(group, null, element.type === 'discount' ? 'marker' : element.type === 'old_price' ? 'old_price' : '', element.label);
             },
@@ -2836,15 +2877,23 @@ window.AngeboteDesign = (function () {
         }
         canvas.setAttribute('aria-label', 'Live-Vorschau der Designstandards');
         surface.update(canvas, source.elements.filter(function (element) {
-          return !element.hidden && (!element.item_id || element.item_id === data.items[0].id);
+          var adjustment = (design[kind].adjustments || {})[M.adjustmentKey(data, target, element, source.elements)];
+          return (!element.hidden || adjustment && adjustment.hidden) && (!element.item_id || element.item_id === data.items[0].id);
         }).map(function (element) {
           var key = M.adjustmentKey(data, target, element, source.elements);
           var adjustment = (design[kind].adjustments || {})[key];
           var box = M.adjustmentBox(element);
-          return { id: key, type: element.type, resizeWidth: true, scalePercent: ((adjustment && adjustment.scale) || 1) * 100,
+          var label = elementLabels[element.type];
+          if (element.type === 'shape') {
+            var shapes = source.elements.filter(function (entry) { return entry.type === 'shape' && entry.item_id === element.item_id; });
+            label += ' ' + (shapes.indexOf(element) + 1);
+          }
+          if (element.item_id) label += ' · ' + (element.type === 'shape' ? 'Artikel ' : '')
+            + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1);
+          return { id: key, type: element.type, itemId: element.item_id || '', hidden: !!element.hidden, resizeWidth: true, scalePercent: ((adjustment && adjustment.scale) || 1) * 100,
             adjustmentBox: { x: box.x * ratio + offsetX, y: box.y * ratio + offsetY, w: box.w * ratio, h: box.h * ratio },
             widthPercent: ((adjustment && adjustment.width) || 1) * 100, heightPercent: ((adjustment && adjustment.height) || 1) * 100,
-            label: elementLabels[element.type] + (element.item_id ? ' · ' + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1) : ''),
+            label: label,
             x: element.x * ratio + offsetX, y: element.y * ratio + offsetY, w: element.w * ratio, h: element.h * ratio, rotation: element.rotation, unitScale: ratio };
         }), width, height);
       }
