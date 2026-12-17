@@ -318,6 +318,42 @@ class AngeboteTests(unittest.TestCase):
                 data["layout"]["adjustments"] = {"sheet:0:image:0": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "hidden": hidden}}
                 self.error(400, normalize, data)
 
+    def test_TC_F5_12_object_font_and_shape_adjustments_validate_and_persist(self):
+        adjustments = {
+            "sheet:0:base:0": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "font_size": 24},
+            "sheet:0:shape:1": {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, "fill": "#123456", "shape": "ellipse"},
+        }
+        data = draft()
+        data["layout"]["adjustments"] = adjustments
+        self.assertEqual(normalize(data)["layout"]["adjustments"], adjustments)
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        self.assertEqual(self.service.public()[-1]["data"]["layout"]["adjustments"], adjustments)
+        settings = self.service.design()
+        settings["drinks"]["adjustments"] = adjustments
+        saved = self.service.save_design(settings["version"], settings)
+        self.assertEqual(saved["drinks"]["adjustments"], adjustments)
+        self.assertEqual(self.service.design()["drinks"]["adjustments"], adjustments)
+
+        invalid_adjustments = [
+            ("sheet:0:base:0", "font_size", 11),
+            ("sheet:0:base:0", "font_size", 101),
+            ("sheet:0:base:0", "font_size", True),
+            ("sheet:0:base:0", "font_size", 24.5),
+            ("sheet:0:shape:1", "font_size", 24),
+            ("sheet:0:image:0", "fill", "#123456"),
+            ("sheet:0:shape:1", "fill", "rot"),
+            ("sheet:0:image:0", "shape", "ellipse"),
+            ("sheet:0:shape:1", "shape", "unknown"),
+        ]
+        for key, field, value in invalid_adjustments:
+            with self.subTest(key=key, field=field, value=value):
+                invalid = draft()
+                invalid["layout"]["adjustments"] = {
+                    key: {"dx": 0, "dy": 0, "scale": 1, "rotation": 0, field: value},
+                }
+                self.error(400, normalize, invalid)
+
     def test_TC_F78_05_element_height_survives_and_rejects_invalid_values(self):
         for height in (.2, 1.5, 2):
             data = draft()

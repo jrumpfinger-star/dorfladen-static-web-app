@@ -279,6 +279,11 @@ und erreichbare Aktionen Vorrang vor starren Höhen.
   Zahlenoptionen nach verfügbarer Containerbreite in ein, zwei oder drei
   Spalten anordnen. Oberhalb kurzer Farbfelder dürfen die Labels stehen,
   wenn das platzsparender und eindeutiger ist.
+- Objektbezogene Gestaltungswerte müssen am tatsächlich ausgewählten Objekt
+  gespeichert und wirksam sein. Ein globaler Vorgabewert darf nicht als
+  editierbare Objekt-Property erscheinen, wenn seine Änderung andere Objekte
+  mitverändert. Gemeinsame Werte sind ausdrücklich als gemeinsam zu markieren;
+  individuelle Textgrößen sind dem ausgewählten Textobjekt zuzuordnen.
 - Raster reagieren auch auf Splitterbewegungen und Dialoggrößen, nicht
   nur auf die Fensterbreite. Lange Texte, Auswahllisten und Schieberegler
   dürfen mehrere Spalten überspannen. Reihenfolge von DOM, Tastatur und

@@ -503,12 +503,17 @@ def _layout(raw, items):
         raise AngeboteFehler(400, "Bitte die Vorlagenanpassungen prüfen.")
     normalized_adjustments = {}
     for key, value in adjustments.items():
+        element_type = key.split(":")[2] if isinstance(key, str) and key.count(":") == 3 else ""
         if (not isinstance(key, str)
                 or not re.fullmatch(r"(sheet|card|single|scale_small|scale):(page|[0-5]):[a-z_]+:\d{1,3}", key)
                 or not isinstance(value, dict)
-                or set(value) - {"dx", "dy", "scale", "rotation", "width", "height", "hidden"}
+                or set(value) - {"dx", "dy", "scale", "rotation", "width", "height", "hidden", "font_size", "fill", "shape"}
                 or not {"dx", "dy", "scale", "rotation"}.issubset(value)):
             raise AngeboteFehler(400, "Bitte die Vorlagenanpassungen prüfen.")
+        if "font_size" in value and element_type not in ("name", "pack", "description", "deposit", "base"):
+            raise AngeboteFehler(400, "Bitte die Textgröße dem passenden Textelement zuordnen.")
+        if ("fill" in value or "shape" in value) and element_type != "shape":
+            raise AngeboteFehler(400, "Bitte die Flächengestaltung dem passenden Flächenelement zuordnen.")
         normalized_adjustments[key] = {
             field: _number(value[field], "die Vorlagenanpassungen", low, high)
             for field, low, high in (("dx", -1000, 1000), ("dy", -1500, 1500),
@@ -521,6 +526,16 @@ def _layout(raw, items):
             if type(value["hidden"]) is not bool:
                 raise AngeboteFehler(400, "Bitte die Sichtbarkeit der Elemente prüfen.")
             normalized_adjustments[key]["hidden"] = value["hidden"]
+        if "font_size" in value:
+            normalized_adjustments[key]["font_size"] = _number(value["font_size"], "die Textgröße", 12, 100, integer=True)
+        if "fill" in value:
+            if not isinstance(value["fill"], str) or not COLOR.fullmatch(value["fill"]):
+                raise AngeboteFehler(400, "Bitte die Flächenfarbe prüfen.")
+            normalized_adjustments[key]["fill"] = value["fill"]
+        if "shape" in value:
+            if not isinstance(value["shape"], str) or value["shape"] not in PRICE_SHAPES:
+                raise AngeboteFehler(400, "Bitte die Flächenform prüfen.")
+            normalized_adjustments[key]["shape"] = value["shape"]
     cms = {"cms": _cms_design(raw["cms"], items)} if "cms" in raw else {}
     decoration = {"decoration": _decoration(raw["decoration"])} if "decoration" in raw else {}
     origin = {"design_origin": _design_origin(raw["design_origin"])} if "design_origin" in raw else {}

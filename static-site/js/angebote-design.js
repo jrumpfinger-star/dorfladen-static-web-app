@@ -582,14 +582,32 @@ window.AngeboteDesign = (function () {
   }
   function synchronizeTiles(layout) {
     if (!layout.adjustments) return;
-    var shared = {};
+    var shared = {}, localProperties = {};
     Object.keys(layout.adjustments).forEach(function (key) {
       var slot = /^(sheet|card|single|scale_small|scale):([0-5]):(.+)$/.exec(key);
-      if (!slot) { shared[key] = M.clone(layout.adjustments[key]); return; }
-      if (slot[2] !== '0') return;
-      for (var n = 0; n < layout.density; n++) {
-        shared[slot[1] + ':' + n + ':' + slot[3]] = M.clone(layout.adjustments[key]);
+      if (!slot) shared[key] = M.clone(layout.adjustments[key]);
+      else if (slot[2] !== '0' && Number(slot[2]) < layout.density) {
+        var local = {};
+        ['font_size', 'fill', 'shape'].forEach(function (property) {
+          if (layout.adjustments[key][property] != null) local[property] = layout.adjustments[key][property];
+        });
+        if (Object.keys(local).length) localProperties[key] = local;
       }
+    });
+    Object.keys(layout.adjustments).forEach(function (key) {
+      var slot = /^(sheet|card|single|scale_small|scale):0:(.+)$/.exec(key);
+      if (!slot) return;
+      for (var n = 0; n < layout.density; n++) {
+        var target = slot[1] + ':' + n + ':' + slot[2];
+        var value = M.clone(layout.adjustments[key]);
+        if (n !== 0) ['font_size', 'fill', 'shape'].forEach(function (property) { delete value[property]; });
+        Object.assign(value, localProperties[target] || {});
+        shared[target] = value;
+      }
+    });
+    Object.keys(localProperties).forEach(function (key) {
+      if (!shared[key]) shared[key] = { dx: 0, dy: 0, scale: 1, rotation: 0 };
+      Object.assign(shared[key], localProperties[key]);
     });
     layout.adjustments = shared;
   }
@@ -696,6 +714,7 @@ window.AngeboteDesign = (function () {
             .filter(Boolean).join(' ').replace(/[_\-.]/g, ' ');
           var label = control.closest('label');
           var description = (label && label.textContent || '') + ' ' + key;
+          if (control.dataset.previewObjectProperty === 'font_size') return 'font';
           if (/position|drehung|rotation|breite|höhe|hoehe/i.test(description)
             || /(?:^|\s)(?:x|y|left|top|width|height)(?:\s|$)/i.test(key)) return 'position';
           if (control.type === 'color') return 'color';
@@ -861,7 +880,7 @@ window.AngeboteDesign = (function () {
           var raster = panel.querySelector('.an-object-all-fields');
           var sections = {};
           var group = active.dataset.objectGroup;
-          var sectionNames = { text: 'Schrift und Farbe', image: 'Bildgestaltung', price: 'Vorlage und Form',
+          var sectionNames = { text: 'Schriftart und Textfarbe', image: 'Bildgestaltung', price: 'Vorlage und Form',
             old: 'Stattpreisgestaltung', marker: 'Form und Farbwelt', shape: 'Flächengestaltung' };
           var sectionList = [['object', directInspector ? sectionNames[group] : currentLabel || labels[group]]];
           if (directInspector && group === 'price') sectionList.push(['appearance', 'Farben und Schriftgröße']);
@@ -916,7 +935,9 @@ window.AngeboteDesign = (function () {
             var section = sections[key]; section.hidden = !section.lastElementChild.children.length;
             if (directInspector && !section.hidden && key !== 'actions' && root.dataset.designer) {
               var scope = document.createElement('p'); scope.className = 'an-object-group-scope';
-              scope.textContent = 'Gestaltung für diese Vorgabe.'; section.lastElementChild.prepend(scope);
+              scope.textContent = group === 'text' ? 'Schriftart und Textfarbe gelten für alle Texte dieser Vorgabe.'
+                : group === 'shape' ? 'Gestaltung nur für diese Fläche.' : 'Gestaltung für diese Vorgabe.';
+              section.lastElementChild.prepend(scope);
             }
           });
           if (desktopOpen && (!sections[desktopOpen] || sections[desktopOpen].hidden)) desktopOpen = 'object';
@@ -1232,16 +1253,18 @@ window.AngeboteDesign = (function () {
           if (group === 'price') group = focusHint === 'marker' ? 'marker' : focusHint === 'old_price' ? 'old' : 'price';
           if (options.open) options.open();
           if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
-          if (active && active.dataset.objectGroup === group) {
+          if (active && active.dataset.objectGroup === group && (group !== 'shape' || (active.dataset.shapeRole || '') === (focusHint || ''))) {
             syncValues(); refresh(); active.scrollIntoView({ block: 'start', inline: 'nearest' });
             if (root._designerSheetRest) root._designerSheetRest('expanded');
             return;
           }
           if (active) close(false);
           refresh();
-          var nodes = priced ? priceNodes(group) : groups[group].filter(function (field) {
+          var nodes = priced ? priceNodes(group) : group === 'shape' ? [] : groups[group].filter(function (field) {
             var control = field.querySelector('input,select,textarea');
-            return field.isConnected && field.dataset.objectUnavailable !== 'true' && control && !geometryControl(control);
+            var key = control && (control.dataset.style || control.dataset.cmsConfig || control.id || '');
+            return field.isConnected && field.dataset.objectUnavailable !== 'true' && control && !geometryControl(control)
+              && !(group === 'text' && /^(?:name(?:Size|_size)|details(?:Size|_size))$/i.test(key));
           });
           var desktop = desktopProperties();
           if (priced && !nodes.length && !desktop && !previewSelection) { openPriceTab(focusHint); return; }
@@ -1255,6 +1278,7 @@ window.AngeboteDesign = (function () {
           openerNode = opener && opener.isConnected ? opener : null;
           var ziel = ensurePanel();
           ziel.dataset.objectGroup = group;
+          if (group === 'shape') ziel.dataset.shapeRole = focusHint || ''; else delete ziel.dataset.shapeRole;
           if (priced) ziel.dataset.priced = 'true'; else delete ziel.dataset.priced;
           ziel.setAttribute('aria-label', labels[group] + ' einstellen');
           ziel.querySelector('[data-object-title]').textContent = labels[group] + ' einstellen';
@@ -1284,6 +1308,12 @@ window.AngeboteDesign = (function () {
             : selectedType === 'old_price' ? 'old' : selectedType === 'discount' ? 'marker'
               : selectedType === 'price' ? 'price' : 'text';
           if (selected && selectedGroup === group) {
+            properties.objectFields.forEach(function (field) {
+              if (!field.isConnected || field.hidden) return;
+              var objectFieldMarker = document.createComment('object-field');
+              field.replaceWith(objectFieldMarker); positions.push([objectFieldMarker, field, field.hidden]);
+              field.hidden = false; raster.appendChild(field);
+            });
             var propertyMarker = document.createComment('object-properties');
             properties.element.replaceWith(propertyMarker);
             positions.push([propertyMarker, properties.element, true]);
@@ -2846,6 +2876,8 @@ window.AngeboteDesign = (function () {
             showMultiToggle: false,
             alignmentAccordion: true,
             visibility: true,
+            textSizeTypes: ['name', 'pack', 'description', 'deposit', 'base'],
+            shapeOptions: (definitions.find(function (entry) { return entry[0] === 'price_shape'; }) || [])[2],
             selectionScope: function () { return kind + ':' + target; },
             begin: changes.begin, end: changes.end,
             select: function (element) {
@@ -2890,7 +2922,10 @@ window.AngeboteDesign = (function () {
           }
           if (element.item_id) label += ' · ' + (element.type === 'shape' ? 'Artikel ' : '')
             + (data.items.findIndex(function (it) { return it.id === element.item_id; }) + 1);
-          return { id: key, type: element.type, itemId: element.item_id || '', hidden: !!element.hidden, resizeWidth: true, scalePercent: ((adjustment && adjustment.scale) || 1) * 100,
+          return { id: key, type: element.type, itemId: element.item_id || '', hidden: !!element.hidden, resizeWidth: true,
+            fontSize: ['name', 'pack', 'description', 'deposit', 'base'].includes(element.type) ? element.font_size : null,
+            fill: element.type === 'shape' ? element.fill : null, shape: element.type === 'shape' ? element.shape : null,
+            scalePercent: ((adjustment && adjustment.scale) || 1) * 100,
             adjustmentBox: { x: box.x * ratio + offsetX, y: box.y * ratio + offsetY, w: box.w * ratio, h: box.h * ratio },
             widthPercent: ((adjustment && adjustment.width) || 1) * 100, heightPercent: ((adjustment && adjustment.height) || 1) * 100,
             label: label,

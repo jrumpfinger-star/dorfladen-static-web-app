@@ -2,6 +2,52 @@ window.AngeboteVorschauEditor = (function () {
   'use strict';
   function propertyFields(root, options) {
     var element = document.createElement('details'), selected = null, values = {}, editing = null, began = false;
+    var objectFields = [], objectValues = {}, objectEditing = false;
+    function objectField(key, labelText, type) {
+      var field = document.createElement('label'), label = document.createElement('span');
+      field.className = 'an-field an-preview-object-property'; field.hidden = true;
+      label.textContent = labelText; field.appendChild(label);
+      var control = document.createElement(type === 'color' ? 'input' : type);
+      control.dataset.previewObjectProperty = key;
+      control.setAttribute('aria-label', labelText);
+      if (type === 'color') control.type = 'color';
+      if (type === 'input') {
+        control.type = 'number'; control.min = '12'; control.max = '100'; control.step = '1';
+      }
+      if (type === 'select') {
+        (options.shapeOptions || []).forEach(function (option) {
+          var item = document.createElement('option'); item.value = option[0]; item.textContent = option[1]; control.appendChild(item);
+        });
+      }
+      field.appendChild(control);
+      control.addEventListener('focusin', function () {
+        if (!objectEditing && options.begin) { options.begin(); objectEditing = true; }
+      });
+      control.addEventListener('focusout', function () {
+        if (objectEditing && options.end) options.end();
+        objectEditing = false;
+      });
+      function apply() {
+        if (!selected || control.disabled) return;
+        if (type === 'input' && (!control.validity.valid || control.value === '')) return;
+        var value = type === 'input' ? Number(control.value) : control.value;
+        if (value === objectValues[key]) return;
+        objectValues[key] = value;
+        if (!objectEditing && options.begin) { options.begin(); objectEditing = true; }
+        var delta = {}; delta[key] = value;
+        options.objectChange(selected, delta);
+      }
+      control.addEventListener(type === 'select' ? 'change' : 'input', apply);
+      if (type === 'input') control.addEventListener('change', apply);
+      objectFields.push({ key: key, field: field, control: control });
+      if (options.tools) options.tools.appendChild(field);
+      return field;
+    }
+    if (options.textSizeTypes && options.textSizeTypes.length) objectField('font_size', 'Schriftgröße · dieses Textobjekt', 'input');
+    if (options.shapeOptions && options.shapeOptions.length) {
+      objectField('fill', 'Flächenfarbe · dieses Objekt', 'color');
+      objectField('shape', 'Flächenform · dieses Objekt', 'select');
+    }
     element.className = 'an-choice-group an-preview-properties';
     element.dataset.groupReady = 'true';
     element.hidden = true;
@@ -59,6 +105,7 @@ window.AngeboteVorschauEditor = (function () {
     });
     var api = {
       element: element,
+      objectFields: objectFields.map(function (item) { return item.field; }),
       tools: options.tools,
       selected: function () { return selected; },
       update: function (entry) {
@@ -66,8 +113,20 @@ window.AngeboteVorschauEditor = (function () {
         selected = entry || null;
         if (!entry) {
           inputs.forEach(function (input) { input.disabled = true; });
+          objectFields.forEach(function (item) { item.field.hidden = true; item.control.disabled = true; });
           return;
         }
+        objectFields.forEach(function (item) {
+          var available = item.key === 'font_size' ? Number.isFinite(entry.fontSize)
+            : entry.type === 'shape' && (item.key === 'fill' ? typeof entry.fill === 'string' : typeof entry.shape === 'string');
+          item.field.hidden = !available;
+          item.control.disabled = !available;
+          if (available && document.activeElement !== item.control) {
+            var value = item.key === 'font_size' ? entry.fontSize : entry[item.key];
+            item.control.value = String(value);
+            objectValues[item.key] = item.key === 'font_size' ? Number(value) : value;
+          }
+        });
         values = { x: entry.x, y: entry.y, w: entry.w, h: entry.h, rotation: entry.rotation || 0, scale: entry.scalePercent };
         inputs.forEach(function (input) {
           var key = input.dataset.previewProperty, available = Number.isFinite(values[key]);
@@ -97,6 +156,7 @@ window.AngeboteVorschauEditor = (function () {
           delete root._previewProperties;
         }
         if (began && options.end) options.end();
+        objectFields.forEach(function (item) { item.field.remove(); });
         element.remove();
       }
     };
@@ -270,10 +330,16 @@ window.AngeboteVorschauEditor = (function () {
       + '<div data-visibility-group="item"><h3>Artikel</h3><div></div></div>';
     panel.onclick = function (event) {
       var button = event.target.closest('[data-preview-visibility]');
-      if (button) options.toggle(button.dataset.previewVisibility);
+      if (button) { options.toggle(button.dataset.previewVisibility); return; }
+      var row = event.target.closest('[data-visibility-id]');
+      if (row && options.focus) options.focus(row.dataset.visibilityId);
+    };
+    panel.onkeydown = function (event) {
+      var row = event.target.matches && event.target.matches('[data-visibility-id]') ? event.target : null;
+      if (row && options.focus && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); options.focus(row.dataset.visibilityId); }
     };
     host.appendChild(panel);
-    return { update: function (entries) {
+    return { update: function (entries, focusId) {
       ['page', 'item'].forEach(function (group) {
         var section = panel.querySelector('[data-visibility-group="' + group + '"]'), list = section.lastElementChild;
         var existing = new Map(Array.from(list.children).map(function (row) { return [row.dataset.visibilityId, row]; }));
@@ -281,6 +347,7 @@ window.AngeboteVorschauEditor = (function () {
           var row = existing.get(entry.id);
           if (!row) {
             row = document.createElement('div'); row.className = 'an-visibility-row'; row.dataset.visibilityId = entry.id;
+            if (options.focus) { row.tabIndex = 0; row.setAttribute('aria-label', 'In der Vorschau zeigen: ' + entry.label); }
             var name = document.createElement('span'); name.className = 'an-visibility-name';
             var label = document.createElement('span'), status = document.createElement('small'); name.append(label, status);
             row.appendChild(name);
@@ -291,6 +358,8 @@ window.AngeboteVorschauEditor = (function () {
             }
           }
           row.dataset.previewHidden = String(!!entry.hidden);
+          row.classList.toggle('an-visibility-focused', entry.id === focusId);
+          if (options.focus) row.setAttribute('aria-current', String(entry.id === focusId));
           row.querySelector('.an-visibility-name>span').textContent = entry.type === 'footer' ? 'Vorratshinweis' : entry.label;
           row.querySelector('.an-visibility-name>small').textContent = entry.type === 'footer' ? 'Immer sichtbar' : entry.hidden ? 'Ausgeblendet' : 'Sichtbar';
           var button = row.querySelector('button');
@@ -522,7 +591,9 @@ window.AngeboteVorschauEditor = (function () {
     if (propertyRoot) {
       properties = propertyFields(propertyRoot, {
         begin: options.begin, end: options.end,
+        textSizeTypes: options.textSizeTypes, shapeOptions: options.shapeOptions,
         tools: tools, bounds: function () { return { w: width, h: height }; },
+        objectChange: function (entry, delta) { options.change(entry, delta); },
         change: function (key, previous, value, entry) {
           var delta = {}, box = entry.adjustmentBox || entry;
           if (key === 'x' || key === 'y') delta[key === 'x' ? 'dx' : 'dy'] = value - box[key];
@@ -550,7 +621,7 @@ window.AngeboteVorschauEditor = (function () {
           : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
       };
     }
-    var selectedIds = new Set(), selectionPanel = null, visibilityPanel = null, multiMode = false;
+    var selectedIds = new Set(), selectionPanel = null, visibilityPanel = null, multiMode = false, focusedId = '';
     var selectionScope = options.selectionScope ? options.selectionScope() : null;
     function setMultiMode(enabled) {
       if (!options.multiSelect) return;
@@ -603,7 +674,7 @@ window.AngeboteVorschauEditor = (function () {
         visibilityPanel = mountVisibility(visibilityHost, { toggle: function (id) {
           var entry = entries.find(function (entry) { return entry.id === id; });
           if (entry) options.change(entry, { hidden: !entry.hidden });
-        } });
+        }, focus: function (id) { focusedId = focusedId === id ? '' : id; overlay(); } });
       }
     }
     var menue = options.properties || options.multiSelect ? mountContextMenu(stage, {
@@ -692,7 +763,18 @@ window.AngeboteVorschauEditor = (function () {
       });
       var selected = current();
       if (selectionPanel) selectionPanel.update(entries.filter(function (entry) { return !entry.hidden; }), selectedIds, multiMode);
-      if (visibilityPanel) visibilityPanel.update(entries);
+      if (visibilityPanel) {
+        if (focusedId && !entries.some(function (entry) { return entry.id === focusedId; })) focusedId = '';
+        visibilityPanel.update(entries, focusedId);
+        var focused = entries.find(function (entry) { return entry.id === focusedId; });
+        if (focused) {
+          var mark = document.createElement('div'); mark.className = 'an-visibility-focus'; mark.dataset.visibilityFocus = focused.id;
+          mark.setAttribute('aria-hidden', 'true');
+          mark.style.cssText = 'left:' + focused.x / width * 100 + '%;top:' + focused.y / height * 100
+            + '%;width:' + focused.w / width * 100 + '%;height:' + focused.h / height * 100 + '%;transform:rotate(' + (focused.rotation || 0) + 'deg)';
+          layer.appendChild(mark);
+        }
+      }
       if (properties && selectedIds.size !== 1 && propertyRoot._objectProperties) propertyRoot._objectProperties.close(false);
       if (options.selectionChanged) options.selectionChanged(selectedIds.size, multiMode);
       if (selected) {
@@ -741,7 +823,7 @@ window.AngeboteVorschauEditor = (function () {
       var hasHeight = !!selected && !!selected.resizeWidth;
       elementHeight.closest('label').hidden = !hasHeight; elementHeight.disabled = !hasHeight;
       if (hasHeight) elementHeight.value = Math.round(selected.heightPercent || 100);
-      if (properties) properties.update(selected);
+      if (properties) properties.update(directProperties && selectedIds.size !== 1 ? null : selected);
       toolNodes.filter(function (node) { return node.matches('[data-preview-transform],[data-preview-nudge]'); }).forEach(function (button) { button.disabled = !selected; });
       if (typeof refreshExtras === 'function') refreshExtras();
     }

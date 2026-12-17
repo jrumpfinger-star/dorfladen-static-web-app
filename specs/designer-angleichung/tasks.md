@@ -138,7 +138,7 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
 
 **Abnahme:** TC-F9-03 und vorhandene Preview-/Payloadtests bestehen.
 
-**Status:** in Arbeit.
+**Status:** abgeschlossen. TC-F5-11/12 bestehen auf allen vier Zielansichten (8/8); TC-F5-10 besteht auf Desktop und die Angebots-API-Suite besteht mit 63/63 Tests. Keine Live-Schreibzugriffe und kein Deployment.
 
 ### T005d – Gemeinsame Orientierung mit Schema-Farben stärken
 
@@ -364,3 +364,18 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
 
 **Abnahme:** Lokaler Teststand ist freigegeben, Live-Daten wurden ausschließlich gelesen und Änderungen blieben lokal.  
 **Testfälle:** TC-R5-01, TC-R13-01, TC-R14-01, TC-R15-01, TC-R16-01 und abschließende fachliche Abnahme der Spezifikation.
+
+## T011 – Objektbezogene Flächen- und Textwerte wirksam machen
+
+**Abhängigkeiten:** T004, bestehender `adjustments`-Adapter und Preview-/History-Integration
+**Bereiche:** `angebote-modell.js`, `angebote-design.js`, `angebote-vorschau-editor.js`, `api/shared/angebote.py`, `tests/angebote-paletten.spec.js`, `tests/test_angebote.py`
+
+- Grafikflächen dürfen keine globalen Karten-/Preisfarben als scheinbar individuelle Felder zeigen. Ergänze optionale, pro Flächenobjekt gespeicherte Farbe und Form in `adjustments`; der Renderer wendet die Werte nach Vorlagen-/Preis-Presets an.
+- Ergänze für Name, Gebinde, Beschreibung, Pfand und Literpreis einen pro Objekt gespeicherten `font_size`-Override. Die vorhandenen allgemeinen Größenwerte bleiben als Grundwerte unter Look.
+- Im Inspector nur die Eigenschaften des gewählten Typs anzeigen: Flächenfarbe/-form, oder eigene Textgröße. Gemeinsame Schriftart/Textfarbe bleiben erreichbar und erhalten einen klaren Geltungshinweis.
+- Erweiterungen von API-Normalisierung, Änderungshistorie, Undo/Redo, Vorlagen-/Kachelvererbung und Preview-Adapter erhalten; bestehende IDs und Speicherpfade nicht ersetzen.
+- API-Positiv-/Negativtests, tatsächliche Canvas-Pixelisolation für Flächen und Text, Speichern/Neuladen sowie vier Zielansichten für die Textgröße abdecken.
+
+**Abnahme:** TC-F5-11 und TC-F5-12 bestehen; keine anderen Flächen oder Textobjekte ändern sich; der bestehende Preis-/Geometrie-/History-Regressionslauf bleibt grün. Keine Live-Schreibzugriffe und kein Deployment.
+
+**Status:** in Arbeit.

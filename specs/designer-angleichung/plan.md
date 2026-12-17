@@ -44,8 +44,24 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 | Lose Größen-/Versatz-Grundwerte | Weiterhin getrennt unter Look | Ausgangswerte und Speicherzuordnung |
 | Marker-Felder mit Legacy-Pickern | Atomare Gruppe Form und Farbwelt | Beide Originalselects, Picker und zugehörige Felder |
 | Flächen mit Text-Fallback | Nur vorhandene Flächengeometrie, eindeutige Artikelzuordnung | Objektschlüssel und Anpassungen |
+| Globale Flächenfarben/-formen im Flächen-Inspector | Eigenständige `fill`-/`shape`-Overrides je Fläche in den bestehenden `adjustments` | Ausgangswerte, Objekt-ID, Grundgestaltung und übrige Flächen |
+| Gemeinsame `name_size`-/`details_size`-Regler im Text-Inspector | Je Textobjekt ein eigener `font_size`-Override; Grundwerte bleiben unter Look | Originalfelder, Standards, Schriftart/-farbe, History und Ziele |
 | Telefonblatt auf halbe Fensterhöhe begrenzt | Geöffnete Bearbeitung nutzt den verfügbaren Raum; Blatt und Arbeitsansicht bleiben umschaltbar | Motivinteraktion nach Einklappen, Footer und History |
 | Neurendern öffnet automatisch Objektbereich/-gruppe | Aktiver Bereich und bewusst geöffnete/geschlossene Gruppe bleiben erhalten | Undo/Redo, Vorlagen und ausdrückliche Speicherwege |
+
+### Nachtrag: wirksame Textgröße je Motivobjekt (R40)
+
+- `adjustments` erhält einen optionalen, strikt validierten `font_size`-Override (12–100 px). Er wird auf das einzelne Element angewendet, bevor die bestehende Transformation greift; die Textboxhöhe wächst proportional zur gewählten Größe, damit `fitted()` nicht sofort auf den alten Wert zurückschrumpft. Bestehende Skalierung, Höhe, Clamping und Vorlagen-/Kachelvererbung bleiben konsistent.
+- Der Preview-Inspector stellt den Regler nur für die auswählbaren Textobjekte name, pack, description, deposit und base bereit. Der Regler liegt in einer eigenen semantischen Akkordeongruppe vor „Position und Größe“ und verwendet denselben Begin/End-/History-/Preview-Adapter.
+- Im Objektkontext werden die allgemeinen Größenfelder `name_size` und `details_size` nicht als Eigenschaften des gewählten Objekts umgehängt; sie bleiben unter Look. Gemeinsame Schriftart/Textfarbe bleiben erreichbar und erhalten einen expliziten Geltungshinweis für alle Texte dieser Vorgabe.
+- Änderungen im Designer-Modell, in API-Normalisierung und Tests gemeinsam umsetzen. Positive/negative API-Tests, tatsächliche Canvas-Pixelwirkung und Unabhängigkeit der Textobjekte mit isolierten Fixtures prüfen; TC-F5-12 auf vier Zielansichten verifizieren.
+
+### Nachtrag: Flächengestaltung wirklich objektbezogen (R39)
+
+- Die bestehende Inspector-Auswahl darf keine globalen `card_background`-/`price_background`-Felder als scheinbar objektbezogene Flächen-Properties umhängen. Farbe und Form werden als optionale, strikt validierte Werte direkt im bestehenden `adjustments`-Eintrag des ausgewählten `shape`-Elements geführt.
+- Der Renderer wendet solche Overrides nach den gemeinsamen Vorlagen-/Preis-Presetwerten an, damit die ausgewählte Fläche auch bei einer Preisvorlage ihre eigenen Werte behält. Ohne Override bleiben die bisherigen Vorgaben unverändert.
+- Die direkte Objektgruppe erhält native Farbe-/Formfelder am Preview-Änderungsadapter. Canvas-Pixelvergleiche belegen, dass ausschließlich die gewählte Fläche verändert wird; API-Normalisierung, Undo/Redo und Speichern/Neuladen werden mit isolierten Fixtures geprüft.
+- Die Sichtbarkeitslisten-Markierung bleibt unabhängig von Ein-/Ausblenden; Zeilenklick, Tastaturaktivierung und Preview-Fokus werden in TC-F5-11 weiter abgedeckt.
 
 ### Nachtrag: kompakte Homepage-Farben (R17)
 

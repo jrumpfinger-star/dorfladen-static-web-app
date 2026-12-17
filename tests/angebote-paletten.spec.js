@@ -113,6 +113,39 @@ async function previewObjectId(root, pattern) {
     return target ? target.dataset.previewSelect : '';
   }, pattern.source);
 }
+async function compareCanvasToBaseline(root, id, save) {
+  return root.evaluate((node, args) => {
+    const canvas = node.querySelector('[data-design-preview] canvas');
+    const selected = Array.from(node.querySelectorAll('[data-preview-select]'))
+      .find(button => button.dataset.previewSelect === args.id);
+    if (!canvas || !selected) return { changed: 0, inside: 0, outside: 0 };
+    const context = canvas.getContext('2d');
+    const image = context.getImageData(0, 0, canvas.width, canvas.height);
+    const key = '__designBaseline_' + args.id;
+    if (args.save) {
+      window[key] = { width: canvas.width, height: canvas.height, data: new Uint8Array(image.data) };
+      return { changed: 0, inside: 0, outside: 0 };
+    }
+    const baseline = window[key];
+    if (!baseline || baseline.width !== canvas.width || baseline.height !== canvas.height)
+      return { changed: 0, inside: 0, outside: 0 };
+    const canvasRect = canvas.getBoundingClientRect(), box = selected.getBoundingClientRect();
+    const left = (box.left - canvasRect.left) / canvasRect.width * canvas.width;
+    const top = (box.top - canvasRect.top) / canvasRect.height * canvas.height;
+    const right = (box.right - canvasRect.left) / canvasRect.width * canvas.width;
+    const bottom = (box.bottom - canvasRect.top) / canvasRect.height * canvas.height;
+    let changed = 0, inside = 0, outside = 0;
+    for (let y = 0; y < canvas.height; y += 3) for (let x = 0; x < canvas.width; x += 3) {
+      const offset = (y * canvas.width + x) * 4;
+      if (Math.abs(image.data[offset] - baseline.data[offset]) < 8
+        && Math.abs(image.data[offset + 1] - baseline.data[offset + 1]) < 8
+        && Math.abs(image.data[offset + 2] - baseline.data[offset + 2]) < 8) continue;
+      changed++;
+      if (x >= left && x <= right && y >= top && y <= bottom) inside++; else outside++;
+    }
+    return { changed, inside, outside };
+  }, { id, save });
+}
 async function openSheet(root) {
   const toggle = root.locator('[data-designer-sheet-toggle]');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
@@ -1464,6 +1497,84 @@ test('TC-F5-09: Elementsichtbarkeit bleibt je Designvorgabe getrennt und über S
     await expect.poll(() => state.writes.length).toBe(writes + 2);
     expect(state.design[kind].adjustments[id].hidden).toBe(false);
   }
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-11: Grafikflächen ändern nur sich selbst und Sichtbarkeitszeilen markieren ihr Objekt', async ({ page }) => {
+  test.setTimeout(180000);
+  const state = await offlineCms(page, true);
+  const root = await area(page, 'cfg-plakat', 'sec-drinks', '#an-design-root');
+  await designerArea(root, 'elements');
+  const id = await previewObjectId(root, /^Grafikfläche 2 · Artikel 1 einstellen$/);
+  expect(id).toBeTruthy();
+  await openElementProperties(root, /^Grafikfläche 2 · Artikel 1$/);
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  const color = panel.locator('[data-preview-object-property=fill]');
+  const shape = panel.locator('[data-preview-object-property=shape]');
+  await expect(color).toBeVisible();
+  await expect(shape).toBeVisible();
+  await expect(panel.locator('[data-style=card_background],[data-style=price_background]')).toHaveCount(0);
+  await compareCanvasToBaseline(root, id, true);
+  await color.fill('#ff00aa');
+  await expect.poll(async () => (await compareCanvasToBaseline(root, id, false)).inside).toBeGreaterThan(0);
+  expect((await compareCanvasToBaseline(root, id, false)).outside).toBe(0);
+  await compareCanvasToBaseline(root, id, true);
+  await shape.selectOption('ellipse');
+  await expect.poll(async () => (await compareCanvasToBaseline(root, id, false)).inside).toBeGreaterThan(0);
+  expect((await compareCanvasToBaseline(root, id, false)).outside).toBe(0);
+  await root.locator('[data-design-save]').click();
+  await expect.poll(() => state.design.drinks.adjustments[id] && state.design.drinks.adjustments[id].shape).toBe('ellipse');
+  expect(state.design.drinks.adjustments[id].fill).toBe('#ff00aa');
+  await designerArea(root, 'visibility');
+  const row = root.locator('.an-visibility-row[data-preview-hidden=false]').first();
+  await row.locator('.an-visibility-name').click();
+  await expect(row).toHaveClass(/an-visibility-focused/);
+  await expect(root.locator('[data-visibility-focus]')).toHaveAttribute('data-visibility-focus', await row.getAttribute('data-visibility-id'));
+  await root.locator('[data-preview-visibility]').first().click();
+  await expect(root.locator('[data-visibility-focus]')).toHaveCount(1);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-12: Textgröße wird am einzelnen Textobjekt gespeichert und gerendert', async ({ page }) => {
+  test.setTimeout(240000);
+  const state = await offlineCms(page, true);
+  const changes = [];
+  for (const [section, selector, textTypes] of [
+    ['sec-drinks', '#an-design-root', ['Artikelname', 'Gebinde', 'Pfand', 'Literpreis']],
+    ['sec-drinks-single', '#an-design-root-drinks-single', ['Beschreibung']]
+  ]) {
+    const designKey = section === 'sec-drinks-single' ? 'drinks_single' : 'drinks';
+    const root = await area(page, 'cfg-plakat', section, selector);
+    await designerArea(root, 'elements');
+    for (const label of textTypes) {
+      const id = await previewObjectId(root, new RegExp('^' + label + ' · 1 einstellen$'));
+      expect(id, label + ' muss als eigenes Vorschauobjekt auswählbar sein').toBeTruthy();
+      await openElementProperties(root, new RegExp('^' + label + ' · 1$'));
+      const panel = root.locator('.an-object-inline:not([hidden])');
+      const input = panel.locator('[data-preview-object-property=font_size]');
+      await expect(input).toBeVisible();
+      await expect(panel.locator('[data-style=name_size],[data-style=details_size]')).toHaveCount(0);
+      await expect(panel.locator('.an-object-group-scope')).toContainText('Schriftart und Textfarbe gelten für alle Texte dieser Vorgabe.');
+      const oldSize = Number(await input.inputValue());
+      const nextSize = oldSize <= 94 ? oldSize + 5 : oldSize - 5;
+      await compareCanvasToBaseline(root, id, true);
+      await input.fill(String(nextSize));
+      await input.press('Tab');
+      await expect.poll(async () => {
+        const difference = await compareCanvasToBaseline(root, id, false);
+        return label === 'Beschreibung' ? difference.changed : difference.inside;
+      }, { message: label + ' muss sichtbare Pixel ändern' }).toBeGreaterThan(0);
+      changes.push({ id, size: nextSize, designKey });
+      await closeElementProperties(root);
+    }
+    await root.locator('[data-design-save]').click();
+    const latest = changes[changes.length - 1];
+    await expect.poll(() => state.design[designKey] && state.design[designKey].adjustments
+      && state.design[designKey].adjustments[latest.id] && state.design[designKey].adjustments[latest.id].font_size)
+      .toBe(latest.size);
+  }
+  for (const change of changes) expect(state.design[change.designKey].adjustments[change.id].font_size).toBe(change.size);
   expect(state.errors).toEqual([]);
 });
 

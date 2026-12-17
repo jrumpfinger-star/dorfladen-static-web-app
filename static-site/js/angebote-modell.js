@@ -889,6 +889,9 @@ window.AngeboteModel = (function () {
     if (delta.width != null) value.width = Math.max(.2, Math.min(2, (value.width || 1) * delta.width));
     if (delta.height != null) value.height = Math.max(.2, Math.min(2, (value.height || 1) * delta.height));
     if (delta.hidden != null) value.hidden = delta.hidden;
+    if (delta.font_size != null) value.font_size = Math.max(12, Math.min(100, Math.round(delta.font_size)));
+    if (delta.fill != null) value.fill = delta.fill;
+    if (delta.shape != null) value.shape = delta.shape;
     value.rotation = ((value.rotation + (delta.rotation || 0) + 540) % 360) - 180;
     layout.adjustments[key] = value;
   }
@@ -927,15 +930,25 @@ window.AngeboteModel = (function () {
       var value = (data.layout.adjustments || {})[adjustmentKey(data, target, element, elements)];
       var isImage = element.type === 'image', isPrice = element.type === 'price' || priceShape(elements, element);
       var positionKeys = isImage ? ['image_dx', 'image_dy', 'image_width_pct'] : ['price_dx', 'price_dy', 'price_scale'];
+      var decorationWidth = isImage && decoration.image_width_pct != null;
       if ((isImage || isPrice) && positionKeys.some(function (key) { return decoration[key] != null; })) {
         value = Object.assign({ dx: 0, dy: 0, scale: 1, rotation: 0 }, value);
         value.dx += decoration[isImage ? 'image_dx' : 'price_dx'] || 0;
         value.dy += decoration[isImage ? 'image_dy' : 'price_dy'] || 0;
         if (isPrice) value.scale *= (decoration.price_scale || 100) / 100;
-        if (isImage && decoration.image_width_pct != null) element.w *= decoration.image_width_pct / 50;
+        if (decorationWidth) element.w *= decoration.image_width_pct / 50;
       }
       if (!value) return;
       if (value.hidden) element.hidden = true;
+      if (value.fill != null && element.type === 'shape') element.fill = value.fill;
+      if (value.shape != null && element.type === 'shape') element.shape = value.shape;
+      if (value.font_size != null && ['name', 'pack', 'description', 'deposit', 'base'].includes(element.type)) {
+        var fontRatio = value.font_size / element.font_size;
+        element.font_size = value.font_size;
+        element.h = Math.max(8, element.h * fontRatio);
+      }
+      if (!decorationWidth && !value.dx && !value.dy && value.scale === 1 && !value.rotation
+          && value.width == null && value.height == null) return;
       var oldW = element.w, oldH = element.h;
       element.rotation = ((element.rotation + value.rotation + 540) % 360) - 180;
       var angle = element.rotation * Math.PI / 180, cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
@@ -1335,6 +1348,8 @@ window.AngeboteModel = (function () {
     for (var element of groupedElements(data, elements, layout)) {
       if (element.type === 'footer') continue;
       var priceBackground = element.type === 'shape' && priceShape(elements, element);
+      var sourceElement = elements.find(function (entry) { return entry.id === element.id; }) || element;
+      var objectAdjustment = (data.layout.adjustments || {})[adjustmentKey(data, target || 'sheet', sourceElement, elements)] || {};
       var pricePart = priceBackground || element.type === 'old_price';
       if (element.hidden) {
         var original = elements.find(function (entry) { return entry.id === element.id; });
@@ -1343,6 +1358,11 @@ window.AngeboteModel = (function () {
       }
       if (priceImage(layout) && pricePart) continue;
       if (layout.price_preset && priceBackground) element = Object.assign({}, element, { fill: layout.price_background, shape: layout.price_shape });
+      if (element.type === 'shape' && (objectAdjustment.fill != null || objectAdjustment.shape != null)) {
+        element = Object.assign({}, element,
+          objectAdjustment.fill != null ? { fill: objectAdjustment.fill } : {},
+          objectAdjustment.shape != null ? { shape: objectAdjustment.shape } : {});
+      }
       if (layout.price_preset && element.type === 'price') element = Object.assign({}, element, { fill: priceColor(layout) });
       if (element.type === 'old_price') {
         var oldScale = (layout.old_price_size || 100) / 100;
@@ -1368,7 +1388,8 @@ window.AngeboteModel = (function () {
         issue('error', 'outside', element, 'ragt über die Ausgabe hinaus.');
       }
       if (element.type === 'shape') {
-        if (priceBackground && decoration.price_bar_background && !priceImage(layout)) ctx.fillStyle = decoration.price_bar_background;
+        if (priceBackground && decoration.price_bar_background && !priceImage(layout) && objectAdjustment.fill == null)
+          ctx.fillStyle = decoration.price_bar_background;
         ctx.beginPath();
         if (priceBackground && (decoration.price_radius || decoration.price_skew)
             || ['rect', 'round', 'ellipse'].indexOf(element.shape) < 0) {
@@ -1949,7 +1970,7 @@ window.AngeboteModel = (function () {
     return Array.from(new Uint8Array(bytes), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, length);
   }
   return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
-    adjustmentKey: adjustmentKey, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox, elementScale: elementScale, setElementScale: setElementScale,
+    adjustmentKey: adjustmentKey, priceShape: priceShape, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox, elementScale: elementScale, setElementScale: setElementScale,
     adoptWeekly: adoptWeekly, weeklyKey: weeklyKey, weeklySnapshot: weeklySnapshot,
     changeWeekly: changeWeekly,
     litres: litres, millilitres: millilitres, base: base, pack: pack, date: date,
