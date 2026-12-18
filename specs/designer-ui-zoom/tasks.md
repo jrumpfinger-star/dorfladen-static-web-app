@@ -62,13 +62,22 @@ PROD-Deployment und keine allgemeine Designerintegration.
 
 **Testfälle:** TC-F4-01..05 gegen TEST
 
-**Status:** in Arbeit, ausdrücklich freigegeben.
+**Status:** abgeschlossen, ausdrücklich freigegeben.
 
 Nur eigene Spielwiese-Einstiege, JS/CSS, Test und SDD-Dokumente gezielt
 committen und über den bestehenden dev-Workflow veröffentlichen. Das alte
 abstrakte Mockup, Originaldesigner und PROD nicht verändern. Erfolgreiches
 Deployment und ausgelieferte Ressourcen prüfen; die lokale Testmatrix gegen
 TEST wiederholen. Keine Live-Datenänderung.
+
+**Prüfergebnis:** Commit `3e37741c` über den
+[erfolgreichen TEST-Lauf](https://github.com/jrumpfinger-star/dorfladen-static-web-app/actions/runs/50365149693)
+veröffentlicht. [Spielwiese auf TEST](https://proud-dune-05a8bb803.7.azurestaticapps.net/designer-spielwiese.html)
+im integrierten Browser geöffnet. Alle 14 Playwright-Tests auch direkt auf
+TEST bestanden. Die vier neuen Seitenressourcen und die unveränderten
+Originaldateien `cms.js`, `angebote.css` und `angebote-editor.js` stimmen
+bytegenau mit dem freigegebenen Git-Commit überein. Das alte Mockup wurde
+nicht mit veröffentlicht; keine Änderung an main/PROD oder Live-Daten.
 
 ## Zurückgestellter allgemeiner Integrationsentwurf
 

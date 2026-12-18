@@ -1,7 +1,7 @@
 # Designer-Ansichtsmaßstab — Spezifikation
 
-**Status:** F4 ist als isolierter Versuch lokal geprüft und zur separaten
-Veröffentlichung auf dev/TEST freigegeben. Die allgemeine Integration F1–F3
+**Status:** F4 ist als isolierter Versuch auf dev/TEST veröffentlicht und
+lokal sowie auf TEST geprüft. Die allgemeine Integration F1–F3
 bleibt ein nicht freigegebener Entwurf. Keine Änderung des normalen Designers
 und kein PROD-Deployment.
 

@@ -2,8 +2,8 @@
 
 **Spezifikation:** [spec.md](./spec.md)
 
-**Status:** Isolierter Versuch F4 lokal geprüft und separat für dev/TEST
-freigegeben. Die nachfolgenden allgemeinen Integrationsvorschläge für F1–F3
+**Status:** Isolierter Versuch F4 auf dev/TEST veröffentlicht und lokal sowie
+auf TEST geprüft. Die nachfolgenden allgemeinen Integrationsvorschläge für F1–F3
 bleiben zurückgestellt.
 
 ## Isolierter Versuch (F4)
@@ -51,7 +51,8 @@ bleiben zurückgestellt.
 
 Die mit dem Hauptchat abgeglichenen Änderungen an `cms.js` und `angebote.css`
 bleiben unangetastet. Referenz der lokalen Prüfung ist dessen dev-Stand
-`0a9ace71`; die Spielwiese bleibt davon getrennt und unveröffentlicht.
+`0a9ace71`; die Spielwiese ist als separater Einstieg mit `3e37741c`
+veröffentlicht, ohne diese Originaldateien zu verändern.
 
 ### Abnahme des Versuchs
 
