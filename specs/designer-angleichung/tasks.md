@@ -11,7 +11,7 @@
 4. Expliziten Entfernen-Adapter an den sichtbaren Objektkontext anbinden; keine Ableitung aus übersetzten Menütexten.
 5. Pixel, Geometrie, History, Layout und Schreibfreiheit auf vier Zielansichten prüfen und Screenshots beurteilen.
 
-**Status:** lokal umgesetzt und geprüft. TC-F5-15/16 und TC-F9-04 bestehen mit 24/24 Fällen über sechs Playwright-Ansichten; TC-F5-14 besteht mit 12/12, die read-only Proxytests mit 4/4. Der mobile Entfernen-Button ist an die tatsächliche Sheet-Zeile gebunden. Syntax- und Diff-Prüfung sind fehlerfrei. Dev/TEST-Deployment ist ausdrücklich freigegeben und ausstehend; main/PROD bleiben unverändert. Tests verwenden isolierte Fixtures, keine Live-Schreibzugriffe.
+**Status:** abgeschlossen und nach Freigabe auf `dev` veröffentlicht. TC-F5-15/16 und TC-F9-04 bestehen mit 24/24 Fällen über sechs Playwright-Ansichten; TC-F5-14 besteht mit 12/12, die read-only Proxytests mit 4/4. Der mobile Entfernen-Button ist an die tatsächliche Sheet-Zeile gebunden. Commit `0e48e88f` und TEST-Workflow 50336034679 sind erfolgreich; die TEST-Seite und das ausgelieferte JavaScript antworten mit HTTP 200 und enthalten den korrigierten Selektor. Keine Live-Schreibzugriffe; `main`/PROD blieben unverändert.
 
 ## T013 – Objektbezogene Angebotsgestaltung nach freigegebenem Mockup
 
