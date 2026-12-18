@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Designer-Spielwiese – Dorfladen Oberornau</title>
+  <link rel="stylesheet" href="/css/dl-design.css">
+  <link rel="stylesheet" href="/css/designer-spielwiese.css">
+  <script defer src="/js/designer-spielwiese.js"></script>
+</head>
+<body class="playground">
+  <header class="playground-toolbar">
+    <details class="playground-info">
+      <summary>Spielwiese · nur Beispieldaten</summary>
+      <p>Echter Designer, getrennt vom Original. Element in der Vorschau wählen,
+        Eigenschaften ändern und die UI-Größe vergleichen. „Speichern“ gilt nur
+        für dieses Beispiel auf der geöffneten Seite. Neuladen verwirft alle
+        Versuche. Keine Anmeldung, keine Live-Daten.</p>
+      <p>Der UI-Faktor verkleinert auch Schrift und Touchflächen. Er erkennt
+        keinen Systemzoom. Er ist nur auf Smartphones unter 600 CSS-Pixeln
+        Fensterbreite verfügbar. Desktop und Tablets bleiben bei 100 %.
+        Die vorhandenen responsiven Ansichten bleiben aktiv.</p>
+    </details>
+    <div class="playground-controls">
+      <div class="playground-examples" role="group" aria-label="Beispiel">
+        <button type="button" data-example="weekly" aria-pressed="true">Sammelflyer</button>
+        <button type="button" data-example="drinks" aria-pressed="false">Getränke</button>
+      </div>
+      <label class="playground-scale" hidden>
+        <span class="playground-sr">UI-Größe</span>
+        <select id="playground-scale" aria-describedby="scale-description" disabled>
+          <option value="1">UI 100 %</option>
+          <option value="0.9">UI 90 %</option>
+          <option value="0.8">UI 80 %</option>
+          <option value="0.7">UI 70 %</option>
+        </select>
+      </label>
+      <button type="button" id="playground-reset" aria-label="UI-Größe auf 100 % zurücksetzen" title="UI-Größe auf 100 % zurücksetzen" hidden>100 %</button>
+    </div>
+    <span class="playground-sr" id="scale-description">Nur die Bedienoberfläche der Spielwiese. Motiv und Export bleiben unverändert.</span>
+    <span id="playground-status" role="status" aria-live="polite" hidden></span>
+  </header>
+  <main class="playground-stage" aria-label="Bearbeitbares Beispiel"></main>
+  <noscript>Bitte JavaScript aktivieren, um den Designer auszuprobieren.</noscript>
+</body>
+</html>

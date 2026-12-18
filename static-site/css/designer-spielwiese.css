@@ -1,0 +1,38 @@
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%}
+.playground{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--flaeche);color:var(--ink);font:16px/1.35 system-ui,"Segoe UI",sans-serif}
+.playground-toolbar{flex:none;padding:4px 8px 6px;border-bottom:1px solid var(--line);background:var(--karte)}
+.playground-info{font-size:13px}
+.playground-info summary{padding:3px 0;cursor:pointer}
+.playground-info p{max-width:76ch;margin:6px 0 10px;font-size:14px}
+.playground-info[open]{max-height:40dvh;overflow:auto}
+.playground-controls{display:flex;gap:4px;align-items:center;min-width:0}
+.playground-examples{display:flex;gap:4px;flex:1;min-width:0}
+.playground-controls button,.playground-controls select{min-width:0;min-height:44px;border:1px solid var(--line);border-radius:var(--r-s);padding:4px 6px;background:var(--karte);color:var(--ink);font:inherit}
+.playground-examples button{flex:1;white-space:nowrap}
+.playground-examples [aria-pressed=true]{background:var(--gr-d);border-color:var(--gr-d);color:#fff;font-weight:600}
+.playground-controls select{width:94px;padding-inline:4px}
+.playground-controls button{cursor:pointer}
+#playground-reset{flex:none;font-size:13px}
+.playground-stage{position:relative;flex:1;min-height:0;min-width:0;overflow:hidden}
+.playground-frame{position:absolute;inset:0;width:100%;height:100%;border:0;zoom:1}
+.playground-frame[aria-hidden=true]{visibility:hidden;pointer-events:none}
+.playground-sr{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#playground-status{font-size:13px;flex-basis:100%}
+:focus-visible{outline:3px solid var(--gr);outline-offset:2px}
+@media(max-width:599px){
+  .playground-frame{zoom:var(--playground-scale,1)}
+}
+@media(min-width:600px){
+  .playground-toolbar{display:flex;flex-wrap:wrap;align-items:start;gap:6px 16px;padding:6px 12px}
+  .playground-info{flex:1;min-width:0}
+  .playground-info summary{min-height:44px;display:flex;align-items:center}
+  .playground-controls{flex:none;min-width:380px}
+}
+@media(max-width:340px){
+  .playground-toolbar{padding-inline:4px}
+  .playground-controls{flex-wrap:wrap}
+  .playground-examples{flex-basis:100%}
+  .playground-scale{flex:1}
+  .playground-controls select{width:100%}
+}
