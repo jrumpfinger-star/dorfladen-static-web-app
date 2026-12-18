@@ -1578,6 +1578,71 @@ test('TC-F5-12: Textgröße wird am einzelnen Textobjekt gespeichert und gerende
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F5-13: direkte Bereichsreiter auf jeder Werkzeugbreite', { tag: '@layout' }, async ({ page }, testInfo) => {
+  test.setTimeout(180000);
+  const state = await offlineCms(page);
+  const before = JSON.stringify(state.design);
+  for (const [section, selector] of [
+    ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
+    ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
+    ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']
+  ]) {
+    const root = await area(page, 'cfg-plakat', section, selector);
+    await openSheet(root);
+    const inventory = await root.evaluate(node => window.AngeboteDesign.fieldInventory(node).after.map(field => field.key).sort());
+    const tabs = root.locator('.an-designer-tabs');
+    await expect(root.locator('.an-designer-tool-select')).toBeHidden();
+    await expect(tabs).toBeVisible();
+    const labels = ['Look', 'Vorlagen', 'Bearbeiten'];
+    if (!['sec-plakat', 'sec-flyer'].includes(section)) labels.push('Sichtbarkeit');
+    labels.push('Vorschauformat');
+    await expect(tabs.getByRole('tab')).toHaveText(labels);
+    for (const label of labels) {
+      const tab = tabs.getByRole('tab', { name: label, exact: true });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(root.locator('[data-workspace-panel]:visible')).toHaveCount(1);
+      await expect(root.locator('[data-workspace-panel]:visible')).toHaveAttribute('id', await tab.getAttribute('aria-controls'));
+      const metrics = await tab.evaluate(node => ({
+        height: node.getBoundingClientRect().height,
+        font: parseFloat(getComputedStyle(node).fontSize),
+        clipped: node.scrollWidth > node.clientWidth + 1
+      }));
+      expect(metrics.height).toBeGreaterThanOrEqual(44);
+      expect(metrics.font).toBeGreaterThanOrEqual(page.viewportSize().width < 600 ? 16 : 14);
+      expect(metrics.clipped).toBe(false);
+    }
+    await tabs.getByRole('tab', { name: 'Look', exact: true }).focus();
+    for (const [key, label] of [['ArrowRight', 'Vorlagen'], ['End', 'Vorschauformat'], ['Home', 'Look'], ['ArrowLeft', 'Vorschauformat']]) {
+      await page.keyboard.press(key);
+      const tab = tabs.getByRole('tab', { name: label, exact: true });
+      await expect(tab).toBeFocused();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expect(tab).toBeInViewport();
+    }
+    const layout = await root.evaluate(node => {
+      const tabs = node.querySelector('.an-designer-tabs');
+      const settings = node.querySelector('.an-designer-settings');
+      return { rows: new Set([...tabs.children].map(tab => tab.getBoundingClientRect().top)).size,
+        aboveFields: tabs.getBoundingClientRect().bottom <= node.querySelector('.an-designer-body').getBoundingClientRect().top + 1,
+        overflow: settings.scrollWidth - settings.clientWidth };
+    });
+    expect(layout.rows).toBe(1);
+    expect(layout.aboveFields).toBe(true);
+    expect(layout.overflow).toBeLessThanOrEqual(1);
+    const sheetToggle = root.locator('[data-designer-sheet-toggle]');
+    if (await sheetToggle.isVisible()) {
+      const strip = await tabs.boundingBox(), toggle = await sheetToggle.boundingBox();
+      expect(strip.x + strip.width).toBeLessThanOrEqual(toggle.x + 1);
+    }
+    expect(await root.evaluate(node => window.AngeboteDesign.fieldInventory(node).after.map(field => field.key).sort())).toEqual(inventory);
+    await page.screenshot({ path: testInfo.outputPath(section + '-bereichsreiter.png') });
+  }
+  expect(JSON.stringify(state.design)).toBe(before);
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F5-10: klare Preisgruppen behalten Bedienzustand und getrennte Bereichsnavigation', async ({ page }, testInfo) => {
   test.setTimeout(180000);
   const state = await offlineCms(page, true);
@@ -1618,12 +1683,9 @@ test('TC-F5-10: klare Preisgruppen behalten Bedienzustand und getrennte Bereichs
     await expect(appearance).not.toHaveAttribute('open', '');
     await expect(form).not.toHaveAttribute('open', '');
     await appearance.locator(':scope>summary').click();
-    const navigation = root.locator('.an-designer-tool-select');
-    if (await root.locator('.an-designer-settings').evaluate(node => node.clientWidth < 720)) {
-      await expect(navigation).toBeVisible();
-      await expect(navigation).toHaveValue('elements');
-      await expect(root.locator('.an-designer-tabs')).toBeHidden();
-    }
+    await expect(root.locator('.an-designer-tool-select')).toBeHidden();
+    await expect(root.locator('.an-designer-tabs')).toBeVisible();
+    await expect(root.getByRole('tab', { name: 'Bearbeiten', exact: true })).toHaveAttribute('aria-selected', 'true');
     const workingArea = await root.evaluate(node => {
       const tools = node.querySelector('.an-designer-settings').getBoundingClientRect();
       const fields = node.querySelector('.an-designer-body').getBoundingClientRect();
@@ -1692,6 +1754,48 @@ test('TC-F5-09: Renderer blendet Zusatztext und Preisbestandteile aus und schüt
   expect(result.sheetUnaffected).toBe(true);
 });
 
+test('TC-F5-15: Sichtbarkeit nutzt kompakte zugängliche Augen und die verfügbare Breite', { tag: '@layout' }, async ({ page }, testInfo) => {
+  const state = await offlineCms(page, true);
+  const root = await area(page, 'cfg-plakat', 'sec-drinks', '#an-design-root');
+  await designerArea(root, 'visibility');
+  const image = root.locator('.an-visibility-row').filter({ hasText: 'Produktbild' }).first();
+  const button = image.locator('button'), original = await button.getAttribute('aria-label');
+  await expect(button.locator('svg[aria-hidden=true]')).toHaveCount(1);
+  await expect(button).toHaveText('');
+  await expect(button).toHaveAttribute('title', 'Ausblenden');
+  await button.click();
+  await expect(button).toHaveAttribute('title', 'Einblenden');
+  await expect(button).toHaveAccessibleName(original.replace('Ausblenden:', 'Einblenden:'));
+  await button.click();
+  async function checkRows() {
+    return root.locator('.an-preview-visibility').evaluate(panel => {
+      const errors = [], touch = matchMedia('(pointer:coarse)').matches || innerWidth < 600;
+      for (const list of panel.querySelectorAll('[data-visibility-group]>div')) {
+        const bounds = list.getBoundingClientRect();
+        if (bounds.width >= 432 && getComputedStyle(list).gridTemplateColumns.split(' ').length < 2) errors.push('Breite nicht genutzt');
+        for (const row of list.children) {
+          const box = row.getBoundingClientRect(), name = row.querySelector('.an-visibility-name>span');
+          const action = row.querySelector('button');
+          if (box.left < bounds.left - 1 || box.right > bounds.right + 1 || row.scrollWidth > row.clientWidth + 1) errors.push('Zeilenüberlauf');
+          if (parseFloat(getComputedStyle(name).fontSize) < (touch ? 16 : 14)) errors.push('Elementname zu klein');
+          if (parseFloat(getComputedStyle(row.querySelector('small')).fontSize) < 13) errors.push('Status zu klein');
+          if (action && action.getBoundingClientRect().height < (touch ? 44 : 32)) errors.push('Trefferhöhe zu klein');
+        }
+      }
+      return errors;
+    });
+  }
+  await expect.poll(checkRows).toEqual([]);
+  const splitter = root.locator('.an-split-handle');
+  if (await splitter.isVisible()) {
+    await splitter.press('End'); await expect.poll(checkRows).toEqual([]);
+    await splitter.press('Home'); await expect.poll(checkRows).toEqual([]);
+  }
+  await page.screenshot({ path: testInfo.outputPath('kompakte-sichtbarkeit.png') });
+  expect(state.writes).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F5-07 TC-F5-08: Einzelwahl zeigt direkt Eigenschaften und die Elementauswahl bleibt unabhängig bedienbar', async ({ page }, testInfo) => {
   test.setTimeout(180000);
   page.setDefaultTimeout(10000);
@@ -1710,6 +1814,8 @@ test('TC-F5-07 TC-F5-08: Einzelwahl zeigt direkt Eigenschaften und die Elementau
     await expect(selection.locator('[data-preview-properties-for]')).toHaveCount(0);
     await expect(undo).toBeDisabled();
     const boxes = selection.locator('[data-preview-check]');
+    await expect(selection).not.toHaveAttribute('open', '');
+    await selection.locator(':scope>summary').click();
     await boxes.nth(0).check();
     await expect(properties).toBeVisible();
     await expect(properties.locator('[data-object-inline-close]')).toHaveCount(0);
@@ -1769,6 +1875,8 @@ test('TC-F2-04 TC-F4-08: Bereiche zeigen nur passende Gruppen und Objektcontrols
     await expect(root.locator('[data-workspace-panel=elements]')).toBeVisible();
     await expect(root.locator('.an-object-inline:not([hidden])')).toHaveCount(0);
     await expect(root.locator('[data-workspace-panel=elements] [data-designer-group]')).toHaveCount(0);
+    await expect(root.locator('.an-preview-selection')).not.toHaveAttribute('open', '');
+    await root.locator('.an-preview-selection>summary').click();
     await expect(root.locator('[data-preview-check]').first()).toBeVisible();
     await designerArea(root, 'look');
     await expect(root.locator('[data-workspace-panel=elements]')).toBeHidden();

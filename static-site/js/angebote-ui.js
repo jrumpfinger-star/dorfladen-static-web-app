@@ -57,12 +57,13 @@ window.AngeboteUI = (function () {
     tabs.addEventListener('keydown', function (event) {
       var button = event.target.closest('[data-workspace-key]');
       if (!button || !tabs.contains(button) || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      var index = buttons.indexOf(button);
+      var available = buttons.filter(function (item) { return !item.hidden && !item.disabled; });
+      var index = available.indexOf(button);
       if (index < 0) return;
       event.preventDefault();
-      var next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
-        : (index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length;
-      select(entries[next].key, true);
+      var next = event.key === 'Home' ? 0 : event.key === 'End' ? available.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : available.length - 1)) % available.length;
+      select(entries[buttons.indexOf(available[next])].key, true);
     });
     return { select: select };
   }

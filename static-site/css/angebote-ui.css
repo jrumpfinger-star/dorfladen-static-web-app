@@ -456,7 +456,7 @@
 
 /* Mehrfachmodus am Handy: kein altes Direktwerkzeug-Menue (Artikel/Element-Auswahl, Drehen/Skalieren) unter der Ausrichtung */
 @media (max-width: 599px) {
-  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-task-fields > :not(.an-preview-selection):not(#an-selection-host):not(.an-object-inline) { display: none !important; }
+  #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) .an-task-fields > :not(.an-preview-selection):not(#an-selection-host):not(.an-object-inline):not([data-action-tool-panel]) { display: none !important; }
   #an-root.an-phone-design .an-cms-side:has([data-preview-multi][aria-pressed=true]) #an-selection-host { display: block !important; }
 }
 

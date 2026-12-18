@@ -52,8 +52,9 @@ Gruppe mit synchronen Zahlenfeldern/Reglern und den Transformationsaktionen.
 Allgemeine Transformations-Grundwerte bleiben unter „Look“.
 Ein-/Ausblenden steht bei vorhandener Unterstützung in einem
 eigenen Reiter „Sichtbarkeit“, nicht neben den Auswahlhäkchen.
-Auf schmalen Werkzeugspalten ersetzt eine beschriftete Bereichsauswahl
-die Reiter, ohne Funktionen oder den aktiven Kontext zu verlieren.
+Auch auf schmalen Werkzeugspalten bleiben die Bereiche direkt als Reiter
+erreichbar. Bei Platzmangel scrollt nur das einzeilige Reiterband horizontal;
+keine ersetzende Auswahlliste, keine gekürzten Beschriftungen.
 Der Objektname erscheint einmal; semantische Gestaltungsgruppen stehen
 vor der geschlossenen Geometriegruppe. Kein unzugeordneter Regler und keine
 technische Zwischenüberschrift steht außerhalb seiner Eigenschaftsgruppe.

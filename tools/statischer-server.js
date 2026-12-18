@@ -27,12 +27,12 @@ const TYP = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'applicatio
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon' };
 
-function proxyReadOnlyApi(req, res, requestUrl) {
+function proxyReadOnlyApi(req, res, requestUrl, lookupBody) {
   const method = req.method.toUpperCase();
   const login = method === 'POST' && requestUrl.pathname === '/api/cms-auth';
   const read = ['GET', 'HEAD'].includes(method) && (READONLY_GET_PATHS.has(requestUrl.pathname)
     || READONLY_GET_PREFIXES.some((prefix) => requestUrl.pathname === prefix || requestUrl.pathname.startsWith(prefix + '/')));
-  if (!login && !read) {
+  if (!login && !read && !lookupBody) {
     req.resume();
     res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Allow': 'GET, HEAD' });
     res.end(JSON.stringify({ success: false, error: 'Der lokale Designer-Test ist schreibgeschuetzt.' }));
@@ -43,6 +43,11 @@ function proxyReadOnlyApi(req, res, requestUrl) {
   const headers = Object.assign({}, req.headers);
   delete headers.host;
   delete headers.connection;
+  if (lookupBody) {
+    headers['content-type'] = 'application/json';
+    headers['content-length'] = lookupBody.length;
+    delete headers['transfer-encoding'];
+  }
   const upstream = https.request(target, { method: method, headers: headers }, (response) => {
     res.writeHead(response.statusCode || 502, response.headers);
     response.pipe(res);
@@ -55,13 +60,48 @@ function proxyReadOnlyApi(req, res, requestUrl) {
       res.end(JSON.stringify({ success: false, error: 'Die Live-API ist lokal nicht erreichbar.' }));
     }
   });
-  req.pipe(upstream);
+  if (lookupBody) upstream.end(lookupBody);
+  else req.pipe(upstream);
+}
+
+function proxyImageLookup(req, res, requestUrl) {
+  const chunks = [];
+  let size = 0;
+  const reject = (status, error) => {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ success: false, error: error }));
+  };
+  req.on('data', (chunk) => {
+    size += chunk.length;
+    if (size <= 32768) chunks.push(chunk);
+  });
+  req.on('error', (error) => {
+    console.error('[lokaler Testserver] Bildabfrage abgebrochen:', error.code || 'unbekannt');
+    if (!res.headersSent) reject(400, 'Die Bildabfrage konnte nicht gelesen werden.');
+  });
+  req.on('end', () => {
+    if (size > 32768) return reject(413, 'Die Bildabfrage ist zu gross.');
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch (error) {
+      return reject(400, 'Die Bildabfrage muss gueltiges JSON enthalten.');
+    }
+    // Nur der articles-Zweig der Live-API liest Bilder; derselbe Endpunkt erlaubt auch Uploads.
+    const lookup = body && Object.keys(body).length === 1 && Array.isArray(body.articles)
+      && body.articles.length <= 20 && body.articles.every((article) =>
+        article && !Array.isArray(article) && typeof article === 'object'
+        && Object.keys(article).every((key) =>
+          ['artikelnummer', 'edeka_nr', 'strichcode'].includes(key) && typeof article[key] === 'string'));
+    proxyReadOnlyApi(req, res, requestUrl, lookup ? Buffer.from(JSON.stringify(body)) : undefined);
+  });
 }
 
 http.createServer((req, res) => {
   const requestUrl = new URL(req.url, 'http://127.0.0.1:8099');
   if (LIVE_READONLY && requestUrl.pathname.startsWith('/api/')) {
-    proxyReadOnlyApi(req, res, requestUrl);
+    if (req.method === 'POST' && requestUrl.pathname === '/api/werbebilder') proxyImageLookup(req, res, requestUrl);
+    else proxyReadOnlyApi(req, res, requestUrl);
     return;
   }
   let rel = decodeURIComponent(requestUrl.pathname);

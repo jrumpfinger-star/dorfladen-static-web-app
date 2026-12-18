@@ -1,5 +1,40 @@
 # Tasks: Designer-Angleichung
 
+## T014 – Look-Wirkung und direkte Designeraktionen korrigieren
+
+**Abhängigkeiten:** T013; ausdrücklicher Nutzerauftrag zur Korrektur und zum direkten Entfernen.
+**Testfälle:** TC-F5-15/16, TC-F9-04 sowie TC-F5-07/14.
+
+1. Fehler mit freier Sammelflyer-Anordnung und realer schmaler Werkzeugspalte über isolierte Fixtures reproduzieren.
+2. Gemeinsame Radio-/Sichtbarkeitskomponenten korrigieren, bestehende Schrift-/Treffermaße und alle Aktionen erhalten.
+3. Strukturelle Look-Änderungen sicher auf den tatsächlichen Flyer anwenden; Abbruch, History und andere Ziele erhalten.
+4. Expliziten Entfernen-Adapter an den sichtbaren Objektkontext anbinden; keine Ableitung aus übersetzten Menütexten.
+5. Pixel, Geometrie, History, Layout und Schreibfreiheit auf vier Zielansichten prüfen und Screenshots beurteilen.
+
+**Status:** lokal umgesetzt und geprüft. TC-F5-15/16 und TC-F9-04 bestehen mit 24/24 Fällen über sechs Playwright-Ansichten; TC-F5-14 besteht mit 12/12, die read-only Proxytests mit 4/4. Der mobile Entfernen-Button ist an die tatsächliche Sheet-Zeile gebunden. Syntax- und Diff-Prüfung sind fehlerfrei. Dev/TEST-Deployment ist ausdrücklich freigegeben und ausstehend; main/PROD bleiben unverändert. Tests verwenden isolierte Fixtures, keine Live-Schreibzugriffe.
+
+## T013 – Objektbezogene Angebotsgestaltung nach freigegebenem Mockup
+
+**Abhängigkeiten:** T004, T011 und T012; Nutzerfreigabe „approve-implement“.
+**Testfälle:** TC-F5-14, gemeinsame Inspector- und Angebotsregression.
+
+1. Gemeinsamen Inspector mit explizitem Angebotsadapter verwenden; fremde Felder und doppelte Köpfe vermeiden.
+2. Allgemeine Vorgaben und Originalaktionen über die gemeinsamen Bereichsreiter erreichbar erhalten.
+3. Getränke-/Wochenangebote, Objektwechsel, Wirkung/History und vier Zielansichten mit isolierten API-Fixtures prüfen.
+
+**Status:** abgeschlossen. TC-F5-14 besteht mit 8/8 Tests für Getränke-/Wochenangebote auf Mobile, iPad mini, Desktop und Hochformat-Tablet. Geprüft sind objektbezogene Bild-/Text-/Preis-/Flächenfelder, geschlossene Geometrie, gestapelte Gruppen, mindestens 180 px breite Objektregler, Feldinventur, Mehrfachwahl, alle fünf Ausgabeziele sowie tatsächliche Canvas-/Trefferflächenwirkung und Undo/Redo der unterstützten Sichtbarkeit ohne Reiterwechsel. TC-F5-10 und TC-F5-13 bestehen erneut mit 8/8 Tests; die Flächen-/Textgrößenregression TC-F5-11/12 besteht auf allen vier Ansichten. Live-Eingaben mit erhaltener Feldidentität/Fokus und Artikel-/Einzelausgabe-Regressionsfälle TC-F66-03 sowie TC-F67/68/69 bestehen mit 4/4 Tests. JavaScript-Syntax und Diff-Prüfung sind fehlerfrei. Nur lokale, isolierte API-Fixtures; kein Commit, Push, Deployment oder Live-Schreibzugriff.
+
+## T012 – Bereichsauswahlliste durch direkte Reiter ersetzen
+
+**Abhängigkeiten:** bestehender gemeinsamer Tab-/Panel-Host aus T004.
+**Testfälle:** TC-F5-13 und TC-F5-10.
+
+1. R37, Testfälle und UI-Standard für direkte Reiter auf jeder Breite nachführen.
+2. Bestehende Tabs im objektbasierten CMS-Workspace auf schmalen Spalten statt der alternativen Auswahlliste zeigen; Funktionen und Schlüssel vollständig erhalten.
+3. Vier Zielansichten auf Bedienmaße, lokale Scrollbarkeit, Klick-/Tastaturwechsel, Feldinventur, Arbeitsfläche und Schreibfreiheit prüfen.
+
+**Status:** abgeschlossen. TC-F5-13 und TC-F5-10 bestehen mit 8/8 Tests auf Mobile, iPad mini, Desktop und Hochformat-Tablet. Geprüft sind sechs Designerbereiche je Ansicht, direkte Reiter oberhalb der Felder, 44-px-Trefferflächen, lesbare Schrift, Klick-/Tastaturwechsel, unveränderte Feldinventur, Arbeitsfläche und isolierte Daten. Kein Deployment und keine Live-Schreibzugriffe.
+
 Status: T000 und T001 abgeschlossen; T002 Baseline dokumentiert; T003
 abgeschlossen; T004 und T005 in Arbeit. Die globale Homepage ist in die
 gemeinsame Workspace-Shell eingebunden; die Wochenplan-Waage und weitere

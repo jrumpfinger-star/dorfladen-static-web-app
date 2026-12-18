@@ -10,12 +10,38 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 
 ## Architekturprinzip
 
+### Korrektur: wirksamer Look und kompakte direkte Bedienung (R42–R44)
+
+- Strukturelle Stil-/Dichteänderungen des freien Sammelflyers über den vorhandenen Bestätigungsdialog und `applyTemplate` anwenden; Abbruch synchronisiert die Controls zurück. Derselbe Dichtepfad bedient Look und Aktionsdaten. Andere Ausgabeziele nicht neu erzeugen; vorhandene History bleibt zuständig.
+- Die gemeinsame 4/6-Auswahl bekommt ein eigenes, vom allgemeinen Formularraster getrenntes responsives Layout. Vorhandene Inputs/Labels und ihre Handler bleiben erhalten; bei zu wenig Platz stehen die beiden Optionen untereinander.
+- Sichtbarkeitszeilen erhalten ein breitenabhängiges Raster mit semantischen Tokens und ungekürzten Labels. Lucide-Auge und zugängliche Aktionsnamen ersetzen ausschließlich den sichtbaren Aktionstext; Fokus, Status, Sperrhinweise und Toggleadapter bleiben erhalten.
+- Direkte Entfernen-Aktion über einen expliziten Callback im gemeinsamen Inspector anbinden, nicht über Auswertung von Menütexten. Native Angebotsobjekte und Legacy-Wochenobjekte liefern jeweils ihren vorhandenen Adapter. Die sichtbare Kontextzeile der Angebotsgestaltung zeigt dieselbe Aktion statt eines versteckten inneren Headers.
+- Vorher/nachher: Objektaktionen/ Kontextmenü → weiterhin vorhanden plus direkter Papierkorb; vollständige Sichtbarkeitszeile → kompakte responsive Zeile; Stil-/Dichtevorgabe → bestätigter tatsächlicher Neuaufbau bei freier Anordnung; keine Feld-/Datenentfernung, kein neuer Speicherweg.
+- Regressionen prüfen tatsächliche Canvas-Pixel/Elemente und Undo/Redo mit isolierten Daten auf allen vier Zielansichten. Kein Deployment oder Live-Schreibzugriff.
+
+### Nachtrag: freigegebene objektbezogene Angebotsgestaltung (R41)
+
+- `AngeboteDesign.objectProperties()` erhält einen expliziten Adapter für die kontextbezogene Angebotsgestaltung statt einer Kopie des CMS-Inspectors. Originalfelder und Event-Handler bleiben zuständig; geometrische Grundwerte bleiben Look, tatsächliche Geometrie bleibt beim Objekt.
+- `angebote-editor.js` ordnet die vorhandenen Look-, Vorlagen-, Auswahl- und Vorschauhosts über den gemeinsamen Tab-/Panel-Host zu. Native Sichtbarkeitsadapter werden wiederverwendet; kein neues Datenmodell und keine neuen API-Felder. Legacy-Wochenvorlagen besitzen keinen Hidden-Adapter und erhalten deshalb keinen wirkungslosen Sichtbarkeitsreiter. Die Tastaturnavigation überspringt nicht angebotene Reiter.
+- Vorher/nachher: Look → Look, Vorlagen → Vorlagen, Marker/Schrift/Preisschild/Bild → direkt ausgewähltes Objekt unter Bearbeiten, globale Bilddrehung → Look, tatsächliche Objektdrehung/-maße → Position und Größe, Hinzufügen → Bearbeiten, bestehende Sichtbarkeit → Sichtbarkeit, Zoom/Arbeitsansicht/Ausgabe → bestehende Vorschau-/Exportsteuerung. Alle Zielkontexte und Speicherwege bleiben bestehen.
+- `cms-angebote-ablauf.spec.js` deckt die reale CMS-Angebotsgestaltung mit isolierten Fixtures ab; gemeinsame Designer-Tests schützen die bestehenden Inspector-Kontexte.
+- Gemeinsame Direkt-Inspector-Stile gelten am Komponentenmerkmal `data-direct-inspector`, auch auf dem Telefon. Gestaltungsgruppen stehen untereinander, Geometrie bleibt geschlossen; Regler nutzen mindestens 180 px. `angebote-ui.css` erhält die neuen Panelhosts bei mobiler Mehrfachwahl.
+- Vorher/nachher ergänzend: freie Objektfelder → semantische Objektgruppen, allgemeine Preis-/Schrift-/Bildvorgaben → Look, Artikel-Dropdown → Vorschauformat bei weiterhin erreichbarer Artikel-Navigation, native Hinzufügen-Aktionen → eine gemeinsame Hinzufügen-Zeile. Von Preisvorlagen gesteuerte Preisbestandteile bekommen einen ausdrücklichen Hinweis statt wirkungsloser Sichtbarkeits-/Flächenfelder; vorhandene Preisvorlagen bleiben unter Look.
+
+### Nachtrag: direkte Bereichsreiter auf jeder Breite (TC-F5-13)
+
+- Die bestehende gemeinsame Tab-Komponente und ihre Panel-/Tastaturadapter wiederverwenden. Nur die responsive Darstellung der objektbasierten CMS-Designer ändern; andere Workspace-Navigation bleibt unverändert.
+- Vorher/nachher: Look → Look, Vorlagen → Vorlagen, Bearbeiten → Bearbeiten, Sichtbarkeit → Sichtbarkeit, Vorschauformat → Vorschauformat. Kein Feld, Adapter, Bereichsschlüssel oder Speicherweg entfällt. Der synchronisierte alternative Select bleibt verborgen, die vorhandenen Tabs werden auf jeder Breite gezeigt.
+- In `angebote.css` das Reiterband einzeilig horizontal scrollbar oberhalb der Felder darstellen, mit gemeinsamen Tokens, lesbarer Schrift und 44-px-Trefferflächen. Kein Überlauf der Werkzeugspalte.
+- In `angebote-paletten.spec.js` die bisherige Select-Erwartung ersetzen und direkte Navigation, ARIA, Tastatur, Feldinventur und Schreibfreiheit auf vier Ansichten prüfen.
+
 - **Gemeinsame Präsentations- und Interaktionsbausteine:** `AngeboteDesign` und `AngeboteVorschauEditor` enthalten bereits gemeinsam genutzte Controls, Gruppen-, Vorschau-, Splitter-, Objekt- und Interaktionshelfer. Die CMS-Shell liegt in `AngeboteUI.workspace()`; Design-/Preview-Helfer kommen über einen expliziten Adapter. CMS und Angebotseditor nutzen außerdem `AngeboteUI.tabbedPanels()` für gemeinsame Navigation, Panelzuordnung, ARIA-Status und Tastaturbedienung.
 - **Eigene Fachadapter:** Angebote behalten Aktions-/Artikelzustand; CMS-Design behält Homepage-, Wochenplan-, Plakat-/Flyer- und HP-Sonderangebote-Kontexte sowie deren bestehende Dataverse-Schlüssel.
 - **Vorschau:** vorhandene Render-/Manipulationslogik und Ziel-Seitenverhältnisse bleiben zuständig. Globale Homepage-Einstellungen erhalten eine passende Homepage-Vorschau; Objekt-Properties erscheinen nur bei einem gewählten Objekt.
 - **Kein nachträgliches DOM-Patching:** Arbeitsrahmen und Komponenten werden an der gepflegten Quelle eingebunden. Keine MutationObserver-Kaskade, die Controls versteckt, verschiebt oder mit Inline-Styles überschreibt.
 - **Mockup:** bleibt Referenz für besprochene Konzepte (kompakte linke Eingaben, gruppierte Properties, Vorschau rechts, klare Werkzeugnavigation und gemeinsame Controls), nicht Codebasis. Der Mockup-Patch wird nicht kopiert. Die lokale CMS-Oberfläche ist der Review-Einstieg; ein separates Mockup wird nur bei Bedarf direkt mit denselben Komponenten gebaut.
 - **Lokaler Entwicklungsablauf:** Quelländerungen erfolgen auf Branch `dev` und werden lokal gestartet. Die lokale Oberfläche lädt Live-Daten ausschließlich lesend; Entwürfe und Save-/Reset-Bedienung bleiben lokal isoliert. Es gibt in dieser Phase weder ein Dev-/CERT-/PROD-Deployment noch Schreibzugriffe auf Live-Daten.
+- **Lokaler Live-Proxy:** `node tools/statischer-server.js --cms-live-readonly` erlaubt zusätzlich zu den freigegebenen GET-/HEAD-Abfragen und der CMS-Anmeldung ausschließlich den lesenden POST-Bildlookup auf `/api/werbebilder`: nur `{articles:[...]}`, maximal 20 Artikel und 32 KiB, nur die Kennungen `artikelnummer`, `edeka_nr`, `strichcode`. Upload-Payloads sowie Speichern, Löschen und Veröffentlichen bleiben gesperrt. Offline-Proxytests in `tests/statischer-server.spec.js` prüfen erlaubte Abfragen und ausbleibende Weiterleitung von Schreibanfragen.
 
 ### Korrektur: getrennte Reiter und bedienbare Objektgruppen (R28–R32)
 

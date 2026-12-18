@@ -415,8 +415,9 @@ window.AngeboteDesign = (function () {
       host.querySelectorAll('[data-cms-family]').forEach(function (input) {
         input.checked = input.value === M.familyOf(cfg[input.dataset.cmsKind + 'Template']);
       });
-      host.querySelectorAll('[data-cms-variant]').forEach(function (select) {
-        familyZooms(select.closest('.an-style-families'), cfg[select.dataset.cmsKind + 'Template']);
+      host.querySelectorAll('.an-style-families').forEach(function (group) {
+        var input = group.querySelector('[data-cms-family]');
+        if (input) familyZooms(group, cfg[input.dataset.cmsKind + 'Template']);
       });
       host.querySelectorAll('[data-cms-variant]').forEach(function (select) {
         var template = cfg[select.dataset.cmsKind + 'Template'];
@@ -677,6 +678,19 @@ window.AngeboteDesign = (function () {
     };
     return api;
   }
+  function syncRemoveButton(host, action) {
+    if (!host) return;
+    var button = host.querySelector(':scope>[data-object-remove]');
+    if (!button && action) {
+      button = document.createElement('button'); button.type = 'button'; button.className = 'an-object-remove';
+      button.dataset.objectRemove = '';
+      button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M10 10v7M14 10v7"/></svg>';
+      host.appendChild(button);
+    }
+    if (!button) return;
+    button.hidden = !action; button.onclick = action ? action.run : null;
+    if (action) { button.title = action.label; button.setAttribute('aria-label', action.label); }
+  }
       function objectProperties(root, options) {
         if (root._objectProperties) { root._objectProperties.refresh(); return root._objectProperties; }
         var groups = { text: [], price: [], image: [], shape: [] }, labels = { text: 'Schrift', price: 'Preisschild', image: 'Bild', shape: 'Grafikfläche', old: 'Stattpreis', marker: 'Ersparnismarker' };
@@ -685,7 +699,7 @@ window.AngeboteDesign = (function () {
         var mobilePositions = [], panelHome = null, mobileTool = 'size', mobileRanges = new WeakMap(),
           mobileInlineStyles = new WeakMap(), scaleTransaction = false;
         var currentLabel = '', desktopOpen = 'object', suspended = null;
-        var directInspector = root.dataset.designerNavigation === 'objects';
+        var directInspector = root.dataset.designerNavigation === 'objects' || !!options.contextual;
         var phoneMedia = window.matchMedia('(max-width:639px)');
         function desktopProperties() {
           return root.classList.contains('an-desktop-design')
@@ -870,7 +884,7 @@ window.AngeboteDesign = (function () {
             });
         }
         function desktopTools() {
-          var side = root.querySelector('.an-cms-side .an-task-fields');
+          var side = root.querySelector('[data-action-tool-panel=elements]') || root.querySelector('.an-cms-side .an-task-fields');
           if (side && panel.parentElement !== side) {
             if (!panelHome) { panelHome = document.createComment('object-panel'); panel.replaceWith(panelHome); }
             side.prepend(panel);
@@ -880,7 +894,7 @@ window.AngeboteDesign = (function () {
           var raster = panel.querySelector('.an-object-all-fields');
           var sections = {};
           var group = active.dataset.objectGroup;
-          var sectionNames = { text: 'Schriftart und Textfarbe', image: 'Bildgestaltung', price: 'Vorlage und Form',
+          var sectionNames = { text: options.contextual ? 'Textgestaltung' : 'Schriftart und Textfarbe', image: 'Bildgestaltung', price: options.contextual ? 'Text und Darstellung' : 'Vorlage und Form',
             old: 'Stattpreisgestaltung', marker: 'Form und Farbwelt', shape: 'Flächengestaltung' };
           var sectionList = [['object', directInspector ? sectionNames[group] : currentLabel || labels[group]]];
           if (directInspector && group === 'price') sectionList.push(['appearance', 'Farben und Schriftgröße']);
@@ -910,26 +924,38 @@ window.AngeboteDesign = (function () {
             }
           });
           var native = root.querySelector('#an-inspector .an-direct-tools');
-          if (native) {
-            Array.from(native.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.querySelector('#an-select-element'); }).forEach(function (field) {
+          var notice = options.objectNotice && options.objectNotice();
+          if (notice) {
+            var scope = document.createElement('p'); scope.className = 'an-object-group-scope'; scope.textContent = notice;
+            sections.object.lastElementChild.appendChild(scope);
+          }
+          if (native && !native.closest('.an-weekly-tools')) {
+            Array.from(native.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.closest('.an-preview-properties') && !field.querySelector('#an-select-element'); }).forEach(function (field) {
               var control = field.querySelector('input,select,textarea'); if (!control) return;
               var key = control.dataset.elementProp || '';
-              if (/^(x|y|w|h|rotation)$/.test(key)) return;
-              moveField(field, 'object');
+              if (/^(x|y|w|h|rotation|hidden)$/.test(key)) return;
+              if (options.objectFieldVisible && !options.objectFieldVisible(control)) return;
+              moveField(field, sections.appearance && /^(fill|font|font_size|bold)$/.test(key) ? 'appearance' : 'object');
             });
             Array.from(native.querySelectorAll('.an-element-actions,.an-quick-nudge')).forEach(function (actions) { moveField(actions, 'actions'); });
           }
           var weekly = root.querySelector('.an-weekly-tools .an-direct-tools');
           if (weekly) {
-            Array.from(weekly.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.closest('.an-element-actions,[hidden]') && !field.querySelector('[data-preview-element]'); }).forEach(function (field) {
+            Array.from(weekly.querySelectorAll('label')).filter(function (field) { return !field.hidden && !field.closest('.an-preview-properties,.an-element-actions,[hidden]') && !field.querySelector('[data-preview-element]'); }).forEach(function (field) {
               var control = field.querySelector('input,select'); if (!control) return;
               if (!control.hasAttribute('data-x-rot')) moveField(field, 'object');
             });
             Array.from(weekly.querySelectorAll('.an-element-actions,[data-x-copies]')).forEach(function (actions) { moveField(actions, 'actions'); });
           }
           var reset = panel.querySelector('[data-object-inline-reset]');
-          if (reset && !reset.hidden) moveField(reset, 'actions');
-          var scale = objectScaleField();
+          if (reset && !reset.hidden) {
+            if (options.contextual) {
+              reset.textContent = 'Gemeinsame ' + labels[group] + '-Vorgaben zurücksetzen';
+              reset.setAttribute('aria-label', reset.textContent + ' · gesamtes Ausgabeziel');
+            }
+            moveField(reset, 'actions');
+          }
+          var scale = directInspector ? null : objectScaleField();
           if (scale) { scale.hidden = false; sections.object.lastElementChild.appendChild(scale); }
           Object.keys(sections).forEach(function (key) {
             var section = sections[key]; section.hidden = !section.lastElementChild.children.length;
@@ -1041,7 +1067,8 @@ window.AngeboteDesign = (function () {
         phoneMedia.addEventListener('change', syncMobileTools);
         root.addEventListener('click', function (event) {
           if (!active || panel && panel.contains(event.target)) return;
-          if (root.dataset.designerNavigation === 'objects' && event.target.closest('.an-designer-tabs button')) return;
+          if (root.dataset.designerNavigation === 'objects' && event.target.closest('.an-designer-tabs button')
+            || options.contextual && event.target.closest('button[data-action-tool]')) return;
           if (event.target.closest('[data-action-area],[data-cms-tab],[data-editor-panel-tab],[data-designer-key],.an-designer-tabs button')) close(false);
         }, true);
         root.addEventListener('change', function (event) {
@@ -1187,8 +1214,11 @@ window.AngeboteDesign = (function () {
             if (small) small.textContent = [origin, describe(active.dataset.objectGroup)].filter(Boolean).join(' · ');
             var reset = active.querySelector('[data-object-inline-reset]');
             if (reset) { reset.disabled = !options.canReset || !options.canReset(); reset.hidden = !options.reset; }
+            var removal = options.removal || root._previewRemoval;
+            syncRemoveButton(active.querySelector('.an-object-inline-head'), removal ? removal() : null);
           }
           syncMobileTools();
+          if (options.refreshed) options.refreshed();
         }
         function syncValues() {
           if (!options.values) return;
@@ -1253,14 +1283,15 @@ window.AngeboteDesign = (function () {
           if (group === 'price') group = focusHint === 'marker' ? 'marker' : focusHint === 'old_price' ? 'old' : 'price';
           if (options.open) options.open();
           if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
-          if (active && active.dataset.objectGroup === group && (group !== 'shape' || (active.dataset.shapeRole || '') === (focusHint || ''))) {
+          if (active && active.dataset.objectGroup === group && active.dataset.objectId === (previewSelection && previewSelection.id || '')
+            && (group !== 'shape' || (active.dataset.shapeRole || '') === (focusHint || ''))) {
             syncValues(); refresh(); active.scrollIntoView({ block: 'start', inline: 'nearest' });
             if (root._designerSheetRest) root._designerSheetRest('expanded');
             return;
           }
           if (active) close(false);
           refresh();
-          var nodes = priced ? priceNodes(group) : group === 'shape' ? [] : groups[group].filter(function (field) {
+          var nodes = options.contextual ? [] : priced ? priceNodes(group) : group === 'shape' ? [] : groups[group].filter(function (field) {
             var control = field.querySelector('input,select,textarea');
             var key = control && (control.dataset.style || control.dataset.cmsConfig || control.id || '');
             return field.isConnected && field.dataset.objectUnavailable !== 'true' && control && !geometryControl(control)
@@ -1278,6 +1309,7 @@ window.AngeboteDesign = (function () {
           openerNode = opener && opener.isConnected ? opener : null;
           var ziel = ensurePanel();
           ziel.dataset.objectGroup = group;
+          ziel.dataset.objectId = previewSelection && previewSelection.id || '';
           if (group === 'shape') ziel.dataset.shapeRole = focusHint || ''; else delete ziel.dataset.shapeRole;
           if (priced) ziel.dataset.priced = 'true'; else delete ziel.dataset.priced;
           ziel.setAttribute('aria-label', labels[group] + ' einstellen');
@@ -1285,7 +1317,7 @@ window.AngeboteDesign = (function () {
           var raster = ziel.querySelector('.an-object-all-fields');
           /* Originalfelder und Gruppen bleiben zusammen; der Rahmen begrenzt
              die sichtbaren Eigenschaften auf das ausgewählte Preisobjekt. */
-          var panelSection = priced ? root.querySelector('.an-price-panel') : null;
+          var panelSection = priced && !options.contextual ? root.querySelector('.an-price-panel') : null;
           if (panelSection && panelSection.parentElement) {
             var panelMarker = document.createComment('object-field');
             panelSection.replaceWith(panelMarker);
@@ -3051,7 +3083,7 @@ window.AngeboteDesign = (function () {
   }
   return { mount: mount, mountCms: mountCms, mountHomepage: mountHomepage, mountWeek: mountWeek, mountShared: mountShared, mountWorkspace: workspace, prepareCms: prepareCms, compactHelp: compactHelp,
     pictureViewport: pictureViewport, history: history, historyShortcut: historyShortcut,
-    split: split, compactActions: compactActions, objectProperties: objectProperties,
+    split: split, compactActions: compactActions, objectProperties: objectProperties, syncRemoveButton: syncRemoveButton,
     expandGroups: expandGroups,
     fullscreen: fullscreen,
     controls: controls, change: change, previewChoices: previewChoices,
