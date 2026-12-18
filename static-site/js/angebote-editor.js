@@ -30,7 +30,6 @@
       drinks_sheet: 'M3 11h18v10H3zM6 11V6h3v5M6 6V3h3v3M15 11V6h3v5M15 6V3h3v3M7 15v2M12 15v2M17 15v2',
       drinks_single: 'M14 3H5v18h14V8zM14 3v5h5M10 11h3v2l1 2v3H9v-3l1-2z',
       scale: 'M3 4h18v13H3zM8 21h8M12 17v4M6 8h5M6 11h8',
-      scale_small: 'M3 7h18v8H3zM8 20h8M12 15v5M6 11h6',
       card: 'M3 3h18v18H3zM3 8h18M8 8v13M12 12h5M12 16h5'
     };
     var name = data.kind === 'drinks' && (target === 'sheet' || target === 'single') ? 'drinks_' + target : target;
@@ -117,7 +116,7 @@
     function syncDesignContext() {
       var status = root.querySelector('[data-action-design-context]');
       if (!status || !data) return;
-      var names = { sheet: 'Sammelflyer', single: 'Einzelflyer', card: 'Homepage / Kiosk', scale: 'Waage', scale_small: 'Waage klein' };
+      var names = { sheet: 'Sammelflyer', single: 'Einzelflyer', card: 'Homepage / Kiosk', scale: 'Waage' };
       var kind = designTarget === 'single' ? 'flyer' : 'plakat';
       var template = weeklyTarget() ? root.querySelector('[data-cms-variant][data-cms-kind=' + kind + '] option:checked')
         : root.querySelector('[data-style=template] option:checked');
@@ -250,7 +249,7 @@
     if (outputMode()) return null;
     if (weeklyTarget()) return weeklySurface ? weeklySurface.removal() : null;
     var element = selection();
-    if (!element || actionMultiMode || actionSelectedIds.size > 1) return null;
+    if (!canRemoveElement(element) || actionMultiMode || actionSelectedIds.size > 1) return null;
     var button = root.querySelector('[data-element-action=delete]');
     return button && !button.disabled ? { label: (roleNames[element.type] || 'Element') + ' entfernen', run: function () { button.click(); } } : null;
   }
@@ -462,7 +461,7 @@
       await cmsHost.capture(null, kind); return;
     }
     var response = await M.request('/api/angebote-verwaltung?view=design'); design = response.design;
-    record = null; data = M.blank(kind, design[kind], { large: design.scale_large, small: design.scale_small });
+    record = null; data = M.blank(kind, design[kind], { large: design.scale_large });
     if (kind === 'drinks' && design.drinks_single) M.inheritTargetStyle(data.layout, 'single', design.drinks_single);
     M.applyTemplate(data);
     if (kind === 'weekly') await M.adoptWeekly(data);
@@ -637,6 +636,7 @@
   }
   function activeSize() { return designTarget === 'sheet' ? { w: M.W, h: M.H } : M.targetSizes[designTarget]; }
   function selection() { return elements().find(function (e) { return e.id === selected; }); }
+  function canRemoveElement(element) { return !!element && element.added === true; }
   function bindSelectionMode(surface) {
     if (!root._objectProperties) return;
     root._objectProperties.setSelectionMode(surface ? {
@@ -735,7 +735,7 @@
       }
       host.insertBefore(node, before || null);
     }
-    function targetLabel() { return { sheet: 'Sammelflyer', single: 'Einzelflyer', scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' }[designTarget]; }
+    function targetLabel() { return { sheet: 'Sammelflyer', single: 'Einzelflyer', scale: 'Waage', card: 'Homepage / Kiosk' }[designTarget]; }
     function group(host, key, label) {
       var details = host.querySelector('[data-desktop-group="' + key + '"]');
       if (!details) {
@@ -864,7 +864,7 @@
     if (!menu) {
       menu = document.createElement('details'); menu.className = 'an-desktop-target'; menu.dataset.desktopShell = ''; menu.dataset.groupReady = 'true';
       menu.innerHTML = '<summary aria-label="Gestalten für"><span></span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></summary><div role="menu">'
-        + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage · groß'], ['scale_small', 'Waage · klein'], ['card', 'Homepage / Kiosk']].map(function (entry) { return '<button type="button" role="menuitemradio" data-desktop-target="' + entry[0] + '">' + entry[1] + '</button>'; }).join('')
+        + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage'], ['card', 'Homepage / Kiosk']].map(function (entry) { return '<button type="button" role="menuitemradio" data-desktop-target="' + entry[0] + '">' + entry[1] + '</button>'; }).join('')
         + '<hr><button type="button" data-desktop-standard>Standard-Gestaltung laden</button><button type="button" data-desktop-presets>Eigene Vorlage laden …</button><button type="button" data-desktop-reload>Gespeicherten Stand laden</button></div>';
       toolbar.appendChild(menu);
       workspace.addEventListener('pointerdown', function () { menu.open = false; });
@@ -1214,7 +1214,8 @@
         + (current.type === 'shape' ? '<label class="an-field"><span>Form</span><select data-element-prop="shape">' + [['rect', 'Rechteck'], ['round', 'Abgerundet'], ['ellipse', 'Oval']].map(function (p) { return '<option value="' + p[0] + '"' + (current.shape === p[0] ? ' selected' : '') + '>' + p[1] + '</option>'; }).join('') + '</select></label>' : '')
         + '<div class="an-row"><label class="an-field"><input type="checkbox" data-element-prop="bold"' + (current.bold ? ' checked' : '') + '> Fett</label>'
         + '<label class="an-field"><input type="checkbox" data-element-prop="hidden"' + (current.hidden ? ' checked' : '') + '> Ausblenden</label></div>'
-        + '<div class="an-element-actions"><button data-element-action="forward">Ebene nach vorn</button><button data-element-action="back">Ebene zurück</button><button data-element-action="delete">Element entfernen</button></div>' : '')
+        + '<div class="an-element-actions"><button data-element-action="forward">Ebene nach vorn</button><button data-element-action="back">Ebene zurück</button>'
+        + (canRemoveElement(current) ? '<button data-element-action="delete">Element entfernen</button>' : '') + '</div>' : '')
       + '</details></fieldset>' + (compact ? '</details>' : '');
   }
   function overlay() {
@@ -1359,7 +1360,7 @@
       weeklySurface.update(canvas, canvas._weeklyElements || [], canvas._weeklyWidth || activeSize().w, canvas._weeklyHeight || activeSize().h);
       syncWeeklyFields();
     }
-    var names = { card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', scale: 'Waagenmotiv', scale_small: 'Waagenmotiv klein', sheet: 'Sammelflyer' };
+    var names = { card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', scale: 'Waagenmotiv', sheet: 'Sammelflyer' };
     var context = root.querySelector('.an-workspace-context');
     if (context) context.textContent = 'Aktion „' + data.title + '“ · ' + names[designTarget] + (outputMode() ? ' · Ausgabevorschau' : ' · Gestaltung dieser Ausgabe');
     var size = activeSize();
@@ -1480,7 +1481,7 @@
       + '<section class="an-preview an-card" id="an-preview"><div class="an-preview-head"><h2>Gestaltbare Homepage-/Kioskansicht</h2><span class="an-muted" id="an-preview-hint">Element antippen oder ziehen</span></div>'
       + '<nav class="an-tabs an-target-tabs" aria-label="Gestaltungsziel">'
       + '<button type="button" data-layout-target="card">Homepage / Kiosk</button><button type="button" data-layout-target="single">Einzelflyer</button>'
-      + '<button type="button" data-layout-target="sheet">Sammelflyer</button><button type="button" data-layout-target="scale">Waage</button><button type="button" data-layout-target="scale_small">Waage klein</button></nav>'
+      + '<button type="button" data-layout-target="sheet">Sammelflyer</button><button type="button" data-layout-target="scale">Waage</button></nav>'
       + '<div class="an-article-picker" id="an-design-item-wrap"><div class="an-article-navigation"><button type="button" data-article-prev aria-label="Vorheriger Artikel">←</button><span data-article-position role="status"></span><button type="button" data-article-next aria-label="Nächster Artikel">→</button></div><label class="an-field"><span>Artikel auswählen</span><select id="an-design-item">'
       + data.items.map(function (item) { return '<option value="' + item.id + '"' + (item.id === designItemId ? ' selected' : '') + '>' + M.esc(item.name || 'Neuer Artikel') + '</option>'; }).join('')
       + '</select></label></div><div id="an-inspector" class="an-inspector"></div><div id="an-other-preview" hidden></div>'
@@ -1677,7 +1678,8 @@
       },
       actions: function () {
         var e = selection(); if (!e || actionSelectedIds.size > 1) return [];
-        var actions = [['copy', 'Duplizieren'], ['ghost', 'Ghost hinzufügen'], ['forward', 'Ebene nach vorn'], ['back', 'Ebene zurück'], ['delete', 'Element entfernen']].map(function (entry) {
+        var actions = [['copy', 'Duplizieren'], ['ghost', 'Ghost hinzufügen'], ['forward', 'Ebene nach vorn'], ['back', 'Ebene zurück']]
+          .concat(canRemoveElement(e) ? [['delete', 'Element entfernen']] : []).map(function (entry) {
           return { label: entry[1], run: function () { var button = root.querySelector('[data-element-action="' + entry[0] + '"]'); if (button) button.click(); } };
         });
         var hidden = root.querySelector('[data-element-prop=hidden]');
@@ -1958,8 +1960,7 @@
           + targetOption('sheet', flyerPrefix + ' · Sammelflyer', data.kind === 'drinks' ? 'Mit Gebinde, Pfand und Literpreis' : 'Vier Angebote auf einem Blatt')
           + targetOption('single', flyerPrefix + ' · Einzelflyer', data.kind === 'drinks' ? 'A4 mit eigenem Getränkeaufbau' : 'Ein Angebot im A4-Format')
           + '</section><section><h3>WAAGE</h3>'
-          + targetOption('scale', 'Waage · groß', 'Motiv 800 × 462 px')
-          + targetOption('scale_small', 'Waage · klein', 'Motiv 800 × 280 px')
+          + targetOption('scale', 'Waage', 'Motiv 800 × 462 px')
           + '</section><section><h3>HOMEPAGE</h3>'
           + targetOption('card', 'Homepage / Kiosk', 'Kachel für Homepage und Kiosk')
           + '</section></div><p class="an-phone-flyer-note">Bearbeitungen und gespeicherte Entwürfe bleiben je Flyer getrennt.</p></div>';
@@ -2087,7 +2088,7 @@
     var tabs = previewPanel.querySelector('.an-target-tabs');
     var context = document.createElement('label'); context.className = 'an-action-context';
     context.innerHTML = '<span>Gestalten für</span><select data-action-target aria-label="Gestaltungsziel">'
-      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select>';
+      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option></select>';
     context.lastElementChild.value = designTarget;
     context.lastElementChild.onchange = function () { tabs.querySelector('[data-layout-target="' + this.value + '"]').click(); };
     tabs.hidden = true;
@@ -2144,7 +2145,7 @@
     entries.find(function (entry) { return entry.key === 'visibility'; }).panel.dataset.previewVisibilityHost = '';
     var view = entries.find(function (entry) { return entry.key === 'view'; }).panel;
     view.innerHTML = '<h3>Ausgabeziel</h3><div class="an-actions">'
-      + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage · groß'], ['scale_small', 'Waage · klein'], ['card', 'Homepage / Kiosk']]
+      + [['sheet', 'Sammelflyer'], ['single', 'Einzelflyer'], ['scale', 'Waage'], ['card', 'Homepage / Kiosk']]
         .map(function (item) { return '<button type="button" data-action-view-target="' + item[0] + '">' + item[1] + '</button>'; }).join('')
       + '</div><p class="an-muted">Zoom und Arbeitsansicht bleiben direkt an der Vorschau erreichbar. Jede Ausgabe behält ihre eigene Gestaltung.</p>';
     view.onclick = function (event) {
@@ -2239,7 +2240,7 @@
     if (phoneTarget) {
       var flyerPrefix = data.kind === 'drinks' ? 'Getränke' : 'Wochen';
       var targetNames = { sheet: flyerPrefix + ' · Sammelflyer', single: flyerPrefix + ' · Einzelflyer',
-        scale: 'Waage · groß', scale_small: 'Waage · klein', card: 'Homepage / Kiosk' };
+        scale: 'Waage', card: 'Homepage / Kiosk' };
       phoneTarget.value = designTarget;
       phoneTarget.dataset.targetValue = designTarget;
       phoneTarget.setAttribute('aria-label', 'Flyer auswählen: ' + targetNames[designTarget]);
@@ -2463,7 +2464,7 @@
     var bar = document.createElement('section'); bar.className = 'an-output-bar'; bar.hidden = true;
     bar.setAttribute('aria-label', 'Ausgabe der Vorschau');
     bar.innerHTML = '<div class="an-output-controls"><label class="an-field"><span>Ausgabeformat</span><select data-output-target aria-label="Ausgabeformat">'
-      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option><option value="scale_small">Waage klein</option></select></label></div>'
+      + '<option value="sheet">Sammelflyer</option><option value="single">Einzelflyer</option><option value="card">Homepage / Kiosk</option><option value="scale">Waage</option></select></label></div>'
       + '<div class="an-output-zoom"></div>'
       + '<div class="an-output-actions"><button type="button" class="an-primary" data-cms-print>Drucken / PDF</button>'
       + '<button type="button" data-cms-print-page hidden>Nur diese Seite drucken</button>'
@@ -2830,7 +2831,7 @@
     if (!source) throw M.problem('Bitte zuerst einen Artikel als Quelle wählen.');
     var others = data.items.filter(function (it) { return it.id !== sourceId; }), options = M.transferOptions(data, target);
     if (!others.length) throw M.problem('Zum Übertragen werden mindestens zwei Artikel benötigt.');
-    var names = { card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', sheet: 'Sammelflyer', scale: 'Waagenmotiv', scale_small: 'Waagenmotiv klein' };
+    var names = { card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', sheet: 'Sammelflyer', scale: 'Waagenmotiv' };
     var dlg = document.createElement('dialog'); dlg.className = 'an-dialog an-transfer'; dlg.setAttribute('aria-label', 'Gestaltung übertragen');
     dlg.innerHTML = '<form method="dialog"><h2>Gestaltung übertragen</h2><p>Quelle: Artikel „' + M.esc(source.name) + '“ · Ziel: ' + names[target]
       + '. Artikeldaten, Preise und Bildzuordnungen sowie andere Ausgabeziele bleiben unverändert.</p>'
@@ -3175,10 +3176,14 @@
         }, true); renderInspector();
       }
       if (b.dataset.elementAction && selection()) {
+        if (b.dataset.elementAction === 'delete' && !canRemoveElement(selection())) {
+          await M.error(M.problem('Standardelemente bleiben erhalten. Bitte über „Sichtbarkeit“ ausblenden.'));
+          return;
+        }
         edit(function () {
           var e = selection(), i = elements().indexOf(e), action = b.dataset.elementAction;
           if (action === 'delete') { elements().splice(i, 1); selected = ''; }
-          if (action === 'copy' || action === 'ghost') { var size = activeSize(), copy = M.clone(e); copy.id = M.uid(); copy.x = Math.min(size.w - copy.w, e.x + 12); copy.y = Math.min(size.h - copy.h, e.y + 12); if (action === 'ghost') copy.opacity = .35; elements().push(copy); selected = copy.id; }
+          if (action === 'copy' || action === 'ghost') { var size = activeSize(), copy = M.clone(e); copy.id = M.uid(); copy.added = true; copy.x = Math.min(size.w - copy.w, e.x + 12); copy.y = Math.min(size.h - copy.h, e.y + 12); if (action === 'ghost') copy.opacity = .35; elements().push(copy); selected = copy.id; }
           if (action === 'forward' && i < elements().length - 1) { elements().splice(i, 1); elements().splice(i + 1, 0, e); }
           if (action === 'back' && i > 0) { elements().splice(i, 1); elements().splice(i - 1, 0, e); }
         }, true); renderInspector();
@@ -3203,7 +3208,7 @@
             var result = await M.request('/api/angebote-verwaltung?view=design'); layout = result.design[data.kind];
             if (data.kind === 'drinks' && designTarget === 'single' && result.design.drinks_single)
               layout = result.design.drinks_single;
-            if (M.isScaleTarget(designTarget)) layout = result.design[designTarget === 'scale_small' ? 'scale_small' : 'scale_large'] || layout;
+            if (M.isScaleTarget(designTarget)) layout = result.design.scale_large || layout;
           }
           edit(function () {
             M.preserveBackgrounds(data);
@@ -3218,7 +3223,7 @@
                 if (oldLayout.design_provenance) data.layout.design_provenance = M.clone(oldLayout.design_provenance);
                 else delete data.layout.design_provenance;
                 data.layout.target_styles = {};
-                ['card', 'single', 'scale', 'scale_small'].forEach(function (target) {
+                ['card', 'single', 'scale'].forEach(function (target) {
                   var style = M.styleOf(oldLayout, target); delete style.density; data.layout.target_styles[target] = style;
                 });
               } else {
@@ -3498,7 +3503,7 @@
     var size = activeSize();
     edit(function () { var w = Math.min(type === 'image' ? 200 : 300, size.w - 24), h = Math.min(type === 'image' ? 220 : 80, size.h - 24);
       var e = M.el(type, Math.round((size.w - w) / 2), Math.round((size.h - h) / 2), w, h,
-      { text: type === 'text' ? 'Dein eigener Text' : '', image_id: imageId || '', fill: type === 'shape' ? '#e5ecd9' : data.layout.text_color, font: data.layout.font, font_size: 28 });
+      { added: true, text: type === 'text' ? 'Dein eigener Text' : '', image_id: imageId || '', fill: type === 'shape' ? '#e5ecd9' : data.layout.text_color, font: data.layout.font, font_size: 28 });
       elements().push(e); selected = e.id;
     }, true); renderInspector();
   }

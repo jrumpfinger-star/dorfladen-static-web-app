@@ -10,6 +10,24 @@ Ziel ist die vervollständigte Nutzung eines gemeinsamen, getesteten Arbeitsrahm
 
 ## Architekturprinzip
 
+### Ghost-Erstellung und geschützte Standardobjekte (R45–R46)
+
+- Die bestehende Ghost-/Duplikataktion für freie Angebotsobjekte weiterverwenden;
+  Homepage/Kiosk und Einzelziele mit echten Auswahl-/Canvas-Tests reproduzieren.
+  Neue Kopien müssen im gewählten Ziel und Inspector erhalten bleiben.
+  Reproduktion mit sichtbarem Produktbild erfolgreich; der Nutzer hatte die
+  eingeklappte Aktion nur nicht gefunden. Position und Ghost-Verhalten bleiben.
+- Neu hinzugefügte Objekte und Kopien mit optionalem booleschem `added: true`
+  markieren. Vorlagenobjekte und unmarkierte Altobjekte gelten als geschützt.
+  Die API normalisiert und validiert diese Markierung ohne andere Felder zu ändern.
+- Ein gemeinsamer Prädikatpfad im Angebotseditor steuert Papierkorb,
+  Original-Löschbutton, Kontextmenü und Änderungsadapter. Die Wochenplan-
+  Erweiterungen verwenden ihre bereits eindeutigen Ghost-/Kopie-Schlüssel.
+  Geschützte Elemente bleiben über die vorhandene Sichtbarkeit ausblendbar.
+- Vorher/nachher: Originalobjekt löschbar → geschützt; zusätzliches Objekt,
+  Ghost und Duplikat → weiterhin löschbar. Sonstige Aktionen, Datenpfade und
+  History bleiben erhalten. TC-F5-17/18 sowie TC-F5-14/16 auf vier Ansichten.
+
 ### Korrektur: wirksamer Look und kompakte direkte Bedienung (R42–R44)
 
 - Strukturelle Stil-/Dichteänderungen des freien Sammelflyers über den vorhandenen Bestätigungsdialog und `applyTemplate` anwenden; Abbruch synchronisiert die Controls zurück. Derselbe Dichtepfad bedient Look und Aktionsdaten. Andere Ausgabeziele nicht neu erzeugen; vorhandene History bleibt zuständig.

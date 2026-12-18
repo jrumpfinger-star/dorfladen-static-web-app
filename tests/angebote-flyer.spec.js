@@ -72,7 +72,7 @@ test('TC-F84-01: Druckhinweise bleiben in allen nativen Vorlagen und Altlayouts 
       const footer = data.layout.pages[0].elements.find(e => e.type === 'footer');
       footer.hidden = true; footer.y = 9000;
       data.layout.mode = 'free';
-      for (const target of ['sheet', 'card', 'single', 'scale', 'scale_small']) {
+      for (const target of ['sheet', 'card', 'single', 'scale']) {
         if (target !== 'sheet') data.layout.targets[target][0].elements.push(M.el('footer', 0, 9000, 200, 20));
         const { canvas } = target === 'sheet' ? await M.render(data, 0, .3)
           : await M.renderTarget(data, target, item.id, .3);
@@ -1098,7 +1098,7 @@ for (const cmsMode of [true, false]) {
     // Die reine Ausgabe zeigt nur das Motiv; die Ausgabevorschauen (Handy/Kiosk, Waage) liegen in der Gestaltung.
     await workspaceView(cmsMode ? page.locator('[data-designer=drinks]') : page.locator('#an-root'), 'split');
     // Im Aktionseditor ersetzt die Formatwahl der reinen Ausgabe (Homepage/Kiosk, Waage) die früheren Vorschauschalter.
-    for (const mode of cmsMode ? ['cards', 'scale-large', 'scale-small', 'paper'] : []) {
+    for (const mode of cmsMode ? ['cards', 'scale-large', 'paper'] : []) {
       const button = page.locator('[' + attribute + '="' + mode + '"]');
       await button.click();
       await expect(button).toHaveAttribute('aria-pressed', 'true');
@@ -1145,7 +1145,7 @@ test('TC-F1-01/F7-01..03/F9-01..03: echter CMS-Reiter, kopierte Standards und Ki
   expect(state.actions.get(head.id).draft).toEqual(original);
   await designerTool(page.locator('#an-design-root'), 'tools');
   await workspaceView(page.locator('[data-designer=drinks]'), 'split');
-  for (const mode of ['cards', 'scale-large', 'scale-small', 'paper']) {
+  for (const mode of ['cards', 'scale-large', 'paper']) {
     await page.locator('[data-design-mode="' + mode + '"]').click();
     await expect(page.locator('[data-design-preview] canvas')).toBeVisible();
   }
@@ -1234,7 +1234,7 @@ for (const density of [4, 6]) {
     await workspaceView(page.locator('[data-designer=drinks]'), 'split');
     await expect(page.getByRole('button', { name: /Hinweis: Nur die erste Kachel ist als Musterkachel bearbeitbar/ })).toBeVisible();
     const host = page.locator('[data-design-preview]'), tools = page.locator('#an-design-root .an-direct-tools');
-    for (const [mode, target] of [['paper', 'sheet'], ['cards', 'card'], ['scale-large', 'scale'], ['scale-small', 'scale']]) {
+    for (const [mode, target] of [['paper', 'sheet'], ['cards', 'card'], ['scale-large', 'scale']]) {
       await page.locator('[data-design-mode="' + mode + '"]').click();
       const select = tools.locator('[data-preview-element]'), imageId = target + ':0:image:0';
       await expect(select.locator('option[value="' + imageId + '"]')).toHaveCount(1);
@@ -1384,7 +1384,7 @@ test('TC-F34-01: Preisbild auswählen, fünf Farben einstellen und Standards ern
   for (const [key, [, custom]] of Object.entries(colors)) await expect(root.locator('[data-style="' + key + '"]')).toHaveValue(custom);
   await designerTool(root, 'tools');
   await workspaceView(page.locator('[data-designer=drinks]'), 'split');
-  for (const mode of ['cards', 'scale-large', 'scale-small', 'paper']) {
+  for (const mode of ['cards', 'scale-large', 'paper']) {
     await root.locator('[data-design-mode="' + mode + '"]').click();
     await expect(root.locator('[data-design-preview] canvas')).toBeVisible();
     await expect(root.locator('[data-preview-element] option[value*=":0:old_price:"]')).toHaveCount(0);
@@ -4973,7 +4973,7 @@ test('TC-F41-01/03: echte Getränkeproduktbilder in allen Vorschauformaten bleib
   await expect(root.locator('[data-design-products]')).toContainText('mit Produktbildern');
   await expect.poll(() => page.evaluate(() => window.__productDraws)).toBeGreaterThan(0);
   await designerTool(root, 'tools');
-  for (const mode of ['cards', 'scale-large', 'scale-small', 'paper']) {
+  for (const mode of ['cards', 'scale-large', 'paper']) {
     await page.evaluate(() => { window.__productDraws = 0; });
     await root.locator('[data-design-mode="' + mode + '"]').click();
     await expect.poll(() => page.evaluate(() => window.__productDraws)).toBeGreaterThan(0);

@@ -59,31 +59,31 @@ async function previewSize(root) {
   return root.locator('[data-design-preview] canvas').first().evaluate((canvas) => ({ w: canvas.width, h: canvas.height }));
 }
 
-test('TC-F1-01: Reiter Waage groß und Waage klein stehen in der Leiste und öffnen je ihren Designer', { tag: '@layout' }, async ({ page }) => {
+test('TC-F7-01: genau ein Reiter Waage öffnet den Designer mit bestehender Größe', { tag: '@layout' }, async ({ page }) => {
   const state = await offlineCms(page);
   const nav = page.locator('#cms-cfg-plakat .cfg-section-nav');
-  await expect(nav.locator('[data-id=sec-waage-large]')).toHaveText('Waage groß');
-  await expect(nav.locator('[data-id=sec-waage-small]')).toHaveText('Waage klein');
+  await expect(nav.locator('[data-id=sec-waage-large]')).toHaveText('Waage');
+  await expect(nav.locator('[data-id=sec-waage-small]')).toHaveCount(0);
   const order = await nav.locator('.cfg-section-btn').evaluateAll((nodes) => nodes.map((node) => node.dataset.id));
-  expect(order).toEqual(['sec-plakat', 'sec-flyer', 'sec-drinks', 'sec-drinks-single', 'sec-waage-large', 'sec-waage-small', 'sec-shared']);
+  expect(order).toEqual(['sec-plakat', 'sec-flyer', 'sec-drinks', 'sec-drinks-single', 'sec-waage-large', 'sec-shared']);
   const large = await open(page, 'sec-waage-large', '#an-design-root-waage-large');
   expect((await previewSize(large)).w / (await previewSize(large)).h).toBeCloseTo(800 / 462, 2);
   await expect(large.locator('.an-density-choice')).toHaveCount(0);
-  const small = await open(page, 'sec-waage-small', '#an-design-root-waage-small');
-  expect((await previewSize(small)).w / (await previewSize(small)).h).toBeCloseTo(800 / 280, 2);
+  await page.evaluate(() => { window.cmsCfgSubTab('cfg-wp'); });
+  await expect(page.locator('[data-id=wp-sec-waage-large]')).toHaveText('Waage');
+  await expect(page.locator('[data-id=wp-sec-waage-small]')).toHaveCount(0);
   const geometry = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: innerWidth }));
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.width);
   expect(state.writes).toEqual([]);
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F7-03: Wochenplan-Waagen behalten getrenntes Undo und Redo nach Speichern', async ({ page }) => {
-  const state = await offlineCms(page);
-  for (const profile of ['large', 'small']) {
-    await page.evaluate((profile) => {
-      window.cmsTab('cfg'); window.cmsCfgSubTab('cfg-wp'); window.wpCfgSwitchSection('wp-sec-waage-' + profile);
-    }, profile);
-    const root = page.locator('#wp-sec-waage-' + profile);
+test('TC-F7-03: Wochenplan-Waage behält Undo/Redo und bereinigt alte Profile erst beim Speichern', async ({ page }) => {
+  const legacy = { small: { bg: '#445566' }, large: { bg: '#ffffff' } };
+  const state = await offlineCms(page, undefined, { wp_waage_design: legacy });
+  expect(state.configWrites).toEqual([]);
+  for (const profile of ['large']) {
+    const root = await openWeekWaage(page, profile);
     const color = root.locator('[data-wpw=bg]'), undo = root.getByRole('button', { name: 'Rückgängig', exact: true });
     const redo = root.getByRole('button', { name: 'Wiederholen', exact: true });
     await expect(color).toBeVisible();
@@ -104,8 +104,7 @@ test('TC-F7-03: Wochenplan-Waagen behalten getrenntes Undo und Redo nach Speiche
     await root.locator('[data-wpw-save]').click();
     await expect.poll(() => state.configWrites.length).toBe(writes + 2);
     expect(state.config.wp_waage_design[profile].bg).toBe(original);
-    const other = profile === 'large' ? 'small' : 'large';
-    expect(state.config.wp_waage_design[other]).toEqual(saved[other]);
+    expect(state.config.wp_waage_design.small).toBeUndefined();
   }
   expect(state.errors).toEqual([]);
 });
@@ -184,24 +183,28 @@ test('TC-F2-01/F3-01: Änderung wirkt in der Vorschau; Speichern schreibt nur da
   await page.reload();
   const again = await open(page, 'sec-waage-large', '#an-design-root-waage-large');
   await expect(again.locator('input[data-style=background]')).toHaveValue('#112233');
-  const small = await open(page, 'sec-waage-small', '#an-design-root-waage-small');
-  await expect(small.locator('input[data-style=background]')).not.toHaveValue('#112233');
   expect(state.errors).toEqual([]);
 });
 
-test('TC-F3-01: beide Profile bleiben bei getrennten Speichervorgängen unabhängig', async ({ page }) => {
-  const state = await offlineCms(page);
-  for (const [section, selector, color] of [['sec-waage-large', '#an-design-root-waage-large', '#112233'], ['sec-waage-small', '#an-design-root-waage-small', '#445566']]) {
+test('TC-F7-02: alte Kleinprofilstandards werden beim Laden ignoriert und beim Speichern entfernt', async ({ page }) => {
+  const design = defaults();
+  design.scale_small = structuredClone(design.drinks);
+  design.scale_small.background = '#445566';
+  const state = await offlineCms(page, design);
+  expect(state.writes).toEqual([]);
+  expect(state.design.scale_small.background).toBe('#445566');
+  for (const [section, selector, color] of [['sec-waage-large', '#an-design-root-waage-large', '#112233']]) {
     const root = await open(page, section, selector);
     await root.locator('input[data-style=background]').evaluate((input, value) => {
       input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true }));
     }, color);
     await root.locator('[data-design-save]').click();
-    await expect.poll(() => state.writes.length).toBe(color === '#112233' ? 1 : 2);
+    await expect.poll(() => state.writes.length).toBe(1);
   }
-  const last = state.writes[1];
+  const last = state.writes[0];
   expect(last.scale_large.background).toBe('#112233');
-  expect(last.scale_small.background).toBe('#445566');
+  expect(last.scale_small).toBeUndefined();
+  expect(last.drinks.background).toBe(design.drinks.background);
   expect(state.errors).toEqual([]);
 });
 
@@ -212,8 +215,7 @@ test('TC-F4-01: neue Aktionen übernehmen den Standard, bestehende Gestaltung bl
   large.background = '#112233'; small.background = '#445566'; small.template = 'classic';
   const fresh = M.blank('weekly', undefined, { large, small });
   expect(fresh.layout.target_styles.scale.background).toBe('#112233');
-  expect(fresh.layout.target_styles.scale_small.background).toBe('#445566');
-  expect(fresh.layout.target_styles.scale_small.template).toBe('classic');
+  expect(fresh.layout.target_styles.scale_small).toBeUndefined();
   expect(fresh.layout.background).toBe('#fffdf6');
   const plain = M.blank('weekly');
   expect(plain.layout.target_styles).toBeUndefined();
@@ -258,24 +260,41 @@ test('TC-F80-02/03/05: Getränkestandard vererbt Stil, Anpassungen und alle Einz
   }
 });
 
-test('TC-F2-01: Waage klein hat eine eigene 800×280-Gestaltung mit lesbaren Elementen', () => {
-  const M = model();
-  const data = M.blank('drinks');
-  const item = M.item(); Object.assign(item, { name: 'Testgetränk', price_cents: 999, packaging: 'Mehrweg', deposit_cents: 310, units: 20, volume_ml: 500 });
-  data.items.push(item);
-  M.applyTemplate(data);
-  const small = data.layout.targets.scale_small[0];
-  expect(small.width).toBe(800); expect(small.height).toBe(280);
-  for (const element of small.elements) {
-    expect(element.y + element.h, element.type).toBeLessThanOrEqual(280 + 1);
-    if (element.font_size && element.type !== 'shape') expect(element.font_size, element.type).toBeGreaterThanOrEqual(12);
-  }
-  expect(data.layout.targets.scale[0].height).toBe(462);
+test('TC-F7-01/02: nur das bestehende Waagenziel bleibt; alte Layoutzweige werden gezielt bereinigt', async ({ page }) => {
+  await offlineCms(page);
+  const { layout, scale } = await page.evaluate(() => {
+    const M = window.AngeboteModel, data = M.blank('drinks');
+    const item = M.item(); Object.assign(item, { name: 'Testgetränk', price_cents: 999, packaging: 'Mehrweg', deposit_cents: 310, units: 20, volume_ml: 500 });
+    data.items.push(item);
+    M.applyTemplate(data);
+    const scale = structuredClone(data.layout.targets.scale);
+    data.layout.targets.scale_small = [{ obsolete: true }];
+    data.layout.target_styles = { scale_small: { background: '#112233' }, scale: { background: '#445566' } };
+    data.layout.adjustments = { 'scale_small:0:name:0': { dx: 5 }, 'scale:0:name:0': { dx: 7 } };
+    data.layout.design_origin = { schema: 1, targets: { scale_small: {}, scale: { background: '#445566' } } };
+    data.layout.design_provenance = { schema: 1, targets: { scale_small: {}, scale: { snapshot: {
+      targets: { scale_small: [], scale: [] }, adjustments: { 'scale_small:0:name:0': {} }
+    } } } };
+    M.ensureTargets(data);
+    return { layout: data.layout, scale };
+  });
+  expect(scale[0].height).toBe(462);
+  expect(layout.targets.scale_small).toBeUndefined();
+  expect(layout.targets.scale).toEqual(scale);
+  expect(layout.target_styles).toEqual({ scale: { background: '#445566' } });
+  expect(layout.adjustments).toEqual({ 'scale:0:name:0': { dx: 7 } });
+  expect(layout.design_origin.targets.scale_small).toBeUndefined();
+  expect(layout.design_provenance.targets.scale_small).toBeUndefined();
+  expect(layout.design_provenance.targets.scale.snapshot.targets).toEqual({ scale: [] });
+  expect(layout.design_provenance.targets.scale.snapshot.adjustments).toEqual({});
 });
 
 async function openWeekWaage(page, profile) {
   await page.evaluate((id) => { window.cmsTab('cfg'); window.cmsCfgSubTab('cfg-wp'); window.wpCfgSwitchSection(id); }, 'wp-sec-waage-' + profile);
   const root = page.locator('#wp-sec-waage-' + profile);
+  await expect(root.locator('.an-designer-workspace')).toBeVisible();
+  const properties = root.getByRole('button', { name: 'Eigenschaften öffnen', exact: true });
+  if (await properties.isVisible()) await properties.click();
   await expect(root.locator('[data-wpw=bg]')).toBeVisible();
   await expect.poll(() => root.locator('[data-wpw-img]').evaluate((img) => img.src.startsWith('blob:') && img.naturalWidth)).toBeGreaterThan(0);
   return root;
@@ -310,7 +329,7 @@ test('TC-F1-04/TC-F3-02: Wochenplan-Waage nutzt Angebote-Akkordeons ohne Eigensc
   expect(state.configWrites).toEqual([]);
   expect(state.errors).toEqual([]);
 });
-async function produced(page, profile) {
+async function produced(page) {
   return page.evaluate(async (height) => {
     let captured;
     window.KWerbebilder = window.KWerbebilder || {};
@@ -321,7 +340,7 @@ async function produced(page, profile) {
     const canvas = document.createElement('canvas'); canvas.width = bitmap.width; canvas.height = bitmap.height;
     const context = canvas.getContext('2d'); context.drawImage(bitmap, 0, 0);
     return { w: bitmap.width, h: bitmap.height, corner: Array.from(context.getImageData(6, 6, 1, 1).data).slice(0, 3) };
-  }, profile === 'small' ? 560 : 924);
+  }, 924);
 }
 
 test('TC-F5-01: ohne gespeicherte Einstellung nutzt das Waagenbild die Vorlagenfarben', async ({ page }) => {
@@ -352,9 +371,7 @@ test('TC-F5-02: gespeicherte Farbe wirkt je Profil im Waagenbild; Speichern schr
   const large = await produced(page, 'large');
   expect(Math.abs(large.corner[0] - 16)).toBeLessThan(8);
   expect(Math.abs(large.corner[2] - 48)).toBeLessThan(8);
-  const small = await produced(page, 'small');
-  expect(small.h).toBe(560);
-  for (const channel of small.corner) expect(channel).toBeGreaterThanOrEqual(250);
+  expect(large.h).toBe(924);
   expect(state.errors).toEqual([]);
 });
 

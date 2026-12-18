@@ -466,7 +466,7 @@ class AngeboteTests(unittest.TestCase):
             service.homepage()
         self.assertEqual(failure.exception.status, 503)
 
-    def test_TC_WD_F3_waage_standards_roundtrip_optional_and_validated(self):
+    def test_TC_WD_F7_single_waage_standard_keeps_legacy_store_read_only(self):
         service = AngeboteService(MemoryStore())
         raw = service.design()
         saved = service.save_design(0, raw)
@@ -476,15 +476,21 @@ class AngeboteTests(unittest.TestCase):
         raw["scale_small"] = copy.deepcopy(raw["drinks"])
         raw["scale_large"]["background"] = "#112233"
         raw["scale_small"]["background"] = "#445566"
+        service.store.replace("design/defaults.json", raw, "1")
+        before = copy.deepcopy(service.store.data)
+        loaded = service.design()
+        self.assertNotIn("scale_small", loaded)
+        self.assertEqual(service.store.data, before)
         saved = service.save_design(saved["version"], raw)
         self.assertEqual(service.design()["scale_large"]["background"], "#112233")
-        self.assertEqual(service.design()["scale_small"]["background"], "#445566")
+        self.assertNotIn("scale_small", saved)
+        self.assertNotIn("scale_small", service.store.get("design/defaults.json")[0])
         older_client = copy.deepcopy(saved)
-        del older_client["scale_large"], older_client["scale_small"]
+        del older_client["scale_large"]
         kept = service.save_design(saved["version"], older_client)
-        self.assertEqual(kept["scale_small"]["background"], "#445566")
+        self.assertEqual(kept["scale_large"]["background"], "#112233")
         bad = copy.deepcopy(kept)
-        bad["scale_small"]["background"] = "rot"
+        bad["scale_large"]["background"] = "rot"
         self.error(400, service.save_design, bad["version"], bad)
 
     def test_TC_F80_04_drinks_single_standard_and_presets_are_optional_and_compatible(self):
@@ -521,19 +527,48 @@ class AngeboteTests(unittest.TestCase):
         service.store.replace("design/defaults.json", stored, etag)
         self.error(503, service.design)
 
-    def test_TC_WD_F4_small_waage_target_is_optional_on_actions(self):
+    def test_TC_WD_F7_legacy_targets_are_cleaned_without_changing_other_targets(self):
         data = draft()
-        data["layout"]["target_styles"] = {"scale_small": {"background": "#112233"}}
-        self.assertEqual(normalize(data)["layout"]["target_styles"]["scale_small"]["background"], "#112233")
+        data["layout"]["target_styles"] = {"scale_small": {"background": "retired"}, "scale": {"background": "#112233"}}
+        data["layout"]["targets"] = {"scale_small": [{"obsolete": True}]}
+        data["layout"]["adjustments"] = {
+            "scale_small:0:name:0": {"obsolete": True},
+            "scale:0:name:0": {"dx": 2, "dy": 0, "scale": 1, "rotation": 0},
+        }
+        data["layout"]["design_origin"] = {"schema": 1, "targets": {"scale_small": {"obsolete": True}}}
+        cleaned = normalize(data)["layout"]
+        self.assertNotIn("scale_small", cleaned["targets"])
+        self.assertEqual(cleaned["target_styles"], {"scale": {"background": "#112233"}})
+        self.assertEqual(list(cleaned["adjustments"]), ["scale:0:name:0"])
+        self.assertNotIn("scale_small", cleaned["design_origin"]["targets"])
+        head = self.service.create(draft())
+        head["draft"]["layout"] = data["layout"]
+        path = "actions/" + head["id"] + ".json"
+        self.store.replace(path, head, "1")
+        before = copy.deepcopy(self.store.data)
+        self.assertNotIn("scale_small", self.service.get(head["id"])["draft"]["layout"]["targets"])
+        self.assertNotIn("scale_small", self.service.list()[0]["draft"]["layout"]["targets"])
+        self.assertEqual(self.store.data, before)
+        saved = self.service.save(head["id"], head["version"], head["draft"])
+        self.assertNotIn("scale_small", self.store.get(path)[0]["draft"]["layout"]["targets"])
+        self.assertEqual(saved["version"], head["version"] + 1)
         data["layout"]["target_styles"] = {"scale_tiny": {}}
         self.error(400, normalize, data)
+
+    def test_TC_F5_18_added_objects_preserve_strict_boolean_provenance(self):
         data = draft()
-        item_id = data["items"][0]["id"]
-        element = {"id": "a" * 32, "type": "name", "item_id": item_id, "x": 12, "y": 12, "w": 200, "h": 40}
-        data["layout"]["targets"] = {"scale_small": [{"item_id": item_id, "elements": [element]}]}
-        self.assertEqual(normalize(data)["layout"]["targets"]["scale_small"][0]["item_id"], item_id)
-        element["y"] = 300
-        self.error(400, normalize, data)
+        elements = data["layout"]["pages"][0]["elements"]
+        elements[0]["added"] = True
+        elements[1]["added"] = False
+        head = self.service.create(data)
+        self.service.publish(head["id"], head["version"])
+        stored = self.service.public()[0]["data"]["layout"]["pages"][0]["elements"]
+        self.assertIs(stored[0]["added"], True)
+        self.assertIs(stored[1]["added"], False)
+        self.assertNotIn("added", stored[2])
+        for invalid in ("true", 1, None):
+            elements[0]["added"] = invalid
+            self.error(400, normalize, data)
 
     def test_TC_F61_extended_palette_roles_roundtrip_and_validation(self):
         colors = {key: "#123456" for key in (

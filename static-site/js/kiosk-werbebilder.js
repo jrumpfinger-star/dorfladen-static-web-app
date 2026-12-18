@@ -20,40 +20,13 @@ window.KWerbebilder = (function () {
     { id: 'dauer', text: 'Dauerwerbung', hinweis: 'Werbefläche unter der Gewichts-/Preisleiste, läuft neben dem Verkauf.' },
     { id: 'vollbild', text: 'Vollbild', hinweis: 'Ganzer Bildschirm, startet im Leerlauf der Waage.' }
   ];
-  var PROFILE = [
-    { id: 'gross', text: '800 × 600 – Dauerwerbung 800 × 462 (empfohlen)', vollbild: 600, dauer: 462 },
-    { id: 'klein', text: '800 × 480 – Dauerwerbung 800 × 280', vollbild: 480, dauer: 280 }
-  ];
-  var _profil = 'gross', _profilFehler = '';
-  try {
-    var gespeichert = localStorage.getItem('waage-anzeigeprofil');
-    if (PROFILE.some(function (p) { return p.id === gespeichert; })) _profil = gespeichert;
-  } catch (e) {
-    console.error('Waagenprofil lesen', e);
-    _profilFehler = 'Die Anzeigeauswahl konnte nicht gelesen werden. Bitte das Profil prüfen.';
+  function masse(art) {
+    if (art !== 'vollbild' && art !== 'dauer') throw new Error('Bitte Vollbild oder Dauerwerbung wählen.');
+    return { w: 1600, h: art === 'vollbild' ? 1200 : 924 };
   }
 
-  function masse(art, profil) {
-    var p = PROFILE.filter(function (x) { return x.id === (profil || _profil); })[0];
-    if (!p || (art !== 'vollbild' && art !== 'dauer')) throw new Error('Bitte ein gültiges Anzeigeprofil wählen.');
-    return { w: 1600, h: p[art] * 2 };
-  }
-
-  function profilSpeichern(id) {
-    if (!PROFILE.some(function (p) { return p.id === id; })) return;
-    _profil = id; _profilFehler = '';
-    try { localStorage.setItem('waage-anzeigeprofil', id); }
-    catch (e) {
-      console.error('Waagenprofil speichern', e);
-      _profilFehler = 'Die Anzeigeauswahl konnte nicht gespeichert werden. Sie gilt nur bis zum Neuladen.';
-    }
-  }
-
-  function profilHtml(attribut, gesperrt) {
-    return '<label class="wb-profil">Anzeigeprofil <select class="wb-btn" ' + attribut + (gesperrt ? ' disabled' : '') + '>'
-      + PROFILE.map(function (p) { return '<option value="' + p.id + '"' + (p.id === _profil ? ' selected' : '') + '>' + p.text + '</option>'; }).join('')
-      + '</select></label><p class="wb-klein">Empfehlung anhand des Waagenfotos – bitte an der Waage prüfen. Auswahl gilt für diesen Browser und neue Bilder.</p>'
-      + (_profilFehler ? '<p class="wb-fehler" role="alert">' + esc(_profilFehler) + '</p>' : '');
+  function formatHtml() {
+    return '<p class="wb-klein">Waage: 800 × 600 Pixel · Dauerwerbung: 800 × 462 Pixel.</p>';
   }
 
   var _art = 'dauer';
@@ -569,7 +542,7 @@ window.KWerbebilder = (function () {
       h += '</div>';
     }
     var artInfo = ARTEN.filter(function (a) { return a.id === u.art; })[0];
-    h += profilHtml('data-ueb="profil"', u.laufend);
+    h += formatHtml();
     h += '<p class="wb-klein">' + esc(artInfo.hinweis) + '</p>';
     if (u.o.nurVorschau) h += '<p class="wb-warn" role="status">Vorschau: Echter Versand und Löschen sind gesperrt. Die erzeugten Bilder können als JPEG gespeichert werden.</p>';
     if (u.art === 'dauer' && u.o.hinweisDauer !== '') {
@@ -844,7 +817,6 @@ window.KWerbebilder = (function () {
     if (!u || !t || !t.getAttribute) return;
     var a = t.getAttribute('data-ueb');
     var i = parseInt(t.getAttribute('data-i'), 10);
-    if (a === 'profil' && !u.laufend) { profilSpeichern(t.value); alleAnpassen(); uebNeuLaden(); return; }
     if (a === 'an' && u.neu[i]) { u.neu[i].an = t.checked; uebRender(); }
     else if (a === 'loesch' && u.alt[i] && u.alt[i].wahlbar !== false && !u.o.nurVorschau) { u.alt[i].an = t.checked; uebRender(); }
   }
@@ -1143,7 +1115,7 @@ window.KWerbebilder = (function () {
         + (_lauf ? ' disabled' : '') + '>' + a.text + '</button>';
     });
     h += '</div><p class="wb-klein">' + esc(art.hinweis) + ' Die Reihenfolge folgt dem Dateinamen.</p>';
-    h += profilHtml('data-wb-profil="1"', _lauf);
+    h += formatHtml();
     h += '<label class="wb-drop" id="wb-drop"><input type="file" id="wb-datei" multiple accept="image/jpeg,image/gif,.jpg,.jpeg,.gif">'
       + '<b>Bilder hier ablegen oder tippen</b><span>JPEG oder GIF, höchstens 8 MB je Bild</span></label>';
     h += '<div class="wb-clip"><button class="wb-btn" data-wb="einfuegen"' + (_lauf ? ' disabled' : '') + '>Aus Zwischenablage einfügen</button>'
@@ -1188,7 +1160,6 @@ window.KWerbebilder = (function () {
     el.addEventListener('click', klick);
     el.addEventListener('change', function (e) {
       if (_lauf) return;
-      if (e.target && e.target.hasAttribute('data-wb-profil')) { profilSpeichern(e.target.value); alleAnpassen(); return; }
       if (e.target && e.target.hasAttribute('data-wb-modus')) {
         var s = _staged[Number(e.target.getAttribute('data-wb-modus'))];
         if (s) { s.modus = e.target.value === 'cover' ? 'cover' : 'contain'; anpassen(s); render(); }
@@ -1237,7 +1208,7 @@ window.KWerbebilder = (function () {
       '.wb-btn{min-height:44px;padding:8px 16px;border:1.5px solid var(--wb);background:var(--ws);color:var(--wt);border-radius:12px;font-size:14px;font-weight:600;cursor:pointer}',
       '.wb-btn.on,.wb-btn.wb-haupt{background:var(--wp);border-color:var(--wp);color:#fff}.wb-btn.wb-gefahr{background:#b91c1c;border-color:#b91c1c;color:#fff}.wb-btn[disabled]{opacity:.5;cursor:default}',
       '.wb-art{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}',
-      '.wb-profil{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}.wb-profil select,.wb-info select{max-width:100%;min-width:0;white-space:normal}.wb-profil select{flex:1 1 240px}.wb-info label{display:block;min-width:0}',
+      '.wb-info select{max-width:100%;min-width:0;white-space:normal}.wb-info label{display:block;min-width:0}',
       '.wb-klein{font-size:13px;color:var(--wm);margin:4px 0 10px}.wb-klein code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:5px}',
       '.wb-card{background:var(--ws);border:1px solid var(--wb);border-radius:14px;padding:14px 16px;margin-top:12px}.wb-card h3{margin:0 0 10px;font-size:15px;font-weight:600}',
       '.wb-zaehl{font-weight:400;color:var(--wm);font-size:13px;margin-left:6px}',

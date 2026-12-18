@@ -289,13 +289,14 @@ window.AngeboteModel = (function () {
     var data = { kind: kind, title: kind === 'drinks' ? 'Unsere Getränkeangebote' : 'Unsere Wochenangebote',
       valid_from: today(), valid_to: today(), items: [],
       layout: Object.assign({}, theme, { mode: 'template', template: 'land', density: 4, color: '#bb421e',
-        background: '#fffdf6', pages: [], targets: { card: [], single: [], scale: [], scale_small: [] } }, clone(defaults || {})) };
+        background: '#fffdf6', pages: [], targets: { card: [], single: [], scale: [] } }, clone(defaults || {})) };
+    cleanScaleLayout(data.layout);
     seedWaageStyles(data.layout, waage);
     return data;
   }
   // Gespeicherte Waagen-Standards gelten nur für neue Aktionen; ohne Standard bleibt das bisherige Verhalten.
   function seedWaageStyles(layout, waage) {
-    [['scale', 'large'], ['scale_small', 'small']].forEach(function (entry) {
+    [['scale', 'large']].forEach(function (entry) {
       var standard = waage && waage[entry[1]];
       if (!standard || !standard.template) return;
       layout.target_styles = Object.assign({}, layout.target_styles);
@@ -338,6 +339,7 @@ window.AngeboteModel = (function () {
         error.status = r.status;
         throw error;
       }
+      if (data.design) cleanScaleDesign(data.design);
       return data;
     } finally { clearTimeout(timeout); }
   }
@@ -474,8 +476,36 @@ window.AngeboteModel = (function () {
     }
     return pages;
   }
-  var targetSizes = { card: { w: 420, h: 480 }, single: { w: 800, h: 1130 }, scale: { w: 800, h: 462 }, scale_small: { w: 800, h: 280 } };
-  function isScaleTarget(target) { return target === 'scale' || target === 'scale_small'; }
+  function cleanScaleLayout(layout) {
+    if (!layout || typeof layout !== 'object') return layout;
+    ['targets', 'target_styles'].forEach(function (key) {
+      if (layout[key] && typeof layout[key] === 'object') delete layout[key].scale_small;
+    });
+    if (layout.adjustments && typeof layout.adjustments === 'object') {
+      Object.keys(layout.adjustments).forEach(function (key) {
+        if (key.indexOf('scale_small:') === 0) delete layout.adjustments[key];
+      });
+    }
+    ['design_origin', 'design_provenance'].forEach(function (key) {
+      var targets = layout[key] && layout[key].targets;
+      if (!targets || typeof targets !== 'object') return;
+      delete targets.scale_small;
+      if (key === 'design_provenance') Object.values(targets).forEach(function (entry) {
+        if (entry && entry.snapshot) cleanScaleLayout(entry.snapshot);
+      });
+    });
+    return layout;
+  }
+  function cleanScaleDesign(design) {
+    delete design.scale_small;
+    ['weekly', 'drinks', 'drinks_single', 'scale_large'].forEach(function (key) { cleanScaleLayout(design[key]); });
+    ['presets', 'drinks_single_presets'].forEach(function (key) {
+      if (Array.isArray(design[key])) design[key].forEach(function (entry) { cleanScaleLayout(entry.layout); });
+    });
+    return design;
+  }
+  var targetSizes = { card: { w: 420, h: 480 }, single: { w: 800, h: 1130 }, scale: { w: 800, h: 462 } };
+  function isScaleTarget(target) { return target === 'scale'; }
   var STYLE_KEYS = ['template', 'color', 'background', 'font', 'title_color', 'text_color', 'card_background', 'price_background',
     'price_shape', 'price_preset', 'price_outline_color', 'old_price_color', 'price_strike_color',
     'old_price_size', 'old_price_font', 'old_price_strike', 'decoration',
@@ -529,7 +559,7 @@ window.AngeboteModel = (function () {
     return JSON.stringify(sorted(value));
   }
   function setDesignProvenance(layout, target, name, snapshot) {
-    if (!layout || !['sheet', 'card', 'single', 'scale', 'scale_small'].includes(target)
+    if (!layout || !['sheet', 'card', 'single', 'scale'].includes(target)
         || typeof name !== 'string' || !name.trim()) return false;
     var provenance = layout.design_provenance;
     if (!provenance || provenance.schema !== 1 || !provenance.targets || typeof provenance.targets !== 'object') {
@@ -551,7 +581,7 @@ window.AngeboteModel = (function () {
       label: entry.name + (changed ? ' (verändert)' : '') };
   }
   function inheritTargetStyle(layout, target, standard) {
-    if (!layout || !standard || !['card', 'single', 'scale', 'scale_small'].includes(target)) return false;
+    if (!layout || !standard || !['card', 'single', 'scale'].includes(target)) return false;
     var source = standard.layout || standard;
     if (source.cms && !isScaleTarget(target) && !layout.cms) return false;
     var style = designSnapshot(source, target);
@@ -797,25 +827,17 @@ window.AngeboteModel = (function () {
       add('period', 286, 414, 486, 24, 14);
     }
     var badgeY = target === 'single' && style.magazine ? 292 : 24;
-    var badge = style.half ? { card: [28, 28, 82, 64], single: [52, 152, 82, 64], scale: [34, 36, 82, 64], scale_small: [34, 36, 82, 64] }[target]
-      : style.tag ? { card: [228, 140, 86, 70], single: [452, 300, 130, 104], scale: [468, 128, 100, 82], scale_small: [468, 128, 100, 82] }[target] : [24, badgeY, 82, 64];
+    var badge = style.half ? { card: [28, 28, 82, 64], single: [52, 152, 82, 64], scale: [34, 36, 82, 64] }[target]
+      : style.tag ? { card: [228, 140, 86, 70], single: [452, 300, 130, 104], scale: [468, 128, 100, 82] }[target] : [24, badgeY, 82, 64];
     add('discount', badge[0], badge[1], badge[2], badge[3], 18, { fill: '#ffffff', bold: true, align: 'center' });
-    if (target === 'scale_small') {
-      var squeeze = targetSizes.scale_small.h / targetSizes.scale.h;
-      elements.forEach(function (element) {
-        element.y = Math.round(element.y * squeeze); element.h = Math.max(1, Math.round(element.h * squeeze));
-        if (element.font_size) element.font_size = Math.max(12, Math.round(element.font_size * squeeze));
-        // Datum oberhalb der festen 14-Pixel-Druckfusszeile halten.
-        if (element.type === 'period') element.y = Math.min(element.y, size.h - 16 - element.h);
-      });
-    }
     adjustElements(data, target, elements, size.w, size.h);
     return { item_id: id, elements: elements, background: l.background, width: size.w, height: size.h };
   }
   function ensureTargets(data) {
+    cleanScaleLayout(data.layout);
     refreshDrinkSheet(data);
     if (!data.layout.targets || typeof data.layout.targets !== 'object') {
-      data.layout.targets = { card: [], single: [], scale: [], scale_small: [] };
+      data.layout.targets = { card: [], single: [], scale: [] };
     }
     Object.keys(targetSizes).forEach(function (target) {
       var current = data.layout.targets[target] || [];
@@ -1596,7 +1618,7 @@ window.AngeboteModel = (function () {
   }
   function rememberDesign(data, selectedTarget) {
     if (!selectedTarget || !data.layout.design_origin) data.layout.design_origin = { schema: 1, targets: {} };
-    (selectedTarget ? [selectedTarget] : ['sheet', 'card', 'single', 'scale', 'scale_small']).forEach(function (target) { data.layout.design_origin.targets[target] = objectValues(data, target); });
+    (selectedTarget ? [selectedTarget] : ['sheet', 'card', 'single', 'scale']).forEach(function (target) { data.layout.design_origin.targets[target] = objectValues(data, target); });
   }
   function originStatus(data, target, group) {
     var source = data.layout.design_origin?.targets[target];
@@ -1720,7 +1742,7 @@ window.AngeboteModel = (function () {
     copy = remap(copy); copy.title = copy.title.slice(0, 112) + ' · Kopie';
     return copy;
   }
-  var targetNames = { sheet: 'Sammelflyer', card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', scale: 'Waagenmotiv', scale_small: 'Waagenmotiv klein' };
+  var targetNames = { sheet: 'Sammelflyer', card: 'Homepage-/Kioskkachel', single: 'Einzelflyer', scale: 'Waagenmotiv' };
   function dataIssues(data) {
     var issues = [];
     function add(message, item, target, field) {
@@ -1900,7 +1922,7 @@ window.AngeboteModel = (function () {
   }
   async function scaleImages(data, mode, dimensions) {
     validate(data);
-    var scaleKey = dimensions.h <= 600 && data.layout.targets && data.layout.targets.scale_small && data.layout.targets.scale_small.length ? 'scale_small' : 'scale';
+    var scaleKey = 'scale';
     if (mode === 'single' && data.layout.targets && data.layout.targets[scaleKey] && data.layout.targets[scaleKey].length) {
       var custom = [];
       for (var layout of data.layout.targets[scaleKey]) {
@@ -1969,7 +1991,7 @@ window.AngeboteModel = (function () {
     var bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
     return Array.from(new Uint8Array(bytes), function (b) { return b.toString(16).padStart(2, '0'); }).join('').slice(0, length);
   }
-  return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
+  return { W: W, H: H, targetSizes: targetSizes, isScaleTarget: isScaleTarget, cleanScaleLayout: cleanScaleLayout, uid: uid, clone: clone, esc: esc, money: money, cents: cents,
     adjustmentKey: adjustmentKey, priceShape: priceShape, updateAdjustment: updateAdjustment, adjustmentBox: adjustmentBox, elementScale: elementScale, setElementScale: setElementScale,
     adoptWeekly: adoptWeekly, weeklyKey: weeklyKey, weeklySnapshot: weeklySnapshot,
     changeWeekly: changeWeekly,

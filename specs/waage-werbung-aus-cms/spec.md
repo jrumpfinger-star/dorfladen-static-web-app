@@ -56,7 +56,7 @@ nimmt nur JPEG/GIF. Anzeigeprofile laut Programmieranleitung und Foto siehe F12.
   Löschen sind nicht möglich (Knopf gesperrt, Hinweis).
 - **F7** Wochenplan-Waagenbild: eigene Wochenübersicht mit allen Tagen, Gerichten und Preisen auf genau
   einem JPEG im gewählten Anzeigeprofil. Keine verkleinerte Druckvorlage. Gerichtstext mindestens
-  18 native Pixel beim großen, 16 beim kleinen Profil. Nicht darstellbarer Inhalt wird ausdrücklich
+  18 native Pixel. Nicht darstellbarer Inhalt wird ausdrücklich
   gemeldet und nicht übertragen; weder Tage noch Gerichte still kürzen.
 - **F8** Aktion im Querformat (Maße nach F12): genau eine **Übersicht** mit allen Artikeln nach F15.
   Bei weniger Artikeln Zeilen/Spalten zur Flächennutzung reduzieren.
@@ -70,11 +70,10 @@ nimmt nur JPEG/GIF. Anzeigeprofile laut Programmieranleitung und Foto siehe F12.
 - **F11** Das CMS lädt `kiosk-werbebilder.js`; die Anmeldung läuft über das vorhandene CMS-Token (Cloud-API
   `admin_auth_guard`). Die bestehende Kiosk-Verwaltung bleibt erhalten, ergänzt um F28/F29 der Kiosk-Spec.
 
-- **F12** Gemeinsame, im Browser gespeicherte Anzeigeprofile im Kiosk und CMS: „800 × 600“
-  (Dauerwerbung 800 × 462, empfohlen anhand des Fotos, an der Waage zu prüfen) und „800 × 480“
-  (Dauerwerbung 800 × 280). Ohne gespeicherte Auswahl großes Profil. Keine automatische Hardwareerkennung.
-  JPEG-Ausgabe in 2×, also 1600 × 1200/924 beziehungsweise 1600 × 960/560.
-  Speicherfehler werden angezeigt. Bestehende Dateien bleiben unverändert.
+- **F12** Kiosk und CMS verwenden die einzige Waage: Vollbild 800 × 600,
+  Dauerwerbung 800 × 462. Keine Profilwahl oder Browserpersistenz; alte
+  Profilwerte werden ignoriert. JPEG-Ausgabe in 2×, also 1600 × 1200/924.
+  Bestehende Dateien bleiben unverändert. Siehe F7 der Waagen-Design-Spec.
 - **F13** Aktionslayouts nutzen die Profilhöhe; Text, Preis, Stattpreis und Gültigkeit liegen in
   getrennten Bereichen. Lange Texte umbrechen; bei nicht darstellbarem Inhalt warnen und Transfer
   sperren statt Text abzuschneiden. Druck-HD und Editor unverändert.

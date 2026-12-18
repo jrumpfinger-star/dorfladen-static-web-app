@@ -7,6 +7,53 @@
 
 **Status:** Approved — Mockup abgenommen
 
+## Aktueller Rückbau gemäß F7
+
+Die folgenden Schritte ersetzen die frühere Zweiprofil-Architektur. Die
+Nutzerentscheidung ist abgeschlossen; kein weiterer Hardware-/Datenmigrationslauf.
+
+1. Im Angebotsmodell eine zentrale, gezielte Bereinigung pensionierter
+   Layoutzweige ergänzen. Sie behandelt Ziel-Maps, Anpassungen und rekursive
+   Herkunftssnapshots; gültige bestehende Ziele bleiben unverändert.
+   API-Lese- und Speichergrenzen verwenden denselben Vertrag.
+2. `scale_small` aus Zielkatalog, Vorlagen, Renderer, Neuanlage und
+   Standardübernahme entfernen. `scale` / `scale_large` nicht umbenennen,
+   damit die vorhandene Waage ihre Werte behält.
+3. CMS-Quellseite, gemeinsamer Designer und Angebotseditor bieten nur „Waage“.
+   Wochenplan verwendet ausschließlich `wp_waage_design.large`.
+   Generierte CMS-Seiten mit dem vorhandenen Generator aktualisieren.
+4. Übertragungsmodul auf feste Maße für Vollbild/Dauerwerbung reduzieren;
+   Profilwahl und lokale Profilspeicherung entfernen. Bestehende
+   Bildverwaltung und Upload-Reihenfolge bleiben unverändert.
+5. Backend und Frontend lesen Legacy-Daten ohne automatisches Speichern und
+   lassen pensionierte Zweige im nächsten expliziten Payload weg. Andere
+   unbekannte Ziele bleiben Fehler. Benutzerhandbuch, aktive Specs und
+   Mockups auf die verbleibende Waage angleichen.
+6. Bestehende Waagen-, Transfer-, Modell-/API- und Inspector-Tests anpassen,
+   gezielte Legacy- und Negativfälle ergänzen. Vier Zielansichten und
+   tatsächliche Canvas-/Exportmaße prüfen. Nach Erfolg Commit/Push auf
+   `dev`, TEST-Workflow und ausgelieferte Dateien kontrollieren.
+
+### Dateizuordnung des Rückbaus
+
+| Dateien | Änderung |
+| --- | --- |
+| `static-site/js/angebote-{modell,design,editor}.js`, `cms-angebote.js` | Zielkatalog, Bereinigung, Standardvererbung, Navigation |
+| `static-site/js/kiosk-werbebilder.js`, `static-site/cms.js` | feste Übertragungsmaße, Wochenplan-/Legacy-CMS |
+| `static-site/cms-klassisch.html` plus generierte Seiten | entfallene Reiter/Hosts, verbleibende Beschriftung |
+| `api/shared/angebote.py`, `api/angebote/__init__.py` | Legacy-Bereinigung an API-Grenzen, ein Ziel |
+| bestehende Waagen-/Angebots-/Transfer-/Python-Tests | Regression und TC-F7-01…04 |
+| Benutzerhandbuch, aktive Specs, Waagen-Mockups | aktuelle Einprofil-Bedienung |
+
+### Vorher/Nachher
+
+| Vorher | Nachher |
+| --- | --- |
+| Große Waage, `scale`/`scale_large`/`large` | unverändert unter „Waage“ |
+| Kleine Waage und Profilwahl | ausdrücklich freigegeben entfernt |
+| Andere Ausgaben, Upload, vorhandene Bilder und History | unverändert |
+| Alte Kleinprofilwerte | beim Lesen ignoriert, beim ausdrücklichen Speichern weggelassen |
+
 ## Constitution Check
 
 - [x] Spec existiert; kein offener `[NEEDS CLARIFICATION]`-Punkt (Mockup am

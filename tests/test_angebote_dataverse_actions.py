@@ -163,6 +163,16 @@ class DataverseActionsTests(unittest.TestCase):
             ]
         })
 
+    def test_added_element_provenance_roundtrip_and_validation(self):
+        request = body()
+        element = request["layout"]["pages"][0]["elements"][0]
+        element["added"] = True
+        self.assertIs(angebote._validate_action_body(request)["layout"]["pages"][0]["elements"][0]["added"], True)
+        for invalid in ("true", 1, None):
+            element["added"] = invalid
+            with self.assertRaises(angebote.ActionRequestError):
+                angebote._validate_action_body(request)
+
     def test_validate_accepts_cms_images_and_unbounded_by_layout_density(self):
         request = body([item(i) for i in range(7)])
         normalized = angebote._validate_action_body(request)
@@ -471,7 +481,8 @@ class DataverseActionsTests(unittest.TestCase):
         ]})
         layouts = Response(200, {"value": [{
             "dl_schluessel": "angebote_layout_" + action_id,
-            "dl_wert": json.dumps({"density": 4}),
+            "dl_wert": json.dumps({"density": 4, "targets": {"scale_small": []},
+                                    "target_styles": {"scale_small": {"background": "#123456"}}}),
         }]})
         request = HttpRequest(
             method="GET", url="https://preview.invalid/api/angebote",
@@ -490,7 +501,7 @@ class DataverseActionsTests(unittest.TestCase):
         self.assertEqual(result["data"][0]["image_key"], "CMS-KEY-1")
         self.assertEqual(result["data"][0]["bild_data"], "https://images.invalid/1")
         self.assertEqual(result["data"][1]["image_key"], "BARCODE-2")
-        self.assertEqual(result["data"][0]["action_layout"], {"density": 4})
+        self.assertEqual(result["data"][0]["action_layout"], {"density": 4, "targets": {}, "target_styles": {}})
         self.assertNotIn("retail_price_cents", result["data"][0])
         # Upcoming actions are public (homepage filters weeks); expired ones are not.
         self.assertEqual(len(result["data"]), 4)

@@ -44,7 +44,7 @@ window.AngeboteDesign = (function () {
     brand: 'Marke', title: 'Überschrift', period: 'Zeitraum', footer: 'Fußzeile', name: 'Artikelname',
     description: 'Beschreibung', pack: 'Gebinde', price: 'Preis', old_price: 'Stattpreis',
     discount: 'Ersparnismarker', deposit: 'Pfand', base: 'Literpreis' };
-  var modes = [['paper', 'A4 / PDF'], ['cards', 'Handy / Kiosk'], ['scale-large', 'Waage · 800 × 462'], ['scale-small', 'Waage · 800 × 280']];
+  var modes = [['paper', 'A4 / PDF'], ['cards', 'Handy / Kiosk'], ['scale-large', 'Waage · 800 × 462']];
   var markerTypes = [['starburst', 'Stern (Zacken)'], ['badge', 'Kreis'], ['pill', 'Kapsel'], ['flag', 'Fahne'],
     ['hexburst', 'Sechszack'], ['diamond', 'Raute'], ['shield', 'Schild'], ['ribbon', 'Band'], ['explosion', 'Explosion'], ['heart', 'Herz']];
   var markerPalettes = [['harmonie', 'Harmonie Grün'], ['classic-red', 'Klassisch Rot'], ['warm-copper', 'Warmes Kupfer'],
@@ -585,7 +585,7 @@ window.AngeboteDesign = (function () {
     if (!layout.adjustments) return;
     var shared = {}, localProperties = {};
     Object.keys(layout.adjustments).forEach(function (key) {
-      var slot = /^(sheet|card|single|scale_small|scale):([0-5]):(.+)$/.exec(key);
+      var slot = /^(sheet|card|single|scale):([0-5]):(.+)$/.exec(key);
       if (!slot) shared[key] = M.clone(layout.adjustments[key]);
       else if (slot[2] !== '0' && Number(slot[2]) < layout.density) {
         var local = {};
@@ -596,7 +596,7 @@ window.AngeboteDesign = (function () {
       }
     });
     Object.keys(layout.adjustments).forEach(function (key) {
-      var slot = /^(sheet|card|single|scale_small|scale):0:(.+)$/.exec(key);
+      var slot = /^(sheet|card|single|scale):0:(.+)$/.exec(key);
       if (!slot) return;
       for (var n = 0; n < layout.density; n++) {
         var target = slot[1] + ':' + n + ':' + slot[2];
@@ -2677,14 +2677,14 @@ window.AngeboteDesign = (function () {
       contextProvider: context && context.read, loadStandard: context && context.loadStandard });
     changes.bind(actions, root);
   }
-  var scaleLabels = { drinks: 'Getränkeflyer', drinks_single: 'Getränke-Einzelflyer', scale_large: 'Waage groß', scale_small: 'Waage klein' };
+  var scaleLabels = { drinks: 'Getränkeflyer', drinks_single: 'Getränke-Einzelflyer', scale_large: 'Waage' };
   async function mount(root, options) {
     if (!root || root.dataset.mounted) return;
     root.dataset.mounted = 'true'; root.classList.add('an-design');
     var kind = options && options.kind || 'drinks', isSingle = kind === 'drinks_single';
-    var isScale = kind === 'scale_large' || kind === 'scale_small', areaLabel = scaleLabels[kind];
+    var isScale = kind === 'scale_large', areaLabel = scaleLabels[kind];
     var presetKey = isSingle ? 'drinks_single_presets' : 'presets', designTarget = isSingle ? 'single' : 'sheet';
-    var scaleTarget = kind === 'scale_small' ? 'scale_small' : 'scale';
+    var scaleTarget = 'scale';
     root.innerHTML = '<p role="status">Die ' + areaLabel + '-Einstellungen werden geladen …</p>';
     try {
       var result = await M.request('/api/angebote-verwaltung?view=design'), design = result.design, mode = 'paper', ticket = 0, surface = null;
@@ -2732,12 +2732,12 @@ window.AngeboteDesign = (function () {
         }
         if (how === 'preset') {
           M.setDesignProvenance(working, designTarget, loadedPreset);
-          var presetLayout = M.clone(working); presetLayout.pages = []; presetLayout.targets = { card: [], single: [], scale: [], scale_small: [] };
+          var presetLayout = M.clone(working); presetLayout.pages = []; presetLayout.targets = { card: [], single: [], scale: [] };
           payload[presetKey][presetIndex] = { name: loadedPreset, layout: presetLayout };
           if (stored) payload[kind] = M.clone(savedStandard); else delete payload[kind];
         }
         if (isScale) {
-          // Zwei Waagen-Reiter teilen sich ein Dokument: aktuellen Stand holen, nur die eigene Art und die Vorlagen ersetzen.
+          // Aktuellen Stand holen, nur den Waagenstandard und die Vorlagen ersetzen.
           var latest = (await M.request('/api/angebote-verwaltung?view=design')).design;
           var merged = M.clone(latest);
           ['presets', 'drinks_single_presets'].forEach(function (key) {
@@ -2842,11 +2842,11 @@ window.AngeboteDesign = (function () {
         if (surface) surface.destroy();
         surface = null;
         var noteText = isScale
-          ? 'Speichern ersetzt den Startstandard für das Waagenmotiv ' + areaLabel.replace('Waage ', '') + ' neuer Wochen- und Getränkeaktionen. Bestehende Aktionen und bereits übertragene Bilder bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel „' + (kind === 'scale_small' ? 'Waage klein' : 'Waage') + '“ wählen → „Designstandards übernehmen“, dann speichern.'
+          ? 'Speichern ersetzt den Startstandard für das Waagenmotiv neuer Wochen- und Getränkeaktionen. Bestehende Aktionen und bereits übertragene Bilder bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel „Waage“ wählen → „Designstandards übernehmen“, dann speichern.'
           : isSingle
             ? 'Dieser Standard gilt nur für den A4-Einzelflyer neuer Getränkeaktionen. Sammelflyer, Kacheln, Waagenmotive und bestehende Aktionen bleiben unverändert. Bei bestehenden Aktionen wird er erst nach ausdrücklichem Übernehmen für das Ausgabeziel „Einzelflyer“ wirksam.'
             : 'Speichern ersetzt den bisherigen Startstandard für neue Getränkeaktionen – nicht die eingebauten Vorlagen. Bestehende Flyer und veröffentlichte Angebote bleiben unverändert. Für eine bestehende Aktion: Aktion öffnen, Gestaltung → Ausgabeziel wählen → „Designstandards übernehmen“, dann speichern und veröffentlichen.';
-        var sizeText = kind === 'scale_small' ? '800 × 280' : '800 × 462';
+        var sizeText = '800 × 462';
         root.innerHTML = '<div class="an-note">' + M.esc(noteText) + '</div>'
           + '<div class="an-design-layout"><section class="an-card"><h2>' + areaLabel + '-Design</h2>'
           + (isScale ? '<p>Standard für das Waagenmotiv (' + sizeText + ' px) neuer Wochen- und Getränkeaktionen.</p>'
@@ -2932,13 +2932,7 @@ window.AngeboteDesign = (function () {
           });
           compactHelp(root.querySelector('.an-designer-direct'), root.querySelector('.an-designer-help'));
         }
-        var canvas = rendered.canvas, width = canvas.width, height = canvas.height, ratio = 1, offsetX = 0, offsetY = 0;
-        if (mode === 'scale-small') {
-          var fitted = document.createElement('canvas'); fitted.width = 800; fitted.height = 280;
-          var ctx = fitted.getContext('2d'); ctx.fillStyle = data.layout.background; ctx.fillRect(0, 0, 800, 280);
-          ratio = Math.min(800 / width, 280 / height); offsetX = (800 - width * ratio) / 2; offsetY = (280 - height * ratio) / 2;
-          ctx.drawImage(canvas, offsetX, offsetY, width * ratio, height * ratio); canvas = fitted; width = 800; height = 280;
-        }
+        var canvas = rendered.canvas, width = canvas.width, height = canvas.height;
         canvas.setAttribute('aria-label', 'Live-Vorschau der Designstandards');
         surface.update(canvas, source.elements.filter(function (element) {
           var adjustment = (design[kind].adjustments || {})[M.adjustmentKey(data, target, element, source.elements)];
@@ -2958,10 +2952,10 @@ window.AngeboteDesign = (function () {
             fontSize: ['name', 'pack', 'description', 'deposit', 'base'].includes(element.type) ? element.font_size : null,
             fill: element.type === 'shape' ? element.fill : null, shape: element.type === 'shape' ? element.shape : null,
             scalePercent: ((adjustment && adjustment.scale) || 1) * 100,
-            adjustmentBox: { x: box.x * ratio + offsetX, y: box.y * ratio + offsetY, w: box.w * ratio, h: box.h * ratio },
+            adjustmentBox: { x: box.x, y: box.y, w: box.w, h: box.h },
             widthPercent: ((adjustment && adjustment.width) || 1) * 100, heightPercent: ((adjustment && adjustment.height) || 1) * 100,
             label: label,
-            x: element.x * ratio + offsetX, y: element.y * ratio + offsetY, w: element.w * ratio, h: element.h * ratio, rotation: element.rotation, unitScale: ratio };
+            x: element.x, y: element.y, w: element.w, h: element.h, rotation: element.rotation, unitScale: 1 };
         }), width, height);
       }
       var liveInputValues = new WeakMap();
@@ -3012,7 +3006,7 @@ window.AngeboteDesign = (function () {
           if (index >= 0 && !(await M.dialog('Vorlage ersetzen?', 'Die eigene Vorlage „' + name + '“ wird durch die aktuelle Gestaltung ersetzt.', 'Vorlage ersetzen'))) return;
           if (index < 0 && entries.length >= 99) { await M.dialog('Vorlagenliste ist voll', 'Bitte zuerst eine nicht mehr benötigte eigene Vorlage löschen.'); return; }
           synchronizeTiles(design[kind]);
-          var layout = M.clone(design[kind]); layout.pages = []; layout.targets = { card: [], single: [], scale: [], scale_small: [] };
+          var layout = M.clone(design[kind]); layout.pages = []; layout.targets = { card: [], single: [], scale: [] };
           var preset = { name: name, layout: layout };
           if (index >= 0) entries[index] = preset; else entries.push(preset);
           design[presetKey] = entries; renderPresets();

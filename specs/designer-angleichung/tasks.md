@@ -1,5 +1,24 @@
 # Tasks: Designer-Angleichung
 
+## T015 – Ghost-Erstellung und Löschschutz
+
+**Abhängigkeiten:** T014; direkte Nutzeraufträge R45/R46.
+**Testfälle:** TC-F5-17/18 sowie TC-F5-14/16.
+
+1. Ghost-Erstellung bei Produktbild und Logo im Homepage-/Kioskziel
+   reproduzieren. Funktion bestätigt; laut Nutzer war die eingeklappte
+   Aktion nur nicht gefunden worden. Keine Verlagerung der Aktion.
+2. Persistente `added`-Markierung für neue Elemente und Kopien ergänzen;
+   API-Erhalt und strenge boolesche Validierung testen.
+3. Standard-/Altobjekte an allen Löschwegen schützen; eindeutige
+   Wochenplan-Zusatzobjekte weiter über ihren Adapter entfernen.
+4. Canvas-/History-/Save-/Reload-Isolation auf vier Ansichten prüfen.
+
+**Status:** umgesetzt und geprüft. TC-F5-14/16/17/18 bestehen auf allen vier
+Zielansichten, einschließlich Ghost- und Herkunfts-Roundtrip. Unklare Altobjekte
+werden auf ausdrücklichen Nutzerwunsch geschützt. Ghost bleibt unverändert
+unter „Objektaktionen“.
+
 ## T014 – Look-Wirkung und direkte Designeraktionen korrigieren
 
 **Abhängigkeiten:** T013; ausdrücklicher Nutzerauftrag zur Korrektur und zum direkten Entfernen.
@@ -59,7 +78,7 @@ Tasks sind geordnet; Abhängigkeiten sind ausdrücklich angegeben.
 
 **Abhängigkeiten:** T000  
 **Bereiche:** `static-site/cms.html`, `static-site/cms.js`, `static-site/js/wochenangebote-renderer.js`, `field-matrix.md`; ergänzender Altbericht im detached Worktree (`origin/main` `85a3fec1`)
-- Alle Ziele und Unteransichten erfassen: Homepage, Wochenplan (Homepage, Flyer, Waage groß/klein), HP-Sonderangebote und Plakate/Flyer einschließlich Getränke-/Einzelflyer.
+- Alle Ziele und Unteransichten erfassen: Homepage, Wochenplan (Homepage, Flyer, Waage), HP-Sonderangebote und Plakate/Flyer einschließlich Getränke-/Einzelflyer.
 - Die initiale statische ID-Inventur (210 Controls) und der aktuelle Komponenten-/Persistenzbefund stehen in `field-matrix.md`.
 - Für jedes statische oder dynamische Feld ID/Datenpfad, Beschriftung, Typ, Wertebereich, Einheit, Standard-/Leerwert, Geltungsbereich, Vorschauwirkung und Speicherziel vervollständigen; dynamische Felder nach Mount erfassen.
 - Vorlagen, Stilfamilien, Farbpaletten/Verläufe, 4/6-Auswahl, Auswahl-/Alignment-Werkzeuge, History, Zoom, Vollbild, Speichern und Zurücksetzen als erreichbare Funktionen zuordnen.

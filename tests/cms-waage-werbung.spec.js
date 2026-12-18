@@ -345,24 +345,21 @@ test.describe('HD und Auf die Waage', () => {
       };
     });
     await page.locator('[data-action="waageAktion"]').first().click();
-    for (const profil of ['gross', 'klein']) {
-      for (const art of ['vollbild', 'dauer']) {
-        await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
-        await expect(neueBilder(page)).toHaveCount(2, { timeout: 30000 });
-        await page.evaluate(() => { window.__produktBilder = []; });
-        await dlg(page).locator('[data-ueb="profil"]').selectOption(profil);
-        await expect(neueBilder(page)).toHaveCount(2, { timeout: 30000 });
-        const bilder = await page.evaluate(() => window.__produktBilder);
-        expect(bilder).toHaveLength(2);
-        for (const a of bilder) {
-          expect(a.slice(0, 4)).toEqual([16, 10, 8, 20]);
-          expect(a[6] / a[7]).toBeCloseTo(8 / 20);
-          expect(a[7]).toBeGreaterThan(60); // altes Drucklimit 3x haette bei 60 gestoppt
-        }
-        const H = (art === 'vollbild' ? (profil === 'gross' ? 600 : 480) : (profil === 'gross' ? 462 : 280));
-        const kachelH = H - (H < 400 ? 44 : 62) - 18;
-        expect(bilder[0][7]).toBeGreaterThanOrEqual(kachelH * 0.4);
+    for (const art of ['dauer', 'vollbild']) {
+      await page.evaluate(() => { window.__produktBilder = []; });
+      await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
+      await expect(neueBilder(page)).toHaveCount(2, { timeout: 30000 });
+      await expect.poll(() => page.evaluate(() => window.__produktBilder.length)).toBe(2);
+      const bilder = await page.evaluate(() => window.__produktBilder);
+      expect(bilder).toHaveLength(2);
+      for (const a of bilder) {
+        expect(a.slice(0, 4)).toEqual([16, 10, 8, 20]);
+        expect(a[6] / a[7]).toBeCloseTo(8 / 20);
+        expect(a[7]).toBeGreaterThan(60); // altes Drucklimit 3x haette bei 60 gestoppt
       }
+      const H = art === 'vollbild' ? 600 : 462;
+      const kachelH = H - 62 - 18;
+      expect(bilder[0][7]).toBeGreaterThanOrEqual(kachelH * 0.4);
     }
   });
 
@@ -377,44 +374,40 @@ test.describe('HD und Auf die Waage', () => {
     await expect(dlg(page).locator('#wb-ueb-start')).toBeEnabled();
   });
 
-  test('TC-F12-01 / F7-03: beide Profile und Arten, ganze Woche lesbar und ohne Textkollisionen', async ({ page }, testInfo) => {
+  test('TC-WD-F7-04: feste Waagenmaße beider Arten, ganze Woche lesbar und ohne Textkollisionen', async ({ page }, testInfo) => {
     const m = await cmsMit(page);
     await zeichnungenMitschreiben(page);
     await page.locator('[data-action="waageWP"]').click();
-    for (const profil of ['gross', 'klein']) {
-      await dlg(page).locator('[data-ueb="profil"]').selectOption(profil);
-      for (const art of ['vollbild', 'dauer']) {
-        await page.evaluate(() => { window.__waageTexte = []; });
-        await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
-        // Bereits aktive Art muss ebenfalls einen neuen Zeichenvorgang liefern.
-        await dlg(page).locator('[data-ueb="profil"]').selectOption(profil);
-        await expect(neueBilder(page)).toHaveCount(1);
-        const dims = await neueBilder(page).locator('img').evaluate(async (img) => {
-          await img.decode(); return [img.naturalWidth, img.naturalHeight];
-        });
-        expect(dims).toEqual([1600, art === 'vollbild' ? (profil === 'gross' ? 1200 : 960) : (profil === 'gross' ? 924 : 560)]);
-        if (profil === 'gross' && art === 'dauer') {
-          const jpg = await neueBilder(page).locator('img').evaluate(async (img) => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
-          await bildAnhaengen(testInfo, 'wochenplan-dauer', jpg);
-          expect(await dlg(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-        }
-        const texte = await page.evaluate(() => window.__waageTexte);
-        expect(texte.map((t) => t.text).join(' ')).toContain('Geschnetzeltes mit Champignonrahmsoße und Kroketten');
-        expect(texte.map((t) => t.text).join(' ')).toContain('Schnitzel mit Kartoffelsalat');
-        for (const tag of ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag']) expect(texte.some((t) => t.text === tag)).toBe(true);
-        const gerichte = texte.filter((t) => t.font.startsWith('600 '));
-        expect(gerichte.length).toBeGreaterThanOrEqual(6);
-        for (const t of gerichte) {
-          expect(parseFloat(t.font.split(' ')[1])).toBeGreaterThanOrEqual(profil === 'gross' ? 18 : 16);
-        }
-        pruefeTextflaechen(texte);
+    await expect(dlg(page).locator('[data-ueb="profil"]')).toHaveCount(0);
+    for (const art of ['dauer', 'vollbild']) {
+      await page.evaluate(() => { window.__waageTexte = []; });
+      await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
+      await expect(neueBilder(page)).toHaveCount(1);
+      const dims = await neueBilder(page).locator('img').evaluate(async (img) => {
+        await img.decode(); return [img.naturalWidth, img.naturalHeight];
+      });
+      expect(dims).toEqual([1600, art === 'vollbild' ? 1200 : 924]);
+      if (art === 'dauer') {
+        const jpg = await neueBilder(page).locator('img').evaluate(async (img) => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
+        await bildAnhaengen(testInfo, 'wochenplan-dauer', jpg);
+        expect(await dlg(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       }
+      const texte = await page.evaluate(() => window.__waageTexte);
+      expect(texte.map((t) => t.text).join(' ')).toContain('Geschnetzeltes mit Champignonrahmsoße und Kroketten');
+      expect(texte.map((t) => t.text).join(' ')).toContain('Schnitzel mit Kartoffelsalat');
+      for (const tag of ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag']) expect(texte.some((t) => t.text === tag)).toBe(true);
+      const gerichte = texte.filter((t) => t.font.startsWith('600 '));
+      expect(gerichte.length).toBeGreaterThanOrEqual(6);
+      for (const t of gerichte) {
+        expect(parseFloat(t.font.split(' ')[1])).toBeGreaterThanOrEqual(18);
+      }
+      pruefeTextflaechen(texte);
     }
     expect(m.anfragen('POST')).toHaveLength(0);
     expect(m.anfragen('DELETE')).toHaveLength(0);
     await page.reload();
     await page.locator('[data-action="waageWP"]').click();
-    await expect(dlg(page).locator('[data-ueb="profil"]')).toHaveValue('klein');
+    await expect(dlg(page).locator('[data-ueb="profil"]')).toHaveCount(0);
   });
 
   test('TC-F7-03: zu lange Gerichte sperren Transfer statt Inhalte zu kuerzen', async ({ page }) => {
@@ -426,51 +419,47 @@ test.describe('HD und Auf die Waage', () => {
     expect(m.anfragen('POST')).toHaveLength(0);
   });
 
-  test('TC-F12-02: Speicherfehler wird angezeigt, Wahl bleibt fuer diese Sitzung wirksam', async ({ page }) => {
+  test('TC-WD-F7-04: gespeichertes Kleinprofil wird ohne neuen Browserschreibzugriff ignoriert', async ({ page }) => {
     await cmsMit(page);
-    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('QuotaExceededError'); }; });
+    await page.evaluate(() => {
+      localStorage.setItem('waage-anzeigeprofil', 'klein');
+      Storage.prototype.setItem = () => { throw new DOMException('QuotaExceededError'); };
+    });
     await page.locator('[data-action="waageWP"]').click();
-    await dlg(page).locator('[data-ueb="profil"]').selectOption('klein');
-    await expect(dlg(page)).toContainText('konnte nicht gespeichert werden');
+    await expect(dlg(page).locator('[data-ueb="profil"]')).toHaveCount(0);
     await expect(neueBilder(page)).toHaveCount(1);
+    expect(await neueBilder(page).locator('img').evaluate(async img => {
+      await img.decode(); return [img.naturalWidth, img.naturalHeight];
+    })).toEqual([1600, 1200]);
+    await dlg(page).locator('[data-ueb="art"][data-art="dauer"]').click();
+    await expect(neueBilder(page)).toHaveCount(1);
+    expect(await neueBilder(page).locator('img').evaluate(async img => {
+      await img.decode(); return [img.naturalWidth, img.naturalHeight];
+    })).toEqual([1600, 924]);
   });
 
-  test('TC-F13-01: Aktionsbilder beider Profile und Arten ohne Textkollisionen', async ({ page }, testInfo) => {
+  test('TC-F13-01: Aktionsbilder beider Arten ohne Textkollisionen', async ({ page }) => {
     await cmsMit(page);
     await aktionenTab(page);
     await zeichnungenMitschreiben(page);
     await page.locator('[data-action="waageAktion"]').first().click();
-    for (const profil of ['gross', 'klein']) {
-      for (const art of ['vollbild', 'dauer']) {
-        await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
-        const anzahl = 9;
-        if (art === 'dauer') {
-          await expect(dlg(page).locator('[role="alert"]')).toContainText('einziges Werbebild');
-        } else await expect(neueBilder(page)).toHaveCount(anzahl, { timeout: 30000 });
-        await page.evaluate(() => { window.__waageTexte = []; });
-        await dlg(page).locator('[data-ueb="profil"]').selectOption(profil);
-        if (art === 'dauer') {
-          await expect(dlg(page).locator('[role="alert"]')).toContainText('einziges Werbebild');
-          await expect(dlg(page).locator('#wb-ueb-start')).toBeDisabled();
-          continue;
-        }
-        await expect(neueBilder(page)).toHaveCount(anzahl, { timeout: 30000 });
-        const hoehen = await neueBilder(page).locator('img').evaluateAll(async (bilder) => {
-          await Promise.all(bilder.map((img) => img.decode()));
-          return bilder.map((img) => [img.naturalWidth, img.naturalHeight]);
-        });
-        const h = art === 'vollbild' ? (profil === 'gross' ? 1200 : 960) : (profil === 'gross' ? 924 : 560);
-        expect(hoehen.every(([w, hoehe]) => w === 1600 && hoehe === h)).toBe(true);
-        const texte = await page.evaluate(() => window.__waageTexte);
-        expect(texte.length).toBeGreaterThan(40);
-        pruefeTextflaechen(texte);
-        if (profil === 'gross' && art === 'dauer') {
-          for (const idx of [0, 2]) {
-            const jpg = await neueBilder(page).nth(idx).locator('img').evaluate(async (img) => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
-            await bildAnhaengen(testInfo, 'aktion-dauer-' + idx, jpg);
-          }
-        }
+    for (const art of ['dauer', 'vollbild']) {
+      await page.evaluate(() => { window.__waageTexte = []; });
+      await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
+      if (art === 'dauer') {
+        await expect(dlg(page).locator('[role="alert"]')).toContainText('einziges Werbebild');
+        await expect(dlg(page).locator('#wb-ueb-start')).toBeDisabled();
+        continue;
       }
+      await expect(neueBilder(page)).toHaveCount(9, { timeout: 30000 });
+      const hoehen = await neueBilder(page).locator('img').evaluateAll(async (bilder) => {
+        await Promise.all(bilder.map((img) => img.decode()));
+        return bilder.map((img) => [img.naturalWidth, img.naturalHeight]);
+      });
+      expect(hoehen.every(([w, h]) => w === 1600 && h === 1200)).toBe(true);
+      const texte = await page.evaluate(() => window.__waageTexte);
+      expect(texte.length).toBeGreaterThan(40);
+      pruefeTextflaechen(texte);
     }
   });
 

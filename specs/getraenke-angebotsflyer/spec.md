@@ -144,8 +144,8 @@ Bestehende Wochenumschaltung für Altangebote bleibt nutzbar.
 ## F6: Waage und Gültigkeit
 
 Explizite Ausgabe als Einzelartikel oder gesamter Flyer (eingepasste A4-Seiten,
-Lesbarkeitshinweis). Bestehende Profile und Relais/Brücke verwenden:
-800×600/800×480, Dauerwerbung 800×462/800×280, Export jeweils doppelt aufgelöst.
+Lesbarkeitshinweis). Die einzige Waage und bestehendes Relais/Brücke verwenden:
+800×600, Dauerwerbung 800×462, Export jeweils doppelt aufgelöst.
 Druck und Homepage-Freigabe lösen keinen Versand aus.
 Dateien sind Namespace, Aktion, Ausgabeversion und Zeitraum zugeordnet.
 Ersetzen entfernt ausschließlich die vorherige Ausgabe derselben Aktion.
@@ -2877,7 +2877,7 @@ ausblendbare Elemente); die mobile Huelle wird in F93 visuell angeglichen.
 | Gestaltung aendert keine Artikeldaten | ja | F81-Tests, `state.writes` |
 | Vorschau zuerst, Eigenschaften im Blatt per Antippen | ja | F70-F73, F81 |
 | Rueckgaengig/Wiederholen sichtbar | ja (Hauptleiste) | TC-F92-01 |
-| Sammel-/Einzel-/Waage gross+klein/Karte, auch Getraenke | ja | TC-F92-01 |
+| Sammel-/Einzel-/Waage/Karte, auch Getraenke | ja | TC-F92-01 |
 | Mehrfachauswahl, Ausrichten, Zoom | ja | F81, Zoomleiste |
 | Rechtsklick/Dialog-Schliessen | ja | TC-F81-06..08 |
 | Nur Kachel 1 im Design | ja | F50 |
@@ -2889,8 +2889,7 @@ anklickbar; die vorhandene Mindestabstandssicherung fuer Bilder gilt ebenso
 fuer frei skalierbare Texte (TC-F78-05).
 
 - TC-F92-01: Auf 320x480 und 390x700 bleibt fuer Getraenke und Wochenangebote
-  bei allen fuenf Zielen die Vorschau gross (Hoehe > 120 px; kleine Waage als
-  flacher Streifen: Breite > 80 % bei Hoehe > 80 px), ohne Seitenueberlauf,
+  bei allen vier Zielen die Vorschau gross (Hoehe > 120 px), ohne Seitenueberlauf,
   mit sichtbarem Rueckgaengig, Wiederholen und Speichern.
 
 ## F93: Mobile Angebotsgestaltung visuell nach freigegebenem Mockup
@@ -3233,7 +3232,7 @@ nennen den Grund. Nach erfolgreichem Speichern sind beide Bereiche bedienbar.
 ## F96: Durchgaengige Gestaltung und Auswahl nach dem freigegebenen Mockup
 
 Das bereits freigegebene Konzept gilt gleichermassen fuer Angebotsgestaltung
-und Designvorlagen: Wochen- und Getraenke-Sammel-/Einzelflyer, Waage gross/klein
+und Designvorlagen: Wochen- und Getraenke-Sammel-/Einzelflyer, Waage
 und Homepage. Es entsteht kein weiterer konkurrierender Mockup und keine
 zweite Editoranwendung. Bestehende Renderer, Daten, Speicherwege und
 Desktop-/Tabletlayouts bleiben erhalten.

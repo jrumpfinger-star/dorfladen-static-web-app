@@ -122,13 +122,13 @@ Brücke auf mobil, iPad und Desktop (TC-F1…F8). Gegenprobe: Tests müssen ohne
 Änderung rot sein.
 # Erweiterung: Anzeigeprofile und Upload-Vorschau
 
-F28/F29 werden im bestehenden `kiosk-werbebilder.js` umgesetzt: gemeinsame Profile
-mit Browser-Persistenz, Auswahl im Kiosk und CMS, zentrale JPEG-Anpassung mit contain/cover.
+F28/F29 werden im bestehenden `kiosk-werbebilder.js` umgesetzt: feste Waagenmaße
+ohne Profilwahl oder Browserpersistenz, zentrale JPEG-Anpassung mit contain/cover.
 Staging behält Original plus Ausgabedatei/Objekt-URL. Token schützen vor veralteten
 Konvertierungen; während Bearbeitung/Fehler kein Transfer. Kamera und Clipboard gehen
 bereits durch dieselbe Staging-Aufnahme. GIF-Bytes unverändert transportieren, keine
 animierten Bilder durch Canvas schicken. Bestehenden Upload-vor-Löschen-Ablauf bewahren.
-Playwright prüft echte Vorschau-/POST-Bytes und Pixelmarkierungen, Profilwechsel,
+Playwright prüft echte Vorschau-/POST-Bytes und Pixelmarkierungen, feste Zielmaße,
 Fehlerfälle, GIF-Erhalt und bestehende Kamera-/Clipboard-Fälle auf vier Viewports.
 
 # Erweiterung: Brücke im Hintergrund (F30)

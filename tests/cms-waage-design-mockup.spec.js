@@ -38,7 +38,7 @@ async function geometry(page) {
 for (const [width, height] of sizes) {
   test(`TC-WDM-01 ${width}x${height}: Reiter, Vorschau im echten Format und Bedienmaße`, { tag: '@layout' }, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    for (const [tab, ratio] of [['Waage groß', 800 / 462], ['Waage klein', 800 / 280]]) {
+    for (const [tab, ratio] of [['Waage', 800 / 462]]) {
       await page.getByRole('tab', { name: new RegExp('^' + tab) }).click();
       await expect(page.getByRole('tab', { name: new RegExp('^' + tab) })).toHaveAttribute('aria-selected', 'true');
       const g = await geometry(page);
@@ -60,24 +60,24 @@ for (const [width, height] of sizes) {
   });
 }
 
-test('TC-WDM-02: Profile getrennt, Eingaben bleiben beim Wechsel, Speichern schreibt nichts', async ({ page }) => {
-  await page.getByRole('tab', { name: /^Waage groß/ }).click();
+test('TC-WDM-02: Eingaben bleiben beim Bereichswechsel, Speichern schreibt nichts', async ({ page }) => {
+  await page.getByRole('tab', { name: /^Waage/ }).click();
   await page.locator('input[data-f=bg]').fill('#112233');
   await expect(page.locator('[data-status]')).toContainText('noch nicht gespeichert');
-  await page.getByRole('tab', { name: /^Waage klein/ }).click();
-  await expect(page.locator('input[data-f=bg]')).toHaveValue('#fffdf6');
-  await expect(page.locator('[data-status]')).toContainText('Gespeichert');
-  await page.getByRole('tab', { name: /^Waage groß/ }).click();
+  await page.getByRole('button', { name: 'Wochenplan', exact: true }).click();
+  await page.getByRole('tab', { name: /^Waage/ }).click();
+  await expect(page.locator('input[data-w=bg]')).toHaveValue('#ffffff');
+  await page.getByRole('button', { name: 'Plakate & Flyer', exact: true }).click();
+  await page.getByRole('tab', { name: /^Waage/ }).click();
   await expect(page.locator('input[data-f=bg]')).toHaveValue('#112233');
   await expect(page.locator('.motif')).toHaveCSS('background-color', 'rgb(17, 34, 51)');
   await page.getByRole('button', { name: 'Standard speichern' }).click();
   await expect(page.locator('[data-status]')).toContainText('Gespeichert');
-  await page.getByRole('tab', { name: /^Waage klein/ }).click();
-  await expect(page.locator('.motif')).toHaveCSS('background-color', 'rgb(255, 253, 246)');
+  await expect(page.getByRole('tab', { name: /^Waage/ })).toHaveCount(1);
 });
 
 test('TC-WDM-03: jede Einstellung wirkt, Rückfragen lassen sich mit Escape abbrechen', async ({ page }) => {
-  await page.getByRole('tab', { name: /^Waage groß/ }).click();
+  await page.getByRole('tab', { name: /^Waage/ }).click();
   await expect(page.locator('.m-mark')).toHaveAttribute('data-type', 'starburst');
   await page.locator('select[data-f=template]').selectOption('dunkel');
   await expect(page.locator('input[data-f=bg]')).toHaveValue('#1b2228');
@@ -100,17 +100,16 @@ test('TC-WDM-03: jede Einstellung wirkt, Rückfragen lassen sich mit Escape abbr
   await expect(page.locator('input[data-f=bg]')).toHaveValue('#fffdf6');
 });
 
-test('TC-WDM-04: Wochenplan-Waage je Profil mit Hinweis bei zu großer Schrift', async ({ page }) => {
+test('TC-WDM-04: Wochenplan-Waage behält unabhängige Farben und Schrift', async ({ page }) => {
   await page.getByRole('button', { name: 'Wochenplan', exact: true }).click();
-  await page.getByRole('tab', { name: 'Waage klein' }).click();
-  await expect(page.locator('.wp')).toHaveAttribute('data-profile', 'small');
+  await page.getByRole('tab', { name: /^Waage/ }).click();
+  await expect(page.locator('.wp')).toHaveAttribute('data-profile', 'large');
   await expect(page.locator('[data-hint]')).toBeHidden();
   await page.locator('input[data-w=fs]').fill('34');
-  await expect(page.locator('[data-hint]')).toBeVisible();
+  await expect(page.locator('[data-fs]')).toHaveText('34');
   await page.locator('input[data-w=price]').fill('#00aa00');
   await expect(page.locator('.wp')).toHaveCSS('--w-price', '#00aa00');
-  await page.getByRole('tab', { name: 'Waage groß' }).click();
-  await expect(page.locator('.wp')).toHaveAttribute('data-profile', 'large');
-  await expect(page.locator('input[data-w=price]')).toHaveValue('#a51d2d');
-  await expect(page.locator('[data-hint]')).toBeHidden();
+  await page.getByRole('button', { name: 'Plakate & Flyer', exact: true }).click();
+  await page.getByRole('button', { name: 'Wochenplan', exact: true }).click();
+  await expect(page.locator('input[data-w=price]')).toHaveValue('#00aa00');
 });

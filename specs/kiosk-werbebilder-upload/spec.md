@@ -18,7 +18,7 @@ Abschnitt 2.15 „Werbebilder“ (S. 2-107 ff.) und 6.15 „Werbung“.
   Bildschirmgröße umgerechnet (Seitenverhältnis bleibt, Randstreifen).
 - Wurzel: `bizerba/data/multimedia/advertising/`
   - `fullscreen/` = **Vollbildwerbung** (ganzer Bildschirm, startet im Leerlauf)
-  - `permanent/` = **Dauerwerbung** (unterer Bildteil, 800×280, läuft parallel zum Verkauf)
+  - `permanent/` = **Dauerwerbung** (unterer Bildteil, 800×462, läuft parallel zum Verkauf)
 - Je Art gibt es die Werbeprojekte `1`…`12` (Monate) und `default`. **Genutzt wird nur
   `default`.**
 - 1…99 Bilder je Verzeichnis. Die **Reihenfolge ergibt sich aus dem Dateinamen**.
@@ -249,17 +249,17 @@ Bilder in genau dieser Reihenfolge mit Positionsnummer.
   oder die Brücke läuft mit Zertifikat (siehe README der Brücke).
 # Ergänzung: Anzeigeprofile und Upload-Anpassung
 
-- **F28** Kiosk und CMS verwenden dieselben zwei Anzeigeprofile: Vollbild/Dauerwerbung
-  800 × 600/800 × 462 (Vorgabe, anhand des Fotos empfohlen, an der Waage prüfen) oder
-  800 × 480/800 × 280. Auswahl im jeweiligen Browser speichern, Speicherfehler sichtbar melden.
-  Profil- oder Artwechsel passt neue Vorschauen an; bestehende Waagenbilder bleiben unverändert.
+- **F28** Kiosk und CMS verwenden die einzige Waage: Vollbild 800 × 600,
+  Dauerwerbung 800 × 462. Die Profilwahl und ihre Browserpersistenz entfallen;
+  alte Browserwerte werden ignoriert. Artwechsel passt neue Vorschauen an;
+  bestehende Waagenbilder bleiben unverändert. Siehe F7 der Waagen-Design-Spec.
 - **F29** Neue JPEG-Dateien aus Dateiauswahl, Kamera und Zwischenablage behalten intern das Original.
   Je Bild Wahl „vollständig“ (Vorgabe, weißer Rand erlaubt) oder „randlos mit Beschnitt“
   (mittiger, in Vorschau sichtbarer Beschnitt). Niemals verzerren. Vorschau zeigt die tatsächliche
   2×-JPEG-Ausgabe. Erst nach abgeschlossener fehlerfreier Konvertierung hochladen; Fehler explizit
-  melden. Art-/Profilwechsel verwirft veraltete asynchrone Ergebnisse. GIF unverändert einschließlich
+  melden. Artwechsel verwirft veraltete asynchrone Ergebnisse. GIF unverändert einschließlich
   Animation übertragen; Beschnitt dafür deaktivieren und erläutern.
-- **TC-F28-01** Profilwahl im Kiosk und CMS identisch, nach Neuladen erhalten; beide Zielarten korrekt.
+- **TC-F28-01** Keine Profilwahl in Kiosk/CMS; auch mit altem Browserwert beide Zielarten mit festen Maßen korrekt.
 - **TC-F29-01** Testbild mit farbigen Rändern: vollständig erhält alle Ränder, randlos beschneidet
   erwartete Ränder; hochgeladenes JPEG entspricht der Vorschau und dem Ziel-Seitenverhältnis.
 - **TC-F29-02** Profil-/Artwechsel regeneriert Vorschau, blockiert Transfer während der Bearbeitung;

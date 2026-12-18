@@ -6,6 +6,34 @@
 **Spec:** [spec.md](./spec.md) · **Plan:** [plan.md](./plan.md)
 **Mockup:** [waage-design-mockup.html](../../mockups/waage-design-mockup.html) (abgenommen)
 
+## Aktueller Einprofil-Rückbau (F7)
+
+Status: T060–T063 umgesetzt und geprüft. Historische erledigte Aufgaben unten
+beschreiben den früheren Zweiprofil-Stand und werden durch F7 ersetzt.
+T064 wird über den TEST-Workflow des dev-Commits und ausgelieferte Assets nachgewiesen.
+
+1. T060 Zentrale Legacy-Bereinigung an Modell-/API-Grenzen, ein Ziel und
+   erhaltene Standards implementieren — TC-F7-02/03.
+2. T061 CMS-Quelle, Designer, Editor, Wochenplan und feste Übertragungsmaße
+   umstellen; CMS-Seiten generieren — TC-F7-01/04.
+3. T062 Aktive Dokumentation, Mockups und bestehende Tests anpassen.
+4. T063 API-/Legacy-/Transfer- und UI-Regressionen auf vier Zielansichten,
+   Syntax und CMS-Abgleich prüfen — TC-F7-01…04.
+5. T064 Ausschließlich dev/TEST veröffentlichen und Deployment/Assets prüfen.
+
+### Prüfnachweis des Rückbaus
+
+- 128 gezielte Playwright-Fälle bestanden auf mobile, ipad-mini, desktop und
+  tablet-hoch: Waagen-UI, Altdaten, Wochenplanausgabe, Kiosk-JPEG/POST-Bytes,
+  Objektschutz, Ghost, Undo/Redo und Save/Reload.
+- 64 Angebotsvertrags- und 21 Dataverse-API-Tests bestanden.
+- JavaScript-Syntax, `git diff --check` und CMS-Funktionsabgleich ohne Fehlstellen.
+- Kein vollständiger grüner Gesamtsuiten-Nachweis: Ein breiterer Probelauf
+  enthielt ältere F80-Tests mit abgelösten Werkzeugselektoren bzw. ohne
+  Canvas-Dokument im Node-VM-Adapter und einen alten CMS-Aktionslistenpfad.
+  Diese liegen außerhalb des Rückbaus; die Abnahme verwendet die aktuellen,
+  gezielten Bedien-/Ausgabepfade.
+
 ## Setup
 
 - [x] T001 Mockup erstellen und abnehmen lassen —

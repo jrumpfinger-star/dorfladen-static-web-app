@@ -105,6 +105,8 @@ def _validate_layout(layout):
         if isinstance(value, dict):
             if len(value) > 500:
                 raise ActionRequestError(400, "layout object has too many properties")
+            if "type" in value and "added" in value and type(value["added"]) is not bool:
+                raise ActionRequestError(400, "layout element added must be a boolean")
             for child in value.values():
                 check(child, depth + 1)
         elif isinstance(value, list):
@@ -118,6 +120,8 @@ def _validate_layout(layout):
             raise ActionRequestError(400, "layout numbers must be finite")
 
     check(layout)
+    from shared.angebote import clean_scale_layout
+    layout = clean_scale_layout(layout)
     if "design_origin" in layout:
         from shared.angebote import _design_origin, AngeboteFehler
         try:
@@ -138,9 +142,9 @@ def _validate_layout(layout):
                 raise ActionRequestError(400, "each layout element must be an object")
     target_styles = layout.get("target_styles")
     if target_styles is not None and (
-            not isinstance(target_styles, dict) or set(target_styles) - {"card", "single", "scale", "scale_small"}
+            not isinstance(target_styles, dict) or set(target_styles) - {"card", "single", "scale"}
             or any(not isinstance(style, dict) for style in target_styles.values())):
-        raise ActionRequestError(400, "layout.target_styles must map card, single, scale and scale_small to objects")
+        raise ActionRequestError(400, "layout.target_styles must map card, single and scale to objects")
     cms = layout.get("cms")
     if cms is not None:
         if not isinstance(cms, dict):
@@ -817,7 +821,8 @@ def _read_action_layouts_for_public(base_url, headers, action_ids, revisions=Non
         if key not in wanted:
             continue
         try:
-            layouts[key] = json.loads(config.get("dl_wert") or "null")
+            from shared.angebote import clean_scale_layout
+            layouts[key] = clean_scale_layout(json.loads(config.get("dl_wert") or "null"))
         except (ValueError, TypeError):
             raise ActionRequestError(503, "Stored offer action layout is invalid JSON")
         if revisions is not None:

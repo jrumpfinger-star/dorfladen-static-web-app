@@ -62,7 +62,6 @@ input[type=range]{width:100%;min-height:44px}
 @media(max-width:899px){
   .preview-col{padding:6px 12px}
   .frame{max-width:min(100%,calc(34dvh * 800 / 462))}
-  .frame.small{max-width:min(100%,calc(34dvh * 800 / 280))}
 }
 
 /* Gruppen */
@@ -84,7 +83,6 @@ details.group[open]>summary::after{transform:rotate(-135deg)}
 /* Waagenmotiv: 1 Einheit = 1 Pixel des 800er Bildes */
 .motif{--u:.125cqw;container-type:inline-size;position:relative;width:100%;overflow:hidden;font-family:var(--mfont,Arial),sans-serif;background:var(--m-bg);color:var(--m-text)}
 .motif[data-profile=large]{aspect-ratio:800/462}
-.motif[data-profile=small]{aspect-ratio:800/280}
 .m-top{display:flex;align-items:center;justify-content:space-between;height:calc(var(--u)*56);padding:0 calc(var(--u)*24);background:var(--m-title);color:var(--m-titletx)}
 .m-top b{font-size:calc(var(--u)*30);font-weight:900}
 .m-top span{font-size:calc(var(--u)*20);font-weight:700}
@@ -105,27 +103,13 @@ details.group[open]>summary::after{transform:rotate(-135deg)}
 .m-mark[data-type=starburst]{clip-path:polygon(50% 0,61% 14%,79% 8%,80% 27%,98% 31%,88% 48%,98% 65%,80% 70%,79% 90%,61% 85%,50% 100%,39% 85%,21% 90%,20% 70%,2% 65%,12% 48%,2% 31%,20% 27%,21% 8%,39% 14%)}
 .m-mark[data-type=badge]{border-radius:50%}
 .m-mark[data-type=pill]{border-radius:999px;width:calc(var(--u)*110);height:calc(var(--u)*52);top:calc(var(--u)*-8)}
-.motif[data-profile=small] .m-top{height:calc(var(--u)*40)}
-.motif[data-profile=small] .m-top b{font-size:calc(var(--u)*24)}
-.motif[data-profile=small] .m-top span{font-size:calc(var(--u)*16)}
-.motif[data-profile=small] .m-body{grid-template-columns:calc(var(--u)*150) 1fr calc(var(--u)*190);gap:calc(var(--u)*14);padding:calc(var(--u)*14) calc(var(--u)*24);height:calc(100% - var(--u)*40)}
-.motif[data-profile=small] .m-img{height:calc(var(--u)*190);font-size:calc(var(--u)*14)}
-.motif[data-profile=small] .m-text h2{font-size:calc(var(--u)*32)}
-.motif[data-profile=small] .m-text p{font-size:calc(var(--u)*18);margin-top:calc(var(--u)*4)}
-.motif[data-profile=small] .m-tag{min-width:calc(var(--u)*170);height:calc(var(--u)*84);font-size:calc(var(--u)*46)}
-.motif[data-profile=small] .m-tag small{font-size:calc(var(--u)*22);padding-top:calc(var(--u)*10)}
-.motif[data-profile=small] .m-old{font-size:calc(var(--u)*18)}
-.motif[data-profile=small] .m-mark{width:calc(var(--u)*70);height:calc(var(--u)*70);font-size:calc(var(--u)*20);top:calc(var(--u)*-22);left:calc(var(--u)*-40)}
 
 /* Wochenplan-Waage */
 .wp{--u:.125cqw;container-type:inline-size;width:100%;overflow:hidden;font-family:var(--mfont,Arial),sans-serif;background:var(--w-bg);color:var(--w-dish);position:relative}
 .wp[data-profile=large]{aspect-ratio:800/462}
-.wp[data-profile=small]{aspect-ratio:800/280}
 .wp-top{display:flex;align-items:baseline;justify-content:space-between;padding:0 calc(var(--u)*16);height:calc(var(--u)*64);font-weight:900}
 .wp-top b{font-size:calc(var(--u)*30)}
 .wp-top span{font-size:calc(var(--u)*17);font-weight:700}
-.wp[data-profile=small] .wp-top{height:calc(var(--u)*44)}
-.wp[data-profile=small] .wp-top b{font-size:calc(var(--u)*22)}
 .wp-rows{display:grid;margin:0 calc(var(--u)*8)}
 .wp-row{display:grid;grid-template-columns:calc(var(--u)*164) 1fr auto;gap:calc(var(--u)*8);align-items:center;padding:0 calc(var(--u)*8);font-size:calc(var(--u)*var(--wfs,28));font-weight:600}
 .wp-row:nth-child(odd){background:var(--w-stripe)}
@@ -179,9 +163,9 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
     <table>
       <thead><tr><th>Bisher</th><th>Entwurf</th></tr></thead>
       <tbody>
-        <tr><td>Design: Plakat, Einzelflyer, Getränkeflyer, Gemeinsam</td><td>Unverändert. Dazu kommen die Reiter „Waage groß“ und „Waage klein“.</td></tr>
-        <tr><td>Waagenmotiv nur im Aktions-Editor gestaltbar</td><td>Standard je Profil unter Design; neue Aktionen starten damit, bestehende bleiben.</td></tr>
-        <tr><td>Wochenplan-Bild für die Waage nutzt Homepage-/Flyer-Farben</td><td>Eigener Abschnitt unter Design → Wochenplan mit Farben, Schriftgröße, Schriftart je Profil.</td></tr>
+        <tr><td>Design: Plakat, Einzelflyer, Getränkeflyer, Gemeinsam</td><td>Unverändert. Dazu kommt der Reiter „Waage“.</td></tr>
+        <tr><td>Waagenmotiv nur im Aktions-Editor gestaltbar</td><td>Waagenstandard unter Design; neue Aktionen starten damit, bestehende bleiben.</td></tr>
+        <tr><td>Wochenplan-Bild für die Waage nutzt Homepage-/Flyer-Farben</td><td>Eigener Abschnitt unter Design → Wochenplan mit Farben, Schriftgröße und Schriftart für die Waage.</td></tr>
         <tr><td>Vorschau auf dem Handy: Reiter oder Umschalter</td><td>Vorschau bleibt oben stehen, Einstellungen scrollen darunter. Dadurch ist jede Änderung sofort sichtbar.</td></tr>
       </tbody>
     </table>
@@ -222,12 +206,12 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
 
   var S = {
     area: 'flyer', tab: 'waage-gross', wpTab: 'wp-gross', presets: [], notes: false,
-    scale: { large: { saved: base('land'), cur: base('land') }, small: { saved: base('land'), cur: base('land') } },
-    wp: { large: { saved: clone(WP_DEFAULT), cur: clone(WP_DEFAULT) }, small: { saved: Object.assign(clone(WP_DEFAULT), { fs: 22 }), cur: Object.assign(clone(WP_DEFAULT), { fs: 22 }) } }
+    scale: { large: { saved: base('land'), cur: base('land') } },
+    wp: { large: { saved: clone(WP_DEFAULT), cur: clone(WP_DEFAULT) } }
   };
   var OTHER = { plakat: 'Plakat', einzelflyer: 'Einzelflyer', getraenke: 'Getränkeflyer', gemeinsam: 'Gemeinsame Einstellungen' };
-  var FLYER_TABS = [['plakat', 'Plakat'], ['einzelflyer', 'Einzelflyer'], ['getraenke', 'Getränkeflyer'], ['waage-gross', 'Waage groß'], ['waage-klein', 'Waage klein'], ['gemeinsam', 'Gemeinsame Einstellungen']];
-  var WP_TABS = [['wp-home', 'Homepage'], ['wp-flyer', 'Flyer / Druck'], ['wp-gross', 'Waage groß'], ['wp-klein', 'Waage klein']];
+  var FLYER_TABS = [['plakat', 'Plakat'], ['einzelflyer', 'Einzelflyer'], ['getraenke', 'Getränkeflyer'], ['waage-gross', 'Waage'], ['gemeinsam', 'Gemeinsame Einstellungen']];
+  var WP_TABS = [['wp-home', 'Homepage'], ['wp-flyer', 'Flyer / Druck'], ['wp-gross', 'Waage']];
 
   var work = document.getElementById('work'), tabs = document.getElementById('tabs'), timer;
   function message(text) {
@@ -250,13 +234,12 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
   document.getElementById('c-yes').addEventListener('click', function () { var d = document.getElementById('confirm'); d.returnValue = 'yes'; d.close('yes'); });
   document.querySelectorAll('[data-no]').forEach(function (b) { b.addEventListener('click', function () { b.closest('dialog').close('no'); }); });
 
-  function profileOf(tab) { return tab === 'waage-gross' || tab === 'wp-gross' ? 'large' : 'small'; }
   function dirty(entry) { return JSON.stringify(entry.cur) !== JSON.stringify(entry.saved); }
 
   function renderTabs() {
     var list = S.area === 'flyer' ? FLYER_TABS : WP_TABS, active = S.area === 'flyer' ? S.tab : S.wpTab;
     tabs.innerHTML = list.map(function (t) {
-      var fresh = /waage|gross|klein/.test(t[0]) && (S.area === 'flyer' ? /waage/.test(t[0]) : /wp-(gross|klein)/.test(t[0]));
+      var fresh = t[0] === 'waage-gross' || t[0] === 'wp-gross';
       return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (t[0] === active) + '"' + (fresh ? ' class="new"' : '') + '>' + esc(t[1]) + '</button>';
     }).join('');
     var sel = tabs.querySelector('[aria-selected=true]'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -266,8 +249,8 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
     return '--m-bg:' + c.bg + ';--m-title:' + c.title + ';--m-titletx:' + c.titletx + ';--m-text:' + c.text + ';--m-tag:' + c.tag + ';--m-tagtx:' + c.tagtx + ';--m-mark:' + c.markc + ';--mfont:' + c.font;
   }
   function motifHtml(c, profile) {
-    var item = profile === 'large' ? ['Feiner Zucker', 'Packung 1 kg · gemahlen', '0', '99', '1,29 €', '−23 %'] : ['Feiner Zucker', 'Packung 1 kg', '0', '99', '1,29 €', '−23 %'];
-    return '<div class="motif" data-profile="' + profile + '" style="' + motifVars(c) + '" role="img" aria-label="Vorschau Waagenmotiv ' + (profile === 'large' ? '800 mal 462' : '800 mal 280') + '">'
+    var item = ['Feiner Zucker', 'Packung 1 kg · gemahlen', '0', '99', '1,29 €', '−23 %'];
+    return '<div class="motif" data-profile="' + profile + '" style="' + motifVars(c) + '" role="img" aria-label="Vorschau Waagenmotiv 800 mal 462">'
       + '<div class="m-top"><b>Sonderangebote</b><span>23.–28.11.</span></div>'
       + '<div class="m-body"><div class="m-img">Produktbild</div><div class="m-text"><h2>' + item[0] + '</h2><p>' + item[1] + '</p></div>'
       + '<div class="m-price">' + (c.mark !== 'off' ? '<div class="m-mark" data-type="' + c.mark + '">' + item[5] + '</div>' : '')
@@ -278,7 +261,7 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
   function opts(list, value) { return list.map(function (o) { var v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o; return '<option value="' + v + '"' + (v === value ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join(''); }
 
   function renderScale() {
-    var profile = profileOf(S.tab), entry = S.scale[profile], c = entry.cur, size = profile === 'large' ? '800 × 462' : '800 × 280';
+    var profile = 'large', entry = S.scale[profile], c = entry.cur, size = '800 × 462';
     var preset = Object.keys(PRICE_PRESETS).filter(function (k) { return PRICE_PRESETS[k][0] === c.tag && PRICE_PRESETS[k][1] === c.tagtx; })[0] || '';
     work.innerHTML =
       '<div class="tools"><div class="tools-inner">'
@@ -305,17 +288,17 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
       +   '<div class="actions wide"><button data-preset-load>Vorlage laden</button><button class="danger" data-preset-delete><i data-icon="trash"></i>Löschen</button></div></div></details>'
       + '<div class="actions"><button class="primary" data-save><i data-icon="save"></i>Standard speichern</button><button data-load-standard><i data-icon="download"></i>Standard laden</button><button data-discard><i data-icon="undo"></i>Verwerfen</button></div>'
       + '<p class="status' + (dirty(entry) ? ' dirty' : '') + '" role="status" data-status>' + (dirty(entry) ? 'Geändert · noch nicht gespeichert' : 'Gespeichert · gilt für neue Aktionen') + '</p>'
-      + '<p class="status">Speichern ersetzt den Startstandard für neue Wochen- und Getränkeaktionen im Profil „Waage ' + (profile === 'large' ? 'groß' : 'klein') + '“. Bestehende Aktionen bleiben unverändert; sie übernehmen den Standard nur über „Designstandards übernehmen“.</p>'
+      + '<p class="status">Speichern ersetzt den Startstandard für neue Wochen- und Getränkeaktionen im Ziel „Waage“. Bestehende Aktionen bleiben unverändert; sie übernehmen den Standard nur über „Designstandards übernehmen“.</p>'
       + '<div class="actions"><button data-notes><i data-icon="info"></i>Entwurfsnotizen</button></div>'
       + '</div></div>'
-      + '<section class="preview-col" aria-label="Live-Vorschau"><div class="preview-head"><strong>Live-Vorschau · Waage ' + (profile === 'large' ? 'groß' : 'klein') + '</strong><span>' + size + ' px · Beispielartikel</span></div>'
+      + '<section class="preview-col" aria-label="Live-Vorschau"><div class="preview-head"><strong>Live-Vorschau · Waage</strong><span>' + size + ' px · Beispielartikel</span></div>'
       + '<div class="stage"><div class="frame ' + profile + '" data-preview>' + motifHtml(c, profile) + '</div></div></section>';
     paint(work);
   }
 
   function wpRows(profile, fs) {
     var rows = [['Montag', 'Hähnchenbrust mit Reis und Gemüse', '7,90 €'], ['Dienstag', 'Spaghetti Bolognese', '6,90 €'], ['Mittwoch', 'Schweinebraten mit Kruste, Knödel und Krautsalat', '8,50 €'], ['Donnerstag', 'Gemüsecurry mit Basmatireis', '7,50 €'], ['Freitag', 'Fischfilet mit Kartoffelsalat', '8,90 €']];
-    var H = profile === 'large' ? 462 : 280, hh = profile === 'large' ? 64 : 44, avail = H - hh - 12, total = 0;
+    var H = 462, hh = 64, avail = H - hh - 12, total = 0;
     rows.forEach(function (r) { var lines = Math.max(1, Math.ceil(r[1].length * fs * .55 / 496)); total += Math.max(fs + 10, lines * (fs + 4) + 8); });
     return { rows: rows, fits: total <= avail };
   }
@@ -326,10 +309,10 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
   }
   function renderWp() {
     if (S.wpTab === 'wp-home' || S.wpTab === 'wp-flyer') {
-      work.innerHTML = '<div class="tools"><p class="panel-empty">Dieser Abschnitt ist unverändert und nicht Teil des Mockups. Der Wochenplan für die Waage steht in den neuen Reitern „Waage groß“ und „Waage klein“.</p></div><section class="preview-col" aria-hidden="true"></section>';
+      work.innerHTML = '<div class="tools"><p class="panel-empty">Dieser Abschnitt ist unverändert und nicht Teil des Mockups. Der Wochenplan für die Waage steht im Reiter „Waage“.</p></div><section class="preview-col" aria-hidden="true"></section>';
       return;
     }
-    var profile = profileOf(S.wpTab), entry = S.wp[profile], c = entry.cur, view = wpHtml(c, profile), size = profile === 'large' ? '800 × 462' : '800 × 280';
+    var profile = 'large', entry = S.wp[profile], c = entry.cur, view = wpHtml(c, profile), size = '800 × 462';
     work.innerHTML =
       '<div class="tools"><div class="tools-inner">'
       + '<details class="group" open><summary>Farben</summary><div class="fields">'
@@ -343,36 +326,36 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
       +   field('Schriftgröße · <b data-fs>' + c.fs + '</b> px', '<input type="range" data-w="fs" min="16" max="34" step="1" value="' + c.fs + '">', 'wide') + '</div></details>'
       + '<div class="actions"><button class="primary" data-save><i data-icon="save"></i>Standard speichern</button><button data-load-standard><i data-icon="download"></i>Standard laden</button><button data-discard><i data-icon="undo"></i>Verwerfen</button></div>'
       + '<p class="status' + (dirty(entry) ? ' dirty' : '') + '" role="status" data-status>' + (dirty(entry) ? 'Geändert · noch nicht gespeichert' : 'Gespeichert · ohne Einstellung bleibt das Bild wie bisher') + '</p>'
-      + '<p class="status">Der Dialog „Auf die Waage“ (Vollbild/Dauerwerbung, Profil, Übertragen) bleibt unverändert.</p>'
+      + '<p class="status">Der Dialog „Auf die Waage“ bietet Vollbild und Dauerwerbung.</p>'
       + '<div class="actions"><button data-notes><i data-icon="info"></i>Entwurfsnotizen</button></div>'
       + '</div></div>'
-      + '<section class="preview-col" aria-label="Live-Vorschau"><div class="preview-head"><strong>Live-Vorschau · Wochenplan Waage ' + (profile === 'large' ? 'groß' : 'klein') + '</strong><span>' + size + ' px</span></div>'
+      + '<section class="preview-col" aria-label="Live-Vorschau"><div class="preview-head"><strong>Live-Vorschau · Wochenplan Waage</strong><span>' + size + ' px</span></div>'
       + '<div class="stage"><div class="frame ' + profile + '" data-preview>' + view.html + '</div></div>'
-      + '<p class="wp-hint" data-hint' + (view.fits ? ' hidden' : '') + ' role="alert">Die ganze Woche passt in dieser Schriftgröße nicht lesbar auf die Fläche. Bitte die Schrift verkleinern oder das größere Profil wählen.</p></section>';
+      + '<p class="wp-hint" data-hint' + (view.fits ? ' hidden' : '') + ' role="alert">Die ganze Woche passt in dieser Schriftgröße nicht lesbar auf die Fläche. Bitte die Schriftgröße reduzieren.</p></section>';
     paint(work);
   }
   function render() {
     renderTabs();
     if (S.area === 'flyer') {
-      if (S.tab === 'waage-gross' || S.tab === 'waage-klein') renderScale();
+      if (S.tab === 'waage-gross') renderScale();
       else { work.innerHTML = '<div class="tools"><p class="panel-empty"><strong>' + esc(OTHER[S.tab]) + '</strong><br>Dieser Abschnitt ist unverändert und nicht Teil des Mockups.</p></div><section class="preview-col" aria-hidden="true"></section>'; }
     } else renderWp();
   }
   function refreshScale() {
-    var profile = profileOf(S.tab), entry = S.scale[profile];
+    var profile = 'large', entry = S.scale[profile];
     work.querySelector('[data-preview]').innerHTML = motifHtml(entry.cur, profile);
     var st = work.querySelector('[data-status]'); st.className = 'status' + (dirty(entry) ? ' dirty' : '');
     st.textContent = dirty(entry) ? 'Geändert · noch nicht gespeichert' : 'Gespeichert · gilt für neue Aktionen';
   }
   function refreshWp() {
-    var profile = profileOf(S.wpTab), entry = S.wp[profile], v = wpHtml(entry.cur, profile);
+    var profile = 'large', entry = S.wp[profile], v = wpHtml(entry.cur, profile);
     work.querySelector('[data-preview]').innerHTML = v.html;
     work.querySelector('[data-hint]').hidden = v.fits;
     var fs = work.querySelector('[data-fs]'); if (fs) fs.textContent = entry.cur.fs;
     var st = work.querySelector('[data-status]'); st.className = 'status' + (dirty(entry) ? ' dirty' : '');
     st.textContent = dirty(entry) ? 'Geändert · noch nicht gespeichert' : 'Gespeichert · ohne Einstellung bleibt das Bild wie bisher';
   }
-  function currentEntry() { return S.area === 'flyer' ? S.scale[profileOf(S.tab)] : S.wp[profileOf(S.wpTab)]; }
+  function currentEntry() { return S.area === 'flyer' ? S.scale.large : S.wp.large; }
 
   document.querySelectorAll('[data-area]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -421,19 +404,18 @@ dialog::backdrop{background:rgba(16,40,28,.25)}
   work.addEventListener('click', async function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var entry = currentEntry(), isWp = S.area === 'wp', name = isWp ? 'Wochenplan Waage' : 'Waage';
-    var profile = isWp ? profileOf(S.wpTab) : profileOf(S.tab), label = profile === 'large' ? 'groß' : 'klein';
     if (b.matches('[data-notes]')) { document.getElementById('notes').showModal(); return; }
     if (b.matches('[data-save]')) {
       entry.saved = clone(entry.cur); isWp ? renderWp() : renderScale();
-      message(name + ' ' + label + ' gespeichert (Beispiel – nichts wurde geschrieben).'); return;
+      message(name + ' gespeichert (Beispiel – nichts wurde geschrieben).'); return;
     }
     if (b.matches('[data-discard]')) {
       if (!dirty(entry)) { message('Keine ungespeicherten Änderungen.'); return; }
-      if (!(await ask('Änderungen verwerfen?', 'Die ungespeicherte Gestaltung für ' + name + ' ' + label + ' wird verworfen.', 'Änderungen verwerfen'))) return;
+      if (!(await ask('Änderungen verwerfen?', 'Die ungespeicherte Gestaltung für ' + name + ' wird verworfen.', 'Änderungen verwerfen'))) return;
       entry.cur = clone(entry.saved); isWp ? renderWp() : renderScale(); return;
     }
     if (b.matches('[data-load-standard]')) {
-      if (dirty(entry) && !(await ask('Standard laden?', 'Die ungespeicherte Gestaltung wird durch den gespeicherten Standard für ' + name + ' ' + label + ' ersetzt. Andere Profile und bestehende Aktionen bleiben unverändert.', 'Standard laden'))) return;
+      if (dirty(entry) && !(await ask('Standard laden?', 'Die ungespeicherte Gestaltung wird durch den gespeicherten Standard für ' + name + ' ersetzt. Andere Bereiche und bestehende Aktionen bleiben unverändert.', 'Standard laden'))) return;
       entry.cur = clone(entry.saved); isWp ? renderWp() : renderScale(); return;
     }
     if (b.matches('[data-preset-add]')) {

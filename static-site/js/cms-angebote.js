@@ -152,7 +152,7 @@ window.CMSAngebote = (function () {
           var standards = null, useDrinks = drinks && A.settings().feature_archive_enabled !== false;
           try { standards = (await M.request('/api/angebote-verwaltung?view=design')).design; }
           catch (error) { if (useDrinks) throw error; console.error('[Angebote] Waagen-Standards nicht geladen', error); }
-          var waage = standards ? { large: standards.scale_large, small: standards.scale_small } : null;
+          var waage = standards ? { large: standards.scale_large } : null;
           if (useDrinks || waage) draft = M.blank(kind, useDrinks ? standards.drinks : undefined, waage);
           if (drinks && standards && standards.drinks_single)
             M.inheritTargetStyle(draft.layout, 'single', standards.drinks_single);

@@ -11,6 +11,14 @@ async function openPreviewProperties(list, label) {
   await list.locator('[data-preview-properties-for]').click();
 }
 
+async function selectPreviewElement(root, id) {
+  const list = root.locator('.an-preview-selection');
+  if (!await list.evaluate(node => node.open)) await list.locator(':scope>summary').click();
+  const checked = await list.locator('input:checked').evaluateAll(nodes => nodes.map(node => node.dataset.previewCheck));
+  for (const other of checked) await list.locator('[data-preview-check="' + other + '"]').uncheck();
+  await list.locator('[data-preview-check="' + id + '"]').check();
+}
+
 async function setup(page, photo = PHOTO) {
   const state = { actions: new Map(), revisions: new Map(), writes: [], errors: [], offerReads: [], imageLookups: [], failSave: false, failReads: false, images: 0, featureArchive: false };
   await page.clock.install({ time: new Date('2026-11-18T12:00:00Z') });
@@ -130,6 +138,8 @@ async function showMeta(dlg) {
   await expect(dlg.locator('[data-meta=title]')).toBeVisible();
 }
 async function selectArea(scope, value) {
+  const phoneMode = scope.locator('[data-phone-mode="' + value + '"]');
+  if (await phoneMode.isVisible()) { await phoneMode.click(); return; }
   const active = scope.locator('[data-action-area=' + value + '][aria-pressed=true]');
   if (await active.count()) return;
   const select = scope.getByLabel('Aktionsbereich', { exact: true });
@@ -982,7 +992,7 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(tabs.getByRole('tab', { name: 'Vorlagen', exact: true })).toBeFocused();
     expect(await root.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: testInfo.outputPath(kind + '-objektbezogene-gestaltung.png') });
-    for (const target of ['single', 'scale', 'scale_small', 'card', 'sheet']) {
+    for (const target of ['single', 'scale', 'card', 'sheet']) {
       await tabs.getByRole('tab', { name: 'Vorschauformat', exact: true }).click();
       await root.locator('[data-action-view-target="' + target + '"]').click();
       await page.clock.runFor(500);
@@ -1089,6 +1099,119 @@ test('TC-F9-04: Look-Auswahl passt in die Werkzeugspalte und wirkt auf freie Sam
   }
   expect(state.writes).toHaveLength(2);
   expect(state.writes[1].layout.targets).toEqual(otherTargets);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-17: Getränke-Ghosts für Bild und Logo bleiben in Einzelzielen erhalten', { tag: '@layout' }, async ({ page }) => {
+  const photo = await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = 120; canvas.height = 180;
+    const context = canvas.getContext('2d'); context.fillStyle = '#224488'; context.fillRect(0, 0, 120, 180);
+    return canvas.toDataURL();
+  });
+  const state = await setup(page, photo); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2, true, undefined, false, photo);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  const savedTargets = {};
+  for (const target of ['card', 'single', 'scale']) {
+    await setTarget(page, target); await openSheet(page); await page.clock.runFor(500);
+    for (const type of ['image', 'logo']) {
+      if (type === 'logo') {
+        await root.locator('[data-action-add] [data-add-element=logo]').click();
+        await page.clock.runFor(500);
+      }
+      const source = await canvas.evaluate((node, type) => node._offerElements.find(element => element.type === type), type);
+      await selectPreviewElement(root, source.id);
+      const panel = root.locator('.an-object-inline:not([hidden])');
+      const actions = panel.locator('[data-desktop-property=actions]');
+      if (!await actions.evaluate(node => node.open)) await actions.locator(':scope>summary').click();
+      const ghost = panel.locator('[data-element-action=ghost]');
+      await expect(ghost).toBeVisible();
+      const before = await canvas.evaluate(node => node._offerElements);
+      const pixels = await canvas.evaluate(node => node.toDataURL());
+      await ghost.click(); await page.clock.runFor(500);
+      await expect.poll(() => canvas.evaluate(node => node._offerElements.length)).toBe(before.length + 1);
+      const copy = await canvas.evaluate((node, ids) => node._offerElements.find(element => !ids.includes(element.id)), before.map(element => element.id));
+      expect(copy.type).toBe(type); expect(copy.opacity).toBe(.35); expect(copy.added).toBe(true);
+      expect(await canvas.evaluate((node, before) => node.toDataURL() !== before, pixels), target + ' ' + type + ' Ghost-Pixel').toBe(true);
+      await expect(root.locator('[data-preview-check="' + copy.id + '"]')).toBeChecked();
+      await historyButton(page, 'undo').click(); await page.clock.runFor(500);
+      expect(await canvas.evaluate(node => node._offerElements)).toEqual(before);
+      await historyButton(page, 'redo').click(); await page.clock.runFor(500);
+      await expect.poll(() => canvas.evaluate(node => node._offerElements.length)).toBe(before.length + 1);
+    }
+    savedTargets[target] = await canvas.evaluate(node => node._offerElements.map(({ id, type, added, opacity }) => ({ id, type, added, opacity })));
+  }
+  await root.locator('button:visible').filter({ hasText: /^Speichern$/ }).first().click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(state.writes).toHaveLength(2);
+  for (const target of ['card', 'single', 'scale']) {
+    expect(state.writes[1].layout.targets[target][1]).toEqual(state.writes[0].layout.targets[target][1]);
+  }
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  for (const target of ['card', 'single', 'scale']) {
+    await setTarget(page, target); await page.clock.runFor(500);
+    expect(await canvas.evaluate(node => node._offerElements.map(({ id, type, added, opacity }) => ({ id, type, added, opacity })))).toEqual(savedTargets[target]);
+  }
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-F5-18: Standardelemente bleiben geschützt; neue Elemente sind nach Neuladen löschbar', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page); await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 1, true);
+  await setTarget(page, 'card'); await openSheet(page); await page.clock.runFor(500);
+  const root = page.locator('#an-root'), canvas = root.locator('#an-stage-canvas');
+  const entries = () => canvas.evaluate(node => node._offerElements);
+  const original = await entries();
+  for (const type of ['price', 'image']) {
+    const source = original.find(element => element.type === type);
+    await selectPreviewElement(root, source.id);
+    await expect(root.locator('[data-object-remove]:visible')).toHaveCount(0);
+    await expect(root.locator('[data-element-action=delete]')).toHaveCount(0);
+  }
+  const unchangedHistory = await historyButton(page, 'undo').isEnabled();
+  await root.evaluate(node => {
+    const button = document.createElement('button'); button.dataset.elementAction = 'delete';
+    node.appendChild(button); button.click(); button.remove();
+  });
+  const warning = page.locator('.an-dialog').filter({ hasText: 'Standardelemente bleiben erhalten' });
+  await expect(warning).toContainText('Standardelemente bleiben erhalten');
+  await warning.getByRole('button', { name: 'Schließen', exact: true }).click();
+  expect(await entries()).toEqual(original);
+  expect(await historyButton(page, 'undo').isEnabled()).toBe(unchangedHistory);
+  const imageId = original.find(element => element.type === 'image').id;
+  await root.getByRole('tab', { name: 'Sichtbarkeit', exact: true }).click();
+  await root.locator('[data-preview-visibility="' + imageId + '"]').click(); await page.clock.runFor(500);
+  expect((await entries()).find(element => element.id === imageId).hidden).toBe(true);
+  await historyButton(page, 'undo').click(); await page.clock.runFor(500);
+  await root.getByRole('tab', { name: 'Bearbeiten', exact: true }).click();
+  const addedIds = [];
+  for (const type of ['text', 'shape', 'logo']) {
+    await root.locator('[data-action-add] [data-add-element="' + type + '"]').click(); await page.clock.runFor(500);
+    const added = (await entries()).find(element => element.type === type && element.added);
+    expect(added).toBeTruthy(); addedIds.push(added.id);
+    await expect(root.locator('[data-object-remove]:visible')).toHaveCount(1);
+  }
+  await root.locator('button:visible').filter({ hasText: /^Speichern$/ }).first().click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await setTarget(page, 'card'); await openSheet(page); await page.clock.runFor(500);
+  for (const id of addedIds) {
+    await selectPreviewElement(root, id);
+    await root.locator('[data-object-remove]:visible').click(); await page.clock.runFor(500);
+    expect((await entries()).some(element => element.id === id)).toBe(false);
+  }
+  expect(await entries()).toEqual(original);
+  const legacy = structuredClone(state.writes[1].layout.targets.card[0].elements.find(element => element.type === 'logo' && element.added));
+  delete legacy.added;
+  for (const action of state.actions.values()) action.layout.targets.card[0].elements = original.concat(legacy);
+  await page.reload(); await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click(); await toDesign(page);
+  await setTarget(page, 'card'); await openSheet(page); await page.clock.runFor(500);
+  await selectPreviewElement(root, legacy.id);
+  await expect(root.locator('[data-object-remove]:visible')).toHaveCount(0);
+  await expect(root.locator('[data-element-action=delete]')).toHaveCount(0);
   expect(state.errors).toEqual([]);
 });
 
@@ -1397,10 +1520,14 @@ const openSheet = async (page) => {
   if (!(await page.locator('.an-motiv-sheet-head').isVisible().catch(() => false))) return;
   if (await sheetRest(page) === 'peek') await setSheetRest(page, 'expanded');
 };
-/* Am Telefon wird das Gestaltungsziel ausschliesslich unter Ausgabe gewaehlt. */
+/* Am Telefon bleibt die Zielauswahl im Kopf der Gestaltung erreichbar. */
 const setTarget = async (page, value) => {
   const root = page.locator('#an-root');
   if (await root.evaluate(node => node.classList.contains('an-cms-phone'))) {
+    if (await root.locator('[data-phone-target-select]').isVisible()) {
+      await choosePhoneTarget(page, value);
+      return;
+    }
     const designing = await root.evaluate(node => node.classList.contains('an-phone-design'));
     await selectArea(root, 'output');
     await page.locator('[data-output-target]').selectOption(value);
@@ -5407,7 +5534,7 @@ for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks
     }));
     expect(['static', 'sticky']).toContain(zoomLayout.position);
     expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
-    for (const target of ['sheet', 'single', 'scale', 'scale_small', 'card']) {
+    for (const target of ['sheet', 'single', 'scale', 'card']) {
       if (target === 'single') {
         /* Flyer-Auswahl im Kopf der Gestaltung wie im Mockup: wechselt das Ziel ohne Umweg ueber Ausgabe. */
         await choosePhoneTarget(page, target);
@@ -5415,9 +5542,7 @@ for (const [kind, w, h] of [['drinks', 320, 480], ['weekly', 320, 480], ['drinks
         await expect(page.locator('[data-action-target]')).toHaveValue(target);
       } else await setTarget(page, target);
       const canvas = await page.locator('.an-split-picture canvas:visible').first().boundingBox();
-      /* Die kleine Waage ist ein flacher Streifen: dort zaehlt die genutzte Breite statt der Hoehe. */
-      if (target === 'scale_small') { expect(canvas.width, target).toBeGreaterThan(w * .8); expect(canvas.height, target).toBeGreaterThan(80); }
-      else expect(canvas.height, target).toBeGreaterThan(120);
+      expect(canvas.height, target).toBeGreaterThan(120);
       expect(await page.evaluate(() => ({ x: document.documentElement.scrollWidth > innerWidth, y: document.documentElement.scrollHeight > innerHeight })), target).toEqual({ x: false, y: false });
       await expect(page.locator('[data-phone-history=undo]'), target).toBeVisible();
       await expect(page.locator('[data-phone-history=redo]'), target).toBeVisible();

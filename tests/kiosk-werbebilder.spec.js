@@ -152,6 +152,7 @@ test.describe('Werbebilder-Upload', () => {
   test('TC-F28-01 / F29-01: Zielvorschau, vollstaendig oder randlos, POST entspricht exakt der Vorschau', async ({ page }) => {
     const m = await mockApi(page);
     await oeffne(page);
+    await expect(page.locator('[data-wb-profil]')).toHaveCount(0);
     const data = await page.evaluate(() => {
       const c = document.createElement('canvas'); c.width = 400; c.height = 100;
       const x = c.getContext('2d');
@@ -177,10 +178,9 @@ test.describe('Werbebilder-Upload', () => {
     const randlos = await pixel();
     expect(randlos.rand[0]).toBeLessThan(15); expect(randlos.rand[1]).toBeGreaterThan(240);
     expect(randlos.oben[1]).toBeGreaterThan(240); expect(randlos.oben[0]).toBeLessThan(15);
-    await page.locator('[data-wb-profil]').selectOption('klein');
     await page.locator('[data-wb="art"][data-art="dauer"]').click();
     await expect(page.locator('.wb-stage .wb-st')).toHaveText('bereit');
-    expect((await pixel()).h).toBe(560);
+    expect((await pixel()).h).toBe(924);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const preview = await thumb.evaluate(async (img) => Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())));
     await page.locator('[data-wb="hoch"]').click();
@@ -190,7 +190,7 @@ test.describe('Werbebilder-Upload', () => {
     expect(m.anfragen('POST')[0].art).toBe('dauer');
     await page.reload();
     await page.locator('.k-tab[data-tab="werbebilder"]').click();
-    await expect(page.locator('[data-wb-profil]')).toHaveValue('klein');
+    await expect(page.locator('[data-wb-profil]')).toHaveCount(0);
   });
 
   test('TC-F29-02: defektes JPEG und Canvasfehler sperren Upload mit sichtbarer Meldung', async ({ page }) => {

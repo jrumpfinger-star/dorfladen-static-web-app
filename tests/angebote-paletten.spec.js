@@ -221,7 +221,7 @@ async function pricePanel(root) {
 
 for (const [section, selector] of [['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
   ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
-  ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']]) {
+  ['sec-waage-large', '#an-design-root-waage-large']]) {
   test('TC-DR-F1-01/02 F2-01 F3-01: kompakte Bereiche und vollstaendige Elemente - ' + section, async ({ page }) => {
     const state = await offlineCms(page, true);
     const root = await area(page, 'cfg-plakat', section, selector);
@@ -1160,7 +1160,6 @@ test('TC-F7-03: alle Designer behalten schreibfreies Undo und Redo nach Speicher
     ['cfg-plakat', 'sec-drinks', '#an-design-root', 1, '[data-design-save]'],
     ['cfg-plakat', 'sec-drinks-single', '#an-design-root-drinks-single', 1, '[data-design-save]'],
     ['cfg-plakat', 'sec-waage-large', '#an-design-root-waage-large', 1, '[data-design-save]'],
-    ['cfg-plakat', 'sec-waage-small', '#an-design-root-waage-small', 1, '[data-design-save]'],
     ['cfg-wp', 'wp-sec-home', '#wp-sec-home', 1, '[data-action=saveHPCfg]'],
     ['cfg-wp', 'wp-sec-flyer', '#wp-sec-flyer', 1, '[data-action=saveHPCfg]'],
     ['cfg-hpang', '', '#cms-cfg-hpang', 0, '[data-action=hpangSave]'],
@@ -1263,7 +1262,6 @@ test('TC-F5-03 TC-F5-04 TC-F5-05: direkter Vorschauklick öffnet das passende Ob
   for (const [sub, selector] of [
     ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'], ['sec-drinks', '#an-design-root'],
     ['sec-drinks-single', '#an-design-root-drinks-single'], ['sec-waage-large', '#an-design-root-waage-large'],
-    ['sec-waage-small', '#an-design-root-waage-small']
   ]) {
     const root = await area(page, 'cfg-plakat', sub, selector);
     const categories = [
@@ -1357,7 +1355,6 @@ test('TC-F4-07 TC-F5-03: Objektwerte sind in allen Designern kompakt und contain
   for (const [sub, selector] of [
     ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'], ['sec-drinks', '#an-design-root'],
     ['sec-drinks-single', '#an-design-root-drinks-single'], ['sec-waage-large', '#an-design-root-waage-large'],
-    ['sec-waage-small', '#an-design-root-waage-small']
   ]) {
     const root = await area(page, 'cfg-plakat', sub, selector);
     await tool(root, 'Werkzeuge', 5);
@@ -1419,7 +1416,6 @@ test('TC-F5-09: Elementsichtbarkeit bleibt je Designvorgabe getrennt und über S
     ['sec-drinks', '#an-design-root', 'drinks'],
     ['sec-drinks-single', '#an-design-root-drinks-single', 'drinks_single'],
     ['sec-waage-large', '#an-design-root-waage-large', 'scale_large'],
-    ['sec-waage-small', '#an-design-root-waage-small', 'scale_small']
   ]) {
     let root = await area(page, 'cfg-plakat', section, selector);
     await tool(root, 'Werkzeuge', 5);
@@ -1469,7 +1465,7 @@ test('TC-F5-09: Elementsichtbarkeit bleibt je Designvorgabe getrennt und über S
       const r = button.getBoundingClientRect();
       return r.width >= 44 && r.height >= 44;
     })).toBe(true);
-    const others = structuredClone(Object.fromEntries(['weekly', 'drinks', 'drinks_single', 'scale_large', 'scale_small', 'homepage']
+    const others = structuredClone(Object.fromEntries(['weekly', 'drinks', 'drinks_single', 'scale_large', 'homepage']
       .filter(key => key !== kind && state.design[key]).map(key => [key, state.design[key]])));
     const writes = state.writes.length;
     await root.locator('[data-design-save]').click();
@@ -1585,7 +1581,7 @@ test('TC-F5-13: direkte Bereichsreiter auf jeder Werkzeugbreite', { tag: '@layou
   for (const [section, selector] of [
     ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
     ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
-    ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']
+    ['sec-waage-large', '#an-design-root-waage-large']
   ]) {
     const root = await area(page, 'cfg-plakat', section, selector);
     await openSheet(root);
@@ -1649,7 +1645,7 @@ test('TC-F5-10: klare Preisgruppen behalten Bedienzustand und getrennte Bereichs
   for (const [section, selector] of [
     ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
     ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
-    ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']
+    ['sec-waage-large', '#an-design-root-waage-large']
   ]) {
     const root = await area(page, 'cfg-plakat', section, selector);
     await openElementProperties(root, /(?:^| )Preis(?: · 1)?$/);
@@ -1803,7 +1799,7 @@ test('TC-F5-07 TC-F5-08: Einzelwahl zeigt direkt Eigenschaften und die Elementau
   for (const [section, selector] of [
     ['sec-plakat', '#cfg-sec-plakat'], ['sec-flyer', '#cfg-sec-flyer'],
     ['sec-drinks', '#an-design-root'], ['sec-drinks-single', '#an-design-root-drinks-single'],
-    ['sec-waage-large', '#an-design-root-waage-large'], ['sec-waage-small', '#an-design-root-waage-small']
+    ['sec-waage-large', '#an-design-root-waage-large']
   ]) {
     const root = await area(page, 'cfg-plakat', section, selector);
     await tool(root, 'Werkzeuge', 5);
@@ -1964,7 +1960,7 @@ test('TC-F4-07: weitere Designer behalten einen nutzbaren Feldbereich ohne versc
   const state = await offlineCms(page, true);
   for (const [top, sub, selector] of [
     ['cfg-wp', 'wp-sec-home', '#wp-sec-home'], ['cfg-wp', 'wp-sec-flyer', '#wp-sec-flyer'],
-    ['cfg-wp', 'wp-sec-waage-large', '#wp-sec-waage-large'], ['cfg-wp', 'wp-sec-waage-small', '#wp-sec-waage-small'],
+    ['cfg-wp', 'wp-sec-waage-large', '#wp-sec-waage-large'],
     ['cfg-hpang', '', '#cms-cfg-hpang'], ['cfg-hp', '', '#cms-cfg-hp']
   ]) {
     const root = await area(page, top, sub, selector), settings = root.locator('.an-designer-settings');

@@ -7,6 +7,11 @@
 
 **Status:** Approved (Mockup abgenommen)
 
+**Aktuelle Änderung:** F7 ersetzt die früheren Anforderungen an zwei
+Waagenprofile. Der Nutzer hat den projektweiten Rückbau, die Bezeichnung
+„Waage“, das Ignorieren alter Kleinprofil-Daten und den Deploy auf dev/TEST
+ausdrücklich freigegeben. Keine Datenmigration auf Live-Systemen.
+
 **Owner:** Dorfladen Oberornau
 
 **Last updated:** 2026-11-27
@@ -248,6 +253,45 @@ und Schriftart). Heute nutzt es die Farben der Homepage- bzw. Flyer-Vorlage.
 
 - **Expected:** Beim Gestalten ohne Speichern keine Schreibzugriffe; beim
   Speichern genau ein Schreibzugriff auf die Design-Konfiguration.
+
+### F7: Genau eine Waage im gesamten Projekt
+
+- Alle aktiven Designer, Angebotsziele, CMS-Ansichten, Vorschauen, Mockups und
+  Übertragungsdialoge bieten ausschließlich **Waage** an. Das Kleinprofil
+  (800 × 480 Vollbild / 800 × 280 Dauerwerbung) entfällt vollständig.
+- Die vorhandene Waage behält ihre Gestaltung und Maße: 800 × 600 Vollbild,
+  800 × 462 Dauerwerbung, JPEG-Export jeweils doppelt aufgelöst.
+  Ihre bestehenden Speicherpfade `scale`, `scale_large` und
+  `wp_waage_design.large` bleiben erhalten.
+- Profilwahl und browserspezifische Profilspeicherung entfallen. Ein alter
+  Browserwert für das Kleinprofil beeinflusst neue Bilder nicht.
+- Alte Kleinprofil-Daten in Aktionen, Standards, Vorlagen, Anpassungen,
+  Herkunftssnapshots und Wochenplan-Konfigurationen werden beim Lesen
+  ignoriert und beim nächsten ausdrücklichen Speichern weggelassen.
+  Unbekannte andere Ziele bleiben Validierungsfehler.
+- Laden allein schreibt nichts. Es gibt keine automatische Live-Migration
+  und keine Veränderung/Löschung bereits übertragener Werbebilder.
+- Sammelflyer, Einzelflyer, Homepage/Kiosk, Vollbild/Dauerwerbung,
+  Upload-/Ersetzungslogik, bestehende Waagenstandards und Undo/Redo bleiben
+  erhalten. Dokumentation und zugehörige Tests bilden den Einprofilbetrieb ab.
+- Nach isolierten Prüfungen erfolgt ausschließlich ein dev/TEST-Deployment;
+  main und PROD bleiben unverändert.
+
+#### F7 Test Cases
+
+- **TC-F7-01:** Auf allen vier Zielansichten existiert in CMS, Wochenplan und
+  Angebotsgestaltung genau ein erreichbares Waagenziel mit Bezeichnung
+  „Waage“. Keine Kleinprofil-Steuerelemente, kein neuer Dokumentüberlauf.
+- **TC-F7-02:** Legacy-Fixtures mit Kleinprofilwerten in allen unterstützten
+  Speicherpfaden bleiben lesbar. Neue Payloads enthalten sie nicht;
+  bestehende große Waage und andere Ziele bleiben unverändert. Kein
+  Schreibzugriff beim Laden; unbekannte andere Ziele werden abgewiesen.
+- **TC-F7-03:** Neuanlage, Vorschau, Standardübernahme, Save/Reload und History
+  verwenden die bestehende Waage unverändert. Backend-Tests decken Aktionen,
+  Designstandards und Vorlagen ab.
+- **TC-F7-04:** Transferdialog/Kiosk bieten keine Profilwahl. Auch mit altem
+  Browserwert „klein“ entstehen 1600 × 1200 bzw. 1600 × 924 Pixel; bestehende
+  Upload-/Ersetzungssicherheit bleibt erhalten.
 
 ## Data & Contracts
 

@@ -286,8 +286,8 @@ werden.
 Waagen-Wochenplan (`wpWaageMount`) bleibt derzeit ein eigener CMS-Editor:
 fünf Farben (Hintergrund, Streifen, Gericht, Wochentag, Preis),
 Schriftart (`Arial`, `Georgia`, `Verdana`, `Trebuchet MS`) und Schriftgröße
-`[16..34]` px. Standardwerte kommen aus `wpWaageDefaults` je Profil
-(groß/klein). Save schreibt derzeit direkt `wp_waage_design`; für lokalen
+`[16..34]` px. Standardwerte kommen aus `wpWaageDefaults` für das Ziel
+„Waage“. Save schreibt `wp_waage_design`; für lokalen
 Live-Lese-Modus muss dieser Schreibpfad durch einen isolierten Adapter
 abgesichert werden.
 
@@ -316,9 +316,9 @@ abgesichert werden.
 | Plakat / Einzelflyer | `AngeboteDesign.mountCms` adaptiert CMS-Karten in den gemeinsamen internen Workspace; Familien-/Palette-Controls und History sind gemeinsam. | Vier-Viewport-Verhalten und Mehrfach-/Alignment-Verhalten in allen CMS-Zielen noch abnehmen |
 | Wochenplan Homepage / Flyer | `AngeboteDesign.mountWeek`, Palette, Workspace und History | Feldparität, Speicheraktionen je Ziel und Scroll-/Gruppenverhalten |
 | HP-Sonderangebote | `AngeboteDesign.mountHomepage` gruppiert `hpang-*`-Kartenfelder in den gemeinsamen Workspace; gemeinsame Palette und History. | Dies ist nicht die globale Homepage-Konfiguration `hcfg-*`; Live-Read-only-Adapter und Feld-/Payload-Parität bleiben offen. |
-| Getränke / Einzelflyer / Waage groß/klein | `AngeboteDesign.mount` verwendet den gemeinsamen Workspace und `AngeboteVorschauEditor`. | CMS-Übernahme nicht voraussetzen; Datenquellen/Save in lokaler Iteration blockieren. |
+| Getränke / Einzelflyer / Waage | `AngeboteDesign.mount` verwendet den gemeinsamen Workspace und `AngeboteVorschauEditor`. | CMS-Übernahme nicht voraussetzen; Datenquellen/Save in lokaler Iteration blockieren. |
 | Angebots-Aktionseditor | `AngeboteEditor.editorWorkspace` nutzt bereits `AngeboteDesign.controls`, `objectProperties`, `split`, `fullscreen`, `expandGroups`, `historyShortcut` und `AngeboteVorschauEditor`. | Der Shell-Builder und die Aktionsschritte sind separat; gemeinsame Komponenten müssen Angebots-/CMS-Adapter und getrennte Speicheraktionen behalten. |
-| Wochenplan Waage groß/klein | Eigenes `wpWaageMount` mit Preview und Profilzustand | Noch kein gemeinsamer Workspace; direkter Live-Save muss lokal isoliert werden |
+| Wochenplan Waage | Eigenes `wpWaageMount` mit Preview und bestehendem `large`-Speicherpfad | Direkter Live-Save muss lokal isoliert werden |
 | Homepage global | 28 Felder in vier gemeinsamen Workspace-Gruppen; lokale Homepage-Vorschau synchronisiert Entwürfe ohne Speichern und bietet vier Viewport-Presets. Bestehende Abschnitts-/Standard-/Reset-Aktionen bleiben erhalten. | Read-only-Live-Abgleich und reguläres Homepage-API-Initialverhalten noch prüfen; Wochenplan-Waage ist weiterhin nicht in den gemeinsamen Workspace integriert. |
 
 Die aktuelle Codebasis benötigt daher **keine pauschale Extraktion aller
@@ -434,7 +434,7 @@ Vier-Viewport-Abnahme bleiben offen.
 | Wochenplan Homepage / Flyer | `hcfg-*` → gleichnamige Felder in `hp_design_config`; Templatefarben → `wpTplColors["home|flyer:{template}"]`. Die flachen Legacy-Farbwerte werden aus dem Homepage-Template synchronisiert. Fehlende Werte kommen aus `HPCFG_DEFAULTS`, Templatefarben aus `WP_TPL_COLOR_DEFAULTS`. | `wpLivePreview(kind)` rendert den Wochenplan; Vorlagenfarben beeinflussen Homepage-/Flyer-Renderer. Expliziter Render und Flyer-Farbinput aktualisieren die jeweils richtige Vorschau. Die gemeinsamen Mounts stellen Controls, Gruppen, History und Aktionen bereit. | Standard `hp_design_config`, Custom Defaults `hp_design_config_defaults`, Wochenplanvorlagen `wp_design_presets`. Fixturetests bestätigen getrennte Home-/Flyer-Pixelwirkung und Auto-Preview ohne Schreibzugriff. |
 | Homepage global | 28 Controls → `hp_design_config`; fehlende Werte werden mit `HPCFG_DEFAULTS` ergänzt. Vier Gruppen verwenden den gemeinsamen Workspace; Änderungen gehen per `postMessage` als lokaler Entwurf an `/index.html?cmsPreview=1`. | Vollständige lokale Homepage-Vorschau. Fixtures prüfen Farben, Sichtbarkeit, Hero-Overlay/-Titelgröße, Basis-Schrift und Radius in vier Viewport-Konfigurationen. Live-CMS-Payloads werden nicht gespeichert. Das reguläre Homepage-Laden wendet Sichtbarkeit/Verläufe aus dem ersten API-Payload weiterhin nicht erneut an. | `hp_design_config`; Abschnitts-/Standard-/Reset-Aktionen bleiben erhalten. Die isolierten Playwright-Tests prüfen die getrennten Save-Payloads und bestätigen für Entwurfsänderungen keine Schreibanfrage. |
 | HP-Sonderangebote | `hpang-*` → `design.homepage.{feld}`; fehlende Werte aus `AngeboteKunden.homepageDefaults`. | `hpangRenderPreview` wendet alle Werte auf Homepage-Karten an. Vorschauartikel werden lesend aus `/api/angebote`, `/api/angebote-flyer` und `/api/angebote-flyer?view=homepage` geladen; fehlende Bilder werden nachgeschlagen. Fehlerzustand bietet Retry statt einer Erfolgsvorschau. | Versioniertes `PUT /api/angebote-verwaltung?view=design`; Reset setzt lokale UI-Defaults, Verwerfen lädt den gespeicherten Stand, History bleibt separat. GF102 plus Konflikt-/Reset-/Retry-Fixturetests. |
-| Wochenplan-Waage groß / klein | Dynamische `data-wpw`-Felder → `wp_waage_design.large|small.{feld}`. Ausgangswerte kommen je Profil aus dem Wochenplan-Template; die Schriftgröße startet bei 28 bzw. 22 px. | `waageWochenplan` rendert echte Wochenplandaten, bei leerer Woche gekennzeichnete Beispieldaten, in 800×462 bzw. 800×280. Farb- und Schriftänderungen aktualisieren das Bild; Fehler werden sichtbar angezeigt. | GET `/api/cms-config`; Speichern schreibt ausschließlich den gewählten Profilzweig unter `wp_waage_design`. Isolierter Test bestätigt einen Schlüssel und unverändertes anderes Profil. |
+| Wochenplan-Waage | Dynamische `data-wpw`-Felder → `wp_waage_design.large.{feld}`. Ausgangswerte kommen aus dem Wochenplan-Template; die Schriftgröße startet bei 28 px. | `waageWochenplan` rendert echte Wochenplandaten, bei leerer Woche gekennzeichnete Beispieldaten, in 800×462. Farb- und Schriftänderungen aktualisieren das Bild; Fehler werden sichtbar angezeigt. | GET `/api/cms-config`; Speichern schreibt den bestehenden `large`-Zweig und lässt alte Kleinprofilwerte weg. Lesen bleibt schreibfrei. |
 | Getränke / Einzelflyer / Waagen-Designstandard | Dynamische `data-style`-Felder → `design[kind]`; `decoration.*` liegt verschachtelt in `design[kind].decoration`. Angebot, Stilfamilie und Vorlage bestimmen Ziel und Defaults. | Gemeinsamer Renderer erzeugt Papier-, Karten- oder Waagenvorschau; Vorschauobjekte sind über Auswahl-/Inspector-Adapter bearbeitbar. | Versioniertes `PUT /api/angebote-verwaltung?view=design`; Presets liegen getrennt. GF102 bestätigt Feldinventur auf Getränke-Mount; keine Save-Aktion im Feldinventurtest. |
 
 Die `fieldInventory`-Datenpfade sind eine mechanische ID-Zuordnung, keine
@@ -460,8 +460,8 @@ werden; sie sind nicht automatisch bestätigte Fehler oder Änderungsfreigaben:
   Speicherziels. Vor einer Verhaltensänderung Entscheidung und Test ergänzen.
 - Eigene Vorlage, Bereichsstandard und konkrete Aktion sind getrennte
   Speicherobjekte. Beschriftung und Kontext müssen das Geltungsgebiet zeigen.
-- Die Ausgabeziele sind zielabhängig; Waage groß = 800 × 462 px,
-  Waage klein = 800 × 280 px. Die bereits vorhandene Größenbeschriftung ist
+- Die Ausgabeziele sind zielabhängig; Waage = 800 × 462 px.
+  Die bereits vorhandene Größenbeschriftung ist
   zu bewahren.
 - `AngeboteDesign.mount` blendet 4/6 bei Waagenzielen aus; 4/6 bleibt auf
   passende Sammelflyer beschränkt.

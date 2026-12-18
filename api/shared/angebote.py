@@ -316,6 +316,10 @@ def _elements(source, known, seen, width, height):
         el["shape"] = raw_el.get("shape", "rect")
         el["bold"] = raw_el.get("bold", False) is True
         el["hidden"] = raw_el.get("hidden", False) is True
+        if "added" in raw_el:
+            if type(raw_el["added"]) is not bool:
+                raise AngeboteFehler(400, "Bitte die Herkunft des Gestaltungselements prüfen.")
+            el["added"] = raw_el["added"]
         if el["font"] not in FONTS or el["align"] not in ("left", "center", "right"):
             raise AngeboteFehler(400, "Bitte Schrift und Ausrichtung prüfen.")
         if el["shape"] not in PRICE_SHAPES:
@@ -370,7 +374,7 @@ def _target_styles(raw):
     """Eigener Stil je Ausgabeziel (Kachel, Einzelflyer, Waage); fehlt er, gilt der Stil des Flyers."""
     if raw is None:
         return {}
-    if not isinstance(raw, dict) or set(raw) - {"card", "single", "scale", "scale_small"}:
+    if not isinstance(raw, dict) or set(raw) - {"card", "single", "scale"}:
         raise AngeboteFehler(400, "Bitte die Gestaltung der Ausgabeziele prüfen.")
     result = {}
     for target, style in raw.items():
@@ -396,7 +400,7 @@ def _design_origin(raw):
     if (not isinstance(raw, dict) or set(raw) != {"schema", "targets"}
             or type(raw.get("schema")) is not int or raw["schema"] != 1
             or not isinstance(raw["targets"], dict)
-            or set(raw["targets"]) - {"sheet", "card", "single", "scale", "scale_small"}):
+            or set(raw["targets"]) - {"sheet", "card", "single", "scale"}):
         raise AngeboteFehler(400, "Bitte die gespeicherte Vorlagenherkunft prüfen.")
     for values in raw["targets"].values():
         if not isinstance(values, dict) or len(values) > 300:
@@ -411,7 +415,7 @@ def _design_origin(raw):
     return copy.deepcopy(raw)
 
 
-def _design_provenance(raw, allowed_targets=("sheet", "card", "single", "scale", "scale_small")):
+def _design_provenance(raw, allowed_targets=("sheet", "card", "single", "scale")):
     if (not isinstance(raw, dict) or set(raw) != {"schema", "targets"}
             or type(raw.get("schema")) is not int or raw["schema"] != 1
             or not isinstance(raw["targets"], dict)
@@ -430,7 +434,7 @@ def _design_provenance(raw, allowed_targets=("sheet", "card", "single", "scale",
             snapshot = entry["snapshot"]
             kind = "flyer" if target == "single" else "plakat"
             cms = snapshot["cms"]
-            if (target in ("scale", "scale_small") or set(snapshot) != {"cms"} or not isinstance(cms, dict)
+            if (target == "scale" or set(snapshot) != {"cms"} or not isinstance(cms, dict)
                     or set(cms) != {"config", f"{kind}_article_overrides"}
                     or not isinstance(cms["config"], dict)
                     or f"{kind}Template" not in cms["config"]):
@@ -456,9 +460,49 @@ def _design_provenance(raw, allowed_targets=("sheet", "card", "single", "scale",
     return result
 
 
+def clean_scale_layout(raw):
+    """Entfernte Kleinprofil-Zweige lesen, ohne gespeicherte Daten zu verändern."""
+    if not isinstance(raw, dict):
+        return raw
+    result = copy.deepcopy(raw)
+    for key in ("targets", "target_styles"):
+        if isinstance(result.get(key), dict):
+            result[key].pop("scale_small", None)
+    if isinstance(result.get("adjustments"), dict):
+        result["adjustments"] = {
+            key: value for key, value in result["adjustments"].items()
+            if not isinstance(key, str) or not key.startswith("scale_small:")
+        }
+    for key in ("design_origin", "design_provenance"):
+        entry = result.get(key)
+        if not isinstance(entry, dict) or not isinstance(entry.get("targets"), dict):
+            continue
+        entry["targets"].pop("scale_small", None)
+        if key == "design_provenance":
+            for value in entry["targets"].values():
+                if isinstance(value, dict) and "snapshot" in value:
+                    value["snapshot"] = clean_scale_layout(value["snapshot"])
+    return result
+
+
+def _clean_scale_design(raw):
+    result = copy.deepcopy(raw)
+    result.pop("scale_small", None)
+    for key in ("weekly", "drinks", "drinks_single", "scale_large"):
+        if key in result:
+            result[key] = clean_scale_layout(result[key])
+    for key in ("presets", "drinks_single_presets"):
+        if isinstance(result.get(key), list):
+            for preset in result[key]:
+                if isinstance(preset, dict) and "layout" in preset:
+                    preset["layout"] = clean_scale_layout(preset["layout"])
+    return result
+
+
 def _layout(raw, items):
     if not isinstance(raw, dict):
         raise AngeboteFehler(400, "Die Gestaltung konnte nicht gelesen werden.")
+    raw = clean_scale_layout(raw)
     mode, template = raw.get("mode", "template"), raw.get("template", "land")
     if mode not in ("template", "free") or template not in TEMPLATES:
         raise AngeboteFehler(400, "Bitte eine gültige Gestaltung wählen.")
@@ -470,7 +514,7 @@ def _layout(raw, items):
         raise AngeboteFehler(400, "Bitte eine gültige Farbe wählen.")
     pages = raw.get("pages", [])
     targets = raw.get("targets", {})
-    if not isinstance(pages, list) or len(pages) > MAX_PAGES or not isinstance(targets, dict) or set(targets) - {"card", "single", "scale", "scale_small"}:
+    if not isinstance(pages, list) or len(pages) > MAX_PAGES or not isinstance(targets, dict) or set(targets) - {"card", "single", "scale"}:
         raise AngeboteFehler(400, "Der Flyer enthält zu viele Seiten oder Kacheln.")
     known, seen, result = {i["id"] for i in items}, set(), []
     for page in pages:
@@ -478,7 +522,7 @@ def _layout(raw, items):
             raise AngeboteFehler(400, "Bitte die Flyerseiten prüfen.")
         result.append({"elements": _elements(page["elements"], known, seen, WIDTH, HEIGHT),
                        **_background(page)})
-    dimensions = {"card": (420, 480), "single": (800, 1130), "scale": (800, 462), "scale_small": (800, 280)}
+    dimensions = {"card": (420, 480), "single": (800, 1130), "scale": (800, 462)}
     target_result = {}
     for target, (width, height) in dimensions.items():
         source = targets.get(target, [])
@@ -494,8 +538,7 @@ def _layout(raw, items):
             result_target.append({"item_id": item_layout["item_id"],
                                   "elements": _elements(item_layout["elements"], known, seen, width, height),
                                   **_background(item_layout)})
-        if target != "scale_small" or result_target:
-            target_result[target] = result_target
+        target_result[target] = result_target
     theme = {key: _theme_value(key, raw.get(key, default)) for key, default in THEME_DEFAULTS.items()}
     target_styles = _target_styles(raw.get("target_styles"))
     adjustments = raw.get("adjustments", {})
@@ -505,7 +548,7 @@ def _layout(raw, items):
     for key, value in adjustments.items():
         element_type = key.split(":")[2] if isinstance(key, str) and key.count(":") == 3 else ""
         if (not isinstance(key, str)
-                or not re.fullmatch(r"(sheet|card|single|scale_small|scale):(page|[0-5]):[a-z_]+:\d{1,3}", key)
+                or not re.fullmatch(r"(sheet|card|single|scale):(page|[0-5]):[a-z_]+:\d{1,3}", key)
                 or not isinstance(value, dict)
                 or set(value) - {"dx", "dy", "scale", "rotation", "width", "height", "hidden", "font_size", "fill", "shape"}
                 or not {"dx", "dy", "scale", "rotation"}.issubset(value)):
@@ -615,10 +658,8 @@ def normalize(raw, publish=False):
                     raise AngeboteFehler(422, "Im Flyer fehlen lesbare Artikel-, Preis-, Pfand- oder Grundpreisangaben. Bitte die Gestaltung prüfen.")
         targets = result["layout"]["targets"]
         if any(targets.values()):
-            dimensions = {"card": (420, 480), "single": (800, 1130), "scale": (800, 462), "scale_small": (800, 280)}
+            dimensions = {"card": (420, 480), "single": (800, 1130), "scale": (800, 462)}
             for target, (width, height) in dimensions.items():
-                if target == "scale_small" and not targets.get(target):
-                    continue
                 layouts = {entry["item_id"]: entry["elements"] for entry in targets[target]}
                 if set(layouts) != {item["id"] for item in items}:
                     raise AngeboteFehler(422, "Für jeden Artikel muss jede Ausgabe gestaltet sein.")
@@ -652,12 +693,15 @@ class AngeboteService:
         if head is None:
             raise AngeboteFehler(404, "Dieses Angebot wurde nicht gefunden.")
         self._check_head(head)
+        head = copy.deepcopy(head)
+        head["draft"]["layout"] = clean_scale_layout(head["draft"].get("layout"))
         return head, etag
 
     def list(self):
-        heads = self.store.list("actions/")
+        heads = copy.deepcopy(self.store.list("actions/"))
         for head in heads:
             self._check_head(head)
+            head["draft"]["layout"] = clean_scale_layout(head["draft"].get("layout"))
         return heads
 
     @staticmethod
@@ -683,7 +727,7 @@ class AngeboteService:
                     or ("drinks_single_presets" in stored and not isinstance(stored["drinks_single_presets"], list))):
                 logging.error("[angebote] Ungültige gespeicherte Designstandards")
                 raise AngeboteFehler(503, "Die gespeicherten Designstandards konnten nicht gelesen werden.")
-            return stored
+            return _clean_scale_design(stored)
         layout = _layout({}, [])
         return {"version": 0, "weekly": copy.deepcopy(layout), "drinks": copy.deepcopy(layout)}
 
@@ -692,6 +736,7 @@ class AngeboteService:
         self._version(stored or {"version": 0}, version)
         if not isinstance(raw, dict):
             raise AngeboteFehler(400, "Bitte die Designstandards prüfen.")
+        raw = _clean_scale_design(raw)
         design = {"version": version + 1}
         for kind in ("weekly", "drinks"):
             design[kind] = _layout(raw.get(kind), [])
@@ -699,7 +744,7 @@ class AngeboteService:
             design[kind]["mode"] = "template"
         if "homepage" in raw or (stored and "homepage" in stored):
             design["homepage"] = _homepage(raw.get("homepage", (stored or {}).get("homepage", {})))
-        for kind in ("scale_large", "scale_small"):
+        for kind in ("scale_large",):
             if kind in raw or (stored and kind in stored):
                 design[kind] = _layout(raw.get(kind, (stored or {}).get(kind)), [])
                 design[kind]["pages"] = []

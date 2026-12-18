@@ -2033,7 +2033,7 @@
       }
       right.hidden=secId!=='sec-shared';
     }
-    ['sec-plakat','sec-flyer','sec-shared','sec-drinks','sec-drinks-single','sec-waage-large','sec-waage-small'].forEach(function(s){
+    ['sec-plakat','sec-flyer','sec-shared','sec-drinks','sec-drinks-single','sec-waage-large'].forEach(function(s){
       var panel=document.getElementById('cfg-'+s);
       if(panel)panel.style.display=s===secId?'':'none';
     });
@@ -2044,7 +2044,7 @@
       btn.style.borderBottomColor=active?'var(--c-m-pri)':'transparent';
       btn.style.color=active?'var(--c-m-pri)':'#6b7280';
     });
-    var designerMounts={'sec-drinks':['an-design-root','drinks','Getränkeflyer'],'sec-drinks-single':['an-design-root-drinks-single','drinks_single','Getränke-Einzelflyer'],'sec-waage-large':['an-design-root-waage-large','scale_large','Waage-groß'],'sec-waage-small':['an-design-root-waage-small','scale_small','Waage-klein']};
+    var designerMounts={'sec-drinks':['an-design-root','drinks','Getränkeflyer'],'sec-drinks-single':['an-design-root-drinks-single','drinks_single','Getränke-Einzelflyer'],'sec-waage-large':['an-design-root-waage-large','scale_large','Waage']};
     var designerMount=designerMounts[secId];
     var legacy=document.getElementById('cfg-offer-legacy');
     var legacySave=document.getElementById('cfg-offer-legacy-save');
@@ -2128,10 +2128,10 @@
     if(_weekPalettePickers[kind])_weekPalettePickers[kind].refresh();
   }
   window.wpCfgSwitchSection=function(secId){
-    var waageProfile=secId==='wp-sec-waage-large'?'large':secId==='wp-sec-waage-small'?'small':'';
+    var waageProfile=secId==='wp-sec-waage-large'?'large':'';
     var wpSplit=document.querySelector('#cms-cfg-wp>.cfg-split');
     if(wpSplit)wpSplit.style.display=waageProfile?'none':'';
-    ['wp-sec-waage-large','wp-sec-waage-small'].forEach(function(s){
+    ['wp-sec-waage-large'].forEach(function(s){
       var panel=document.getElementById(s);
       if(panel)panel.style.display=s===secId?'':'none';
     });
@@ -7650,18 +7650,17 @@
     return z;
   }
 
-  // Wochenplan-Waage: eigene Einstellungen je Profil (Design → Wochenplan → Waage); ohne Eintrag bleibt das Bild unverändert.
+  // Wochenplan-Waage: ohne eigene Einstellung bleibt das Bild unverändert.
   var _wpWaageStore=null;
   function wpWaageStoreLaden(){
     if(_wpWaageStore)return _wpWaageStore;
     _wpWaageStore=fetch(API+'/cms-config').then(function(r){return r.json();}).then(function(res){
       if(!res.success||!res.data)throw new Error('Die Wochenplan-Waagen-Einstellungen konnten nicht geladen werden.');
       var v=res.data.wp_waage_design;
-      return v&&typeof v==='object'?v:{};
+      return v&&typeof v==='object'&&v.large?{large:v.large}:{};
     }).catch(function(error){_wpWaageStore=null;throw error;});
     return _wpWaageStore;
   }
-  function wpWaageProfil(m){return m&&m.h<=600?'small':'large';}
   var WP_WAAGE_FONTS=['Arial','Georgia','Verdana','Trebuchet MS'];
 
   function waageWochenplan(d,art,m,over){
@@ -7726,7 +7725,7 @@
       erzeuge:function(art,fort,abbruch,m){
         fort(0,1);
         return wpWaageStoreLaden().then(function(store){
-          return waageWochenplan(d,art,m,store[wpWaageProfil(m)]);
+          return waageWochenplan(d,art,m,store.large);
         }).then(function(jpg){
           return abbruch()?[]:[{name:'10_Wochenplan_KW'+kwNr+'.jpg',blob:jpg,an:true}];
         });
@@ -7734,11 +7733,11 @@
     });
   };
 
-  // ── Design → Wochenplan → Waage groß / klein ──
+  // ── Design → Wochenplan → Waage ──
   var _wpWaageState={};
   function wpWaageDefaults(profile){
     var d=wpDaten(),cc=getWpTplColors(d.tpl,hpCfgGet(),d.wpKind);
-    return {bg:cc.wpBgColor||'#ffffff',stripe:cc.wpStripeColor||'#f3f4f6',dish:cc.wpDishColor,day:cc.wpDishColor,price:cc.wpPriceColor,fs:profile==='small'?22:28,font:'Arial'};
+    return {bg:cc.wpBgColor||'#ffffff',stripe:cc.wpStripeColor||'#f3f4f6',dish:cc.wpDishColor,day:cc.wpDishColor,price:cc.wpPriceColor,fs:28,font:'Arial'};
   }
   function wpWaageDaten(){
     var d=wpDaten();
@@ -7766,7 +7765,7 @@
       var root=document.getElementById('wp-sec-waage-'+profile);if(!root)return;
       var s=_wpWaageState[profile],img=root.querySelector('[data-wpw-img]'),hint=root.querySelector('[data-wpw-hint]');
       var ticket=s.ticket=(s.ticket||0)+1;
-      waageWochenplan(wpWaageDaten(),'dauer',{w:1600,h:profile==='small'?560:924},s.cur).then(function(blob){
+      waageWochenplan(wpWaageDaten(),'dauer',{w:1600,h:924},s.cur).then(function(blob){
         if(ticket!==s.ticket)return;
         var old=img.src;img.src=URL.createObjectURL(blob);
         if(old&&old.indexOf('blob:')===0)URL.revokeObjectURL(old);
@@ -7779,7 +7778,7 @@
   }
   function wpWaageBuild(profile){
     var root=document.getElementById('wp-sec-waage-'+profile),s=_wpWaageState[profile],c=s.cur;
-    var label=profile==='small'?'klein':'groß',width=800,height=profile==='small'?280:462;
+    var width=800,height=462;
     function field(text,input){
       var wrap=document.createElement('label'),caption=document.createElement('span');
       wrap.className='an-field';caption.textContent=text;wrap.append(caption,input);return wrap;
@@ -7812,15 +7811,15 @@
     actions.append(save,load,discard,status);
 
     var preview=document.createElement('section'),previewTitle=document.createElement('strong'),note=document.createElement('p'),output=document.createElement('div'),img=document.createElement('img'),hint=document.createElement('div');
-    preview.className='wpw-preview';preview.setAttribute('aria-label','Live-Vorschau Wochenplan Waage '+label);
-    previewTitle.textContent='Live-Vorschau · Wochenplan Waage '+label+' · '+width+' × '+height+' px';
-    note.className='an-note';note.textContent='Der Dialog „Auf die Waage“ (Vollbild/Dauerwerbung, Profil, Übertragen) bleibt unverändert.';
-    output.className='wpw-preview-content';img.dataset.wpwImg='';img.alt='Live-Vorschau Wochenplan Waage '+label;
+    preview.className='wpw-preview';preview.setAttribute('aria-label','Live-Vorschau Wochenplan Waage');
+    previewTitle.textContent='Live-Vorschau · Wochenplan Waage · '+width+' × '+height+' px';
+    note.className='an-note';note.textContent='Der Dialog „Auf die Waage“ bietet Vollbild und Dauerwerbung.';
+    output.className='wpw-preview-content';img.dataset.wpwImg='';img.alt='Live-Vorschau Wochenplan Waage';
     hint.className='wpw-hint an-error';hint.dataset.wpwHint='';hint.setAttribute('role','alert');hint.hidden=true;
     output.append(img,hint);preview.append(previewTitle,note,output);
     window.AngeboteDesign.mountWorkspace(root,{
-      kind:'week-scale',title:'Wochenplan-Waage',scopeLabel:'Profil '+label+' · '+width+' × '+height+' px',
-      contextLabel:'Wochenplan · Waage '+label,tabs:['Farben','Schrift'],groups:[[colors],[font]],
+      kind:'week-scale',title:'Wochenplan-Waage',scopeLabel:width+' × '+height+' px',
+      contextLabel:'Wochenplan · Waage',tabs:['Farben','Schrift'],groups:[[colors],[font]],
       preview:preview,actions:actions
     });
     s.history=window.AngeboteDesign.history(function(){return s.cur;},function(snapshot){
@@ -7865,7 +7864,7 @@
   document.addEventListener('click',async function(e){
     var b=e.target.closest&&e.target.closest('[data-wpw-save],[data-wpw-load],[data-wpw-discard],[data-wpw-retry]');
     if(!b)return;
-    var profile=wpWaageProfilOf(b),s=_wpWaageState[profile],label=profile==='small'?'klein':'groß';
+    var profile=wpWaageProfilOf(b),s=_wpWaageState[profile];
     if(b.hasAttribute('data-wpw-retry')){_wpWaageStore=null;window.wpWaageMount(profile);return;}
     if(!s)return;
     if(b.hasAttribute('data-wpw-save')){
@@ -7876,12 +7875,12 @@
         var res=await _dvSave('wp_waage_design',next);
         if(!res.success)throw new Error(res.error||'Speichern fehlgeschlagen');
         _wpWaageStore=Promise.resolve(next);s.saved=_clone(s.cur);
-        wpWaageStatus(profile);toast('Wochenplan-Waage '+label+' gespeichert','ok');
+        wpWaageStatus(profile);toast('Wochenplan-Waage gespeichert','ok');
       }catch(error){console.error('[Wochenplan-Waage] Speichern',error);toast('Die Einstellung konnte nicht gespeichert werden. Bitte erneut versuchen.','error');}
       finally{b.disabled=false;}
       return;
     }
-    var replace=b.hasAttribute('data-wpw-load')?'Der gespeicherte Standard ersetzt die ungespeicherte Gestaltung (Waage '+label+').':'Die ungespeicherte Gestaltung (Waage '+label+') wird verworfen.';
+    var replace=b.hasAttribute('data-wpw-load')?'Der gespeicherte Standard ersetzt die ungespeicherte Gestaltung der Waage.':'Die ungespeicherte Gestaltung der Waage wird verworfen.';
     if(wpWaageDirty(profile)&&!(await cmsConfirm(replace)))return;
     if(b.hasAttribute('data-wpw-load')){
       try{
@@ -8131,12 +8130,12 @@
     },m);
   }
 
-  // Gespeicherter Waagen-Standard (Design → Waage groß/klein) für die alte „Aktion im Querformat“; ohne Standard bleibt die Gestaltung wie bisher.
+  // Gespeicherter Waagen-Standard für die alte „Aktion im Querformat“.
   function waageStandardLaden(m){
     if(!window.AngeboteModel)return Promise.resolve(null);
     return window.AngeboteModel.request('/api/angebote-verwaltung?view=design').then(function(res){
       var d=res&&res.design;
-      return d?(m.h<=600?d.scale_small:d.scale_large)||null:null;
+      return d?d.scale_large||null:null;
     }).catch(function(error){
       console.error('[Waage] Standard nicht geladen',error);
       toast('Der Waagen-Standard konnte nicht geladen werden. Es gilt die bisherige Gestaltung.','warn');
