@@ -3233,3 +3233,38 @@ dialog.an-object-dock::backdrop{background:transparent}
   #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-task-fields{
     flex:1;min-height:0;overflow:auto}
 }
+
+/* Handy-Gestaltung: Eigenschaftenblatt bleibt kompakt, die Vorschau bleibt sichtbar und live, nichts verschiebt sich seitlich. */
+@media(max-width:599px){
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs)[data-sheet-rest=expanded]>.an-cms-side.an-split-tools{
+    height:auto!important;max-height:42dvh!important;overflow:hidden;overflow-x:hidden;touch-action:pan-y}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-task-fields{overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y;padding-bottom:8px}
+  #an-root.an-phone-design .an-action-tool-tabs.an-workspace-tabs{
+    display:flex!important;flex-wrap:nowrap;gap:3px;margin:0;padding:2px 0 4px;overflow:hidden}
+  #an-root.an-phone-design .an-action-tool-tabs.an-workspace-tabs>button{
+    flex:1 1 auto;min-height:34px!important;min-width:0;padding:2px 4px;font-size:12px!important;white-space:nowrap}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-motiv-sheet-head{padding-bottom:0}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-motiv-sheet-head .an-sheet-close,
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-motiv-sheet-head .an-sheet-cycle[data-sheet-cycle]{width:36px;min-width:36px;min-height:36px;height:36px}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-motiv-sheet-head .an-sheet-names small{display:none}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) :is(.an-desktop-group,[data-desktop-property])>summary{min-height:36px;padding:2px 10px;font-size:14px}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-desktop-group-fields{padding:4px 0 6px}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) :is(.an-desktop-group,[data-desktop-property]){margin:0 0 6px}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) :is(.an-object-grid,.an-desktop-property-fields) input[type=range]{height:32px;min-height:32px}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) :is(.an-object-grid>label.an-srow,.an-desktop-property-fields>label.an-quick){display:flex;flex-direction:row;align-items:center;gap:8px;margin:0}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) :is(.an-srow-lab,.an-desktop-property-fields>label.an-quick>span){flex:0 0 34%;max-width:34%;margin:0}
+  #an-root.an-phone-design .an-cms-workspace:has(.an-action-tool-tabs) .an-desktop-property-fields>label.an-quick>input[type=range]{flex:1 1 0;width:auto;min-width:0}
+}
+/* Handy-Designer (Homepage, Wochenplan, Waage …): Eigenschaften ohne Seitwärtsverschiebung, Reiter umbrechend, Vorschau bleibt live. */
+@media(max-width:599px){
+  [data-designer] .an-designer-workspace.an-split-mobile>.an-split-tools{overflow-x:hidden;touch-action:pan-y}
+  [data-designer] .an-designer-workspace.an-split-mobile .an-designer-body{overflow-x:hidden;overscroll-behavior-x:none;touch-action:pan-y}
+  [data-designer] .an-designer-workspace.an-split-mobile .an-designer-settings:not(:has(>.an-designer-area-choice)) .an-designer-tabs{
+    flex-wrap:wrap;overflow:visible;gap:3px}
+  [data-designer] .an-designer-workspace.an-split-mobile .an-designer-settings .an-designer-tabs button{
+    flex:1 1 auto;min-height:34px;padding:2px 8px!important}
+  [data-designer] .an-designer-workspace.an-split-mobile :is(.hcfg-grad-row,.an-color-option){flex-wrap:wrap;min-width:0;max-width:100%}
+  [data-designer] .an-designer-workspace.an-split-mobile :is(.hcfg-grad-row,.an-color-option)>label.an-cfield{flex:1 1 150px;min-width:0}
+  [data-designer] .an-designer-workspace.an-split-mobile .an-gradchk{flex:none}
+  [data-designer] .an-designer-workspace.an-split-mobile .an-designer-body :is(details>summary){min-height:36px}
+}

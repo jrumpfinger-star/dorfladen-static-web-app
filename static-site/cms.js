@@ -3061,7 +3061,7 @@
       scopeLabel:'Gilt für die gesamte Startseite · nicht für einzelne Angebote',
       contextLabel:'Global · Startseite',
       tabs:['Farben','Hero','Sichtbarkeit','Schrift und Form'],
-      groups:groups,preview:preview,actions:standardActions,splitRatio:.6,mobileDefaultView:'inputs'
+      groups:groups,preview:preview,actions:standardActions,splitRatio:.6
     });
     var paper=preview.querySelector('.an-designer-paper');
     if(paper)paper.style.width='1280px';
