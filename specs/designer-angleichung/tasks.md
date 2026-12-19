@@ -23,6 +23,8 @@
 9. Reiterumbruch, volle Blattbreite, ausgeblendete redundante Objektauswahl
    und gleich hohe Eigenschaftskacheln bei 320/375 CSS-px absichern
    (TC-H13 und TC-H14).
+10. Akkordeon mit Rahmen für alle Gruppen, Label-oben, einmaliger
+    Proportionsschalter und Icon-Reiter in einer Zeile (TC-H15 und TC-H16).
 
 ## T015 – Ghost-Erstellung und Löschschutz
 

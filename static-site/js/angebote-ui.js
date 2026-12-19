@@ -1,5 +1,12 @@
 window.AngeboteUI = (function () {
   'use strict';
+  var toolIcons = {
+    look: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 1.5-3.4 2 2 0 0 1 1.5-3.3H17a5 5 0 0 0 5-5C22 6 17.5 2 12 2z"/>',
+    presets: '<rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    elements: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+    visibility: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    view: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 3v18M3 9h5"/>'
+  };
   function tabbedPanels(tabs, panelHost, entries, options) {
     if (!tabs || !panelHost || !Array.isArray(entries) || !entries.length || !options
       || typeof options.buttonAttribute !== 'string' || typeof options.activate !== 'function') {
@@ -19,6 +26,12 @@ window.AngeboteUI = (function () {
       }
       var button = document.createElement('button');
       button.type = 'button'; button.textContent = entry.label;
+      if (toolIcons[entry.key] && /an-(designer|action-tool)/.test(tabs.className)) {
+        var iconSpan = document.createElement('span'); iconSpan.textContent = entry.key === 'view' ? 'Format' : entry.label;
+         button.setAttribute('aria-label', entry.label); button.title = entry.label;
+        button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + toolIcons[entry.key] + '</svg>';
+        button.appendChild(iconSpan); button.dataset.toolIcon = '';
+      }
       button.dataset.workspaceKey = String(entry.key);
       button.dataset[options.buttonAttribute] = entry.buttonValue === undefined ? String(entry.key) : String(entry.buttonValue);
       Object.keys(entry.buttonData || {}).forEach(function (key) { button.dataset[key] = String(entry.buttonData[key]); });

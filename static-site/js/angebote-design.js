@@ -5,6 +5,20 @@ window.AngeboteDesign = (function () {
   var choicePaint = new WeakMap();
   var choiceState = new WeakMap(), previewDialog = null;
   var sourceFields = new WeakMap();
+  // Eigenschaftsgruppen eines Objekts verhalten sich als Akkordeon: nur die gewählte Gruppe bleibt offen.
+  if (!window.__anGroupAccordion) {
+    window.__anGroupAccordion = true;
+    var topLevel = function (host, node) { var outer = node.parentElement && node.parentElement.closest('details'); return !outer || !host.contains(outer); };
+    document.addEventListener('toggle', function (event) {
+      var opened = event.target;
+      if (!opened || opened.tagName !== 'DETAILS' || !opened.open) return;
+      var host = opened.closest('.an-object-inline');
+      if (!host || !topLevel(host, opened)) return;
+      host.querySelectorAll('details[open]').forEach(function (other) {
+        if (other !== opened && topLevel(host, other)) other.open = false;
+      });
+    }, true);
+  }
   function inventoryFields(root, kind) {
     return Array.from(root.querySelectorAll('input,select,textarea')).flatMap(function (control) {
       var style = control.dataset.style, config = control.dataset.cmsConfig, id = control.id;

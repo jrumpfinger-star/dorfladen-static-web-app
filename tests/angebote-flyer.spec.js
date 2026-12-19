@@ -4208,6 +4208,9 @@ test('TC-F81-03 TC-F82-01 TC-F81-08: Original-CMS-Angebot richtet Elemente mit H
     await expect(surface.locator('.an-hit-layer .an-selected')).toHaveCount(3);
     if (close === 'properties') await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
   }
+  const closeProperties = root.getByRole('button', { name: 'Objekt-Eigenschaften schließen' });
+  if (await closeProperties.isVisible()) await closeProperties.click();
+  await panel.evaluate(node => { const group = node.closest('details'); if (group) group.open = true; });
   await panel.locator('[data-preview-align=left]').click();
   await expect.poll(async () => {
     const boxes = await snapshot(); return Math.max(...boxes.map(e => e.x)) - Math.min(...boxes.map(e => e.x));
@@ -5785,4 +5788,31 @@ test('TC-H14: Eigenschaftskacheln einer Gruppe sind gleich hoch und ausgerichtet
   expect(tiles.length).toBeGreaterThan(4);
   expect(new Set(tiles.map(tile => tile.h)).size, JSON.stringify(tiles)).toBe(1);
   expect(state.errors).toEqual([]);
+});
+
+test('TC-H15: Nur die gewählte Eigenschaftsgruppe ist offen und alle Kacheln beschriften oben @layout', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await setup(page);
+  await cms(page, 'cfg&flyer=drinks');
+  const root = page.locator('[data-designer=drinks]');
+  await root.evaluate(node => node._designerSheetRest('expanded'));
+  await root.getByRole('button', { name: /^Vorschauelement auswählen: Preis ·/ }).first().evaluate(button => button.click());
+  const groups = root.locator('.an-object-inline > :is(details, .an-object-all-fields, .an-choice-group) details, .an-object-inline > details');
+  const openCount = () => root.locator('.an-object-inline details[open]').evaluateAll(nodes => nodes.filter(node => !node.parentElement.closest('details') && node.checkVisibility()).length);
+  const summaries = root.locator('.an-object-inline summary:visible');
+  expect(await summaries.count()).toBeGreaterThan(2);
+  for (let index = 0; index < await summaries.count(); index++) {
+    await summaries.nth(index).evaluate(node => { node.parentElement.open = true; });
+    await page.waitForTimeout(50);
+    expect(await openCount(), 'Gruppe ' + index + ' öffnet exklusiv').toBe(1);
+  }
+  await root.locator('.an-object-inline details').evaluateAll(nodes => nodes.forEach(node => { node.open = false; }));
+  await summaries.nth(1).evaluate(node => { node.parentElement.open = true; });
+  const tiles = await root.locator('.an-object-inline details[open] .an-desktop-property-fields > label:visible, .an-object-inline details[open] .an-preview-properties-grid > label:visible').evaluateAll(nodes => nodes.map(node => {
+    const label = node.querySelector(':scope > span:not(.an-step-val), :scope > .an-cfield-lab'), control = node.querySelector('input,select,.an-stepper');
+    return label && control ? label.getBoundingClientRect().top <= control.getBoundingClientRect().top : true;
+  }));
+  expect(tiles.length).toBeGreaterThan(0);
+  expect(tiles.filter(ok => !ok), 'Beschriftung immer oben').toEqual([]);
+  expect(await root.evaluate(node => getComputedStyle(node.querySelector('.an-object-inline details:not([open])')).borderColor)).not.toBe('rgb(46, 125, 79)');
 });

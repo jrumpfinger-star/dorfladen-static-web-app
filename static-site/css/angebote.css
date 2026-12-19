@@ -3022,7 +3022,7 @@ dialog.an-object-dock::backdrop{background:transparent}
 .an-desktop-design :is(.an-desktop-group,[data-desktop-property])>summary::-webkit-details-marker,.an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property]>summary::-webkit-details-marker{display:none}
 .an-desktop-design :is(.an-desktop-group,[data-desktop-property])>summary::after,.an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property]>summary::after{content:'';width:7px;height:7px;border-right:1.5px solid #526c5c;border-bottom:1.5px solid #526c5c;transform:rotate(45deg);margin-left:auto;flex:none}
 .an-desktop-design :is(.an-desktop-group,[data-desktop-property])[open]>summary::after,.an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property][open]>summary::after{transform:rotate(225deg)}
-.an-desktop-design [data-desktop-property=object],.an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property=object]{border-color:#2e7d4f;background:#f5faf7}
+.an-desktop-design [data-desktop-property=object][open],.an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property][open]{border-color:#2e7d4f;background:#f5faf7}
 .an-desktop-design .an-desktop-group-fields{display:block;column-count:2;column-gap:12px;column-fill:balance;padding:8px 12px 10px}
 .an-object-inline.an-object-desktop .an-desktop-property-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px 12px;padding:8px 12px 10px;align-items:start}
 .an-object-inline[data-direct-inspector].an-object-desktop .an-desktop-property-fields input[type=range]{width:100%;min-width:0}

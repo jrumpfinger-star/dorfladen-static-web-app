@@ -91,6 +91,13 @@ Abschneiden erreichbar; die Objektliste erscheint nicht zusätzlich zur direkten
 Vorschauauswahl, und das Eigenschaftenblatt nutzt die verfügbare Breite.
 TC-H14: Eigenschaftskacheln innerhalb einer geöffneten Gruppe haben dieselbe
 Mindesthöhe und ordnen Beschriftung sowie Wert/Farbwahl einheitlich an.
+TC-H15: Es ist immer genau eine Eigenschaftsgruppe offen und grün betont; alle
+Gruppen (auch geschlossene) tragen einen Rahmen; Beschriftungen stehen oben.
+TC-H16: Der Proportionsschalter erscheint pro Panel nur einmal sichtbar.
+Die Designer-Reiter (Look, Vorlagen, Bearbeiten, Sichtbarkeit, Vorschauformat)
+stehen in einer Zeile, gleich breit, mit Icon über kurzem Label (Vorschauformat
+zeigt „Format“, der zugängliche Name bleibt unverändert); Kacheln der Reiter
+nutzen dieselbe Mindesthöhe (64 px) wie die Objekt-Eigenschaften.
 
 Status: ENTWURF – Zielbildentscheidungen beantwortet; T001-Inventur und T003
 abgeschlossen. Die CMS-Shell ist als `AngeboteUI.workspace()` extrahiert;
