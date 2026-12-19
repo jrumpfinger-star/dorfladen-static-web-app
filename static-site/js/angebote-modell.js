@@ -1111,7 +1111,7 @@ window.AngeboteModel = (function () {
     });
     var originalItems = [], images = [];
     for (var it of items) {
-      var img = it.image_id ? await image(it.image_id) : null, source = '';
+      var img = it.image_id ? await image(it.image_id).catch(function () { return null; }) : null, source = '';
       if (img) {
         var converted = document.createElement('canvas'); converted.width = img.width; converted.height = img.height;
         converted.getContext('2d').drawImage(img, 0, 0); source = converted.toDataURL('image/png');
@@ -1398,8 +1398,17 @@ window.AngeboteModel = (function () {
           ctx.fillRect(0, 0, element.w, element.h);
         }
         var id = element.type === 'logo' ? 'logo' : imageFor(element, data);
+        var img = null, imageMissing = false;
         if (id) {
-          var img = await image(id), ratio = Math.min(element.w / img.width, element.h / img.height) * (element.image_scale || 100) / 100;
+          try { img = await image(id); }
+          catch (error) {
+            if (element.type !== 'image') throw error;
+            imageMissing = true;
+            issue('hint', 'image-missing', element, (error && error.message) || 'Das Artikelbild wurde nicht gefunden.');
+          }
+        }
+        if (img) {
+          var ratio = Math.min(element.w / img.width, element.h / img.height) * (element.image_scale || 100) / 100;
           if (element.type === 'image' && ratio > 1.43) {
             issue('hint', 'low-resolution', element, 'Das Bild ist nur ' + img.width + ' × ' + img.height + ' px groß und wird auf etwa '
               + Math.round(ratio * 100) + ' % vergrößert. Ein größeres Bild wirkt schärfer.');
@@ -1407,11 +1416,11 @@ window.AngeboteModel = (function () {
           ctx.beginPath(); ctx.rect(0, 0, element.w, element.h); ctx.clip();
           ctx.drawImage(img, (element.w - img.width * ratio) / 2, (element.h - img.height * ratio) / 2, img.width * ratio, img.height * ratio);
         } else {
-          if (element.type === 'image') issue('hint', 'no-image', element, 'Es ist noch kein Produktbild zugeordnet. Ausgegeben wird der Platzhalter „Produktbild“.');
+          if (element.type === 'image' && !imageMissing) issue('hint', 'no-image', element, 'Es ist noch kein Produktbild zugeordnet. Ausgegeben wird der Platzhalter „Produktbild“.');
           ctx.fillStyle = decorationFill(ctx, decoration, 'image', decoration.image_background || '#e8ede7', element.w, element.h);
           ctx.fillRect(0, 0, element.w, element.h);
           ctx.fillStyle = '#53644f'; ctx.font = '14px Arial'; ctx.textAlign = 'center';
-          ctx.fillText('Produktbild', element.w / 2, element.h / 2);
+          ctx.fillText(imageMissing ? 'Bild nicht gefunden' : 'Produktbild', element.w / 2, element.h / 2);
         }
       } else if (element.type === 'discount') {
         var discount = textFor(element, data, pageNumber);
@@ -1897,8 +1906,9 @@ window.AngeboteModel = (function () {
           sc.fillStyle = color || data.layout.text_color; sc.textBaseline = 'top';
           fit.lines.forEach(function (line, n) { sc.fillText(line, x, y + n * fit.size * 1.18); });
         }
-        if (it.image_id) {
-          var img = await image(it.image_id), iw = right - 40, ih = h - 48, ir = Math.min(iw / img.width, ih / img.height) * data.layout.image_scale / 100;
+        var scaleImage = it.image_id ? await image(it.image_id).catch(function () { return null; }) : null;
+        if (scaleImage) {
+          var img = scaleImage, iw = right - 40, ih = h - 48, ir = Math.min(iw / img.width, ih / img.height) * data.layout.image_scale / 100;
           sc.save(); sc.beginPath(); sc.rect(18, 24, iw, ih); sc.clip();
           sc.translate(18 + iw / 2, 24 + ih / 2); sc.rotate(data.layout.image_rotation * Math.PI / 180);
           sc.drawImage(img, -img.width * ir / 2, -img.height * ir / 2, img.width * ir, img.height * ir); sc.restore();

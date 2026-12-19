@@ -509,8 +509,7 @@
     } catch (error) {
       if (!element.isConnected) return;
       element.alt = 'Bild konnte nicht geladen werden';
-      console.error('[Angebote] Bildvorschau', error);
-      await M.error(error);
+      console.warn('[Angebote] Bildvorschau', error);
     }
   }
   function updateItemValues(row, it) {
