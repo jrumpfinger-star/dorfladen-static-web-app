@@ -590,20 +590,21 @@
   html body #cms-panel-cfg .an-designer-settings > .an-designer-tabs {
     display: flex !important;
     flex: 0 0 auto !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     grid-template-columns: none !important;
-    overflow-x: auto !important;
-    gap: 4px !important;
+    overflow: visible !important;
+    max-width: 100% !important;
+    gap: 3px !important;
     min-height: 32px !important;
     margin: 0 0 4px !important;
   }
   html body #cms-panel-cfg .an-designer-settings > .an-designer-tabs > button {
-    flex: 0 0 auto !important;
+    flex: 1 1 auto !important;
     width: auto !important;
     min-width: max-content !important;
-    height: 32px !important;
-    min-height: 32px !important;
-    padding: 0 8px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 6px !important;
     font: 500 12px/1 system-ui, "Segoe UI", sans-serif !important;
     white-space: nowrap !important;
     overflow-wrap: normal !important;
@@ -785,7 +786,7 @@
   }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields) details > summary { min-height: 28px !important; padding: 4px 8px !important; }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields) .an-selection-row label { min-height: 32px !important; font-size: 12px !important; }
-  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields) label.an-field:not(:is(.an-desktop-property-fields, .an-preview-properties-grid) > label) {
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields)   label.an-field:not([hidden]):not(:has(> :is([data-preview-element], #an-select-element))):not(:is(.an-desktop-property-fields, .an-preview-properties-grid) > label) {
     display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 1px !important; min-height: 38px !important; margin: 0 0 4px !important; padding: 3px 6px !important;
     border: 0 !important; border-radius: 7px !important; background: #f3f7f3 !important; box-shadow: none !important;
   }
@@ -824,4 +825,30 @@
   html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields) .an-visibility-row > button {
     width: 28px !important; min-width: 28px !important; height: 28px !important; min-height: 28px !important; border-radius: 7px !important;
   }
+  /* Reiter nutzen die volle Blattbreite und brechen um, statt abgeschnitten zu scrollen. */
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-tabs, .an-action-tool-tabs) {
+    display: flex !important; flex-wrap: wrap !important; overflow: visible !important; max-width: 100% !important; gap: 3px !important; padding: 0 !important; margin: 0 0 4px !important;
+  }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-tabs, .an-action-tool-tabs) > button {
+    flex: 1 1 auto !important; min-width: max-content !important; width: auto !important; height: 28px !important; min-height: 28px !important; padding: 0 6px !important;
+    font: 500 12px/1 system-ui, "Segoe UI", sans-serif !important; white-space: nowrap !important;
+  }
+  html body [data-designer-sheet] .an-designer-workspace.an-split-mobile > .an-split-tools { inset: auto 0 4px !important; }
+  /* Altfelder mit Text direkt im Label (Preisschild-Vorlage/-Form) übernehmen die Kachelschrift statt der Inline-Größe. */
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-desktop-property-fields, .an-preview-properties-grid) > label:not(.an-chkrow) {
+    font: 400 12px/1.25 system-ui, "Segoe UI", sans-serif !important; color: #5b6e62 !important;
+  }
+  /* Einheitliche Kachelhöhe; Beschriftung oben, Wert oder Farbfeld darunter linksbündig. */
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:not(.an-chkrow, .an-srow):not([hidden]) {
+    min-height: 64px !important; box-sizing: border-box !important;
+    flex-direction: column !important; justify-content: space-between !important; align-items: stretch !important; gap: 2px !important; padding: 4px 6px !important;
+  }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:not(.an-chkrow, .an-srow) > :is(span:first-child, .an-cfield-lab) {
+    flex: 1 1 auto; min-height: 0;
+  }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:has(input[type=color]) { flex-direction: column !important; align-items: stretch !important; }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:has(input[type=color]) input[type=color] { align-self: flex-start; flex: 0 0 24px !important; }
+  html body .cmsneu-inhalt:has(.an-design-shell) { padding-left: 2px !important; padding-right: 2px !important; }
+  /* Auf dem Handy wird das Objekt direkt in der Vorschau angetippt; die Listenauswahl ist überflüssig. */
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) :is(.an-designer-body, .an-task-fields) label:has(> :is([data-preview-element], #an-select-element)) { display: none !important; }
 }

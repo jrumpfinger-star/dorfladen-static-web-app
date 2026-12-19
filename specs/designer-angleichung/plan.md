@@ -47,6 +47,12 @@ und die reversible Inline-Größensynchronisierung. Der native Proportionsschalt
 verwendet „Proportionen gesperrt/frei“ und ein Lucide-Link-Icon;
 sein bestehender Gesten- und Zustandsmechanismus bleibt unverändert.
 
+Handy-Nachtrag: Reiter umbrechen innerhalb der verfügbaren Blattbreite statt
+abgeschnitten zu scrollen. Die redundante Objektauswahl wird bei direkter
+Vorschauauswahl verborgen; Eigenschaftskacheln erhalten eine gemeinsame
+Mindesthöhe und linksbündige Werte/Farbwähler. TC-H13 und TC-H14 sichern
+Reiter-/Auswahlverhalten und die Kachelhöhen ab.
+
 Status: Umsetzung auf `dev`. T001 ist auf Inventur-/Fixture-Ebene abgeschlossen; T002 hat eine gezielte Offline-Baseline, weitere Angebots- und Live-Leseprüfungen sind auf ausdrücklichen Nutzerwunsch zurückgestellt. T003 ist abgeschlossen. T004 hat die CMS-Shell verhaltensneutral extrahiert und den gemeinsamen Tab-/Panel-Host für CMS und Angebotseditor eingeführt. Der Angebotseditor verwendet für seine übergeordnete Aktions-/Schrittstruktur weiterhin `editorWorkspace()`; dieser Shell-Anteil ist noch abzugleichen, ohne Aktionsablauf oder Speicherwege zu ändern.
 
 ## Problem und Ziel

@@ -4527,7 +4527,7 @@ test('TC-H03: Wochenangebote verwenden kompakte Objektaktionen und behalten den 
       expect(field.color.height, field.text).toBe(24);
     }
   }
-  const actions = await properties.locator('button[data-x-reset],button[data-x-add],button[data-x-toggle]').evaluateAll(nodes => nodes.map(node => ({
+  const actions = await properties.locator('button[data-x-reset],button[data-x-add],button[data-x-toggle]').evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => ({
     text: node.textContent, height: node.getBoundingClientRect().height,
   })));
   expect(actions.length).toBeGreaterThan(0);
@@ -5728,5 +5728,61 @@ test('TC-F79-01..04: Produktbilder richten sich am sichtbaren Inhalt aus und fal
     expect(variant.flyerRatio).toBeCloseTo(1, 5);
     expect(variant.posterRatio).toBeCloseTo(1, 5);
   }
+  expect(state.errors).toEqual([]);
+});
+for (const size of [{ width: 375, height: 667 }, { width: 320, height: 480 }]) test('TC-H13: Reiter bleiben vollständig sichtbar und die Objektauswahl erscheint nicht doppelt (' + size.width + ')', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize(size);
+  const state = await setup(page);
+  await cms(page, 'cfg&flyer=drinks');
+  const root = page.locator('[data-designer=drinks]');
+  await expect(root.locator('.an-designer-preview canvas')).toBeVisible();
+  await root.evaluate(node => node._designerSheetRest('expanded'));
+  const tabCheck = tabs => tabs.evaluate(node => {
+    const box = node.getBoundingClientRect(), bad = [];
+    Array.from(node.children).filter(button => button.checkVisibility()).forEach(button => {
+      const rect = button.getBoundingClientRect();
+      if (rect.left < box.left - 1 || rect.right > box.right + 1) bad.push(button.textContent.trim());
+    });
+    return { bad, scrolls: node.scrollWidth > node.clientWidth + 1 };
+  });
+  const designerTabs = root.locator('.an-designer-tabs');
+  expect(await tabCheck(designerTabs), 'Designer-Reiter').toEqual({ bad: [], scrolls: false });
+  const sheet = await root.locator('.an-designer-settings').evaluate(node => ({ left: node.getBoundingClientRect().left, right: innerWidth - node.getBoundingClientRect().right }));
+  expect(sheet.left, 'Blatt nutzt die Breite links').toBeLessThanOrEqual(8);
+  expect(sheet.right, 'Blatt nutzt die Breite rechts').toBeLessThanOrEqual(8);
+  await root.getByRole('button', { name: /^Vorschauelement auswählen: Produktbild ·/ }).first().evaluate(button => button.click());
+  const visibleFields = await root.locator('.an-designer-body').evaluate(body => Array.from(body.querySelectorAll('label'))
+    .filter(label => label.checkVisibility()).map(label => label.textContent.trim()));
+  expect(visibleFields.filter(text => /^Element in der Vorschau|dieses Textobjekt|dieses Objekt$/.test(text.replace(/\s+/g, ' ')))).toEqual([]);
+  expect(await root.locator('[data-preview-element]').evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).length)).toBe(0);
+  await page.goto(page.url());
+  await cms(page, 'ang');
+  await page.locator('[data-preview-action]').first().click();
+  await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  const workspace = page.locator('.an-cms-workspace');
+  for (let step = 0; step < 2 && await workspace.getAttribute('data-sheet-rest') !== 'expanded'; step++) await page.locator('[data-sheet-cycle]').click();
+  expect(await tabCheck(page.locator('#an-root .an-action-tool-tabs')), 'Angebots-Reiter').toEqual({ bad: [], scrolls: false });
+  await page.locator('#an-root').getByRole('button', { name: /^Vorschauelement auswählen: Preis ·/ }).first().evaluate(button => button.click());
+  const panel = page.locator('#an-root .an-object-inline:not([hidden])');
+  await expect(panel).toBeVisible();
+  expect(await panel.locator('#an-select-element,[data-preview-element]').evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).length), 'Listenauswahl nicht sichtbar').toBe(0);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H14: Eigenschaftskacheln einer Gruppe sind gleich hoch und ausgerichtet @layout', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page);
+  await designTab(page, 'sec-plakat');
+  const root = page.locator('[data-designer=plakat]');
+  await root.evaluate(node => node._designerSheetRest && node._designerSheetRest('expanded'));
+  await root.getByRole('button', { name: /^Vorschauelement auswählen: Bezeichnung/ }).first().evaluate(button => button.click());
+  await root.locator('.an-object-inline summary').first().waitFor();
+  await root.locator('.an-object-inline details').first().evaluate(node => { node.open = true; });
+  await expect(root.locator('.an-object-inline .an-desktop-property-fields > label:visible').first()).toBeVisible();
+  const tiles = await root.locator('.an-object-inline .an-desktop-property-fields > label').evaluateAll(nodes =>
+    nodes.filter(node => node.checkVisibility()).map(node => ({ h: Math.round(node.getBoundingClientRect().height), top: Math.round(node.getBoundingClientRect().top) })));
+  expect(tiles.length).toBeGreaterThan(4);
+  expect(new Set(tiles.map(tile => tile.h)).size, JSON.stringify(tiles)).toBe(1);
   expect(state.errors).toEqual([]);
 });

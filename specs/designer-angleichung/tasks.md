@@ -20,6 +20,9 @@
    Kachel-/Button-System für Objekt-Panel und Seiten-Reiter; „Position und
    Größe“ auch für Eigenes Bild; Scroll-Platzhalter der Wochenflyer-Vorschau
    als volle Zeile (TC-H08 bis TC-H12).
+9. Reiterumbruch, volle Blattbreite, ausgeblendete redundante Objektauswahl
+   und gleich hohe Eigenschaftskacheln bei 320/375 CSS-px absichern
+   (TC-H13 und TC-H14).
 
 ## T015 – Ghost-Erstellung und Löschschutz
 

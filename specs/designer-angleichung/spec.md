@@ -86,6 +86,11 @@ Vorschauformat) verwenden dieselben Kacheln, Buttons (≤ 32 px, Radius 7 px),
 TC-H12: Die Wochenflyer-Vorschau im Angebotseditor lässt sich bei geöffnetem
 Blatt per Touch nach oben schieben; ihr unterer Rand ist oberhalb des Blatts
 erreichbar. Der Scroll-Platzhalter bildet dazu eine volle Zeile unter dem Motiv.
+TC-H13: Auf 320 und 375 CSS-px bleiben Designer- und Angebots-Reiter ohne
+Abschneiden erreichbar; die Objektliste erscheint nicht zusätzlich zur direkten
+Vorschauauswahl, und das Eigenschaftenblatt nutzt die verfügbare Breite.
+TC-H14: Eigenschaftskacheln innerhalb einer geöffneten Gruppe haben dieselbe
+Mindesthöhe und ordnen Beschriftung sowie Wert/Farbwahl einheitlich an.
 
 Status: ENTWURF – Zielbildentscheidungen beantwortet; T001-Inventur und T003
 abgeschlossen. Die CMS-Shell ist als `AngeboteUI.workspace()` extrahiert;
