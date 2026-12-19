@@ -1,5 +1,23 @@
 # Tasks: Designer-Angleichung
 
+## Kontextnavigation korrigieren – TC-H19/H20
+
+1. Doppelte Handy-/Desktopnavigation und Pfeile am Artikeltext reproduzieren.
+2. Vorhandene Handler und Zähler zielabhängig synchronisieren; Handy-Leiste
+   nur auf dem Telefon, Artikel nur bei mehreren Einzelmotiven, Seiten nur
+   beim mehrseitigen Sammelflyer anbieten.
+3. Gemeinsame Pfeilgestaltung, Touchziele und wirksames `hidden` herstellen.
+4. Ein-/Mehrartikel, Ein-/Mehrseiten und Zielwechsel auf vier Ansichten
+   mit echten Klicks, Zähler-/Sperrzuständen und Schreibfreiheit prüfen.
+
+**Status:** umgesetzt und lokal abgenommen. TC-H19/H20 bestehen auf allen vier Zielansichten;
+Touch-/Mausmaße, gemeinsame Chevron-Symbole und Dokumentüberlauf sind geprüft.
+TC-H17, TC-F70-01..03 und TC-F71-01/02 bestehen ebenfalls. Screenshots zeigen
+genau die passende Navigation ohne doppelte Leiste.
+Die zusätzliche Flächenprüfung TC-AEA-F1-01/F2-01 scheitert unverändert auch
+mit den HEAD-Assets: Motivanteil 64,9 % statt höchstens 40,1 %. Diese bestehende
+Flächenabweichung wird durch die Navigationskorrektur nicht behoben.
+
 ## Handy-Korrektur – TC-H01/H02
 
 1. Smartphone-Vorschau wieder nativ scrollbar machen; Zoom, Einpassen und

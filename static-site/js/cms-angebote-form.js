@@ -14,7 +14,9 @@ window.CMSAngeboteForm = (function () {
       printer: '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
       'calendar-days': '<path d="M8 2v4m8-4v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
       x: '<path d="m18 6-12 12M6 6l12 12"/>',
-      'chevron-down': '<path d="m6 9 6 6 6-6"/>'
+      'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+      'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+      'chevron-right': '<path d="m9 18 6-6-6-6"/>'
     };
     if (!paths[name]) throw new Error('Unbekanntes Angebotssymbol: ' + name);
     return '<svg class="lucide" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + paths[name] + '</svg>';

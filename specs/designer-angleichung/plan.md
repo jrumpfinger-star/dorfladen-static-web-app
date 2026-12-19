@@ -1,5 +1,20 @@
 # Plan: Designer-Angleichung
 
+## Korrektur: Artikel-/Seitenpfeile (TC-H19/H20)
+
+`angebote-editor.js`: vorhandene Artikel-/Seitenhandler weiterverwenden,
+Sichtbarkeit und Zahlen aus dem aktuellen Ausgabeziel in
+`syncArticleNavigation()` synchronisieren. Keine zweite Timer-Synchronisierung.
+Die Handy-Leiste zeigt ausschließlich den passenden Navigationstyp;
+Desktop-/Tabletleisten erhalten dieselben Anwendbarkeitsregeln.
+
+`angebote.css`: Handy-Leiste außerhalb der Handy-Ansicht ausblenden;
+`hidden` auch bei bestehenden Flex-Regeln beachten. Kompakte Lucide-Pfeile
+mit 44-px-Touchzielen und gemeinsamen Farben/Radien verwenden.
+`tests/cms-angebote-ablauf.spec.js`: vorhandenen Menütest auf Einzelflyer
+ausrichten und die beiden Kontextregressionen auf allen vier Ansichten prüfen.
+Keine Artikel-/Seitenfunktion, Fachproperty oder Speicheraktion entfernen.
+
 ## Nachtrag: Handy-Scrollen und Look-Auswahl (TC-H01/H02)
 
 Die späte Smartphone-Regel in `angebote.css` setzt den gemeinsamen

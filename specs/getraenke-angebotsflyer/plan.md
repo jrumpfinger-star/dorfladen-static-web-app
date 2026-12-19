@@ -525,6 +525,9 @@ Zusätzlicher Revisionsvergleich zwischen gelesenem und aktuellem Stand
 schließt die bisherige Lücke vor dem Changeset: gleiche Artikel-IDs allein
 erkennen zwischenzeitliche Inhaltsänderungen nicht. Verglichen werden alle
 Artikel und der zugehörige Layoutstand. Kein automatischer Konflikt-Retry.
+TC-F55-03 prüft Standardladen im Einzelflyer, wiederholtes Speichern mit dem
+jeweils bestätigten Stand und einen echten externen Revisionskonflikt.
+Vorlagenladen bleibt eine lokale Gestaltung und verändert keine Revision.
 
 ### Key Decisions
 

@@ -1,5 +1,32 @@
 # Spec: Designer-Angleichung (CMS-Designer ↔ Angebotsgestaltung)
 
+## Korrektur: eindeutige Artikel- und Seitennavigation
+
+Beim Einzelflyer, Homepage-/Kioskmotiv und Waagenmotiv gibt es bei mehreren
+Artikeln genau eine sichtbare Artikel-Navigation mit numerischem Zähler.
+Artikelname und Beschreibung bekommen keine zusätzlichen Pfeile.
+Beim Sammelflyer entfallen Artikelpfeile; Seitenpfeile erscheinen nur bei
+mehreren Seiten. Ein einzelner Artikel bzw. eine einzelne Seite benötigt
+keine Navigationspfeile. Auf dem Telefon liegt die kompakte Leiste an der
+Vorschau, auf größeren Ansichten bleibt die vorhandene Hauptleiste zuständig.
+Lucide-Pfeile, zugängliche Namen und korrekt deaktivierte Randpositionen
+verwenden den gemeinsamen Buttonstandard. Zielwechsel synchronisieren den
+Zähler und die Sichtbarkeit sofort, ohne Speichern oder Änderung der Gestaltung.
+
+Vorher/nachher: doppelte Artikelpfeile → eine Artikel-Navigation; Pfeile neben
+Artikelname → numerischer Zähler; Sammelflyer-Artikelpfeile → direkte
+Objektauswahl und vorhandene Artikelauswahl unter Vorschauformat; Seitenpfeile
+→ nur bei mehreren Seiten. Artikel-/Seitenwechsel, direkte Auswahl,
+Ausgabeziele, Historie und Speicherwege bleiben erhalten.
+
+TC-H19: Einseitiger Sammelflyer ohne Pfeile; Wechsel zum Einzelflyer zeigt
+genau ein Pfeilpaar, dessen Klick den richtigen Artikel und Zähler wechselt.
+Rückwechsel entfernt die Artikelpfeile. Ein einzelner Artikel ohne Pfeile.
+TC-H20: Mehrseitiger Sammelflyer zeigt genau ein Seitenpfeilpaar, keine
+Artikelpfeile; Seitenwechsel und deaktivierte Randpositionen stimmen.
+Beide Fälle auf 375×667, 768×1024, 1280×800 und 686×1095 ohne Überlauf,
+Doppelungen oder zusätzliche Writes.
+
 ## Handy-Nachtrag: eingeklapptes Eigenschaftenblatt
 
 Im eingeklappten Handy-Blatt stehen Titel und Aufklappen, nicht das

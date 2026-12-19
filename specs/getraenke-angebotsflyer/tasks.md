@@ -1,5 +1,40 @@
 # Aufgaben
 
+## F55: Standardladen und Revisionsschutz
+
+TC-F55-03 besteht auf allen vier Zielansichten: Standardladen im Einzelflyer
+schreibt nicht, zweimaliges Speichern erhält Artikel und die jeweils aktuelle
+Revision, eine externe Änderung verhindert anschließend das Überschreiben.
+TC-F18-10 für mehrfaches Speichern besteht ebenfalls. Der gemeinsame
+Test-Speicherhelper berücksichtigt jetzt den sichtbaren Telefonbutton.
+
+Der zusätzliche Nachtest lief direkt auf der DEV-Seite mit echten Daten:
+Alle 35 geladenen Aktionsrevisionen und Artikel-ID-Mengen stimmen mit den
+aktuellen Dataverse-Datensätzen überein. Bei „Sonderangebote KW 52/2026“ wurde
+im CMS der Einzelflyer „Buttercroissant“ geöffnet, die echte Standardvorlage
+geladen und der vorgeschlagene Speicherrequest geprüft. Revision und
+Original-IDs stimmen weiterhin mit dem gespeicherten Stand überein;
+die echte, rein lesende Bildsuche blieb aktiv.
+
+Die DEV-App verwendet derzeit die Produktionsdaten und den Namespace
+`production`. Im ersten Nachtest wurde deshalb ausschließlich der
+Angebots-Schreibrequest vor dem Server blockiert.
+
+Nach ausdrücklicher Nutzerfreigabe wurde eine isolierte Testkopie mit neuen
+Artikel-IDs und abgelaufenem Zeitraum angelegt. Im echten CMS wurden vor dem
+Speichern Artikeltext und Preis geändert, zunächst ungespeichert zur
+Einzelflyer-Gestaltung gewechselt und die echte Standardvorlage geladen.
+Zwei anschließende UI-Speicherzugriffe antworteten mit HTTP 200. Die geänderten
+Artikeldaten blieben gespeichert; die Revision wurde jeweils aktualisiert
+und der nächste Zugriff verwendete die neue Revision. Die Testkopie erschien
+nicht in der öffentlichen Angebotsliste und wurde anschließend gelöscht.
+Alle 35 ursprünglichen Aktionsrevisionen blieben unverändert.
+
+Der gemeldete Konflikt wurde auch mit vorher veränderter Kopie auf Live-DEV
+nicht reproduziert; seine ursprüngliche Ursache bleibt ungeklärt.
+Keine Änderung am Versionsschutz und kein automatisches Wiederholen
+eines fehlgeschlagenen Speicherzugriffs.
+
 ## F97: Desktop-Gestaltung
 
 | Aufgabe | Abhaengigkeit | Testfaelle |
@@ -164,7 +199,7 @@ Status wird in den Session-Todos geführt, Abnahme nur anhand der Testfälle.
 | GF94 | Kompakte Hülle, adaptive Typografie, Eingabenpriorität, vollständige Navigation und Ansichtswahl integrieren; echte 32-px-Mausaktionen und 44-px-Touchziele ohne Breitenersatz messen | GF86, GF87 | TC-F52-02, TC-F52-04..05 |
 | GF95 | Vollständige transaktionale Schrift-/Preisschild-/Bildfenster mit echter mobiler Kachelvorschau und unverändertem Dirty-/Undo-/Redo-Zustand bei Abbruch integrieren | GF94 | TC-F52-01, TC-F54-01 |
 | GF96 | Begrenzte Herkunftsbasis, Kontextanzeige, gezieltes Rücksetzen und ausdrücklich bestätigte aktuelle Vorgaben ergänzen | GF95 | TC-F53-01..02 |
-| GF97 | Geladenen Dataverse-Revisionsstand serverseitig vergleichen; eindeutige Status-/Konflikt-/Verlassensmeldungen in beiden Speicherwegen anbinden | GF94 | TC-F55-01..02 |
+| GF97 | Geladenen Dataverse-Revisionsstand serverseitig vergleichen; eindeutige Status-/Konflikt-/Verlassensmeldungen in beiden Speicherwegen anbinden; Standardladen im Einzelflyer und wiederholtes Speichern prüfen | GF94 | TC-F55-01..03 |
 | GF98 | Daten-/Rendererprüfung mit getrennten Hinweisen und direkter Auswahl der Fehlerstelle integrieren | GF95, GF96 | TC-F56-01 |
 | GF99 | Dataverse-Aktion ohne Write duplizieren und ausgewählte Gestaltungseigenschaften auf ausdrücklich gewählte Kacheln übertragen | GF96 | TC-F57-01..02 |
 | GF100 | Funktionsübernahmematrix, F46–F51 und vollständigen Roundtrip beider Arten auf vier Ansichten abnehmen; Anwenderhilfe nachführen | GF92, GF93, GF95, GF96, GF97, GF98, GF99 | TC-F58-01, TC-F46-01..TC-F57-02 |

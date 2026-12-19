@@ -527,6 +527,38 @@ test('TC-F18-10: Gestaltung direkt nach dem Erfassen mehrfach speichern ohne Kon
   expect(state.errors).toEqual([]);
 });
 
+test('TC-F55-03: Einzelflyer-Standard laden erhält die Revision; echte Konflikte bleiben geschützt', async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2);
+  await setTarget(page, 'single');
+  const root = page.locator('#an-root');
+  const original = structuredClone(state.writes[0]);
+  await root.locator('#an-defaults').evaluate(button => button.click());
+  await page.getByRole('button', { name: 'CMS-Vorlage übernehmen', exact: true }).click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(state.writes).toHaveLength(1);
+  for (let index = 1; index <= 2; index++) {
+    await saveDesign(page);
+    await expect(page.locator('dialog.an-dialog[open]:not(.an-cms-preview-modal):not(.an-capture-suspended)')).toHaveCount(0);
+    expect(state.writes[index].revision).toBe('rev-' + index);
+    expect(state.writes[index].original_ids).toEqual(original.items.map(item => item.id));
+    expect(state.writes[index].items).toEqual(original.items);
+  }
+  state.revisions.set(original.aktion_id, 9);
+  const stored = structuredClone(state.actions.get(original.aktion_id));
+  await root.locator('#an-defaults').evaluate(button => button.click());
+  await page.getByRole('button', { name: 'CMS-Vorlage übernehmen', exact: true }).click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  await saveButton(page).click();
+  await expect(page.getByRole('dialog').last()).toContainText('Es wurde nichts überschrieben');
+  expect(state.writes[3].revision).toBe('rev-3');
+  expect(state.actions.get(original.aktion_id)).toEqual(stored);
+  await page.getByRole('button', { name: 'Schließen', exact: true }).last().click();
+  await expect(root).toHaveAttribute('aria-busy', 'false');
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F18-11: Meldungsfenster stehen im Kiosk mittig im sichtbaren Bereich', { tag: '@layout' }, async ({ page }) => {
   await setup(page);
   await page.goto(BASE + '/kiosk.html');
@@ -858,7 +890,7 @@ const pickElement = async (page, kind, must) => {
 };
 /* Mobile Kopfleiste am Telefon, Hauptleiste sonst. */
 const historyButton = (page, which) => page.locator('.an-phone-actions [data-phone-history=' + which + '], .an-motiv-bar [data-motiv-history=' + which + '], .an-compact-actions [data-history=' + which + ']').locator('visible=true').first();
-const saveButton = (page) => page.locator('[data-motiv-save], #an-save').locator('visible=true').first();
+const saveButton = (page) => page.locator('[data-phone-save], [data-motiv-save], #an-save').locator('visible=true').first();
 const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
 for (const kind of ['drinks', 'weekly']) {
   test(`TC-F5-14: Angebotsgestaltung zeigt nur passende Objekteigenschaften (${kind})`, { tag: '@layout' }, async ({ page }, testInfo) => {
@@ -3456,10 +3488,12 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     expect(['static', 'sticky']).toContain(zoomLayout.position);
     expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
     await zoom.click();
+    await setTarget(page, 'single');
     await page.locator('[data-phone-nav=next]').click();
     await expect(page.locator('[data-motiv-position]')).toHaveText('2 / 4');
     await page.locator('[data-phone-nav=prev]').click();
     await expect(page.locator('[data-motiv-position]')).toHaveText('1 / 4');
+    await setTarget(page, 'sheet');
     const historyUndo = root.locator('[data-phone-history=undo]');
     const historyRedo = root.locator('[data-phone-history=redo]');
     if (kind === 'weekly') {
@@ -3702,6 +3736,7 @@ test('TC-F70-01..03: Mobile Shell, Blatt-Rastpunkte, Artikelnavigation und Ausga
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-close]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+  await setTarget(page, 'single');
   const position = page.locator('[data-motiv-position]');
   await page.locator('[data-phone-nav=next]').click();
   await expect(position).toHaveText('2 / 2');
@@ -3722,6 +3757,7 @@ test('TC-H17: Handy-Menue ist gruppiert; Artikel- und Seitenpfeile liegen an der
   expect(entries).toEqual(['Aktionsdaten ändern', 'Gespeicherten Stand laden', 'Vollbild', 'Ausgabe / Export']);
   expect(await root.locator('.an-phone-overflow .an-phone-menu-title').allTextContents()).toEqual(['Bearbeiten', 'Anzeige', 'Ausgabe']);
   await root.locator('.an-phone-overflow > summary').click();
+  await setTarget(page, 'single');
   const position = page.locator('[data-motiv-position]');
   await expect(position).toHaveText('1 / 2');
   await expect(root.locator('.an-phone-nav')).toBeVisible();
@@ -3732,6 +3768,74 @@ test('TC-H17: Handy-Menue ist gruppiert; Artikel- und Seitenpfeile liegen an der
   await expect(position).toHaveText('1 / 2');
   expect(state.errors).toEqual([]);
 });
+
+test('TC-H19: Einzelflyer hat genau ein Artikelpfeilpaar; einseitiger Sammelflyer keines', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 2);
+  const root = page.locator('#an-root');
+  const arrows = root.locator('[data-phone-nav]:visible,[data-article-prev]:visible,[data-article-next]:visible,[data-motiv-prev]:visible,[data-motiv-next]:visible,#an-page-prev:visible,#an-page-next:visible');
+  await expect(arrows).toHaveCount(0);
+  await setTarget(page, 'single');
+  await expect(arrows).toHaveCount(2);
+  const forward = root.locator('[data-phone-nav=next]:visible,[data-article-next]:visible,[data-motiv-next]:visible');
+  await forward.click();
+  const counter = root.locator('[data-phone-nav-label=article]:visible,[data-article-position]:visible,[data-motiv-position]:visible');
+  await expect(counter).toHaveText(/2 (von|\/) 2/);
+  await expect(forward).toBeDisabled();
+  const minSize = page.viewportSize().width < 600 || test.info().project.name === 'tablet-hoch' ? 44 : 32;
+  for (const arrow of await arrows.all()) {
+    const box = await arrow.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(minSize);
+    expect(box.height).toBeGreaterThanOrEqual(minSize);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+    await expect(arrow.locator('svg.lucide')).toHaveCount(1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('einzelflyer-navigation.png') });
+  await setTarget(page, 'sheet');
+  await expect(arrows).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H20: Mehrseitiger Sammelflyer hat nur Seitenpfeile; ein einzelner Artikel keine', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 5, false, 4);
+  const root = page.locator('#an-root');
+  const articles = root.locator('[data-phone-nav=prev]:visible,[data-phone-nav=next]:visible,[data-article-prev]:visible,[data-article-next]:visible,[data-motiv-prev]:visible,[data-motiv-next]:visible');
+  const pages = root.locator('[data-phone-nav=page-prev]:visible,[data-phone-nav=page-next]:visible,#an-page-prev:visible,#an-page-next:visible');
+  await expect(articles).toHaveCount(0);
+  await expect(pages).toHaveCount(2);
+  const previous = root.locator('[data-phone-nav=page-prev]:visible,#an-page-prev:visible');
+  const next = root.locator('[data-phone-nav=page-next]:visible,#an-page-next:visible');
+  const counter = root.locator('[data-phone-nav-label=page]:visible,#an-page-label:visible');
+  await expect(previous).toBeDisabled();
+  await expect(counter).toHaveText('Seite 1 / 2');
+  await next.click();
+  await expect(counter).toHaveText('Seite 2 / 2');
+  await expect(next).toBeDisabled();
+  await expect(previous).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('sammelflyer-navigation.png') });
+  expect(state.writes).toHaveLength(1);
+  const singleAction = structuredClone(state.actions.values().next().value);
+  singleAction.items = singleAction.items.slice(0, 1);
+  singleAction.layout = null;
+  state.actions.set(singleAction.aktion_id, singleAction);
+  await page.reload();
+  await allWeeks(page);
+  await page.getByRole('button', { name: 'Vorschau/Ausgabe', exact: true }).click();
+  await toDesign(page);
+  await setTarget(page, 'single');
+  await expect(articles).toHaveCount(0);
+  await expect(pages).toHaveCount(0);
+  expect(state.writes).toHaveLength(1);
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F73-01..04: Mobile Zielzeile und kompaktes Eigenschaftenblatt bleiben bedienbar', { tag: '@layout' }, async ({ page }) => {
   const state = await setup(page);
   await page.setViewportSize({ width: 375, height: 667 });

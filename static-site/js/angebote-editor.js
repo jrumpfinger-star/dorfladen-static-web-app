@@ -72,6 +72,21 @@
     root.querySelectorAll('[data-article-next]').forEach(function (node) { node.disabled = atEnd; });
     root.querySelectorAll('[data-motiv-prev]').forEach(function (node) { node.disabled = atStart; });
     root.querySelectorAll('[data-motiv-next]').forEach(function (node) { node.disabled = atEnd; });
+    var articleNavigation = designTarget !== 'sheet' && data.items.length > 1;
+    var pageNavigation = designTarget === 'sheet' && data.layout.pages.length > 1;
+    root.querySelectorAll('.an-article-navigation').forEach(function (node) { node.hidden = !articleNavigation; });
+    var phoneNav = root.querySelector('.an-phone-nav');
+    if (phoneNav) {
+      phoneNav.hidden = outputMode() || !(articleNavigation || pageNavigation);
+      phoneNav.querySelector('[data-phone-nav-group=article]').hidden = !articleNavigation;
+      phoneNav.querySelector('[data-phone-nav-group=page]').hidden = !pageNavigation;
+      phoneNav.querySelector('[data-phone-nav-label=article]').textContent = label;
+      phoneNav.querySelector('[data-phone-nav-label=page]').textContent = 'Seite ' + (page + 1) + ' / ' + data.layout.pages.length;
+      phoneNav.querySelector('[data-phone-nav=prev]').disabled = atStart;
+      phoneNav.querySelector('[data-phone-nav=next]').disabled = atEnd;
+      phoneNav.querySelector('[data-phone-nav=page-prev]').disabled = page === 0;
+      phoneNav.querySelector('[data-phone-nav=page-next]').disabled = page >= data.layout.pages.length - 1;
+    }
     if ($('an-cms-item')) $('an-cms-item').value = designItemId;
     syncOutput();
     syncMobileSelectionView();
@@ -1397,7 +1412,7 @@
       : designItem ? designItem.name : '';
     $('an-page-prev').disabled = designTarget !== 'sheet' || page === 0;
     $('an-page-next').disabled = designTarget !== 'sheet' || page >= data.layout.pages.length - 1;
-    $('an-page-tools').hidden = designTarget !== 'sheet';
+    $('an-page-tools').hidden = designTarget !== 'sheet' || data.layout.pages.length < 2;
     $('an-page-tools').dataset.singlePage = String(data.layout.pages.length < 2);
     $('an-design-item-wrap').hidden = designTarget === 'sheet' && outputMode();
     if ($('an-design-item')) $('an-design-item').value = designItemId;
@@ -2007,9 +2022,11 @@
         + '<button type="button" data-phone-action="fullscreen">Vollbild</button>'
         + '<p class="an-phone-menu-title" role="presentation">Ausgabe</p>'
         + '<button type="button" data-phone-action="output">Ausgabe / Export</button></div>';
-      var phoneNav = document.createElement('div'); phoneNav.className = 'an-phone-nav'; phoneNav.setAttribute('aria-label', 'Artikel und Flyerseite wechseln');
-      phoneNav.innerHTML = '<div role="group" aria-label="Artikel"><button type="button" data-phone-nav="prev" aria-label="Artikel zurück">←</button><span data-phone-nav-label="article" role="status">Artikel</span><button type="button" data-phone-nav="next" aria-label="Artikel weiter">→</button></div>'
-        + '<div role="group" aria-label="Flyerseite"><button type="button" data-phone-nav="page-prev" aria-label="Flyerseite zurück">←</button><span data-phone-nav-label="page" role="status">Seite</span><button type="button" data-phone-nav="page-next" aria-label="Flyerseite weiter">→</button></div>';
+      var phoneNav = document.createElement('div'); phoneNav.className = 'an-phone-nav'; phoneNav.hidden = true;
+      phoneNav.setAttribute('aria-label', 'Artikel und Flyerseite wechseln');
+      var backIcon = window.CMSAngeboteForm.icon('chevron-left'), nextIcon = window.CMSAngeboteForm.icon('chevron-right');
+      phoneNav.innerHTML = '<div data-phone-nav-group="article" role="group" aria-label="Artikel"><button type="button" data-phone-nav="prev" aria-label="Artikel zurück">' + backIcon + '</button><span data-phone-nav-label="article" role="status"></span><button type="button" data-phone-nav="next" aria-label="Artikel weiter">' + nextIcon + '</button></div>'
+        + '<div data-phone-nav-group="page" role="group" aria-label="Flyerseite"><button type="button" data-phone-nav="page-prev" aria-label="Flyerseite zurück">' + backIcon + '</button><span data-phone-nav-label="page" role="status"></span><button type="button" data-phone-nav="page-next" aria-label="Flyerseite weiter">' + nextIcon + '</button></div>';
       phoneNav.addEventListener('click', function (event) {
         var button = event.target.closest('[data-phone-nav]');
         if (!button) return;
@@ -2017,12 +2034,6 @@
         var target = root.querySelector(map[button.dataset.phoneNav]);
         if (target && !target.disabled) target.click();
       });
-      function syncPhoneNav() {
-        var article = root.querySelector('[data-motiv-position],[data-article-position]'), page = $('an-page-label');
-        phoneNav.querySelector('[data-phone-nav-label=article]').textContent = article && article.textContent.trim() ? article.textContent.trim() : 'Artikel';
-        phoneNav.querySelector('[data-phone-nav-label=page]').textContent = page && page.textContent.trim() ? page.textContent.trim() : 'Seite';
-      }
-      syncPhoneNav(); setInterval(function () { if (phoneNav.isConnected) syncPhoneNav(); }, 600);
       overflow.addEventListener('click', function (event) {
         var action = event.target.closest('[data-phone-action]');
         if (!action) return;
@@ -2122,6 +2133,12 @@
     presets.appendChild(presetNote);
     createOutputControls(canvasColumn);
     phoneMotifBar(workspace, sideColumn);
+    root.querySelectorAll('[data-article-prev],[data-motiv-prev],#an-page-prev').forEach(function (button) {
+      button.innerHTML = window.CMSAngeboteForm.icon('chevron-left');
+    });
+    root.querySelectorAll('[data-article-next],[data-motiv-next],#an-page-next').forEach(function (button) {
+      button.innerHTML = window.CMSAngeboteForm.icon('chevron-right');
+    });
     createActionTools(workspace, sideColumn, fields);
     if (weeklyTarget()) renderInspectorBody();
     workspace.addEventListener('change', function (event) {

@@ -1534,6 +1534,15 @@ vorhandene Feature-Freigabe und geladener Versionsstand.
 - Expected: B erhält verständlichen Konflikt ohne Teiländerungen; sein Entwurf
   bleibt offen. Bewusst neu geladener Stand kann wieder gespeichert werden.
 
+**TC-F55-03: Standardvorlage im Einzelflyer und Speicherkonflikte**
+- Setup: Gespeicherte Sonderaktion mit mehreren Artikeln und geladener Revision.
+- Action: Einzelflyer-Standard übernehmen und mehrfach speichern; anschließend
+  einen extern geänderten Versionsstand beim nächsten Speichern simulieren.
+- Expected: Vorlagenladen schreibt nichts und setzt die Revision nicht zurück.
+  Erfolgreiches Speichern verwendet jeweils den zuletzt bestätigten Stand;
+  Artikel und Original-IDs bleiben erhalten. Ein echter Versionskonflikt
+  überschreibt nichts und lässt die Eingaben offen.
+
 ### F56: Qualitätsprüfung mit direktem Weg zur Fehlerstelle — ENTFERNT (19.11.2026)
 
 #### F56 Description
