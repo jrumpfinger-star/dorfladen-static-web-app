@@ -148,7 +148,7 @@ async function selectArea(scope, value) {
     const target = scope.locator('[data-action-area=' + value + ']');
     if (!(await target.isVisible())) {
       const menu = scope.locator('.an-phone-overflow');
-      if (await menu.count()) {
+      if (await menu.count() && await menu.locator('[data-phone-action=' + value + ']').count()) {
         await menu.evaluate(node => { node.open = true; });
         await menu.locator('[data-phone-action=' + value + ']').click();
         return;
@@ -3455,11 +3455,9 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     expect(['static', 'sticky']).toContain(zoomLayout.position);
     expect(zoomLayout.height).toBeGreaterThanOrEqual(44);
     await zoom.click();
-    await page.locator('.an-phone-overflow > summary').click();
-    await page.locator('[data-phone-action=next]').click();
+    await page.locator('[data-phone-nav=next]').click();
     await expect(page.locator('[data-motiv-position]')).toHaveText('2 / 4');
-    await page.locator('.an-phone-overflow > summary').click();
-    await page.locator('[data-phone-action=prev]').click();
+    await page.locator('[data-phone-nav=prev]').click();
     await expect(page.locator('[data-motiv-position]')).toHaveText('1 / 4');
     const historyUndo = root.locator('[data-phone-history=undo]');
     const historyRedo = root.locator('[data-phone-history=redo]');
@@ -3702,13 +3700,33 @@ test('TC-F70-01..03: Mobile Shell, Blatt-Rastpunkte, Artikelnavigation und Ausga
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   const position = page.locator('[data-motiv-position]');
   await expect(position).toHaveText('1 / 2');
-  await page.locator('.an-phone-overflow > summary').click();
-  await page.locator('[data-phone-action=next]').click();
+  await page.locator('[data-phone-nav=next]').click();
   await expect(position).toHaveText('2 / 2');
   await page.locator('.an-phone-overflow > summary').click();
   await page.locator('[data-phone-action=output]').click();
   await expect(workspace).toHaveAttribute('data-an-tab', 'output');
   await expect(page.locator('.an-motiv-sheet-head')).toBeHidden();
+  expect(state.errors).toEqual([]);
+});
+test('TC-H17: Handy-Menue ist gruppiert; Artikel- und Seitenpfeile liegen an der Vorschau', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'drinks', 2);
+  const root = page.locator('#an-root');
+  await root.locator('.an-phone-overflow > summary').click();
+  const entries = await root.locator('.an-phone-overflow [role=menu] button').allTextContents();
+  expect(entries).toEqual(['Aktionsdaten ändern', 'Gespeicherten Stand laden', 'Vollbild', 'Ausgabe / Export']);
+  expect(await root.locator('.an-phone-overflow .an-phone-menu-title').allTextContents()).toEqual(['Bearbeiten', 'Anzeige', 'Ausgabe']);
+  await root.locator('.an-phone-overflow > summary').click();
+  const position = page.locator('[data-motiv-position]');
+  await expect(position).toHaveText('1 / 2');
+  await expect(root.locator('.an-phone-nav')).toBeVisible();
+  await root.locator('[data-phone-nav=next]').click();
+  await expect(position).toHaveText('2 / 2');
+  await expect(root.locator('[data-phone-nav-label=article]')).toHaveText(/2 (von|\/) 2/);
+  await root.locator('[data-phone-nav=prev]').click();
+  await expect(position).toHaveText('1 / 2');
   expect(state.errors).toEqual([]);
 });
 test('TC-F73-01..04: Mobile Zielzeile und kompaktes Eigenschaftenblatt bleiben bedienbar', { tag: '@layout' }, async ({ page }) => {

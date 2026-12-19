@@ -2000,28 +2000,37 @@
       var overflow = document.createElement('details'); overflow.className = 'an-phone-overflow';
       overflow.dataset.groupReady = 'true';
       overflow.innerHTML = '<summary aria-label="Weitere Aktionen"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></summary><div role="menu">'
+        + '<p class="an-phone-menu-title" role="presentation">Bearbeiten</p>'
         + '<button type="button" data-phone-action="meta">Aktionsdaten ändern</button>'
-        + '<button type="button" data-phone-action="design">Gestaltung</button>'
-        + '<button type="button" data-phone-action="output">Ausgabe / Export</button>'
-        + '<button type="button" data-phone-action="fullscreen">Vollbild</button>'
         + '<button type="button" data-phone-action="reload">Gespeicherten Stand laden</button>'
-        + '<button type="button" data-phone-action="prev">Vorheriger Artikel</button>'
-        + '<button type="button" data-phone-action="next">Nächster Artikel</button>'
-        + '<button type="button" data-phone-action="page-prev">Vorherige Flyerseite</button>'
-        + '<button type="button" data-phone-action="page-next">Nächste Flyerseite</button></div>';
+        + '<p class="an-phone-menu-title" role="presentation">Anzeige</p>'
+        + '<button type="button" data-phone-action="fullscreen">Vollbild</button>'
+        + '<p class="an-phone-menu-title" role="presentation">Ausgabe</p>'
+        + '<button type="button" data-phone-action="output">Ausgabe / Export</button></div>';
+      var phoneNav = document.createElement('div'); phoneNav.className = 'an-phone-nav'; phoneNav.setAttribute('aria-label', 'Artikel und Flyerseite wechseln');
+      phoneNav.innerHTML = '<div role="group" aria-label="Artikel"><button type="button" data-phone-nav="prev" aria-label="Artikel zurück">←</button><span data-phone-nav-label="article" role="status">Artikel</span><button type="button" data-phone-nav="next" aria-label="Artikel weiter">→</button></div>'
+        + '<div role="group" aria-label="Flyerseite"><button type="button" data-phone-nav="page-prev" aria-label="Flyerseite zurück">←</button><span data-phone-nav-label="page" role="status">Seite</span><button type="button" data-phone-nav="page-next" aria-label="Flyerseite weiter">→</button></div>';
+      phoneNav.addEventListener('click', function (event) {
+        var button = event.target.closest('[data-phone-nav]');
+        if (!button) return;
+        var map = { prev: '[data-motiv-prev]', next: '[data-motiv-next]', 'page-prev': '#an-page-prev', 'page-next': '#an-page-next' };
+        var target = root.querySelector(map[button.dataset.phoneNav]);
+        if (target && !target.disabled) target.click();
+      });
+      function syncPhoneNav() {
+        var article = root.querySelector('[data-motiv-position],[data-article-position]'), page = $('an-page-label');
+        phoneNav.querySelector('[data-phone-nav-label=article]').textContent = article && article.textContent.trim() ? article.textContent.trim() : 'Artikel';
+        phoneNav.querySelector('[data-phone-nav-label=page]').textContent = page && page.textContent.trim() ? page.textContent.trim() : 'Seite';
+      }
+      syncPhoneNav(); setInterval(function () { if (phoneNav.isConnected) syncPhoneNav(); }, 600);
       overflow.addEventListener('click', function (event) {
         var action = event.target.closest('[data-phone-action]');
         if (!action) return;
         var targets = {
           meta: root.querySelector('[data-meta-edit]'),
-          design: root.querySelector('[data-action-area=design]'),
           output: root.querySelector('[data-action-area=output]'),
           fullscreen: root.querySelector('[data-workspace-fullscreen]'),
-          reload: $('an-reload-saved'),
-          prev: root.querySelector('[data-motiv-prev]'),
-          next: root.querySelector('[data-motiv-next]'),
-          'page-prev': $('an-page-prev'),
-          'page-next': $('an-page-next')
+          reload: $('an-reload-saved')
         };
         var target = targets[action.dataset.phoneAction];
         if (target && !target.disabled) target.click();
@@ -2034,6 +2043,7 @@
         root.querySelector('.an-toolbar').after(metaStripNode);
       }
       metaStripNode.after(mobileTargetRow);
+      mobileTargetRow.after(phoneNav);
       phoneTitle.querySelector('small').textContent = metaPeriod();
       var mobileBack = document.createElement('button'); mobileBack.type = 'button'; mobileBack.className = 'an-phone-back-button';
       mobileBack.setAttribute('aria-label', 'Zur Angebotsübersicht'); mobileBack.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6M9 12h12"></path></svg>';

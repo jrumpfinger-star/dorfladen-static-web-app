@@ -2497,6 +2497,11 @@ dialog.an-object-dock::backdrop{background:transparent}
   .an-phone-design .an-phone-overflow [role=menu] button{
     min-height:40px;padding:6px 10px;border:0;border-radius:6px;background:transparent;text-align:left;font-size:13px}
   .an-phone-design .an-phone-overflow [role=menu] button:hover{background:#eef4ef}
+  .an-phone-design .an-phone-menu-title{margin:6px 10px 2px;font-size:11px;font-weight:700;color:#5b6e62;text-transform:uppercase}
+  .an-phone-design .an-phone-nav{display:flex;flex:none;gap:6px;padding:0 0 4px}
+  .an-phone-design .an-phone-nav>div{display:flex;flex:1;align-items:center;justify-content:space-between;gap:4px;min-height:36px;padding:0 4px;border:1px solid #cdd9cf;border-radius:8px;background:#fff}
+  .an-phone-design .an-phone-nav button{min-width:36px;min-height:32px;padding:0;border:0;border-radius:6px;background:transparent;font-size:16px}
+  .an-phone-design .an-phone-nav span{font-size:12px;color:#5b6e62;white-space:nowrap}
   .an-phone-design .an-phone-back-button,.an-phone-design .an-phone-actions{display:flex}
   .an-phone-design .an-meta-strip{flex:none;padding:0;border:0;border-radius:0;background:transparent}
   .an-phone-design .an-meta-line{display:none}
