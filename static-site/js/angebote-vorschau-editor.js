@@ -548,7 +548,7 @@ window.AngeboteVorschauEditor = (function () {
       + '<input type="range" data-preview-width min="20" max="200" step="1" value="100" required aria-label="Textfeldbreite (%)"></label>'
       + '<label class="an-field" data-preview-element-height hidden><span>Elementhöhe (%)</span>'
       + '<input type="range" data-preview-height min="20" max="200" step="1" value="100" required aria-label="Elementhöhe (%)"></label>'
-      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Seitenverhältnis beim Eckgriff fest halten">🔗 Seitenverhältnis frei</button>'
+      + '<div class="an-aspect-row"><button type="button" data-preview-lock aria-pressed="false" aria-label="Proportionen beim Ziehen sperren"><i data-lucide="link" aria-hidden="true"></i><span>Proportionen frei</span></button>'
       + '<small data-preview-lock-hint>Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite</small></div></div>'
       + '<div class="an-stage" tabindex="0" aria-label="Direkt bearbeitbare Vorschau"><div class="an-hit-layer"></div></div>'
       + '<p class="an-muted">Element antippen · ziehen = verschieben · ↘ = Größe (Text: Breite) · Pfeiltasten = verschieben</p>';
@@ -623,11 +623,12 @@ window.AngeboteVorschauEditor = (function () {
       lockButton.onclick = function () {
         verhaeltnisFest = !verhaeltnisFest;
         lockButton.setAttribute('aria-pressed', String(verhaeltnisFest));
-        lockButton.textContent = verhaeltnisFest ? '🔗 Seitenverhältnis fest' : '🔗 Seitenverhältnis frei';
+        lockButton.querySelector('span').textContent = verhaeltnisFest ? 'Proportionen gesperrt' : 'Proportionen frei';
         if (lockHint) lockHint.textContent = verhaeltnisFest
           ? 'Fest: der Eckgriff skaliert proportional · seitliche Griffe ändern nur die Breite'
           : 'Aus: Ecke ändert Breite und Höhe getrennt · seitliche Griffe ändern nur die Breite';
       };
+      if (window.dlRefreshIcons) window.dlRefreshIcons();
     }
     var selectedIds = new Set(), selectionPanel = null, visibilityPanel = null, multiMode = false, focusedId = '';
     var selectionScope = options.selectionScope ? options.selectionScope() : null;
@@ -864,8 +865,9 @@ window.AngeboteVorschauEditor = (function () {
     function refreshExtras() {
       if (!extrasHost) return;
       var entry = current(), disabled = !entry;
+      var imageEntry = !!entry && /^(img|ghost|dup|copy|customImg)$/.test(entry.ovKey);
       extraAll('.an-copy-tools,[data-x-copies]').forEach(function (row) {
-        row.hidden = !!entry && entry.ovKey === 'name';
+        row.hidden = !!entry && !imageEntry;
       });
       extraAll('button,input').forEach(function (control) { control.disabled = disabled; });
       if (disabled) return;
@@ -885,7 +887,7 @@ window.AngeboteVorschauEditor = (function () {
       extraAll('[data-x-row]').forEach(function (row) {
         row.hidden = row.dataset.xRow === 'ghost' ? !ghostOn : row.dataset.xRow === 'dup' ? !ov.dupOn : !hasImage;
       });
-      extra('.an-sliders').hidden = entry.ovKey === 'name' || (!ghostOn && !ov.dupOn && !hasImage);
+      extra('.an-sliders').hidden = !imageEntry || (!ghostOn && !ov.dupOn && !hasImage);
       var values = { ghostAlpha: Math.round((ov.ghostAlpha || .45) * 100), ghostScale: ov.ghostScale || 100, dupScale: ov.dupScale || 100,
         customImgAlpha: ov.customImgAlpha != null ? ov.customImgAlpha : 100 };
       extraAll('[data-x-prop]').forEach(function (input) { input.value = values[input.dataset.xProp]; });

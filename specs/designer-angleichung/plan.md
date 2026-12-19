@@ -1,5 +1,52 @@
 # Plan: Designer-Angleichung
 
+## Nachtrag: Handy-Scrollen und Look-Auswahl (TC-H01/H02)
+
+Die späte Smartphone-Regel in `angebote.css` setzt den gemeinsamen
+Vorschau-Viewport auf `overflow:hidden`. Diese Ursache auf `overflow:auto`
+korrigieren; native Touchgesten und bestehende Transformationsgriffe verwenden,
+keinen zweiten Drag- oder Datenzustand einführen. Der bestehende Abstand zum
+Eigenschaftenblatt macht zusätzlichen Scroll-Leerraum unnötig.
+Die vorhandene 4/6-Gridregel erhält auf dem Telefon zwei gleich breite Spalten,
+ohne Inputs, Labels oder Handler zu ersetzen. Gezielte Playwright-Prüfungen
+in `tests/angebote-flyer.spec.js`; kein Deployment.
+
+Weitere direkte Nutzerkorrekturen: `AngeboteUI.createSheetMode` aus dem
+vorhandenen Schalter extrahieren und im CMS-Angebotseditor wiederverwenden.
+Aktionsgruppen nehmen im bestehenden Feldraster die volle Zeile ein;
+kein Strecken ihrer Buttons. Die 16-px-Regel für grobe Zeiger gilt nur noch
+oberhalb der Handybreite. Beschriftungen werden nicht per Zeilen-Clamp gekürzt.
+Die bestehenden schmalen Kartenregeln in `angebote.css` auf zwei Aktionszeilen
+umstellen und den doppelten App-Innenabstand entfernen. `cms-neu.css` nutzt für
+Wochenplan und Übersicht dieselben vorhandenen Schrifttokens; Abstände und
+Mindesthöhen gezielt anpassen, ohne Handler oder Navigation zu ersetzen.
+TC-H03/H04/H05 in den Angebots-Tests und TC-H06 in den Wochenplan-Tests.
+
+Zuordnungskorrektur: Die Kontext-Option hatte alle gemeinsamen Preisfelder
+ausgeschlossen. Ausschließlich originale Wochenflyer erhalten sie wieder
+über die bestehende Klassifikation, ausdrücklich als gemeinsame Vorgaben.
+Der vorhandene Geometrie-Host nimmt native Breiten-/Höhenfelder und den
+bestehenden Proportionsschalter auf. Die Handy-Shell erzwingt die
+Auswahlliste nur noch im Mehrfachmodus offen. Keine Auswahlfunktion entfällt.
+
+Höhenkorrektur nach Nutzerfeedback: Beide geöffneten Handy-Blätter nutzen
+`min(50dvh, calc(100% - 16px))`. Die zusätzliche 42-%-Grenze und
+Abzüge für eine halbe Vorschau entfallen. Nur übergroßer Feldinhalt scrollt;
+Kopf, Speicheraktionen und Einklappen bleiben erhalten. TC-H07 prüft
+die realen Blattrechtecke und den einfachen Preisbereich auf beiden
+Telefonbreiten. Farbregeln gelten für sämtliche Farb-Labels des gemeinsamen
+Rasters, auch für originale CMS-Felder ohne die Klasse `an-cfield`.
+Konsistenz: Es gibt ein gemeinsames Kachelsystem (grauer Grund, 7 px Radius,
+12-px-Text, Buttons 28 px) in `angebote-ui.css`; Objekt-Panel und Seiten-Reiter
+verwenden es gleichermaßen. Legacy-Variablen (`--an-ui-*`) werden an der Quelle
+überschrieben, nicht pro Control. Bildaktionen (Ghost, Duplikat, „+ Bild“) sind
+auf Bild-Objekte beschränkt, weil sie das Produktbild kopieren. Der Scroll-
+Platzhalter der Wochenflyer-Vorschau ist eine volle Flex-Zeile unter dem Motiv.
+Native Geometriefelder übernehmen dasselbe Dreier-Raster, die 12-px-Labels
+und die reversible Inline-Größensynchronisierung. Der native Proportionsschalter
+verwendet „Proportionen gesperrt/frei“ und ein Lucide-Link-Icon;
+sein bestehender Gesten- und Zustandsmechanismus bleibt unverändert.
+
 Status: Umsetzung auf `dev`. T001 ist auf Inventur-/Fixture-Ebene abgeschlossen; T002 hat eine gezielte Offline-Baseline, weitere Angebots- und Live-Leseprüfungen sind auf ausdrücklichen Nutzerwunsch zurückgestellt. T003 ist abgeschlossen. T004 hat die CMS-Shell verhaltensneutral extrahiert und den gemeinsamen Tab-/Panel-Host für CMS und Angebotseditor eingeführt. Der Angebotseditor verwendet für seine übergeordnete Aktions-/Schrittstruktur weiterhin `editorWorkspace()`; dieser Shell-Anteil ist noch abzugleichen, ohne Aktionsablauf oder Speicherwege zu ändern.
 
 ## Problem und Ziel

@@ -50,6 +50,7 @@ html, body{
   max-width:none;
 }
 body{
+  margin:0;
   background:var(--flaeche);
   color:var(--ink);
   /* Der Hinweisstreifen liegt im Fluss statt fest über allem: Sonst müsste
@@ -66,9 +67,10 @@ body > #cms-login, body > .cmsneu-app{ flex:1 1 auto; min-height:0 }
    Breite von 1000 px und einen Außenabstand mit - auf einem breiten Schirm
    blieb dadurch die Hälfte der Fläche ungenutzt. */
 .cmsneu-app{
+  width:100%;
   max-width:none;
   margin:0;
-  padding:0;
+  padding:0!important;
   height:auto;
   display:grid;
   grid-template-areas:
@@ -383,6 +385,8 @@ body.cmsneu-nav-auf .cmsneu-nav{ display:block }
   -webkit-overflow-scrolling:touch;
 }
 .cmsneu-inhalt > div{ max-width:1180px }
+.cmsneu-inhalt:has(>#cms-panel-ang:not([style*="none"])){padding:8px}
+.cmsneu-inhalt>#cms-panel-ang{width:100%;max-width:none}
 
 /* Die alte Reiterleiste brachte einen Abstand nach unten mit, der jetzt
    vom Raster kommt. */
@@ -649,42 +653,42 @@ body:has(.cmsneu-app #cms-panel-wp:not([style*="none"])){margin:0;padding:0}
 .cmsneu-app:has(#cms-panel-wp:not([style*="none"])){padding:0!important}
 .cmsneu-inhalt:has(>#cms-panel-wp:not([style*="none"])){padding:0;overflow:hidden}
 .cmsneu-app #cms-panel-wp{height:100%;display:flex;flex-direction:column;min-height:0;max-width:none}
-.cms-wp-controls{flex:none;padding:6px 12px 0;background:var(--karte);border-bottom:1px solid var(--line)}
+.cms-wp-controls{flex:none;padding:4px 8px 0;background:var(--karte);border-bottom:1px solid var(--line)}
 .cms-wp-heading{display:flex;align-items:center;gap:4px}
-.cms-wp-heading h2{flex:1;margin:0;font-size:20px;line-height:1.4}
-.cms-wp-controls button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:8px 10px;border:1px solid transparent;border-radius:var(--r-s);background:transparent;color:var(--ink);font:inherit;font-size:16px;box-shadow:none;text-transform:none;letter-spacing:0;transition:none;cursor:pointer}
+.cms-wp-heading h2{flex:1;margin:0;font-size:var(--schrift-gross,16px);line-height:1.4}
+.cms-wp-controls button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;min-height:44px;padding:6px 8px;border:1px solid transparent;border-radius:var(--r-s);background:transparent;color:var(--ink);font:inherit;font-size:var(--schrift-normal,14px);box-shadow:none;text-transform:none;letter-spacing:0;transition:none;cursor:pointer}
 .cms-wp-controls button:hover{background:var(--gr-t)}
 .cms-wp-controls [data-action="openAddMeal"]{background:var(--gr-d);border-color:var(--gr-d);color:var(--karte)}
 .cms-wp-controls [data-action="openAddMeal"]:hover{background:var(--gr)}
 .cms-wp-controls svg{width:20px;height:20px;flex:none;fill:none}
 .cms-wp-controls i[data-lucide]{display:inline-flex;flex:none}
-.cms-wp-controls .cms-week-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:0;margin:4px auto 0;max-width:440px}
+.cms-wp-controls .cms-week-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:0;margin:0 auto;max-width:440px}
 .cms-wp-controls .cms-week-btn{width:44px;height:44px}
 .cms-wp-week-label{text-align:center;min-width:0}
-.cms-wp-week-label #cms-wp-title{font-size:17px;font-weight:600;line-height:1.4}
-.cms-wp-week-label #cms-wp-range{font-size:13px;color:var(--ink);line-height:1.4}
+.cms-wp-week-label #cms-wp-title{font-size:var(--schrift-gross,16px);font-weight:600;line-height:1.4}
+.cms-wp-week-label #cms-wp-range{font-size:var(--schrift-klein,12px);color:var(--ink);line-height:1.4}
 .cms-wp-presets{grid-column:1/-1;display:flex;justify-content:center;gap:8px}
 .cms-wp-presets .cms-week-quick{padding:8px 10px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent}
 .cms-wp-presets .cms-week-quick.active{background:transparent;color:var(--gr-d);border-bottom-color:var(--gr);font-weight:600}
-.cms-wp-exports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:4px 0;border-top:1px solid var(--line)}
-.cms-wp-exports button{flex-direction:column;gap:2px;min-width:0;height:52px;padding:3px 1px}
-.cms-wp-exports svg{width:18px;height:18px;fill:none;margin:0}
-.cmsneu-app #cms-wp-grid{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;gap:10px;padding:12px;margin:0}
+.cms-wp-exports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:2px 0;border-top:1px solid var(--line)}
+.cms-wp-exports button{flex-direction:row;gap:2px;min-width:0;height:44px;padding:2px 1px;font-size:var(--schrift-klein,12px)}
+.cms-wp-exports svg{width:16px;height:16px;fill:none;margin:0}
+.cmsneu-app #cms-wp-grid{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start;gap:8px;padding:8px;margin:0}
 .cmsneu-app #cms-wp-empty{flex:1;overflow:auto}
-.cmsneu-app #cms-wp-grid .cms-meal{min-width:0;padding:10px 12px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:none;overflow:visible}
+.cmsneu-app #cms-wp-grid .cms-meal{min-width:0;padding:8px 10px;background:var(--karte);border:1px solid var(--line);border-radius:var(--r-s);box-shadow:none;overflow:visible}
 .cmsneu-app #cms-wp-grid .cms-meal-hdr{display:flex;align-items:baseline;gap:8px;padding:0;margin-bottom:4px;background:transparent!important;color:var(--gr-d);text-transform:none;letter-spacing:0}
-.cms-meal-hdr h3{margin:0;font-size:16px;line-height:1.4}
-.cms-meal-hdr time{font-size:13px;font-weight:400;color:var(--ink)}
+.cms-meal-hdr h3{margin:0;font-size:var(--schrift-normal,14px);line-height:1.4}
+.cms-meal-hdr time{font-size:var(--schrift-klein,12px);font-weight:400;color:var(--ink)}
 .cmsneu-app #cms-wp-grid .cms-meal-body{padding:0;min-height:0}
 .cms-wp-meal{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:4px}
 .cms-wp-meal+.cms-wp-meal{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
-.cmsneu-inhalt .cms-wp-edit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;width:100%;min-width:0;min-height:58px;padding:4px 0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:16px;line-height:1.4;text-align:left;cursor:pointer}
+.cmsneu-inhalt .cms-wp-edit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;width:100%;min-width:0;min-height:44px;padding:4px 0;border:0;background:transparent;color:var(--ink);font:inherit;font-size:var(--schrift-normal,14px);line-height:1.4;text-align:left;transition:none;cursor:pointer}
 .cms-wp-name{overflow-wrap:anywhere}
 .cms-wp-price{display:flex;align-items:center;gap:4px;white-space:nowrap;font-weight:600;color:var(--gr-d)}
 .cms-wp-price svg{width:14px;height:14px;flex:none}
 .cms-wp-description{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}
 .cms-wp-photo{grid-column:1/-1;width:44px;height:44px;object-fit:cover;border-radius:var(--r-s)}
-.cms-wp-meal .cms-btn-trash{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:0;background:transparent;color:var(--ink);border:0;border-radius:var(--r-s);cursor:pointer}
+.cms-wp-meal .cms-btn-trash{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:0;background:transparent;color:var(--ink);border:0;border-radius:var(--r-s);transition:none;cursor:pointer}
 .cms-wp-meal .cms-btn-trash svg{width:17px;height:17px;fill:none;stroke:currentColor}
 .cms-wp-meal .cms-btn-trash:hover{background:var(--red-l);color:var(--red)}
 .cms-wp-controls button:focus-visible,.cms-wp-meal button:focus-visible{outline:3px solid var(--gr);outline-offset:2px}

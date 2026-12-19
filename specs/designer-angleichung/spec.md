@@ -1,5 +1,92 @@
 # Spec: Designer-Angleichung (CMS-Designer ↔ Angebotsgestaltung)
 
+## Handy-Nachtrag: eingeklapptes Eigenschaftenblatt
+
+Im eingeklappten Handy-Blatt stehen Titel und Aufklappen, nicht das
+Bereichsmenü. Im geöffneten Seiten-Modus bleiben alle Bereichsreiter
+erreichbar; sie haben ihre natürliche Textbreite und scrollen horizontal,
+statt zu überlappen. Bei Objektauswahl bleibt der Objekt/Seite-Schalter
+zuständig. Das Blatt bleibt auf höchstens 50 % der Fensterhöhe begrenzt.
+Es darf diesen Platz nach Bedarf nutzen; keine zusätzliche Höhenkürzung
+zugunsten einer ebenfalls halben Vorschau. Felder werden nicht weiter
+verkleinert. Erst wenn der Inhalt nicht in dieses Budget passt, scrollt
+der Feldbereich; Kopf und Speicheraktionen bleiben erreichbar.
+
+Prüfung: 320, 375 und 500 CSS-px ohne überlappende Reiter oder abgeschnittene
+Reitertexte; im eingeklappten Zustand keine Reiter und ein sichtbarer Titel.
+Die Desktop-Navigation bei 1280 CSS-px bleibt unverändert.
+
+## Handy-Nachtrag: Vorschau und kompakter Look
+
+Die vergrößerte Vorschau ist mit einem Finger horizontal und vertikal
+scrollbar. Das Eigenschaftenblatt begrenzt den sichtbaren Vorschau-Viewport,
+nicht dessen Scrollinhalt: auch der untere und rechte Motivrand bleiben
+erreichbar. Bei „Einpassen“ entsteht kein zusätzlicher Pan-Leerraum.
+Objektauswahl, Transformationsgriffe, Fachwerte und Historie bleiben erhalten.
+Die beiden Optionen für 4/6 Artikel stehen auf dem Telefon nebeneinander;
+Beschriftungen, native Radios und vorhandene Änderungshandler bleiben erhalten.
+
+TC-H01: echte Touchgesten bei 100 % verändern nur die Vorschauposition,
+beide Motivränder sind bei geöffnetem Blatt erreichbar, Einpassen beseitigt
+den Überlauf. Prüfung auf den vier Zielansichten.
+TC-H02: 4/6 stehen bei 320 und 375 CSS-px in einer Zeile ohne Textüberlauf;
+der Wechsel wirkt weiterhin auf die Vorschau.
+
+TC-H03: Auch die CMS-Angebotsbearbeitung verwendet den gemeinsamen
+Objekt/Seite-Schalter; Objektaktionen stehen als kompakte Zeilen statt
+gestreckter Kachelspalten. Alle Ghost-, Duplikat- und Rücksetzaktionen bleiben
+erhalten, ebenso die Seitenreiter und der gesamte Flyer-Look.
+TC-H04: Die Angebotsübersicht nutzt auf dem Telefon die Fensterbreite mit
+höchstens 10 px Rand je Seite. Ihre sechs direkten Aktionen passen in zwei
+Zeilen mit mindestens 44 px Trefferhöhe. Eine normale eingeklappte Karte
+bleibt unter 230 px; Details und weitere Aktionen bleiben erreichbar.
+TC-H05: Alle Objektgruppen (Preis, Stattpreis, Marker, Text, Bild) verwenden
+einheitliche 12-px-Beschriftungen und Werte; keine geerbten 16-px-Handy-
+Ausreißer und keine abgeschnittenen Feldlabels. Farbmuster messen in beiden
+Editoren 24×24 px; ihr Label ist eine normale Kachel (mindestens 36 px).
+Die kompakten Felder und ihre Handler bleiben.
+TC-H06: Der Wochenplan übernimmt die gemeinsamen Schriftgrößen 16/14/12 px,
+kompaktere Tageskarten und eine einzeilige Icon/Text-Ausgabeleiste.
+Wochenauswahl, beide Wochensprünge, Gerichtserfassung, Bearbeitung, Löschen
+und alle vier Ausgaben bleiben erhalten. Vier Zielansichten ohne Überlauf;
+am Telefon höchstens 190 px Steuerung und 125 px je einfache Tageskarte.
+
+Ergänzung zu TC-H03: Preis, Stattpreis, Ersparnismarker, Produktbild und
+Artikeltext öffnen jeweils ihre eigene Gruppe. Vorhandene gemeinsame
+Preisschildfelder des originalen Wochenflyers bleiben mit explizitem
+Geltungsbereich „gesamtes Ausgabeziel“ erreichbar; keine neu erfundenen
+artikelbezogenen Schrift-/Formwerte. Textbreite, Elementmaße und Proportionen
+liegen unter „Position und Größe“. „Auswahl ändern“ ist standardmäßig eine
+neutrale einklappbare Zeile (höchstens 46 px), nicht eine offene beige Karte.
+Mehrfachauswahl bleibt dort und im bestehenden Vorschaumenü verfügbar.
+Der Proportionsschalter heißt eindeutig „Proportionen gesperrt/frei“ und
+steuert weiterhin ausschließlich das vorhandene Verhalten beim Ziehen.
+
+TC-H07: Die geöffneten Eigenschaften bleiben bei 375×667 und 320×480
+in Designer und Angebotseditor innerhalb von 50 % der Fensterhöhe.
+Der einfache Preisbereich des Designers zeigt seine Gruppen und die
+Speicheraktionen bei 375×667 ohne Scrollen. Bei 320×480 nutzen die Felder
+mindestens die halbe Blatthöhe; notwendiger Inhaltsüberlauf bleibt scrollbar.
+Die Speicherleiste bleibt einzeilig. Einklappen bleibt verfügbar.
+
+TC-H08: Ghost und Duplikat im Wochenangebot erzeugen sichtbare Kopien, lassen
+sich rückgängig machen und ihre Schalter ändern das Motiv; die Buttons sind
+kompakt (höchstens 32 px).
+TC-H09: Über Plakat-Designer, Getränke-Designer und Angebotseditor gilt je
+Control-Typ genau eine Größe/Schrift/Form (Gruppenkopf, Feldlabel, Kachel,
+Stepper, Aktionsbutton, Auswahl-Chip). Neue Controls ordnen sich dem
+gemeinsamen Kachelsystem in `angebote-ui.css` unter.
+TC-H10: Ghost, Duplikat, „+ Bild“ und Kopien-Chips erscheinen nur an Bild-
+Objekten (Produktbild, Eigenes Bild, Kopien); bei Preis, Stattpreis, Marker
+und Text sind sie ausgeblendet. „Eigenes Bild“ und Kopien erhalten wie alle
+Objekte den Block „Position und Größe“ samt Proportionsschalter.
+TC-H11: Die Seiten-Reiter (Look, Vorlagen, Bearbeiten, Sichtbarkeit,
+Vorschauformat) verwenden dieselben Kacheln, Buttons (≤ 32 px, Radius 7 px),
+12-px-Überschriften, Stepper und Sichtbarkeitszeilen wie das Objekt-Panel.
+TC-H12: Die Wochenflyer-Vorschau im Angebotseditor lässt sich bei geöffnetem
+Blatt per Touch nach oben schieben; ihr unterer Rand ist oberhalb des Blatts
+erreichbar. Der Scroll-Platzhalter bildet dazu eine volle Zeile unter dem Motiv.
+
 Status: ENTWURF – Zielbildentscheidungen beantwortet; T001-Inventur und T003
 abgeschlossen. Die CMS-Shell ist als `AngeboteUI.workspace()` extrahiert;
 CMS und Angebotseditor teilen außerdem `AngeboteUI.tabbedPanels()`. T005 ist

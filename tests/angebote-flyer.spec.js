@@ -794,6 +794,55 @@ test('TC-F9-01: Serversitzung gilt ohne lokalen Merker auch nach Seitenwechsel',
   expect(state.errors).toEqual([]);
 });
 
+test('TC-H07: Handy-Eigenschaften nutzen den Platz ohne die 50-Prozent-Grenze zu überschreiten', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  for (const context of ['designer', 'offer']) {
+    await cms(page, context === 'offer' ? 'ang' : 'cfg&flyer=drinks');
+    if (context === 'offer') {
+      await page.locator('[data-preview-action]').first().click();
+      await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+    }
+    const root = page.locator(context === 'designer' ? '[data-designer=drinks]' : '#an-root');
+    for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 480 }]) {
+      await page.setViewportSize(viewport);
+      await root.getByRole('button', { name: /^Vorschauelement auswählen: Preis ·/ }).first()
+        .evaluate(button => button.click());
+      await expect(root.locator('.an-object-inline:not([hidden])')).toBeVisible();
+      const sheet = root.locator(context === 'designer' ? '.an-designer-settings' : '.an-cms-side.an-split-tools');
+      const box = await sheet.boundingBox();
+      expect(box.height, context + ': ' + viewport.width).toBeLessThanOrEqual(viewport.height * .5 + 1);
+      const workspace = await sheet.locator('..').boundingBox();
+      if (workspace.height >= viewport.height * .5 + 16)
+        expect(box.height, context + ': volle halbe Fensterhöhe').toBeGreaterThanOrEqual(viewport.height * .5 - 1);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      const save = context === 'designer' ? root.locator('[data-design-save]')
+        : root.getByRole('button', { name: 'Speichern', exact: true }).first();
+      await expect(save).toBeVisible();
+      const saveBox = await save.boundingBox();
+      expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(box.y + box.height);
+      if (context === 'designer') {
+        const body = sheet.locator('.an-designer-body');
+        const geometry = await sheet.evaluate(node => ({
+          root: node.closest('[data-designer]').dataset,
+          children: Array.from(node.children).map(child => ({
+            class: child.className, height: child.getBoundingClientRect().height,
+            display: getComputedStyle(child).display, wrap: getComputedStyle(child).flexWrap,
+            width: child.clientWidth,
+          })),
+        }));
+        expect((await body.boundingBox()).height, JSON.stringify(geometry)).toBeGreaterThanOrEqual(box.height * .5);
+        expect(geometry.children.find(child => child.class.includes('an-designer-save')).height).toBeLessThanOrEqual(52);
+        if (viewport.height === 667) expect(await body.evaluate(node => node.scrollHeight - node.clientHeight),
+          viewport.width + ': ' + JSON.stringify(geometry)).toBeLessThanOrEqual(1);
+      }
+      await page.screenshot({ path: test.info().outputPath(context + '-' + viewport.width + '-eigenschaften.png') });
+      await root.evaluate(node => node._objectProperties.close(false));
+    }
+  }
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-F9-01: lokaler Merker allein öffnet keine unvollständige CMS-Sitzung', async ({ page }) => {
   const state = await setup(page, { loggedOut: true });
   try {
@@ -4363,6 +4412,513 @@ test('TC-F44-03: Inline-Standards verändern Originalausgaben und werden identis
       singleSame: afterSingle.toDataURL() === adaptedSingle.canvas.toDataURL() };
   }, imageId);
   expect(result).toMatchObject({ posterDx: 12, posterDy: -7, singleDx: -9, singleDy: 13, posterSame: true, singleSame: true });
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H01: Zoom-Vorschau scrollt per Touch bis zu beiden Motivrändern, ohne Entwurfsänderung', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await cms(page);
+  const root = page.locator('[data-designer=drinks]');
+  const preview = root.locator('.an-designer-preview');
+  await expect(preview.locator('canvas')).toBeVisible();
+  await page.clock.resume();
+  const cdp = await page.context().newCDPSession(page);
+  for (const viewport of [{ width: 375, height: 667 }, { width: 768, height: 1024 },
+    { width: 1280, height: 800 }, { width: 686, height: 1095 }]) {
+    await page.setViewportSize(viewport);
+    await root.evaluate(node => node._designerSheetRest('expanded'));
+    await preview.evaluate(node => {
+      node._zoombar.querySelector('[data-zoom-fit]').click();
+      for (let step = 0; step < 10 && parseInt(node._zoombar.querySelector('output').textContent) < 100; step++)
+        node._zoombar.querySelector('[data-zoom-in]').click();
+    });
+    await expect(preview).toHaveCSS('overflow-y', 'auto');
+    const before = await root.evaluate(node => ({
+      values: Array.from(node.querySelectorAll('input,select,textarea')).map(input => [input.value, input.checked]),
+      documentScroll: document.scrollingElement.scrollTop,
+      undo: node.querySelector('[data-design-history=undo]').disabled,
+    }));
+    const box = await preview.boundingBox();
+    const start = { x: box.x + Math.min(box.width - 25, 180), y: box.y + Math.min(box.height - 25, 180) };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+    for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: start.x - 100 * step / 8, y: start.y - 100 * step / 8 }],
+    });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => preview.evaluate(node => node.scrollTop)).toBeGreaterThan(20);
+    if (viewport.width === 375) await expect.poll(() => preview.evaluate(node => node.scrollLeft)).toBeGreaterThan(20);
+    expect(await root.evaluate(node => ({
+      values: Array.from(node.querySelectorAll('input,select,textarea')).map(input => [input.value, input.checked]),
+      documentScroll: document.scrollingElement.scrollTop,
+      undo: node.querySelector('[data-design-history=undo]').disabled,
+    }))).toEqual(before);
+    const edges = await preview.evaluate(node => {
+      node.scrollTop = node.scrollHeight; node.scrollLeft = node.scrollWidth;
+      const frame = node.querySelector('.an-designer-frame').getBoundingClientRect(), box = node.getBoundingClientRect();
+      return { right: frame.right, bottom: frame.bottom, visibleRight: box.right - node.offsetWidth + node.clientWidth,
+        visibleBottom: box.bottom - node.offsetHeight + node.clientHeight };
+    });
+    expect(edges.right).toBeLessThanOrEqual(edges.visibleRight + 1);
+    expect(edges.bottom).toBeLessThanOrEqual(edges.visibleBottom + 1);
+    await preview.evaluate(node => node._zoombar.querySelector('[data-zoom-fit]').click());
+    await expect.poll(() => preview.evaluate(node => Math.max(node.scrollHeight - node.clientHeight,
+      node.scrollWidth - node.clientWidth))).toBeLessThanOrEqual(2);
+  }
+  await cdp.detach();
+  expect(state.log.filter(entry => entry.path === '/api/cms-config' && entry.method !== 'GET')).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H02: Handy-Look zeigt 4/6 nebeneinander und verändert weiterhin den Flyer', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await cms(page);
+  const root = page.locator('[data-designer=drinks]');
+  await expect(root.locator('.an-designer-preview canvas')).toBeVisible();
+  await root.evaluate(node => { node._designerSheetRest('expanded'); node._designerUi.select('look'); });
+  const choices = root.locator('.an-density-choice .an-choice');
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 667 });
+    await choices.first().scrollIntoViewIfNeeded();
+    const boxes = await choices.evaluateAll(nodes => nodes.map(node => {
+      const box = node.getBoundingClientRect(), text = node.querySelector('strong');
+      return { y: box.y, x: box.x, right: box.right, height: box.height, textOverflow: text.scrollWidth > text.clientWidth };
+    }));
+    expect(boxes).toHaveLength(2);
+    expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThanOrEqual(1);
+    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].x);
+    expect(boxes.every(box => box.height >= 44 && !box.textOverflow)).toBe(true);
+  }
+  const canvas = root.locator('.an-designer-preview canvas');
+  const before = await canvas.evaluate(node => node.toDataURL());
+  await root.locator('[data-style=density][value="6"]').check();
+  await page.clock.runFor(500);
+  await expect.poll(() => canvas.evaluate(node => node.toDataURL())).not.toBe(before);
+  expect(state.log.filter(entry => entry.path === '/api/cms-config' && entry.method !== 'GET')).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H03: Wochenangebote verwenden kompakte Objektaktionen und behalten den Seiten-Look', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page, 'ang');
+  await page.locator('[data-preview-action]').first().click();
+  await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  const root = page.locator('#an-root');
+  await expect(root.locator('.an-weekly-picture canvas')).toBeVisible();
+  const hit = root.getByRole('button', { name: /^Vorschauelement auswählen: Preis ·/ }).first();
+  await hit.click();
+  const properties = root.locator('.an-object-inline:not([hidden])');
+  await expect(properties).toBeVisible();
+  await properties.locator('details[data-desktop-property]').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
+  const fields = await properties.locator('.an-desktop-property-fields>label').evaluateAll(labels =>
+    labels.map(label => ({
+      text: label.querySelector('span')?.textContent,
+      font: label.querySelector('span') && parseFloat(getComputedStyle(label.querySelector('span')).fontSize),
+      valueFont: label.querySelector('select') && parseFloat(getComputedStyle(label.querySelector('select')).fontSize),
+      color: label.querySelector('input[type=color]')?.getBoundingClientRect().toJSON(),
+    })));
+  expect(fields.length).toBeGreaterThan(0);
+  for (const field of fields) {
+    if (field.font) expect(field.font, field.text).toBe(12);
+    if (field.valueFont) expect(field.valueFont, field.text).toBe(12);
+    if (field.color) {
+      expect(field.color.width, field.text).toBe(24);
+      expect(field.color.height, field.text).toBe(24);
+    }
+  }
+  const actions = await properties.locator('button[data-x-reset],button[data-x-add],button[data-x-toggle]').evaluateAll(nodes => nodes.map(node => ({
+    text: node.textContent, height: node.getBoundingClientRect().height,
+  })));
+  expect(actions.length).toBeGreaterThan(0);
+  expect(actions.every(action => action.height <= 32 && action.height >= 28)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('handy-wochenangebote.png') });
+  await expect(root.locator('.an-action-tool-tabs')).toBeHidden();
+  const modes = root.locator('.an-sheet-mode');
+  await expect(modes).toBeVisible();
+  await modes.locator('[data-sheet-mode=page]').click();
+  await expect(root.locator('.an-action-tool-tabs')).toBeVisible();
+  await expect(root.locator('[data-action-tool-panel=look]')).toBeVisible();
+  await modes.locator('[data-sheet-mode=object]').click();
+  await expect(properties).toBeVisible();
+  for (const [name, group] of [['Preis', 'price'], ['Stattpreis', 'old'], ['Ersparnis-Marker', 'marker'],
+    ['Produktbild', 'image'], ['Bezeichnung und Zusatztext', 'text']]) {
+    await root.getByRole('button', { name: new RegExp('^Vorschauelement auswählen: ' + name + ' ·') })
+      .first().evaluate(button => button.click());
+    await expect(properties).toHaveAttribute('data-object-group', group);
+    const selection = root.locator('.an-selection-host .an-preview-selection').first();
+    await expect(selection).not.toHaveAttribute('open', '');
+    expect(await selection.evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(46);
+    const lock = properties.locator('#an-aspect-lock');
+    await expect(lock).toHaveCount(1);
+    expect(await lock.evaluate(node => !!node.closest('.an-preview-properties'))).toBe(true);
+    if (group === 'price') {
+      await expect(properties.getByText('Gemeinsame Preisschildgestaltung', { exact: true })).toBeVisible();
+      expect(await properties.locator('[data-cms-config]').count()).toBeGreaterThan(0);
+    }
+    const width = properties.locator('[data-preview-width]');
+    if (await width.count()) expect(await width.evaluate(node => !!node.closest('.an-preview-properties'))).toBe(true);
+  }
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H04: Angebotsübersicht hat kompakte Karten, gemeinsame Schriftgrößen und alle Aktionen', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await cms(page, 'ang');
+  const card = page.locator('.an-overview-action').first();
+  await expect(card).toBeVisible();
+  for (const viewport of [{ width: 320, height: 667 }, { width: 375, height: 667 },
+    { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 686, height: 1095 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => card.locator('[data-edit]').evaluate(button => button.getBoundingClientRect().height))
+      .toBeGreaterThanOrEqual(viewport.width < 600 ? 44 : 36);
+    const geometry = await card.evaluate(node => {
+      const buttons = Array.from(node.querySelectorAll('.cms-akt-primary>button,.cms-akt-secondary>button,.cms-akt-secondary>.an-action-more>summary'));
+      return { height: node.getBoundingClientRect().height, width: node.clientWidth,
+        ancestors: [node.parentElement, node.parentElement.parentElement, node.closest('.an-app'), node.closest('.cmsneu-inhalt'), document.body].map(parent =>
+          ({ class: parent.className, width: parent.clientWidth, padding: getComputedStyle(parent).padding, margin: getComputedStyle(parent).margin })),
+        overflow: node.scrollWidth > node.clientWidth,
+        actions: buttons.map(button => ({ text: button.getAttribute('aria-label'), box: button.getBoundingClientRect().toJSON() })),
+        titleFont: parseFloat(getComputedStyle(node.querySelector('.cms-ang-title')).fontSize) };
+    });
+    expect(geometry.overflow).toBe(false);
+    if (viewport.width < 600) expect(geometry.width, JSON.stringify(geometry.ancestors)).toBeGreaterThanOrEqual(viewport.width - 20);
+    expect(geometry.actions).toHaveLength(6);
+    for (const action of geometry.actions) expect(action.box.height, viewport.width + ': ' + action.text)
+      .toBeGreaterThanOrEqual(viewport.width < 600 ? 44 : 36);
+    if (geometry.width <= 640) {
+      expect(geometry.height).toBeLessThanOrEqual(230);
+      expect(geometry.titleFont).toBe(16);
+      expect(new Set(geometry.actions.map(action => Math.round(action.box.y))).size).toBe(2);
+    }
+  }
+  await card.locator('[data-cms-toggle]').click();
+  await expect(card.locator('.cms-ang-items')).toBeVisible();
+  await card.locator('[data-cms-toggle]').click();
+  await expect(card.locator('.cms-ang-items')).toBeHidden();
+  await card.locator('.an-action-more summary').click();
+  await expect(card.locator('[data-duplicate-action]')).toBeVisible();
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H08: Ghost und Duplikat im Wochenangebot bleiben wirksam, sichtbar und rückgängig machbar', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page, 'ang');
+  await page.locator('[data-preview-action]').first().click();
+  await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  const root = page.locator('#an-root');
+  const canvas = root.locator('.an-weekly-picture canvas');
+  await expect(canvas).toBeVisible();
+  const panel = root.locator('.an-object-inline:not([hidden])');
+  const actions = panel.locator('[data-desktop-property=actions]');
+  const open = async () => {
+    await root.getByRole('button', { name: /^Vorschauelement auswählen: Produktbild ·/ }).first().evaluate(button => button.click());
+    await expect(panel).toBeVisible();
+    if (!await actions.evaluate(node => node.open)) await actions.locator(':scope>summary').click();
+  };
+  await open();
+  const snapshot = () => canvas.evaluate(node => ({ pixels: node.toDataURL(),
+    copies: node._offerElements.filter(element => element.ovKey === 'copy').length,
+    ghost: node._offerElements.some(element => element.ovKey === 'ghost'),
+    dup: node._offerElements.some(element => element.ovKey === 'dup') }));
+  for (const kind of ['ghost', 'dup']) {
+    await open();
+    const before = await snapshot();
+    await panel.locator('[data-x-add=' + kind + ']').click();
+    await expect.poll(async () => (await snapshot()).copies).toBe(before.copies + 1);
+    expect((await snapshot()).pixels, kind + ': Kopie ändert das Motiv').not.toBe(before.pixels);
+    await expect(root.locator('.an-object-inline:not([hidden])')).toBeVisible();
+    await page.locator('.an-phone-actions [data-phone-history=undo], .an-compact-actions [data-history=undo], .an-motiv-bar [data-motiv-history=undo]').locator('visible=true').first().click();
+    await expect.poll(async () => (await snapshot()).copies).toBe(before.copies);
+  }
+  for (const kind of ['ghost', 'dup']) {
+    await open();
+    const toggle = panel.locator('[data-x-toggle=' + kind + ']');
+    await expect(toggle).toBeVisible();
+    const before = await snapshot();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect((await snapshot()).pixels, kind + ': Schalter ändert das Motiv').not.toBe(before.pixels);
+  }
+  const heights = await actions.locator('.an-copy-tools>button,.an-copy-tools>label').evaluateAll(nodes =>
+    nodes.filter(node => node.checkVisibility()).map(node => node.getBoundingClientRect().height));
+  expect(heights.length).toBeGreaterThan(3);
+  for (const height of heights) expect(height).toBeLessThanOrEqual(32);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H10: Bildaktionen nur an Bildern; Eigenes Bild nutzt dieselben Kacheln wie alle Objekte', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page, 'ang');
+  await page.locator('[data-preview-action]').first().click();
+  await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  const root = page.locator('#an-root'), panel = root.locator('.an-object-inline:not([hidden])');
+  const canvas = root.locator('.an-weekly-picture canvas');
+  await expect(canvas).toBeVisible();
+  const select = async name => {
+    await root.getByRole('button', { name: new RegExp('^Vorschauelement auswählen: ' + name + ' ·') }).first().evaluate(button => button.click());
+    await expect(panel).toBeVisible();
+  };
+  for (const name of ['Preis', 'Stattpreis', 'Ersparnis-Marker', 'Bezeichnung und Zusatztext']) {
+    await select(name);
+    await panel.locator('details[data-desktop-property]').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
+    for (const selector of ['[data-x-toggle]', '[data-x-add]', '[data-x-image]', '[data-x-copies] button'])
+      expect(await panel.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).length), name + ' ' + selector).toBe(0);
+  }
+  await select('Produktbild');
+  const actions = panel.locator('[data-desktop-property=actions]');
+  if (!await actions.evaluate(node => node.open)) await actions.locator(':scope>summary').click();
+  await panel.locator('[data-x-image]').setInputFiles({ name: 'eigen.png', mimeType: 'image/png', buffer: PHOTO });
+  await expect.poll(() => canvas.evaluate(node => node._offerElements.some(element => element.ovKey === 'customImg'))).toBe(true);
+  await select('Eigenes Bild');
+  const rows = [], groupNames = [];
+  const groups = panel.locator('details[data-desktop-property],details.an-preview-properties');
+  for (let index = 0; index < await groups.count(); index++) {
+    await groups.nth(index).evaluate(group => { group.open = true; });
+    groupNames.push(await groups.nth(index).locator(':scope>summary').textContent());
+    rows.push(...await groups.nth(index).evaluate(group => Array.from(group.querySelectorAll('.an-desktop-property-fields>label,.an-preview-properties-grid>label,.an-element-dimensions>label'))
+      .filter(label => label.checkVisibility()).map(label => {
+        const style = getComputedStyle(label), span = label.querySelector('span');
+        return { text: span && span.textContent.trim(), background: style.backgroundColor, radius: style.borderRadius,
+          font: span && getComputedStyle(span).fontSize };
+      })));
+  }
+  expect(groupNames.map(name => name.trim()), 'Position und Größe auch am Eigenen Bild').toContain('Position und Größe');
+  expect(rows.length).toBeGreaterThan(5);
+  for (const row of rows) {
+    expect(row.background, row.text).toBe('rgb(243, 247, 243)');
+    expect(row.radius, row.text).toBe('7px');
+    expect(row.font, row.text).toBe('12px');
+  }
+  const lock = panel.locator('#an-aspect-lock');
+  await expect(lock).toHaveCount(1);
+  expect(await lock.evaluate(node => !!node.closest('.an-preview-properties'))).toBe(true);
+  for (const selector of ['#an-aspect-lock', '.an-nudge>button', '[data-preview-transform]']) {
+    const heights = await panel.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => node.getBoundingClientRect().height));
+    for (const height of heights) expect(height, selector).toBeLessThanOrEqual(32);
+  }
+  await page.screenshot({ path: test.info().outputPath('eigenes-bild.png') });
+  expect(state.errors).toEqual([]);
+});
+
+for (const context of ['designer', 'offer']) test('TC-H11: Seiten-Reiter nutzen dieselben Controls wie das Objekt-Panel (' + context + ')', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page, context === 'offer' ? 'ang' : 'cfg&flyer=drinks');
+  if (context === 'offer') {
+    await page.locator('[data-preview-action]').first().click();
+    await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+    const workspace = page.locator('.an-cms-workspace');
+    for (let step = 0; step < 2 && await workspace.getAttribute('data-sheet-rest') !== 'expanded'; step++) await page.locator('[data-sheet-cycle]').click();
+    await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
+  }
+  const root = page.locator(context === 'offer' ? '#an-root' : '[data-designer=drinks]');
+  const bodySelector = context === 'offer' ? '.an-task-fields' : '.an-designer-body';
+  if (context === 'designer') {
+    await expect(root.locator('.an-designer-preview canvas')).toBeVisible();
+    await root.evaluate(node => node._designerSheetRest('expanded'));
+  }
+  const tabs = root.locator(context === 'offer' ? '.an-action-tool-tabs [role=tab]' : '.an-designer-tabs [role=tab]');
+  const names = (await tabs.allTextContents()).map(name => name.trim());
+  expect(names.length).toBeGreaterThanOrEqual(4);
+  const problems = [], tile = 'rgb(243, 247, 243)';
+  for (let index = 0; index < names.length; index++) {
+    await tabs.nth(index).evaluate(button => button.click());
+    await root.locator(bodySelector + ' details').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
+    const found = await root.locator(bodySelector).first().evaluate((body, tile) => {
+      const out = [];
+      const add = (what, selector, check) => body.querySelectorAll(selector).forEach(element => {
+        if (!element.checkVisibility()) return;
+        const problem = check(getComputedStyle(element), element.getBoundingClientRect());
+        if (problem) out.push(what + ': ' + problem + ' "' + (element.textContent || '').trim().slice(0, 16) + '"');
+      });
+      const size = (style, box) => style.fontSize + ' h' + Math.round(box.height) + ' r' + style.borderRadius;
+      add('Button', '.an-actions button,.an-palette,.an-preview-options .an-tabs button,.an-family-zoom,.an-help-button',
+        (style, box) => box.height > 32 || style.borderRadius !== '7px' || parseFloat(style.fontSize) > 12 ? size(style, box) : '');
+      add('Überschrift', '.an-preview-visibility h3,.an-choice-group>legend,.an-settings-heading', style => style.fontSize !== '12px' ? style.fontSize : '');
+      add('Sichtbarkeitszeile', '.an-visibility-row', (style, box) => box.height > 46 || style.backgroundColor !== tile ? size(style, box) + ' ' + style.backgroundColor : '');
+      add('Sichtbarkeits-Auge', '.an-visibility-row>button', (style, box) => box.height > 32 ? size(style, box) : '');
+      add('Sichtbarkeits-Text', '.an-visibility-name,.an-visibility-row small', style => style.fontSize !== '12px' ? style.fontSize : '');
+      add('Feldkachel', 'label.an-field', style => style.backgroundColor !== tile || style.borderRadius !== '7px' ? style.backgroundColor + ' r' + style.borderRadius : '');
+      add('Stepper', '.an-stepper', style => style.display !== 'flex' ? style.display : '');
+      return out;
+    }, tile);
+    problems.push(...found.map(text => names[index] + ' · ' + text));
+  }
+  expect(problems).toEqual([]);
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H12: Wochenflyer-Vorschau lässt sich per Touch bis zum unteren Rand über das Blatt schieben', { tag: '@layout' }, async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const state = await setup(page);
+  await cms(page, 'ang');
+  await page.locator('[data-preview-action]').first().click();
+  await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  const root = page.locator('#an-root'), workspace = page.locator('.an-cms-workspace');
+  await expect(root.locator('.an-weekly-picture canvas')).toBeVisible();
+  await root.getByRole('button', { name: /^Vorschauelement auswählen: Produktbild ·/ }).first().evaluate(button => button.click());
+  await expect(root.locator('.an-object-inline:not([hidden])')).toBeVisible();
+  const picture = workspace.locator('>.an-split-picture');
+  const measure = () => picture.evaluate(node => {
+    const side = document.querySelector('.an-cms-workspace>.an-cms-side').getBoundingClientRect(), box = node.getBoundingClientRect();
+    const flyer = node.querySelector('.an-weekly-picture canvas').getBoundingClientRect();
+    return { overflowY: getComputedStyle(node).overflowY, display: getComputedStyle(node).display + '/' + getComputedStyle(node).flexDirection,
+      spacer: (node.querySelector('.an-sheet-spacer') || { style: { height: 'none' } }).style.height + '|' + Math.round((node.querySelector('.an-sheet-spacer') || document.body).getBoundingClientRect().height),
+      kids: Array.from(node.children).map(child => child.className.split(' ')[0] + ':' + Math.round(child.getBoundingClientRect().height)).join(','),
+      scrollTop: Math.round(node.scrollTop), max: Math.round(node.scrollHeight - node.clientHeight),
+      pictureBottom: Math.round(box.bottom), sideTop: Math.round(side.top), flyerBottom: Math.round(flyer.bottom), flyerTop: Math.round(flyer.top), pictureTop: Math.round(box.top) };
+  });
+  const before = await measure();
+  expect(before.overflowY, JSON.stringify(before)).toMatch(/auto|scroll/);
+  const cdp = await page.context().newCDPSession(page);
+  const box = await picture.boundingBox();
+  const start = { x: box.x + box.width / 2, y: Math.min(before.sideTop - 40, box.y + box.height - 60) };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+  for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - 120 * step / 8 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(async () => (await measure()).scrollTop, JSON.stringify(before)).toBeGreaterThan(before.scrollTop + 20);
+  await picture.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  await page.waitForTimeout(300);
+  const bottom = await measure();
+  expect(bottom.flyerBottom, JSON.stringify(bottom)).toBeLessThanOrEqual(bottom.sideTop + 1);
+  await cdp.detach();
+  expect(state.errors).toEqual([]);
+});
+
+test('TC-H09: Alle Eigenschaften nutzen auf dem Handy dieselben Größen, Schriften und Formen', { tag: '@layout' }, async ({ page }) => {
+  test.setTimeout(120000);
+  const state = await setup(page);
+  const variants = {}, visited = [];
+  const record = (category, value, where) => {
+    variants[category] = variants[category] || {};
+    variants[category][value] = variants[category][value] || [];
+    if (variants[category][value].length < 3) variants[category][value].push(where);
+  };
+  for (const context of ['drinks', 'plakat', 'offer']) {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await cms(page, context === 'offer' ? 'ang' : 'cfg&flyer=drinks');
+    if (context === 'offer') {
+      await page.locator('[data-preview-action]').first().click();
+      await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+    } else if (context === 'plakat') await designTab(page, 'sec-plakat');
+    const root = page.locator(context === 'offer' ? '#an-root' : '[data-designer=' + context + ']');
+    await expect(root.locator('[aria-label^="Vorschauelement auswählen"]').first()).toBeAttached({ timeout: 15000 });
+    for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 480 }]) {
+      await page.setViewportSize(viewport);
+      const labels = await root.locator('[aria-label^="Vorschauelement auswählen"]').evaluateAll(nodes =>
+        [...new Set(nodes.map(node => node.getAttribute('aria-label').replace(/ ·.*$/, '')))]);
+      for (const label of labels.slice(0, 30)) {
+        const hit = root.getByRole('button', { name: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '( ·|$)') }).first();
+        await hit.evaluate(button => button.click());
+        const panel = root.locator('.an-object-inline:not([hidden])');
+        if (!await panel.count()) continue;
+        const rows = await panel.evaluate(node => {
+          node.querySelectorAll('details').forEach(group => { group.open = true; });
+          const out = [], px = value => String(Math.round(parseFloat(value) * 10) / 10);
+          const add = (category, selector, describe) => node.querySelectorAll(selector).forEach(element => {
+            if (!element.checkVisibility()) return;
+            out.push([category, describe(getComputedStyle(element), element.getBoundingClientRect(), element)]);
+          });
+          add('Gruppenkopf', 'details>summary', style => px(style.fontSize) + '/' + style.fontWeight);
+          add('Zwischenüberschrift', '.an-choice-group>legend,.an-settings-heading', style => px(style.fontSize) + '/' + style.fontWeight);
+          add('Feldlabel', '.an-desktop-property-fields>label>span:first-child,.an-preview-properties-grid>label>span:first-child,.an-element-dimensions>label>span:first-child,.an-srow-lab,.an-cfield-lab',
+            style => px(style.fontSize) + '/' + style.fontWeight);
+          add('Feldwert', '.an-desktop-property-fields>label select,.an-desktop-property-fields>label input:not([type=checkbox],[type=radio],[type=range],[type=color])',
+            style => px(style.fontSize) + '/' + style.fontWeight);
+          add('Kachel', '.an-desktop-property-fields>label,.an-preview-properties-grid>label,.an-element-dimensions>label',
+            style => style.backgroundColor + '/' + px(style.borderRadius));
+          add('Farbmuster', 'input[type=color]', (style, box) => px(box.width) + 'x' + px(box.height));
+          add('Stepper-Taste', '.an-stepper>button', (style, box) => px(box.width) + 'x' + px(box.height));
+          add('Auswahl-Kachel', '.an-choice', style => px(style.fontSize) + '/' + px(style.borderRadius));
+          add('Auswahl-Chip', '.an-choice-body,.an-marker-choices>button', style => px(style.fontSize) + '/' + px(style.borderRadius) + '/' + style.backgroundColor);
+          add('Regler-Kachel', '.an-srow', style => px(style.borderRadius) + '/' + style.backgroundColor);
+          add('Aktionsbutton', '.an-element-actions>button,.an-element-actions>label,.an-quick-nudge>button,.an-preview-geometry-actions>button,.an-preview-geometry-actions>.an-element-actions>button,[data-object-inline-reset]',
+            (style, box) => px(style.fontSize) + '/' + style.fontWeight + '/' + px(box.height) + '/' + px(style.borderRadius));
+          return out;
+        });
+        for (const [category, value] of rows) record(category, value, context + ' ' + viewport.width + ' ' + label);
+        visited.push(context + ':' + viewport.width + ':' + label.replace('Vorschauelement auswählen: ', '') + ':' + rows.length);
+        await root.evaluate(node => node._objectProperties.close(false));
+      }
+    }
+  }
+  const mixed = Object.fromEntries(Object.entries(variants).filter(([, values]) => Object.keys(values).length > 1));
+  const overview = Object.fromEntries(Object.entries(variants).map(([category, values]) => [category, Object.keys(values).join(' ; ')]));
+  expect(mixed, 'uneinheitliche Control-Typen · Übersicht: ' + JSON.stringify(overview) + ' · besucht: ' + visited.join(' | ')).toEqual({});
+  expect(Object.keys(variants).length).toBeGreaterThanOrEqual(5);
+  expect(state.errors).toEqual([]);
+});
+
+for (const context of ['designer', 'offer']) test('TC-H05: Alle Objektgruppen haben keine Schrift-, Feld- oder Buttonausreißer (' + context + ')', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await cms(page, context === 'offer' ? 'ang' : 'cfg&flyer=drinks');
+  if (context === 'offer') {
+    await page.locator('[data-preview-action]').first().click();
+    await page.getByRole('button', { name: 'Gestaltung', exact: true }).click();
+  }
+  const root = page.locator(context === 'designer' ? '[data-designer=drinks]' : '#an-root');
+  await expect(root.locator(context === 'designer' ? '.an-designer-preview canvas' : '.an-weekly-picture canvas')).toBeVisible();
+  const names = context === 'designer' ? ['Preis', 'Stattpreis', 'Ersparnismarker', 'Artikelname', 'Produktbild']
+    : ['Preis', 'Stattpreis', 'Ersparnis-Marker', 'Bezeichnung und Zusatztext', 'Produktbild'];
+  const sheetSelector = context === 'designer' ? '.an-designer-settings' : '.an-cms-side.an-split-tools';
+  const audited = new Set();
+  for (const viewport of (context === 'offer' ? [{ width: 375, height: 667 }, { width: 320, height: 480 }]
+    : [{ width: 375, height: 667 }, { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 686, height: 1095 }])) {
+    await page.setViewportSize(viewport);
+    for (const name of names) {
+      const hit = root.getByRole('button', { name: new RegExp('^Vorschauelement auswählen: ' + name + ' ·') }).first();
+      if (!await hit.count()) continue;
+      audited.add(name);
+      await hit.evaluate(button => button.click());
+      const properties = root.locator('.an-object-inline:not([hidden])');
+      await expect(properties).toBeVisible();
+      if (viewport.width < 600) {
+        const sheet = await root.locator(sheetSelector).first().boundingBox();
+        expect(sheet.height, name + ': Blatt ≤ 50 %').toBeLessThanOrEqual(viewport.height * .5 + 1);
+      }
+      const groups = properties.locator('details[data-desktop-property],details.an-preview-properties');
+      for (let index = 0; index < await groups.count(); index++) {
+        await groups.nth(index).evaluate(group => { group.open = true; });
+        const fields = await groups.nth(index).locator('.an-desktop-property-fields>label,.an-preview-properties-grid>label,.an-element-dimensions>label').evaluateAll(labels =>
+          labels.filter(label => label.checkVisibility()).map(label => {
+            const span = label.querySelector('span'), control = label.querySelector('select,input:not([type=range],[type=color],[type=checkbox],[type=radio])');
+            return { text: span && span.textContent, font: span && parseFloat(getComputedStyle(span).fontSize),
+              valueFont: control && parseFloat(getComputedStyle(control).fontSize),
+              colorWidth: label.querySelector('input[type=color]')?.getBoundingClientRect().width,
+              colorHeight: label.querySelector('input[type=color]')?.getBoundingClientRect().height,
+              height: label.getBoundingClientRect().height,
+              width: label.clientWidth, scrollWidth: label.scrollWidth,
+              stepperWidth: label.querySelector('.an-stepper')?.getBoundingClientRect().width,
+              overflow: label.scrollWidth > label.clientWidth,
+              clipped: span && getComputedStyle(span).webkitLineClamp !== 'none' };
+          }));
+        for (const field of fields) {
+          expect(field.overflow, viewport.width + ': ' + JSON.stringify(field)).toBe(false);
+          expect(field.clipped, field.text).toBe(false);
+          if (viewport.width < 600) {
+            if (field.font) expect(field.font, field.text).toBe(12);
+            if (field.valueFont) expect(field.valueFont, field.text).toBe(12);
+            if (field.colorWidth) {
+              expect(field.colorWidth, field.text).toBe(24);
+              expect(field.colorHeight, field.text).toBe(24);
+              expect(field.height, field.text).toBeGreaterThanOrEqual(36);
+            }
+          }
+        }
+      }
+      if (viewport.width < 600) {
+        const buttons = await properties.locator('.an-element-actions button:visible,.an-element-actions label:visible').evaluateAll(nodes =>
+          nodes.map(node => ({ text: node.textContent.trim(), height: node.getBoundingClientRect().height })));
+        for (const button of buttons) expect(button.height, name + ': ' + button.text).toBeLessThanOrEqual(36);
+      }
+      await root.evaluate(node => node._objectProperties.close(false));
+    }
+  }
+  expect([...audited].length, 'geprüfte Objektgruppen: ' + [...audited]).toBeGreaterThanOrEqual(4);
   expect(state.errors).toEqual([]);
 });
 

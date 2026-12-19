@@ -971,7 +971,7 @@
             selectionPanel._phoneWasOpen = selectionPanel.open;
             selectionPanel._phoneOpen = true;
           }
-          selectionPanel.open = true;
+          selectionPanel.open = !workspaceNode._actionTools || (weeklySurface ? weeklySurface.isMultiMode() : actionMultiMode);
           var propertiesButton = selectionPanel.querySelector('[data-preview-properties-for]');
           var selectionActions = selectionPanel.querySelector('.an-element-actions');
           if (propertiesButton) {
@@ -980,7 +980,7 @@
               propertiesButton._phoneHome = document.createComment('Eigenschaften-Aktion');
               propertiesButton.before(propertiesButton._phoneHome);
             }
-            propertiesButton.textContent = 'Größe';
+            propertiesButton.textContent = 'Eigenschaften';
             if (selectionActions && propertiesButton.parentElement !== selectionActions) selectionActions.appendChild(propertiesButton);
           }
           var alignmentButtons = selectionPanel.querySelectorAll('[data-preview-align]');
@@ -1117,7 +1117,7 @@
         },
         properties: function (entry) {
           weeklySelectedElement = entry;
-          var group = /^(img|customImg)$/.test(entry.ovKey) ? 'image' : /^(name|details|gebinde|pack|text)$/.test(entry.ovKey) ? 'text' : 'price';
+          var group = /^(img|customImg|ghost|dup|copy)$/.test(entry.ovKey) ? 'image' : /^(name|details|gebinde|pack|text)$/.test(entry.ovKey) ? 'text' : 'price';
           bindSelectionMode(weeklySurface);
           if (root._objectProperties) root._objectProperties.open(group, null, entry.ovKey === 'discount' ? 'marker' : entry.ovKey === 'old_price' ? 'old_price' : '', roleNames[entry.type] || entry.label);
           syncSheetHead();
@@ -1628,12 +1628,13 @@
     else inspectorNode.before(auswahlHost);
     var lock = document.createElement('button'); lock.type = 'button'; lock.id = 'an-aspect-lock';
     var linkIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
-    lock.setAttribute('aria-pressed', 'true'); lock.innerHTML = linkIcon + '<span>Seitenverhältnis fest</span>';
+    lock.setAttribute('aria-pressed', 'true'); lock.innerHTML = linkIcon + '<span>Proportionen gesperrt</span>';
+    lock.setAttribute('aria-label', 'Proportionen beim Ziehen sperren');
     lock.title = 'Aus: der Eckgriff ändert Breite und Höhe getrennt · die seitlichen Griffe ändern immer nur die Breite';
     lock.onclick = function () {
       anAspektFest = !anAspektFest;
       lock.setAttribute('aria-pressed', String(anAspektFest));
-      lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Seitenverhältnis fest' : 'Seitenverhältnis frei') + '</span>';
+      lock.innerHTML = linkIcon + '<span>' + (anAspektFest ? 'Proportionen gesperrt' : 'Proportionen frei') + '</span>';
       desktopLayout();
     };
     auswahlHost.appendChild(lock);
@@ -1727,11 +1728,13 @@
     var splitter = D.split(layout, left, picture), viewport = D.pictureViewport(picture, view);
     D.objectProperties(root, {
       contextual: !!cmsAction,
+      sharedProperties: function (group) { return weeklyTarget() && /^(price|old|marker)$/.test(group); },
       removal: removalAction,
       refreshed: function () {
         if (cmsAction) { syncActionTools(); syncSheetHead(); }
       },
-      objectNotice: function () {
+      objectNotice: function (group) {
+        if (cmsAction && weeklyTarget() && /^(price|old|marker)$/.test(group)) return 'Gemeinsame Preisschildgestaltung · gesamtes Ausgabeziel. Position und Größe gelten nur für das gewählte Objekt.';
         var element = selection();
         return cmsAction && !weeklyTarget() && controlLayout().price_preset && element && element.type === 'shape' && M.priceShape(elements(), element)
           ? 'Farbe und Form dieser Preisfläche werden über die gemeinsame Preisvorlage unter Look gesteuert.' : '';
@@ -2141,6 +2144,9 @@
       sync: function () { navigation.select(weeklyTarget() && active === 'visibility' ? 'elements' : active); },
       panel: function (key) { return entries.find(function (entry) { return entry.key === key; }).panel; }
     };
+    window.AngeboteUI.createSheetMode(side, side.querySelector('[data-sheet-cycle]'), function (key) {
+      navigation.select(key);
+    });
     entries.find(function (entry) { return entry.key === 'visibility'; }).panel.dataset.previewVisibilityHost = '';
     var view = entries.find(function (entry) { return entry.key === 'view'; }).panel;
     view.innerHTML = '<h3>Ausgabeziel</h3><div class="an-actions">'

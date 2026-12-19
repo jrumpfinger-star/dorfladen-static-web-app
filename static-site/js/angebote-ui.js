@@ -284,14 +284,8 @@ window.AngeboteUI = (function () {
       sheetObserver.disconnect(); splitter.destroy(); options.preview._pictureView.destroy();
     } };
     if (objectNavigation) {
-      var modeSwitch = document.createElement('div');
-      modeSwitch.className = 'an-sheet-mode'; modeSwitch.setAttribute('role', 'group'); modeSwitch.setAttribute('aria-label', 'Bearbeiten für');
-      modeSwitch.innerHTML = '<button type="button" data-sheet-mode="object">Objekt</button><button type="button" data-sheet-mode="page">Seite</button>';
-      sheetHeader.toggle.before(modeSwitch);
-      modeSwitch.addEventListener('click', function (event) {
-        var choice = event.target.closest('[data-sheet-mode]'); if (!choice) return;
-        if (choice.dataset.sheetMode === 'page') { settings.dataset.sheetMode = 'page'; select('look'); }
-        else { delete settings.dataset.sheetMode; select('elements'); }
+      createSheetMode(settings, sheetHeader.toggle, function (key) {
+        select(key);
         setSheetRest('expanded');
       });
     }
@@ -449,10 +443,30 @@ window.AngeboteUI = (function () {
     }
     if (document.body) begin(); else document.addEventListener('DOMContentLoaded', begin);
   })();
+  function createSheetMode(owner, toggle, select) {
+    var mode = document.createElement('div');
+    mode.className = 'an-sheet-mode'; mode.setAttribute('role', 'group'); mode.setAttribute('aria-label', 'Bearbeiten für');
+    mode.innerHTML = '<button type="button" data-sheet-mode="object" aria-pressed="true">Objekt</button>'
+      + '<button type="button" data-sheet-mode="page" aria-pressed="false">Seite</button>';
+    toggle.before(mode);
+    mode.addEventListener('click', function (event) {
+      var choice = event.target.closest('[data-sheet-mode]'); if (!choice) return;
+      if (choice.dataset.sheetMode === 'page') owner.dataset.sheetMode = 'page';
+      else delete owner.dataset.sheetMode;
+      select(choice.dataset.sheetMode === 'page' ? 'look' : 'elements');
+    });
+    new MutationObserver(function () {
+      mode.querySelectorAll('button').forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.dataset.sheetMode === (owner.dataset.sheetMode || 'object')));
+      });
+    }).observe(owner, { attributes: true, attributeFilter: ['data-sheet-mode'] });
+    return mode;
+  }
   return {
     tabbedPanels: tabbedPanels,
     workspace: workspace,
     createSheetHeader: createSheetHeader,
+    createSheetMode: createSheetMode,
     setSheetState: setSheetState
   };
 })();

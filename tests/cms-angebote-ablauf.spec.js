@@ -933,7 +933,11 @@ for (const kind of ['drinks', 'weekly']) {
     await expect(root.locator('.an-object-inline:not([hidden]) [data-cms-config*=img]')).toHaveCount(0);
     await choose(/Angebotspreis|^Preis/);
     await expect(root.locator('.an-object-inline:not([hidden])')).toHaveAttribute('data-object-group', 'price');
-    await expect(root.locator('.an-object-inline:not([hidden]) [data-style],.an-object-inline:not([hidden]) [data-cms-config]')).toHaveCount(0);
+    const priceFields = root.locator('.an-object-inline:not([hidden]) [data-style],.an-object-inline:not([hidden]) [data-cms-config]');
+    if (kind === 'weekly') {
+      await expect(root.locator('.an-object-inline:not([hidden])').getByText('Gemeinsame Preisschildgestaltung', { exact: true })).toBeVisible();
+      await expect(priceFields.first()).toBeAttached();
+    } else await expect(priceFields).toHaveCount(0);
     if (kind === 'drinks') {
       const canvas = root.locator('#an-stage-canvas');
       const previousShapes = await canvas.evaluate(node => node._offerElements.filter(element => element.type === 'shape').map(element => element.id));

@@ -1,5 +1,26 @@
 # Tasks: Designer-Angleichung
 
+## Handy-Korrektur – TC-H01/H02
+
+1. Smartphone-Vorschau wieder nativ scrollbar machen; Zoom, Einpassen und
+   vorhandene Griffgesten erhalten.
+2. 4/6-Auswahl zweispaltig anordnen; native Controls und Handler erhalten.
+3. Echte Touchgesten, erreichbare Motivränder, Einpassen und funktionierenden
+   Dichtewechsel gezielt prüfen; lokale Live-Daten-Version abgleichen.
+4. Gemeinsamen Objekt/Seite-Schalter im CMS-Angebotseditor verwenden;
+   Aktionsgruppen und sämtliche Feldtypen auf reale Größen prüfen (TC-H03/H05).
+5. Übersicht auf volle verfügbare Breite und zwei Aktionszeilen verdichten;
+   Schriftgrößen und Funktionserhalt prüfen (TC-H04).
+6. Wochenplan mit den gemeinsamen Schrifttokens und kompakteren Karten/
+   Ausgaben darstellen; vier Ansichten und bestehende Bedienung prüfen (TC-H06).
+7. Unnötige Höhenabzüge entfernen, ohne die ausdrückliche 50-%-Grenze
+   zu überschreiten; sichtbare Preisfelder, Speicheraktionen und beide
+   Handy-Blätter bei 375×667 und 320×480 prüfen (TC-H07).
+8. Ghost/Duplikat funktional prüfen und auf Bild-Objekte beschränken; einheitliches
+   Kachel-/Button-System für Objekt-Panel und Seiten-Reiter; „Position und
+   Größe“ auch für Eigenes Bild; Scroll-Platzhalter der Wochenflyer-Vorschau
+   als volle Zeile (TC-H08 bis TC-H12).
+
 ## T015 – Ghost-Erstellung und Löschschutz
 
 **Abhängigkeiten:** T014; direkte Nutzeraufträge R45/R46.

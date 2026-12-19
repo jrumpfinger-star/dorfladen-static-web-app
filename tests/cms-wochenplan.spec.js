@@ -91,6 +91,46 @@ async function setup(page, options = {}) {
   return { rows, writes, filters, design, errors, forbidden };
 }
 
+test('TC-H06: Wochenplan nutzt gemeinsame Schriftgrößen und kompakte bedienbare Tageskarten', async ({ page }) => {
+  await setup(page);
+  for (const viewport of [{ width: 320, height: 667 }, { width: 375, height: 667 },
+    { width: 768, height: 1024 }, { width: 1280, height: 800 }, { width: 686, height: 1095 }]) {
+    await page.setViewportSize(viewport);
+    const geometry = await page.locator('#cms-panel-wp').evaluate(panel => ({
+      controls: panel.querySelector('.cms-wp-controls').getBoundingClientRect().height,
+      heading: parseFloat(getComputedStyle(panel.querySelector('h2')).fontSize),
+      cards: Array.from(panel.querySelectorAll('.cms-meal')).map(card => ({
+        height: card.getBoundingClientRect().height, overflow: card.scrollWidth > card.clientWidth,
+        font: parseFloat(getComputedStyle(card.querySelector('.cms-wp-edit')).fontSize),
+        edit: card.querySelector('.cms-wp-edit').getBoundingClientRect().height,
+        remove: card.querySelector('.cms-btn-trash').getBoundingClientRect().height,
+      })),
+      export: Array.from(panel.querySelectorAll('.cms-wp-exports button')).map(button => ({
+        height: button.getBoundingClientRect().height, overflow: button.scrollWidth > button.clientWidth,
+      })),
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    }));
+    expect(geometry.overflow).toBe(false);
+    expect(geometry.heading).toBe(16);
+    expect(geometry.cards.every(card => card.font === 14 && card.edit >= 44 && card.remove >= (viewport.width < 600 ? 44 : 32)
+      && !card.overflow), JSON.stringify(geometry.cards)).toBe(true);
+    expect(geometry.export).toHaveLength(4);
+    expect(geometry.export.every(button => button.height >= (viewport.width < 600 ? 44 : 32) && !button.overflow),
+      JSON.stringify(geometry.export)).toBe(true);
+    if (viewport.width < 600) {
+      expect(geometry.controls).toBeLessThanOrEqual(190);
+      expect(geometry.cards.every(card => card.height <= 125)).toBe(true);
+    }
+  }
+  await page.getByRole('button', { name: 'Diese Woche', exact: true }).click();
+  await expect(page.locator('#cms-wp-grid .cms-meal')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Nächste Woche', exact: true }).click();
+  await expect(page.locator('#cms-wp-empty')).toBeVisible();
+  await page.getByRole('button', { name: 'Diese Woche', exact: true }).click();
+  await page.locator('.cms-wp-edit').first().click();
+  await expect(page.locator('#cms-modal-wrap .cms-modal')).toBeVisible();
+});
+
 test.afterEach(async ({ page }) => {
   expect(errors.get(page)).toEqual([]);
   expect(forbidden.get(page)).toEqual([]);

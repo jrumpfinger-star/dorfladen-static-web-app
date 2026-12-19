@@ -748,12 +748,17 @@ window.AngeboteDesign = (function () {
           var host = properties && properties.tools;
           var target = panel.querySelector('.an-preview-geometry-actions');
           if (!host || !target) return;
-          host.querySelectorAll(':scope>.an-element-actions,.an-quick-nudge,:scope>.an-aspect-row,:scope>.an-element-dimensions>.an-aspect-row').forEach(function (actions) {
+          host.querySelectorAll(':scope>.an-element-actions,.an-quick-nudge,:scope>.an-aspect-row,:scope>.an-element-dimensions').forEach(function (actions) {
             if (actions.classList.contains('an-element-actions')
               && !actions.querySelector('[data-transform],[data-preview-transform],[data-preview-nudge]')) return;
             var marker = document.createComment('object-geometry-actions');
             actions.replaceWith(marker); mobilePositions.push([marker, actions]); target.appendChild(actions);
           });
+          var lock = root.querySelector('#an-aspect-lock');
+          if (lock && !target.contains(lock)) {
+            var lockMarker = document.createComment('object-aspect-lock');
+            lock.replaceWith(lockMarker); mobilePositions.push([lockMarker, lock]); target.appendChild(lock);
+          }
         }
         function finishScale(commit) {
           if (!scaleTransaction) return;
@@ -873,14 +878,16 @@ window.AngeboteDesign = (function () {
             + '.an-object-all-fields input:not([type=checkbox]):not([type=range]):not([type=color]),'
             + '.an-object-all-fields select,.an-object-all-fields textarea,'
             + '.an-desktop-property-fields input:not([type=checkbox]):not([type=range]):not([type=color]),'
-            + '.an-desktop-property-fields select,.an-desktop-property-fields textarea').forEach(function (control) {
+            + '.an-desktop-property-fields select,.an-desktop-property-fields textarea,'
+            + '.an-preview-properties-grid input:not([type=range]),.an-preview-geometry-actions input:not([type=range])').forEach(function (control) {
             setInlineStyle(control, 'height', '22px');
             setInlineStyle(control, 'min-height', '22px');
             setInlineStyle(control, 'font-size', '12px');
           });
-          panel.querySelectorAll('.an-object-quick-fields>label>span,.an-object-all-fields>label>span,.an-desktop-property-fields>label>span')
+          panel.querySelectorAll('.an-object-quick-fields>label>span,.an-object-all-fields>label>span,.an-desktop-property-fields>label>span,'
+            + '.an-preview-properties-grid>label>span:first-child,.an-preview-geometry-actions label>span:first-child')
             .forEach(function (label) {
-              setInlineStyle(label, 'font-size', '10px');
+              setInlineStyle(label, 'font-size', '12px');
             });
         }
         function desktopTools() {
@@ -896,6 +903,7 @@ window.AngeboteDesign = (function () {
           var group = active.dataset.objectGroup;
           var sectionNames = { text: options.contextual ? 'Textgestaltung' : 'Schriftart und Textfarbe', image: 'Bildgestaltung', price: options.contextual ? 'Text und Darstellung' : 'Vorlage und Form',
             old: 'Stattpreisgestaltung', marker: 'Form und Farbwelt', shape: 'Flächengestaltung' };
+          if (group === 'price' && options.sharedProperties && options.sharedProperties(group)) sectionNames.price = 'Gemeinsame Preisschildgestaltung';
           var sectionList = [['object', directInspector ? sectionNames[group] : currentLabel || labels[group]]];
           if (directInspector && group === 'price') sectionList.push(['appearance', 'Farben und Schriftgröße']);
           sectionList.push(['actions', 'Objektaktionen']);
@@ -924,7 +932,7 @@ window.AngeboteDesign = (function () {
             }
           });
           var native = root.querySelector('#an-inspector .an-direct-tools');
-          var notice = options.objectNotice && options.objectNotice();
+          var notice = options.objectNotice && options.objectNotice(group);
           if (notice) {
             var scope = document.createElement('p'); scope.className = 'an-object-group-scope'; scope.textContent = notice;
             sections.object.lastElementChild.appendChild(scope);
@@ -983,7 +991,7 @@ window.AngeboteDesign = (function () {
           var phone = !!active && compact() && !desktop;
           panel.classList.toggle('an-object-mobile', phone);
           root.classList.toggle('an-mobile-properties', phone);
-          syncMobilePropertySizes(!!active && (phone || window.matchMedia('(pointer:coarse)').matches));
+          syncMobilePropertySizes(!!active && (phoneMedia.matches || window.matchMedia('(pointer:coarse)').matches));
           if (!active) {
             var hint = panel.querySelector('.an-object-scroll-hint');
             if (hint) hint.hidden = true;
@@ -996,7 +1004,7 @@ window.AngeboteDesign = (function () {
           geometryTools();
           if (desktop) {
             desktopTools();
-            syncMobilePropertySizes(!!active && window.matchMedia('(pointer:coarse)').matches);
+            syncMobilePropertySizes(!!active && (phoneMedia.matches || window.matchMedia('(pointer:coarse)').matches));
             return;
           }
           var side = root.dataset.designer ? null : root.querySelector('.an-cms-side');
@@ -1278,13 +1286,15 @@ window.AngeboteDesign = (function () {
         function open(group, opener, focusHint, label) {
           var previewSelection = root._previewProperties && root._previewProperties.selected();
           if (root._previewProperties) root._previewProperties.element.open = false;
+          root.querySelectorAll('.an-selection-host .an-preview-selection').forEach(function (selection) { selection.open = false; });
           currentLabel = label || previewSelection && previewSelection.label || '';
           var sheetTitle = root.querySelector('.an-designer-sheet-head .an-ui-sheet-title');
           if (sheetTitle) sheetTitle.dataset.objectTitle = currentLabel || labels[group] || '';
           var priced = group === 'price' || group === 'old' || group === 'marker';
           if (group === 'price') group = focusHint === 'marker' ? 'marker' : focusHint === 'old_price' ? 'old' : 'price';
           if (options.open) options.open();
-          if (root._designerSheet) delete root._designerSheet.dataset.sheetMode;
+          var sheet = root._designerSheet || root.querySelector('.an-cms-side');
+          if (sheet) delete sheet.dataset.sheetMode;
           if (root.dataset.designerNavigation === 'objects') root._designerUi.select('elements');
           if (active && active.dataset.objectGroup === group && active.dataset.objectId === (previewSelection && previewSelection.id || '')
             && (group !== 'shape' || (active.dataset.shapeRole || '') === (focusHint || ''))) {
@@ -1294,7 +1304,8 @@ window.AngeboteDesign = (function () {
           }
           if (active) close(false);
           refresh();
-          var nodes = options.contextual ? [] : priced ? priceNodes(group) : group === 'shape' ? [] : groups[group].filter(function (field) {
+          var sharedProperties = options.contextual && options.sharedProperties && options.sharedProperties(group);
+          var nodes = options.contextual && !sharedProperties ? [] : priced ? priceNodes(group) : group === 'shape' ? [] : groups[group].filter(function (field) {
             var control = field.querySelector('input,select,textarea');
             var key = control && (control.dataset.style || control.dataset.cmsConfig || control.id || '');
             return field.isConnected && field.dataset.objectUnavailable !== 'true' && control && !geometryControl(control)
@@ -1339,7 +1350,7 @@ window.AngeboteDesign = (function () {
           });
           var properties = root._previewProperties, selected = properties && properties.selected();
           var selectedType = selected && (selected.ovKey || selected.type);
-          var selectedGroup = selectedType === 'shape' ? 'shape' : ['img', 'image', 'logo'].includes(selectedType) ? 'image'
+          var selectedGroup = selectedType === 'shape' ? 'shape' : ['img', 'image', 'logo', 'customImg', 'ghost', 'dup', 'copy'].includes(selectedType) ? 'image'
             : selectedType === 'old_price' ? 'old' : selectedType === 'discount' ? 'marker'
               : selectedType === 'price' ? 'price' : 'text';
           if (selected && selectedGroup === group) {
