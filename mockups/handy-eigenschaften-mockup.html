@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handy-Eigenschaften · Konzept</title>
+<style>
+:root{--brand:#195b43;--deep:#173c30;--soft:#e3efe4;--page:#f0f3ee;--line:#dce6de;--muted:#6b7c70;--focus:#ac7624}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:#e9ece8;color:var(--deep);font:13px/1.35 system-ui,Segoe UI,sans-serif}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:22px 0 8px}
+p.lead{margin:0 0 14px;max-width:900px}
+.row{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.col{width:375px}
+.cap{font-weight:700;margin:0 0 6px}.cap small{display:block;font-weight:400;color:var(--muted)}
+.phone{position:relative;width:375px;height:667px;background:var(--page);border:1px solid #b9c4bb;border-radius:14px;overflow:hidden}
+.top{height:44px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px}
+.top b{flex:1;font-size:13px}.btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--brand);background:#fff;color:var(--brand);font:600 12px system-ui}
+.btn.pri{background:var(--brand);color:#fff}
+.stage{position:absolute;top:44px;left:0;right:0;bottom:0;padding:10px}
+.flyer{background:#fffaf0;border-radius:8px;padding:10px;height:520px;box-shadow:0 1px 4px #0002}
+.flyer h3{margin:0 0 8px;font-size:14px}
+.cards{display:flex;gap:8px}.card{flex:1;background:#fff;border-radius:8px;height:150px;padding:6px;font-size:11px;position:relative}
+.sel{outline:2px solid #c99a3b;background:#fff4d6}
+.price{color:#b3401f;font:700 20px system-ui;margin-top:70px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -4px 14px #0003;padding:0 10px 10px}
+.grip{width:36px;height:4px;border-radius:2px;background:#cbd5cd;margin:6px auto 4px}
+.head{display:flex;align-items:center;gap:6px;height:34px}
+.head strong{flex:1;font-size:13px}
+.ico{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;font-size:15px;color:var(--brand)}
+.ico.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.grid .full{grid-column:1/-1}
+.c{border:1px solid var(--line);border-radius:10px;background:#fbfdfb;padding:4px 6px;min-height:46px}
+.c label{display:block;font-size:11px;color:var(--muted)}
+.c .v{font-weight:700;font-size:13px}
+.step{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.step i{font-style:normal;width:30px;height:28px;border-radius:7px;background:var(--soft);display:grid;place-items:center;font-weight:700;color:var(--brand)}
+.seg{display:flex;gap:4px;margin-top:2px}
+.seg span{flex:1;text-align:center;padding:5px 0;border-radius:7px;background:var(--soft);font-weight:600;font-size:12px}
+.seg span.on{background:var(--brand);color:#fff}
+.sw{display:flex;gap:5px;margin-top:3px}.sw s{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);display:block}
+.sw s.on{box-shadow:0 0 0 2px var(--brand)}
+.acts{display:flex;gap:6px}.acts .ico{flex:1;width:auto;flex-direction:column;height:44px;font-size:14px;gap:0}.acts small{font-size:10px;color:var(--deep)}
+.tabs{display:flex;gap:4px;margin:2px 0 6px}.tabs span{flex:1;text-align:center;padding:6px 0;border-radius:8px;background:var(--soft);font-weight:600;font-size:12px}.tabs .on{background:var(--brand);color:#fff}
+.note{position:absolute;right:6px;background:#fff7dc;border:1px solid var(--focus);border-radius:6px;padding:3px 6px;font-size:11px;max-width:150px}
+table{border-collapse:collapse;background:#fff;width:100%;max-width:900px}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}th{background:var(--soft)}
+.neg{color:#9b2c2c}
+</style>
+</head>
+<body>
+<h1>Handy: eigenes Bedienkonzept für Eigenschaften (Entwurf zur Freigabe)</h1>
+<p class="lead">Nicht vom Desktop abgeleitet. Ein Objekt gewählt = nur dessen Eigenschaften, ohne Reiter. Keine Schieberegler: Zahlenwerte als Stepper (− Wert +), Auswahl als Segmente, Farben als Punkte, alles zweispaltig. Das Blatt ist so niedrig wie möglich, die Vorschau bleibt verschiebbar.</p>
+
+<div class="row">
+ <div class="col"><p class="cap">1 · Objekt gewählt: Bild<small>Kopf 1 Zeile, kein Reiter-Menü, 2 Spalten</small></p>
+  <div class="phone"><div class="top"><span>←</span><b>Gestaltung</b><button class="btn pri">Speichern</button></div>
+   <div class="stage"><div class="flyer"><h3>Getränkeangebote KW 51/52</h3><div class="cards"><div class="card sel">Augustiner 20x0,5l</div><div class="card">Edelstoff</div></div></div></div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="head"><strong>7 · Bild</strong><span class="ico" title="Sichtbar">👁</span><span class="ico" title="Duplizieren">⧉</span><span class="ico" title="Ghost">◌</span><span class="ico" style="border:0">✕</span></div>
+    <div class="grid">
+     <div class="c"><label>X</label><div class="step"><i>−</i><span class="v">42</span><i>+</i></div></div>
+     <div class="c"><label>Y</label><div class="step"><i>−</i><span class="v">118</span><i>+</i></div></div>
+     <div class="c"><label>Breite</label><div class="step"><i>−</i><span class="v">180</span><i>+</i></div></div>
+     <div class="c"><label>Höhe</label><div class="step"><i>−</i><span class="v">150</span><i>+</i></div></div>
+     <div class="c"><label>Drehung</label><div class="step"><i>−</i><span class="v">0°</span><i>+</i></div></div>
+     <div class="c"><label>Deckkraft</label><div class="step"><i>−</i><span class="v">100 %</span><i>+</i></div></div>
+     <div class="full acts"><span class="ico"><span>⇧</span><small>Vor</small></span><span class="ico"><span>⇩</span><small>Zurück</small></span><span class="ico"><span>⟳</span><small>Ersetzen</small></span><span class="ico"><span>↺</span><small>Vorgaben</small></span></div>
+    </div>
+   </div>
+  </div></div>
+
+ <div class="col"><p class="cap">2 · Objekt gewählt: Preis<small>Segmente und Farbpunkte statt Zeilen-Controls</small></p>
+  <div class="phone"><div class="top"><span>←</span><b>Gestaltung</b><button class="btn pri">Speichern</button></div>
+   <div class="stage"><div class="flyer"><h3>Getränkeangebote KW 51/52</h3><div class="cards"><div class="card">Augustiner<div class="price sel" style="display:inline-block">16,99 €</div></div><div class="card">Edelstoff</div></div></div></div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="head"><strong>3 · Preis</strong><span class="ico">👁</span><span class="ico">⋯</span><span class="ico" style="border:0">✕</span></div>
+    <div class="grid">
+     <div class="c"><label>Schrift</label><div class="v">Arial ▾</div></div>
+     <div class="c"><label>Größe</label><div class="step"><i>−</i><span class="v">38</span><i>+</i></div></div>
+     <div class="c full"><label>Stil</label><div class="seg"><span class="on">Fett</span><span>Kursiv</span><span>Kontur</span><span>Schatten</span></div></div>
+     <div class="c full"><label>Farbe</label><div class="sw"><s style="background:#b3401f" class="on"></s><s style="background:#195b43"></s><s style="background:#222"></s><s style="background:#c99a3b"></s><s style="background:#fff"></s><s style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"></s></div></div>
+     <div class="c"><label>Ausrichtung</label><div class="seg"><span class="on">L</span><span>M</span><span>R</span></div></div>
+     <div class="c"><label>Preisschild</label><div class="v">Gelb ▾</div></div>
+    </div>
+   </div>
+  </div></div>
+
+ <div class="col"><p class="cap">3 · Nichts gewählt: Seite<small>Reiter nur hier (Look · Vorlagen · Format), Sichtbarkeit als Liste</small></p>
+  <div class="phone"><div class="top"><span>←</span><b>Gestaltung</b><button class="btn pri">Speichern</button></div>
+   <div class="stage"><div class="flyer"><h3>Getränkeangebote KW 51/52</h3><div class="cards"><div class="card">Augustiner</div><div class="card">Edelstoff</div></div></div></div>
+   <div class="sheet">
+    <div class="grip"></div>
+    <div class="head"><strong>Seite · Sammelflyer</strong><span class="btn">Mehrfach</span><span class="ico" style="border:0">✕</span></div>
+    <div class="tabs"><span class="on">Look</span><span>Vorlagen</span><span>Format</span><span>Sicht</span></div>
+    <div class="grid">
+     <div class="c"><label>Vorlage</label><div class="v">Modern ▾</div></div>
+     <div class="c"><label>Hintergrund</label><div class="sw"><s style="background:#fffaf0" class="on"></s><s style="background:#e3efe4"></s><s style="background:#fff"></s></div></div>
+     <div class="c"><label>Karte</label><div class="sw"><s style="background:#fff" class="on"></s><s style="background:#f4ead5"></s></div></div>
+     <div class="c"><label>Akzent</label><div class="sw"><s style="background:#b3401f" class="on"></s><s style="background:#195b43"></s></div></div>
+    </div>
+   </div>
+  </div></div>
+
+ <div class="col"><p class="cap">4 · Vorschau bleibt bedienbar<small>Blatt ziehbar, Vorschau verschiebbar</small></p>
+  <div class="phone"><div class="top"><span>←</span><b>Gestaltung</b><button class="btn pri">Speichern</button></div>
+   <div class="stage"><div class="flyer" style="transform:translateY(-90px)"><h3>Getränkeangebote KW 51/52</h3><div class="cards"><div class="card sel">Augustiner</div><div class="card">Edelstoff</div></div></div></div>
+   <div class="note" style="top:70px">① Leerer Bereich ziehen = Vorschau verschieben (Objekt ziehen = Objekt bewegen)</div>
+   <div class="note" style="top:200px">② Unter dem Motiv bleibt Platz in Höhe des Blatts: auch der verdeckte Teil ist erreichbar</div>
+   <div class="sheet" style="height:230px"><div class="grip"></div><div class="head"><strong>7 · Bild</strong><span class="ico">👁</span><span class="ico" style="border:0">✕</span></div>
+    <div class="note" style="position:static;max-width:none;margin-top:6px">③ Blatt am Griff ziehen: niedrig (1 Zeile) · mittel · hoch (max. 50 % der Höhe)</div></div>
+  </div></div>
+</div>
+
+<h2>Vorher → Nachher (nichts entfällt, nur die Darstellung ändert sich)</h2>
+<table>
+<tr><th>Heute (Handy)</th><th>Neu</th></tr>
+<tr><td>Reiter-Chips Look · Vorlagen · Bearbeiten · Sichtbarkeit · Vorschauformat auch bei gewähltem Objekt; das Zeichen „⌄“ ohne Funktion</td><td>Bei gewähltem Objekt keine Reiter, kein „⌄“ (Ziehen am Griff ändert die Höhe). Look/Vorlagen/Vorschauformat stehen nur im Seiten-Modus (Bild 3).</td></tr>
+<tr><td>Schieberegler, je eine volle Zeile</td><td>Stepper (− Wert +, Antippen = Zahl eintippen, Gedrückthalten = schneller), zwei pro Zeile. Gilt für Deckkraft, Größe, Drehung, Abstände, Ghost und Duplikat.</td></tr>
+<tr><td>Auswahlfelder, Häkchen je eine Zeile</td><td>Wenige Optionen: Segmente. Viele Optionen: kompaktes Auswahlfeld. Häkchen: Schalter-Chip. Farben: Farbpunkte, „Eigene“ öffnet die Farbwahl.</td></tr>
+<tr><td>Eingeklappte Gruppen „Bildgestaltung“, „Objektaktionen“ mit Überschrift und Rahmen</td><td>Gruppen ohne Rahmen und Überschrift, nur bei Bedarf eine 11-px-Beschriftung. Objektaktionen: Reihe aus Symbol-Tasten (Vor, Zurück, Ersetzen, Vorgaben).</td></tr>
+<tr><td>Duplizieren, Ghost, Sichtbar in Gruppen/Reiter „Sichtbarkeit“ je Element</td><td>Als Symbol-Tasten im Kopf des gewählten Objekts (Auge, Duplizieren, Ghost). Die Gesamtliste „Sichtbarkeit“ bleibt im Seiten-Modus erhalten.</td></tr>
+<tr><td>Position X/Y, Größe, Drehung getrennt auf Karten</td><td>Sechs Stepper in einem 2×3-Raster, immer oben.</td></tr>
+</table>
+
+<h2>Zur Freigabe</h2>
+<table>
+<tr><th>#</th><th>Vorschlag (Funktion bleibt, Bedienung ändert sich)</th></tr>
+<tr><td>A</td><td>Reiter bei gewähltem Objekt entfallen; Seiten-Reiter nur im Seiten-Modus.</td></tr>
+<tr><td>B</td><td>Alle Schieberegler am Handy werden Stepper (Desktop bleibt unverändert).</td></tr>
+<tr><td>C</td><td>Auge/Duplizieren/Ghost wandern in den Objektkopf.</td></tr>
+<tr><td>D</td><td>Vorschau per Ein-Finger-Zug auf leerem Bereich verschiebbar; Blatt in drei Höhen ziehbar.</td></tr>
+</table>
+</body>
+</html>

@@ -667,7 +667,7 @@ window.CMSAngebote = (function () {
           Object.keys(fields).forEach(function (key) { input(row, key).value = fields[key] == null ? '' : fields[key]; });
           if (drinks) input(row, 'deposit_cents').disabled = !!item.deposit_free;
           if (!pending.has(row) && item.image_id !== previous.image_id) {
-            if (item.image_id) track(imagePreview(row, item, invalidateImage(row))).catch(M.error);
+            if (item.image_id) track(imagePreview(row, item, invalidateImage(row))).catch(function (error) { imageStatus(row, error.userMessage || 'Artikelbild konnte nicht geladen werden.', true); });
             else { row.querySelector('.cms-bild-preview').style.display = 'none'; imagePresence(row, false); }
           }
         });

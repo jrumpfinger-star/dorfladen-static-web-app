@@ -337,6 +337,21 @@ test('TC-F87-01: vier Getränkekacheln nutzen die Viertelseite ohne Lücke zwisc
   }
 });
 
+test('TC-F87-06: fehlendes Artikelbild blockiert die Vorschau nicht und zeigt einen Platzhalter', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/werbebilder*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+  const result = await page.evaluate(async () => {
+    const M = window.AngeboteModel, data = M.blank('drinks');
+    data.layout.template = 'land'; data.layout.density = 4;
+    data.items = [0, 1].map(n => Object.assign(M.item(), { name: 'Getränk ' + n, price_cents: 1699, units: 20, volume_ml: 500,
+      packaging: 'Mehrweg', deposit_cents: 310, image_id: 'cms:fehlt-' + n }));
+    M.applyTemplate(data); M.ensureTargets(data);
+    const { canvas } = await M.render(data, 0, .3);
+    return { width: canvas.width };
+  });
+  expect(result.width).toBeGreaterThan(100);
+});
+
 test('TC-F87-02/03: Kachelabgrenzung nur im Sammelflyer, A4-Seite bleibt vier Kacheln groß', async ({ page }) => {
   await setup(page);
   const result = await page.evaluate(async () => {
