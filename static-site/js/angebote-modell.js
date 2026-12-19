@@ -1486,8 +1486,13 @@ window.AngeboteModel = (function () {
         if (discount) {
           var marker = window.WochenangeboteRenderer.create({});
           var radius = Math.min(element.w, element.h) / 3.8 * ((style || data.layout).marker_scale || 100) / 100;
-          marker.drawSavingsBurst(ctx, element.w / 2, element.h / 2, radius, radius * .62, discount, 'plakat',
+          var short = Math.min(element.w, element.h) || 1;
+          ctx.save();
+          ctx.translate(element.w / 2, element.h / 2);
+          ctx.scale(element.w / short, element.h / short);
+          marker.drawSavingsBurst(ctx, 0, 0, radius, radius * .62, discount, 'plakat',
             { savingsMarkerType: (style || data.layout).marker_type || 'starburst', savingsPalette: (style || data.layout).marker_palette || 'harmonie', savingsScalePlakat: 100 });
+          ctx.restore();
         }
       } else if (element.type === 'price' && priceImage(style || data.layout)
           && data.items.some(function (item) { return item.id === element.item_id && item.price_cents != null; })) {

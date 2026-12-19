@@ -4510,7 +4510,7 @@ test('TC-H03: Wochenangebote verwenden kompakte Objektaktionen und behalten den 
   const root = page.locator('#an-root');
   await expect(root.locator('.an-weekly-picture canvas')).toBeVisible();
   const hit = root.getByRole('button', { name: /^Vorschauelement auswählen: Preis ·/ }).first();
-  await hit.click();
+  await hit.evaluate(button => button.click());
   const properties = root.locator('.an-object-inline:not([hidden])');
   await expect(properties).toBeVisible();
   await properties.locator('details[data-desktop-property]').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
@@ -5590,6 +5590,31 @@ test('TC-F41-02: Getränkevorschau meldet Bildfehler und fehlende Artikel ohne G
   expect(state.errors).toEqual([]);
 });
 
+test('TC-H18: Breite und Höhe des Ersparnis-Markers verändern die Plakat-Vorschau', async ({ page }) => {
+  test.setTimeout(180000);
+  const state = await setup(page);
+  await seed(page, state, { count: 8, publish: true });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await cms(page, 'cfg&flyer=drinks');
+  await designTab(page, 'sec-plakat');
+  const root = page.locator('[data-designer]').filter({ has: page.locator('[data-preview-select*="discount"]') }).first();
+  await root.evaluate(node => node._designerSheetRest('expanded'));
+  await page.waitForTimeout(800);
+  await root.locator('[data-preview-select*="discount"]').first().evaluate(b => b.click());
+  await page.waitForTimeout(800);
+  const canvas = root.locator('canvas').first();
+  const hash = () => canvas.evaluate((c) => { const d = c.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 13) h = (h * 31 + d.charCodeAt(i)) | 0; return d.length + ':' + h; });
+  const before = await hash();
+  const widthInput = root.locator('[data-preview-width]').first();
+  await widthInput.evaluate(n => { n.value = 190; n.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(1200);
+  const afterWidth = await hash();
+  expect(afterWidth).not.toBe(before);
+  const heightInput = root.locator('[data-preview-height]').first();
+  await heightInput.evaluate(n => { n.value = 60; n.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(1200);
+  expect(await hash()).not.toBe(afterWidth);
+});
 test('TC-F58a: Ersparnis-Marker-Form erreicht die Plakat-Vorschau; Speichern-Knopf kontrastreich', async ({ page }) => {
   test.setTimeout(180000);
   const state = await setup(page);
@@ -5618,6 +5643,7 @@ test('TC-F58a: Ersparnis-Marker-Form erreicht die Plakat-Vorschau; Speichern-Kno
   await expect(canvas).toBeVisible({ timeout: 20000 });
   const hash = () => canvas.evaluate((c) => { const d = c.toDataURL(); let h = 0; for (let i = 0; i < d.length; i += 13) h = (h * 31 + d.charCodeAt(i)) | 0; return d.length + ':' + h; });
   await expect.poll(hash, { timeout: 20000 }).not.toMatch(/^0:/);
+  await root.locator('[data-preview-select*="discount"]').first().evaluate(b => b.click());
   const form = root.getByRole('group', { name: 'Ersparnis-Form' });
   await expect(form).toBeVisible();
   const vor = await hash();

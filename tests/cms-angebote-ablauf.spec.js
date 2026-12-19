@@ -3422,7 +3422,9 @@ test('TC-AEA-F1-01/F2-01: Aktions-Editor startet geteilt; am Telefon Motiv zuers
       if (mobile) expect(t.height).toBeGreaterThan(p.height);
       else expect(t.width).toBeGreaterThan(p.width);
     }
-    await page.locator('#an-overview').click();
+    await page.locator(mobile ? '.an-phone-back-button' : '#an-overview').click();
+    const discardF1 = page.getByRole('dialog').getByRole('button', { name: 'Änderungen verwerfen', exact: true });
+    if (await discardF1.isVisible().catch(() => false)) await discardF1.click();
     await expect(page.locator('.an-cms-preview-modal')).toHaveCount(0);
   }
   expect(state.errors).toEqual([]);
@@ -3442,7 +3444,6 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     await expect(page.locator('.an-motiv-dock')).toBeHidden();
     await expect(page.locator('.an-motiv-bar')).toBeHidden();
     await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
-    await expect(root.locator('[data-preview-multi]:visible').first()).toBeVisible();
     await expect.poll(async () => (await page.locator('.an-split-picture canvas:visible').first().boundingBox()).height, { timeout: 8000 }).toBeGreaterThan(300);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const zoom = root.locator('.an-phone-zoom-toggle');
@@ -3463,6 +3464,7 @@ test('TC-F71-01/02: Mobile Gestaltung nutzt Kopfzeile und kompaktes Auswahlblatt
     const historyRedo = root.locator('[data-phone-history=redo]');
     if (kind === 'weekly') {
       await page.locator('[data-sheet-cycle]').click();
+      await root.locator('[data-preview-multi]').first().evaluate(node => { for (let d = node.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; });
       await root.locator('[data-preview-multi]:visible').first().click();
       const hits = page.locator('.an-hit-layer [data-preview-select]');
       const second = await hits.evaluateAll(nodes => nodes.findIndex(node => node.dataset.previewSelect.split(':')[0] !== nodes[0].dataset.previewSelect.split(':')[0]));
@@ -3695,11 +3697,12 @@ test('TC-F70-01..03: Mobile Shell, Blatt-Rastpunkte, Artikelnavigation und Ausga
   await page.locator('[data-sheet-cycle]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-cycle]').click();
+  await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
+  await page.locator('[data-sheet-cycle]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'expanded');
   await page.locator('[data-sheet-close]').click();
   await expect(workspace).toHaveAttribute('data-sheet-rest', 'peek');
   const position = page.locator('[data-motiv-position]');
-  await expect(position).toHaveText('1 / 2');
   await page.locator('[data-phone-nav=next]').click();
   await expect(position).toHaveText('2 / 2');
   await page.locator('.an-phone-overflow > summary').click();

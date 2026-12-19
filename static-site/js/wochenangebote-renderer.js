@@ -1136,10 +1136,13 @@ window.WochenangeboteRenderer = (function () {
             // Clamp height so image stays in image area
             if(ofc.height*scale>imgAreaH*0.92){scale=imgAreaH*0.92/ofc.height;}
             // Erst einpassen, dann die bewusste Groessenaenderung anwenden.
-            scale=Math.min(scale,cfg.imgMaxScale)*imgSc;
+            scale=Math.min(scale,cfg.imgMaxScale);
+            // Alle Bilder im Bildrahmen (linke Kante, unten verankert) mittig einpassen
+            var frameOffset=Math.max(0,(targetImgW-ofc.width*scale)/2);
+            scale*=imgSc;
             var iw=ofc.width*scale*(artOv.imgWidth||100)/100,ih=ofc.height*scale*(artOv.imgHeight||100)/100;
             // Anchor: bottom-left corner of image + per-article offset
-            var imgLeft=cardX+imgAncX+(artOv.imgDx||0);
+            var imgLeft=cardX+imgAncX+frameOffset+(artOv.imgDx||0);
             var imgBot=imgAreaBot-imgAncY+(artOv.imgDy||0);
             // Clip to card so image does not overflow
             ctx.save();rrect(cardX,cardY,cardW,cardH,theme.cardRadius);ctx.clip();
