@@ -841,8 +841,8 @@
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:has(input[type=color]) input[type=color] { align-self: flex-start; flex: 0 0 24px !important; order: 2; }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:not(.an-chkrow, .an-srow) > :is(span:first-child, .an-cfield-lab) { order: 1; }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-desktop-property-fields > label:not(.an-chkrow, .an-srow) > :not(span, .an-cfield-lab) { order: 2; }
-  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline details { border: 1px solid #cdd9cf !important; border-radius: 8px !important; }
-  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline details[open] { border-color: #2e7d4f !important; }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline details, html body :is(#an-root, [data-designer], #cms-panel-cfg) details.an-preview-properties.an-preview-properties.an-choice-group, html body :is(#an-root, [data-designer], #cms-panel-cfg) details[data-desktop-property] { border: 1px solid #cdd9cf !important; border-radius: 8px !important; background: #fff !important; }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-object-inline details[open], html body :is(#an-root, [data-designer], #cms-panel-cfg) details.an-preview-properties.an-preview-properties.an-choice-group[open], html body :is(#an-root, [data-designer], #cms-panel-cfg) details[data-desktop-property][open] { border-color: #cdd9cf !important; background: #fff !important; }
   /* Alle Reiter des Designers (Look, Vorlagen, Bearbeiten, …) nutzen dieselbe Kachel, Gruppen- und Schaltflächenform. */
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body.an-designer-body :is(label.an-field, label.an-family):not([hidden]):not(.an-chkrow, .an-srow, .an-gradchk) {
     display: flex !important; flex-direction: column !important; justify-content: space-between !important; align-items: stretch !important; gap: 2px !important;
@@ -853,8 +853,8 @@
     order: 1; flex: 1 1 auto; font: 400 12px/1.25 system-ui, "Segoe UI", sans-serif !important; color: #5b6e62 !important;
   }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body.an-designer-body :is(label.an-field, label.an-family):not(.an-chkrow, .an-srow, .an-gradchk) > :not(span:first-child, .an-cfield-lab) { order: 2; }
-  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body details { border: 1px solid #cdd9cf !important; border-radius: 8px !important; }
-  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body details[open] { border-color: #2e7d4f !important; }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body details { border: 1px solid #cdd9cf !important; border-radius: 8px !important; background: #fff !important; }
+  html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body details[open] { border-color: #cdd9cf !important; background: #fff !important; }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body .an-aspect-row button { min-height: 28px !important; height: 28px !important; padding: 0 10px !important; font-size: 12px !important; border-radius: 7px !important; }
   html body :is(#an-root, [data-designer], #cms-panel-cfg) .an-designer-body .an-aspect-row small { font-size: 12px !important; }
   html body .cmsneu-inhalt:has(.an-design-shell) { padding-left: 2px !important; padding-right: 2px !important; }
