@@ -283,6 +283,18 @@ window.AngeboteUI = (function () {
     root._designerUi = { select: select, direct: direct, help: help, destroy: function () {
       sheetObserver.disconnect(); splitter.destroy(); options.preview._pictureView.destroy();
     } };
+    if (objectNavigation) {
+      var modeSwitch = document.createElement('div');
+      modeSwitch.className = 'an-sheet-mode'; modeSwitch.setAttribute('role', 'group'); modeSwitch.setAttribute('aria-label', 'Bearbeiten für');
+      modeSwitch.innerHTML = '<button type="button" data-sheet-mode="object">Objekt</button><button type="button" data-sheet-mode="page">Seite</button>';
+      sheetHeader.toggle.before(modeSwitch);
+      modeSwitch.addEventListener('click', function (event) {
+        var choice = event.target.closest('[data-sheet-mode]'); if (!choice) return;
+        if (choice.dataset.sheetMode === 'page') { settings.dataset.sheetMode = 'page'; select('look'); }
+        else { delete settings.dataset.sheetMode; select('elements'); }
+        setSheetRest('expanded');
+      });
+    }
     helpers.refreshDesignContext(root);
     root.addEventListener('input', function () { helpers.refreshDesignContext(root); });
     root.addEventListener('change', function () { helpers.refreshDesignContext(root); });
@@ -357,6 +369,86 @@ window.AngeboteUI = (function () {
     return !collapsed;
   }
 
+  /* Handy: Schieberegler und Zahlenfelder als Stepper (− Wert +), Halten wiederholt. */
+  var phoneQuery = window.matchMedia ? window.matchMedia('(max-width:639px)') : { matches: false };
+  var stepperSync = new Set();
+  function decimalsOf(step) { var parts = String(step).split('.'); return parts[1] ? parts[1].length : 0; }
+  function fireChange(control) {
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function stepBy(control, direction) {
+    var step = Number(control.step) > 0 ? Number(control.step) : 1;
+    var min = control.min === '' ? -Infinity : Number(control.min), max = control.max === '' ? Infinity : Number(control.max);
+    var next = Math.min(max, Math.max(min, (Number(control.value) || 0) + direction * step));
+    control.value = String(Number(next.toFixed(Math.max(decimalsOf(step), 2))));
+    fireChange(control);
+  }
+  function stepperButton(text, label, direction, control, refresh) {
+    var button = document.createElement('button');
+    button.type = 'button'; button.textContent = text; button.setAttribute('aria-label', label);
+    var delay = null, repeat = null;
+    function stop() { clearTimeout(delay); clearInterval(repeat); delay = repeat = null; }
+    button.addEventListener('pointerdown', function (event) {
+      event.preventDefault(); stepBy(control, direction); refresh();
+      delay = setTimeout(function () { repeat = setInterval(function () { stepBy(control, direction); refresh(); }, 70); }, 380);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) { button.addEventListener(name, stop); });
+    button.addEventListener('click', function (event) { if (event.detail === 0) { stepBy(control, direction); refresh(); } });
+    return button;
+  }
+  function enhanceStepper(control) {
+    control.dataset.stepper = 'true';
+    var wrap = document.createElement('span');
+    wrap.className = 'an-stepper';
+    var unit = '';
+    var isRange = control.type === 'range';
+    var field = control;
+    if (isRange) {
+      var output = control.closest('label') && control.closest('label').querySelector('output[data-unit]');
+      unit = output ? output.dataset.unit || '' : '';
+      field = document.createElement('input');
+      field.type = 'text'; field.inputMode = 'decimal'; field.className = 'an-step-val';
+      field.setAttribute('aria-label', control.getAttribute('aria-label') || 'Wert');
+      field.addEventListener('change', function () {
+        var typed = Number(String(field.value).replace(',', '.').replace(/[^\d.\-]/g, ''));
+        if (Number.isFinite(typed)) { control.value = String(typed); fireChange(control); }
+        field.value = control.value + unit;
+      });
+      field.addEventListener('focus', function () { field.value = control.value; field.select(); });
+      field.addEventListener('blur', function () { field.value = control.value + unit; });
+    }
+    var parent = control.parentElement, marker = document.createComment('stepper');
+    if (!isRange) control.before(marker);
+    wrap.append(stepperButton('−', 'Verringern', -1, control, sync), field, stepperButton('+', 'Erhöhen', 1, control, sync));
+    function sync() {
+      if (isRange && document.activeElement !== field) field.value = control.value + unit;
+    }
+    if (isRange) { wrap.dataset.for = 'range'; (parent.classList.contains('an-srow-slider') ? parent : control).after(wrap); }
+    else marker.replaceWith(wrap);    sync(); stepperSync.add({ wrap: wrap, sync: sync });
+  }
+  function enhanceAll() {
+    if (!phoneQuery.matches) return;
+    document.querySelectorAll('#an-root,[data-designer],#cms-panel-cfg').forEach(function (scope) {
+      scope.querySelectorAll('input[type=range]:not([data-stepper]):not([data-preview-property-range]),.an-preview-property input[type=number]:not([data-stepper])').forEach(function (control) {
+        if (control.closest('.an-zoombar,[data-zoom],.an-no-stepper')) return;
+        if (!control.closest('.an-object-inline,.an-designer-settings,.an-cms-side,.an-price-panel,.an-preview-properties')) return;
+        enhanceStepper(control);
+      });
+    });
+  }
+  (function startSteppers() {
+    var queued = false;
+    function schedule() { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; enhanceAll(); }); }
+    function begin() {
+      new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+      setInterval(function () {
+        stepperSync.forEach(function (entry) { if (!entry.wrap.isConnected) stepperSync.delete(entry); else entry.sync(); });
+      }, 350);
+      schedule();
+    }
+    if (document.body) begin(); else document.addEventListener('DOMContentLoaded', begin);
+  })();
   return {
     tabbedPanels: tabbedPanels,
     workspace: workspace,

@@ -3019,9 +3019,9 @@ dialog.an-object-dock::backdrop{background:transparent}
 .an-object-inline[data-direct-inspector] .an-price-panel[hidden]{display:none!important}
 .an-object-inline[data-direct-inspector]{--an-ui-heading:14.5px}
 @media(pointer:coarse),(max-width:599px){
-  .an-preview-selection[data-direct-properties]{--an-ui-min:16px;--an-ui-label:16px;--an-ui-heading:16px}
-  .an-object-inline[data-direct-inspector]{--an-ui-heading:16px;--an-ui-label:16px}
-  .an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property]>summary{font-size:16px!important}
+  .an-preview-selection[data-direct-properties]{--an-ui-min:11px;--an-ui-label:11px;--an-ui-heading:12px}
+  .an-object-inline[data-direct-inspector]{--an-ui-heading:12px;--an-ui-label:10px}
+  .an-object-inline[data-direct-inspector].an-object-desktop [data-desktop-property]>summary{font-size:12px!important;min-height:28px!important;padding:2px 8px!important}
   .an-object-inline[data-direct-inspector].an-object-desktop .an-desktop-property-fields :is(label,span,input,select,textarea,button){font-size:16px!important}
 }
 .an-desktop-property-fields>[data-price-group=marker]>h4{display:none}
