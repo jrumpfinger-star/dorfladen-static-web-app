@@ -4651,6 +4651,20 @@ test('TC-H08: Ghost und Duplikat im Wochenangebot bleiben wirksam, sichtbar und 
   expect(state.errors).toEqual([]);
 });
 
+test('TC-H21: Automatischer Ghost wird beim Verschieben fest übernommen und folgt dem Versatz', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await cms(page, 'ang');
+  const result = await page.evaluate(() => {
+    const M = window.AngeboteModel;
+    const data = { items: [{ id: 'i1', name: 'Wiener' }], layout: { cms: { config: {}, plakat_article_overrides: {}, flyer_article_overrides: {} } } };
+    const element = { itemId: 'i1', group: 'flyer_article_overrides', ovKey: 'ghost', unitScale: 1, rotationSign: 1, autoOffset: { dx: 40, dy: -90 } };
+    M.changeWeekly(data, element, { dx: 10, dy: 5 }, 'sheet');
+    return data.layout.cms.flyer_article_overrides.wiener;
+  });
+  expect(result).toMatchObject({ ghostMode: 'on', ghostDx: 50, ghostDy: -85 });
+  expect(state.errors).toEqual([]);
+});
+
 test('TC-H10: Bildaktionen nur an Bildern; Eigenes Bild nutzt dieselben Kacheln wie alle Objekte', { tag: '@layout' }, async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const state = await setup(page);

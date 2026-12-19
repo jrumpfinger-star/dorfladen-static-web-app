@@ -1120,6 +1120,10 @@ window.AngeboteModel = (function () {
     if (prefix === 'copy') { value.copies = clone(value.copies || []); value = value.copies[element.copyIdx]; prefix = ''; }
     if (!value) throw problem('Dieses Vorschau-Element ist nicht mehr vorhanden. Bitte die Vorschau erneut öffnen.');
     var unit = element.unitScale || 1;
+    // Der automatische Ghost ignoriert Versatzwerte; beim ersten Verschieben wird seine Lage fest übernommen.
+    if (prefix === 'ghost' && value.ghostMode !== 'on' && element.autoOffset && (delta.dx || delta.dy)) {
+      value.ghostMode = 'on'; value.ghostDx = element.autoOffset.dx / unit; value.ghostDy = element.autoOffset.dy / unit;
+    }
     var dxKey = prefix ? prefix + 'Dx' : 'dx', dyKey = prefix ? prefix + 'Dy' : 'dy';
     var scaleKey = prefix ? prefix + 'Scale' : 'scale', rotKey = prefix ? prefix + 'Rot' : 'rot';
     value[dxKey] = Math.max(-1000, Math.min(1000, (value[dxKey] || 0) + (delta.dx || 0) / unit));

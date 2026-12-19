@@ -1165,7 +1165,8 @@ window.WochenangeboteRenderer = (function () {
               ctx.translate(ghostCx,ghostCy);ctx.rotate(-rotRad*0.6-ghostRotRad);
               ctx.drawImage(ofc,-giw/2,-gih/2,giw,gih);
               ctx.restore();
-              _elMeta.push({id:'ghost',label:'\ud83d\udc7b Ghost',x:ghostCx-giw/2,y:ghostCy-gih/2,w:giw,h:gih,ovKey:'ghost'});
+              _elMeta.push({id:'ghost',label:'\ud83d\udc7b Ghost',x:ghostCx-giw/2,y:ghostCy-gih/2,w:giw,h:gih,ovKey:'ghost',
+                autoOffset:gm==='on'?null:{dx:ghostCx-cx,dy:ghostCy-cy}});
             }
             // ── Full duplicate (100% opacity) ──
             if(artOv.dupOn){
