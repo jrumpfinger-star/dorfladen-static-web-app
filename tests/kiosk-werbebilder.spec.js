@@ -26,7 +26,7 @@ const BRUECKE_ONLINE = { bekannt: true, online: true, vor_s: 12, ok: true, fehle
 async function mockApi(page, opts = {}) {
   const o = Object.assign({
     vollbild: ['10_fruehling.jpg', '20_sommer.gif'], dauer: ['banner.gif'], wartend: [],
-    bruecke: BRUECKE_ONLINE, ablehnen: [], flags: { kiosk_werbebilder: true },
+    bruecke: BRUECKE_ONLINE, ablehnen: [], deleteFail: [], flags: { kiosk_werbebilder: true },
   }, opts);
   const eintrag = (n) => ({ name: n, groesse: 2048, etag: 'e' + n.length, status: o.wartend.includes(n) ? 'wartet' : 'auf_waage' });
   const zustand = { vollbild: o.vollbild.map(eintrag), dauer: o.dauer.map(eintrag), bruecke: o.bruecke };
@@ -46,7 +46,7 @@ async function mockApi(page, opts = {}) {
     const art = u.searchParams.get('art');
     const name = u.searchParams.get('name');
     const json = (status, b) => r.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(b) });
-    const eintrag = { methode: req.method(), art, name, host: u.host, pfad: u.pathname };
+    const eintrag = { methode: req.method(), art, name, host: u.host, pfad: u.pathname, params: Object.fromEntries(u.searchParams.entries()) };
     if (req.method() === 'POST') {
       eintrag.typ = req.headers()['content-type'];
       eintrag.kopf = (req.postDataBuffer() || Buffer.alloc(0)).slice(0, 3).toString('hex');
@@ -68,6 +68,7 @@ async function mockApi(page, opts = {}) {
       return json(200, { success: true, name, groesse: GIF.length, etag: 'x' });
     }
     if (req.method() === 'DELETE') {
+      if (o.deleteFail.includes(name)) return json(503, { success: false, error: 'Speicher nicht erreichbar' });
       zustand[art] = zustand[art].filter((b) => b.name !== name);
       return json(200, { success: true });
     }
@@ -328,6 +329,31 @@ test.describe('Werbebilder-Upload', () => {
     await expect(page.locator('#wb-stat')).toContainText('Brücke online', { timeout: 15000 });
     await expect(page.locator('#panel-werbebilder input[type="password"]')).toHaveCount(0);
     await expect(page.locator('#panel-werbebilder .wb-drop')).toBeVisible();
+  });
+
+  test('TC-WHM-01/02: Aktualisieren laedt neu; Sammelloeschen behaelt nur fehlgeschlagene Dateien ausgewaehlt', async ({ page }) => {
+    const m = await mockApi(page, { deleteFail: ['10_fruehling.jpg'] });
+    await oeffne(page);
+    const listenabfragen = () => m.log.filter((eintrag) => eintrag.methode === 'GET' && !eintrag.name).length;
+    const vorher = listenabfragen();
+    m.zustand.vollbild.push({ name: '30_neu.jpg', groesse: 2048, etag: 'fresh', status: 'wartet' });
+    await page.locator('[data-wb="neu"]').click();
+    await expect(page.locator('#panel-werbebilder [data-wb-bild="30_neu.jpg"]')).toBeVisible();
+    expect(listenabfragen()).toBeGreaterThan(vorher);
+    expect(m.anfragen('POST')).toHaveLength(0);
+    expect(m.anfragen('DELETE')).toHaveLength(0);
+
+    await page.locator('[data-wb="auswahlmodus"]').click();
+    await page.locator('[data-wb-auswahl="10_fruehling.jpg"]').check();
+    await page.locator('[data-wb-auswahl="20_sommer.gif"]').check();
+    await page.locator('[data-wb="auswahl-loeschen"]').click();
+    await page.locator('[data-wb="dlg-ja"]').click();
+    await expect(page.locator('#panel-werbebilder [data-wb-bild="20_sommer.gif"]')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('#panel-werbebilder [data-wb-bild="10_fruehling.jpg"]')).toBeVisible();
+    await expect(page.locator('#panel-werbebilder .wb-bulk-count')).toHaveText('1 ausgewählt');
+    await expect(page.locator('[data-wb-auswahl="10_fruehling.jpg"]')).toBeChecked();
+    expect(m.anfragen('DELETE').map((eintrag) => eintrag.name)).toEqual(['10_fruehling.jpg', '20_sommer.gif']);
+    expect(m.anfragen('DELETE').every((eintrag) => eintrag.params.quelle === 'kiosk')).toBe(true);
   });
 
   test('TC-F1-02: Schalter aus blendet den Tab aus', async ({ page }) => {

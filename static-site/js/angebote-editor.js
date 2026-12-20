@@ -3013,7 +3013,7 @@
         var prefix = '21_' + config.scale_scope + '_' + actionHash + '_';
         window.KWerbebilder.uebertragen({
           titel: 'Angebot „' + draft.title + '“ · Plakat und Einzelartikel',
-          art: 'dauer', praefix: prefix, nurAktion: true, nurVorschau: !config.scale_enabled, verwaltetesAngebot: true,
+          art: 'dauer', praefix: prefix, aktion: actionHash, scope: config.scale_scope, nurAktion: true, nurVorschau: !config.scale_enabled, verwaltetesAngebot: true,
           hinweisDauer: 'Gültig ' + M.date(draft.valid_from) + ' – ' + M.date(draft.valid_to) + '. Abgelaufene Bilder werden beim nächsten Online-Abgleich deaktiviert.',
           erzeuge: async function (art, progress, cancelled, dimensions) {
             var posters = await M.scaleImages(draft, 'full', dimensions), singles = await M.scaleImages(draft, 'single', dimensions), result = [];
@@ -3022,7 +3022,7 @@
             var images = posters.map(function (canvas, n) { return { canvas: canvas, titel: posters.length > 1 ? 'Plakat – Seite ' + (n + 1) : 'Plakat' }; })
               .concat(singles.map(function (canvas, n) {
                 var article = draft.items.find(function (entry) { return entry.id === itemIds[n]; });
-                return { canvas: canvas, titel: article ? article.name : 'Bild ' + (n + 1) };
+                return { canvas: canvas, titel: article ? article.name + ' · ' + (article.price_cents == null ? 'Preis offen' : M.money(article.price_cents) + ' €') : 'Bild ' + (n + 1) };
               }));
             for (var n = 0; n < images.length; n++) {
               if (cancelled()) return [];

@@ -20,6 +20,7 @@ test.describe.configure({ mode: 'serial' });
 
 const BASE = process.env.TEST_URL || 'https://www.dorfladen-oberornau.de';
 const GIF = Buffer.from('R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=', 'base64');
+const EXPIRED_OFFER = '21_abcdef_333333333333_444444444444_20261001_20261027_01.jpg';
 
 /* Ein einfarbiges PNG (ohne Bibliothek): als Artikelbild aus SharePoint. */
 function pngBase64(w, h, rgb) {
@@ -72,6 +73,7 @@ const ARTIKEL = [
  *   altDauer     dito Dauerwerbung
  *   artikel      Anzahl Aktionsartikel (Standard 8)
  *   ablehnen     Dateinamen, die die API mit 415 ablehnt
+ *   abgelaufen   Angebotsbild-Namen, die die API als abgelaufen meldet
  *   verzoegerung Millisekunden Verzoegerung fuer das Artikelbild (zeigt den Fortschritt)
  *   bruecke      Status der Bruecke
  */
@@ -79,13 +81,13 @@ async function cmsMit(page, opts = {}) {
   // The offer fixtures belong to week 44, independent of the test execution date.
   await page.clock.setFixedTime(new Date('2026-10-28T12:00:00Z'));
   const o = Object.assign({
-    alt: ['10_Wochenplan_KW43.jpg', '20_Angebot_2026-10-12_00_Uebersicht.jpg', 'Hauswerbung.jpg'],
-    altDauer: [], artikel: 8, ablehnen: [], verzoegerung: 0,
+    alt: ['10_Wochenplan_KW43.jpg', EXPIRED_OFFER, 'Hauswerbung.jpg'],
+    altDauer: [], artikel: 8, ablehnen: [], abgelaufen: [], verzoegerung: 0,
     bruecke: { bekannt: true, online: true, vor_s: 9, ok: true, fehler: '', initialisiert: true, direkt: 0 },
   }, opts);
   const zustand = {
-    vollbild: o.alt.map((n) => ({ name: n, groesse: 40000, etag: 'e' + n.length, status: 'auf_waage' })),
-    dauer: o.altDauer.map((n) => ({ name: n, groesse: 30000, etag: 'd' + n.length, status: 'auf_waage' })),
+    vollbild: o.alt.map((n) => ({ name: n, groesse: 40000, etag: 'e' + n.length, status: o.abgelaufen.includes(n) || n === EXPIRED_OFFER ? 'abgelaufen' : 'auf_waage' })),
+    dauer: o.altDauer.map((n) => ({ name: n, groesse: 30000, etag: 'd' + n.length, status: o.abgelaufen.includes(n) ? 'abgelaufen' : 'auf_waage' })),
   };
   const log = [];
 
@@ -103,7 +105,9 @@ async function cmsMit(page, opts = {}) {
       dl_angeboteid: 'a' + i, dl_produkt: a[0], dl_details: a[1], dl_preis: a[2], dl_statt_preis: a[3], dl_artikelnummer: '40000' + i,
       dl_aktion_titel: 'Herbstwoche', dl_aktion_id: 'A1', dl_gueltig_von: '2026-10-26', dl_gueltig_bis: '2026-10-31', dl_sortierung: i, dl_status: 101001,
     }));
-    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      success: true, data, config: { scale_enabled: true, scale_scope: 'abcdef' },
+    }) });
   });
   await page.route('**/api/werbebilder**', async (r) => {
     if (r.request().method() !== 'GET') return r.fallback();
@@ -117,7 +121,7 @@ async function cmsMit(page, opts = {}) {
     const art = u.searchParams.get('art');
     const name = u.searchParams.get('name');
     const json = (status, b) => r.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(b) });
-    const eintrag = { methode: req.method(), art, name };
+    const eintrag = { methode: req.method(), art, name, params: Object.fromEntries(u.searchParams.entries()) };
     if (req.method() === 'POST') {
       const body = req.postDataBuffer() || Buffer.alloc(0);
       eintrag.typ = req.headers()['content-type'];
@@ -127,6 +131,14 @@ async function cmsMit(page, opts = {}) {
     }
     log.push(eintrag);
     if (!zustand[art]) return json(404, { success: false, error: 'Unbekannte Art' });
+    const seedAktion = u.searchParams.get('seedAktion');
+    if (req.method() === 'GET' && seedAktion) {
+      zustand[art].push(...['01', '02'].map((seite) => ({
+        name: `21_abcdef_${seedAktion}_777777777777_20261001_20261031_${seite}.jpg`,
+        groesse: 30000, etag: 'seed-' + seite, status: 'aktiv',
+      })));
+      return json(200, { success: true });
+    }
     if (req.method() === 'GET' && !name) {
       const liste = zustand[art].slice().sort((a, b) => a.name.localeCompare(b.name));
       return json(200, { success: true, art, max: 99, bruecke: o.bruecke, bilder: liste });
@@ -168,7 +180,7 @@ async function cmsMit(page, opts = {}) {
 async function aktionenTab(page) {
   // Auf schmalen Schirmen ist die Reiterleiste ausgeblendet: der Wechsel laeuft deshalb ueber die Seite selbst.
   await page.evaluate(() => window.cmsTab('ang'));
-  await expect(page.locator('[data-action="waageAktion"]').first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('button', { name: 'Waage', exact: true }).first()).toBeVisible({ timeout: 15000 });
 }
 
 const dlg = (page) => page.locator('#wb-ueb');
@@ -176,14 +188,14 @@ const neueBilder = (page) => page.locator('#wb-ueb [data-ueb-neu]');
 const altBilder = (page) => page.locator('#wb-ueb [data-ueb-alt]');
 
 test('TC-F16-01/02: Dauerwerbung als Vorgabe, Auswahl ohne Scrollsprung', async ({ page }) => {
-  const altDauer = Array.from({ length: 12 }, (_, i) => `20_Angebot_alt_${i}.jpg`);
-  const m = await cmsMit(page, { artikel: 6, altDauer, standardArt: true });
+  const altDauer = Array.from({ length: 12 }, (_, i) => `21_abcdef_${String(i + 1).padStart(12, '0')}_444444444444_20261001_20261027_${String(i + 1).padStart(2, '0')}.jpg`);
+  const m = await cmsMit(page, { artikel: 6, altDauer, abgelaufen: altDauer, standardArt: true });
   await page.evaluate(() => window.cmsWaageWP());
   await expect(dlg(page).getByRole('tab', { name: 'Dauerwerbung', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(neueBilder(page)).toHaveCount(1);
   await dlg(page).getByRole('button', { name: 'Schließen', exact: true }).click();
   await aktionenTab(page);
-  await page.locator('[data-action="waageAktion"]').first().click();
+  await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
   await expect(dlg(page).getByRole('tab', { name: 'Dauerwerbung', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(neueBilder(page)).toHaveCount(7, { timeout: 30000 });
   await expect(altBilder(page)).toHaveCount(12);
@@ -279,7 +291,7 @@ test.describe('HD und Auf die Waage', () => {
         return original.call(this, img, ...a);
       };
     });
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(neueBilder(page)).toHaveCount(7, { timeout: 30000 });
     if (art === 'dauer') await page.evaluate(() => { window.__waageTexte = []; window.__waageBilder = []; });
     await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
@@ -314,7 +326,7 @@ test.describe('HD und Auf die Waage', () => {
     const artikelDaten = Array.from({ length: 30 }, (_, i) => ['Artikel ' + i, '', 1.99, 2.99]);
     const m = await cmsMit(page, { artikel: 30, artikelDaten });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     for (const art of ['vollbild', 'dauer']) {
       await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
       await expect(dlg(page).locator('[role="alert"]')).toContainText('einziges Werbebild', { timeout: 30000 });
@@ -344,7 +356,7 @@ test.describe('HD und Auf die Waage', () => {
         return original.call(this, img, ...a);
       };
     });
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     for (const art of ['dauer', 'vollbild']) {
       await page.evaluate(() => { window.__produktBilder = []; });
       await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
@@ -369,7 +381,7 @@ test.describe('HD und Auf die Waage', () => {
     });
     await cmsMit(page, { artikel: 1, artikelBild });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(neueBilder(page)).toHaveCount(2, { timeout: 30000 });
     await expect(dlg(page).locator('#wb-ueb-start')).toBeEnabled();
   });
@@ -442,7 +454,7 @@ test.describe('HD und Auf die Waage', () => {
     await cmsMit(page);
     await aktionenTab(page);
     await zeichnungenMitschreiben(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     for (const art of ['dauer', 'vollbild']) {
       await page.evaluate(() => { window.__waageTexte = []; });
       await dlg(page).locator(`[data-ueb="art"][data-art="${art}"]`).click();
@@ -466,7 +478,7 @@ test.describe('HD und Auf die Waage', () => {
   test('TC-F13-01: ueberlange Artikeldetails werden nicht still gekuerzt', async ({ page }) => {
     const m = await cmsMit(page, { artikelDaten: [['Regionaler Bergkäse', 'Besondere Eigenschaften und ausführliche Zutaten '.repeat(40), 2.99, 3.99]] });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(dlg(page).locator('[role="alert"]')).toContainText('Artikeltext passt nicht lesbar');
     await expect(neueBilder(page)).toHaveCount(0);
     await expect(dlg(page).locator('#wb-ueb-start')).toBeDisabled();
@@ -548,7 +560,7 @@ test.describe('HD und Auf die Waage', () => {
 
     await page.evaluate(() => window.cmsCloseModal && window.cmsCloseModal());
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(dlg(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dlg(page)).toHaveCount(0);
@@ -570,9 +582,9 @@ test.describe('HD und Auf die Waage', () => {
     await expect(neueBilder(page).locator('img')).toBeVisible();
     await expect(neueBilder(page).locator('input[type=checkbox]')).toBeChecked();
     await expect(altBilder(page)).toHaveCount(3);
-    const haken = async (name) => altBilder(page).filter({ has: page.locator(`b:text-is("${name}")`) }).locator('input[type=checkbox]');
+    const haken = async (name) => altBilder(page).filter({ has: page.locator(`b[title="${name}"]`) }).locator('input[type=checkbox]');
     await expect(await haken('10_Wochenplan_KW43.jpg')).toBeChecked();
-    await expect(await haken('20_Angebot_2026-10-12_00_Uebersicht.jpg')).not.toBeChecked();
+    await expect(await haken(EXPIRED_OFFER)).not.toBeChecked();
     await expect(await haken('Hauswerbung.jpg')).not.toBeChecked();
     await expect(dlg(page).locator('#wb-ueb-summe')).toContainText('1 neu · 1 löschen · danach 3 / 99');
     await expect(dlg(page)).toContainText('Brücke online');
@@ -662,38 +674,43 @@ test.describe('HD und Auf die Waage', () => {
     expect(post.masse).toEqual({ w: 1600, h: 924 });
   });
 
-  test('TC-F8-01 / F9-01: Aktion mit 8 Artikeln: eine Uebersicht + 8 Einzelbilder, alle JPEG 1600 x 1200, alle angehakt, Namen bereinigt', async ({ page }) => {
+  test('TC-F8-01 / F9-01: Aktion mit 8 Artikeln: Uebersichtsseiten + Einzelbilder, alle JPEG 1600 x 1200, verwaltete Dateinamen', async ({ page }) => {
     const m = await cmsMit(page);
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
-    await expect(neueBilder(page)).toHaveCount(9, { timeout: 60000 });
-    const namen = await neueBilder(page).locator('.wb-info b').allInnerTexts();
-    expect(namen[0]).toBe('20_Angebot_2026-10-26_00_Uebersicht.jpg');
-    expect(namen.filter(n => n.includes('Uebersicht'))).toHaveLength(1);
-    expect(namen[1]).toBe('20_Angebot_2026-10-26_01_Bayerntaler_Kaese.jpg');
-    expect(namen[8]).toBe('20_Angebot_2026-10-26_08_Walnuesse_ganz.jpg');
-    expect(namen.join('|')).toContain('05_Hausmacher_Leberwurst_Spezial_ss.jpg');
-    for (const n of namen) expect(n).toMatch(/^[A-Za-z0-9._-]{1,80}\.jpg$/);
-    expect(new Set(namen).size).toBe(9);
-    await expect(neueBilder(page).locator('input[type=checkbox]:checked')).toHaveCount(9);
-    // 20_Angebot_* sind zum Loeschen vorausgewaehlt, das Wochenplanbild und Fremdes nicht
-    const haken = (name) => altBilder(page).filter({ has: page.locator(`b:text-is("${name}")`) }).locator('input[type=checkbox]');
-    await expect(haken('20_Angebot_2026-10-12_00_Uebersicht.jpg')).toBeChecked();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
+    await expect(neueBilder(page)).toHaveCount(10, { timeout: 60000 });
+    const labels = await neueBilder(page).locator('.wb-info b').allInnerTexts();
+    const namen = await neueBilder(page).locator('.wb-info b').evaluateAll(nodes => nodes.map(n => n.title));
+    expect(labels[0]).toBe('Plakat – Seite 1');
+    expect(labels[1]).toBe('Plakat – Seite 2');
+    expect(labels[2]).toContain('Bayerntaler Käse');
+    expect(labels[2]).toContain('1,99 €');
+    expect(labels[9]).toContain('Walnüsse ganz');
+    expect(namen).toHaveLength(10);
+    for (let i = 0; i < namen.length; i++) {
+      expect(namen[i]).toMatch(/^21_[a-f0-9]{6}_[a-f0-9]{12}_[a-f0-9]{12}_20261026_20261031_\d{2}\.jpg$/);
+      expect(namen[i].match(/_(\d{2})\.jpg$/)[1]).toBe(String(i + 1).padStart(2, '0'));
+    }
+    expect(new Set(namen).size).toBe(10);
+    await expect(neueBilder(page).locator('input[type=checkbox]:checked')).toHaveCount(10);
+    // Abgelaufene Angebotsbilder werden vorgeschlagen; Wochenplanbild und Fremdes bleiben geschuetzt.
+    const haken = (name) => altBilder(page).filter({ has: page.locator(`b[title="${name}"]`) }).locator('input[type=checkbox]');
+    await expect(haken(EXPIRED_OFFER)).toBeChecked();
     await expect(haken('10_Wochenplan_KW43.jpg')).not.toBeChecked();
 
     await dlg(page).locator('#wb-ueb-start').click();
     await expect(dlg(page).locator('[data-ueb="zu"]').last()).toHaveText('Fertig', { timeout: 60000 });
     const posts = m.anfragen('POST');
-    expect(posts).toHaveLength(9);
+    expect(posts).toHaveLength(10);
     for (const p of posts) { expect(p.typ).toBe('image/jpeg'); expect(p.kopf).toBe('ffd8ff'); expect(p.masse).toEqual({ w: 1600, h: 1200 }); expect(p.bytes).toBeLessThan(8 * 1024 * 1024); }
-    expect(m.folge().slice(0, 9).every((x) => x === 'POST')).toBe(true);
-    expect(m.folge().slice(9)).toEqual(['DELETE']);
+    expect(m.folge().slice(0, 10).every((x) => x === 'POST')).toBe(true);
+    expect(m.folge().slice(10)).toEqual(['DELETE']);
   });
 
   test('TC-F8-02: Aktion mit 3 Artikeln: 1 Uebersicht + 3 Einzelbilder; Dauerwerbung: 1600 x 924', async ({ page }) => {
     const m = await cmsMit(page, { artikel: 3 });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(neueBilder(page)).toHaveCount(4, { timeout: 60000 });
     await dlg(page).locator('[data-ueb="art"][data-art="dauer"]').click();
     await expect(dlg(page).locator('[data-ueb="art"].on')).toHaveText('Dauerwerbung');
@@ -706,20 +723,22 @@ test.describe('HD und Auf die Waage', () => {
   test('TC-F8-01: einzelne Bilder lassen sich abwaehlen; nur angehakte werden uebertragen', async ({ page }) => {
     const m = await cmsMit(page, { artikel: 3 });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(neueBilder(page)).toHaveCount(4, { timeout: 60000 });
-    await neueBilder(page).nth(0).locator('input[type=checkbox]').uncheck();     // Uebersicht weg
-    await neueBilder(page).nth(2).locator('input[type=checkbox]').uncheck();     // Artikel 2 weg
+    const bildKacheln = await neueBilder(page).count();
+    for (let i = 0; i < bildKacheln; i++) {
+      if (i !== 1 && i !== 3) await neueBilder(page).nth(i).locator('input[type=checkbox]').uncheck();
+    }
     await expect(dlg(page).locator('#wb-ueb-summe')).toContainText('2 neu');
     await dlg(page).locator('#wb-ueb-start').click();
     await expect(dlg(page).locator('[data-ueb="zu"]').last()).toHaveText('Fertig', { timeout: 60000 });
-    expect(m.anfragen('POST').map((p) => p.name.replace(/^20_Angebot_2026-10-26_/, ''))).toEqual(['01_Bayerntaler_Kaese.jpg', '03_Bio-Aepfel_Elstar.jpg']);
+    expect(m.anfragen('POST').map((p) => p.name.match(/_(\d{2})\.jpg$/)[1])).toEqual(['02', '04']);
   });
 
   test('TC-F10-01: Fortschrittsanzeige beim Erstellen; Schliessen sendet nichts', async ({ page }) => {
     const m = await cmsMit(page, { verzoegerung: 1500 });
     await aktionenTab(page);
-    await page.locator('[data-action="waageAktion"]').first().click();
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
     await expect(dlg(page).locator('#wb-ueb-fort')).toContainText('Bilder werden erstellt', { timeout: 10000 });
     await expect(dlg(page).locator('#wb-ueb-start')).toBeDisabled();
     await dlg(page).locator('[data-ueb="zu"]').first().click();
@@ -735,6 +754,64 @@ test.describe('HD und Auf die Waage', () => {
     await page.locator('[data-action="waageWP"]').click();
     await expect(neueBilder(page)).toHaveCount(1, { timeout: 20000 });
     expect(m.log.length).toBeGreaterThan(0);
+  });
+
+  test('TC-WHM-03/06/08/10: mobile Auswahlfuehrung und sichere Vorschlaege fuer abgelaufene Angebote', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const abgelaufen = EXPIRED_OFFER;
+    const aktiv = '21_abcdef_555555555555_666666666666_20261001_20261031_02.jpg';
+    const m = await cmsMit(page, { artikel: 3, altDauer: [abgelaufen, aktiv], abgelaufen: [abgelaufen], standardArt: true });
+    await aktionenTab(page);
+    await page.evaluate(() => {
+      const original = window.KWerbebilder.uebertragen;
+      window.KWerbebilder.uebertragen = (opts) => fetch('/api/waage-werbebilder?art=dauer&seedAktion=' + encodeURIComponent(opts.aktion))
+        .then(() => original(opts));
+    });
+    await page.getByRole('button', { name: 'Waage', exact: true }).first().click();
+    await expect(neueBilder(page)).toHaveCount(4, { timeout: 60000 });
+    await expect(dlg(page).locator('.wb-flow-steps span')).toHaveCount(3);
+    await expect(dlg(page).locator('.wb-flow-new')).toBeVisible();
+    await expect(dlg(page).locator('.wb-flow-old')).toBeHidden();
+    await expect(neueBilder(page).nth(1).locator('.wb-info b')).toContainText('Bayerntaler Käse');
+    await expect(neueBilder(page).nth(1).locator('.wb-info b')).toContainText('1,99 €');
+    await neueBilder(page).nth(1).locator('input[type=checkbox]').uncheck();
+    const newFilename = await neueBilder(page).first().locator('.wb-info b').getAttribute('title');
+    const action = newFilename.match(/^21_abcdef_([a-f0-9]{12})_/)[1];
+    await dlg(page).locator('[data-ueb="phase-next"]').click();
+
+    const expiredCard = altBilder(page).filter({ has: page.locator(`b[title="${abgelaufen}"]`) });
+    const activeCard = altBilder(page).filter({ has: page.locator(`b[title="${aktiv}"]`) });
+    const samePage1Name = `21_abcdef_${action}_777777777777_20261001_20261031_01.jpg`;
+    const samePage2Name = `21_abcdef_${action}_777777777777_20261001_20261031_02.jpg`;
+    const samePage1 = altBilder(page).filter({ has: page.locator(`b[title="${samePage1Name}"]`) });
+    const samePage2 = altBilder(page).filter({ has: page.locator(`b[title="${samePage2Name}"]`) });
+    await expect(expiredCard.locator('input[type=checkbox]')).toBeChecked();
+    await expect(activeCard.locator('input[type=checkbox]')).toBeDisabled();
+    await expect(activeCard.locator('input[type=checkbox]')).not.toBeChecked();
+    await expect(samePage1.locator('input[type=checkbox]')).toBeChecked();
+    await expect(samePage2.locator('input[type=checkbox]')).not.toBeChecked();
+    await expiredCard.locator('input[type=checkbox]').uncheck();
+    await dlg(page).locator('[data-ueb="phase-next"]').click();
+    await expect(dlg(page).locator('.wb-flow-confirm')).toContainText('1 Löschungen');
+
+    await dlg(page).locator('[data-ueb="phase-back"]').click();
+    await expiredCard.locator('input[type=checkbox]').check();
+    await dlg(page).locator('[data-ueb="phase-next"]').click();
+    await expect(dlg(page).locator('.wb-flow-confirm')).toContainText('2 Löschungen');
+    await expect(dlg(page).locator('.wb-flow-confirm')).toContainText('abgelaufene Angebotsbilder');
+    await dlg(page).locator('[data-ueb="start"]').click();
+    await expect(dlg(page).locator('[data-ueb="zu"]').last()).toHaveText('Fertig', { timeout: 60000 });
+    const posts = m.anfragen('POST');
+    expect(posts).toHaveLength(3);
+    expect(posts.every((post) => post.params.angebot === '1' && post.params.aktion === posts[0].params.aktion)).toBe(true);
+    expect(m.anfragen('DELETE')).toHaveLength(2);
+    const expiredDelete = m.anfragen('DELETE').find((entry) => entry.name === abgelaufen);
+    const sameActionDelete = m.anfragen('DELETE').find((entry) => entry.params.aktion === posts[0].params.aktion);
+    expect(expiredDelete.params.abgelaufen).toBe('1');
+    expect(expiredDelete.params.aktion).toBe(posts[0].params.aktion);
+    expect(sameActionDelete.name).toMatch(new RegExp(`^21_abcdef_${posts[0].params.aktion}_777777777777_.*_01\\.jpg$`));
+    expect(m.zustand.dauer.map((bild) => bild.name)).toContain(`21_abcdef_${posts[0].params.aktion}_777777777777_20261001_20261031_02.jpg`);
+    expect(m.zustand.dauer.map((bild) => bild.name)).toContain(aktiv);
   });
 
   test('TC-F2-01 / F2-02: Einzelflyer-Editor bleibt bei 794 x 1123, Download ist 2382 x 3369', async ({ browser }) => {

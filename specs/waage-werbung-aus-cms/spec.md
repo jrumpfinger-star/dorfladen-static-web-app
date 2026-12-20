@@ -2,6 +2,10 @@
 
 Baut auf `specs/kiosk-werbebilder-upload` (Cloud-Relais) auf.
 
+Die mobile Schrittfolge, positionsbezogene Teilupdates und ablaufbezogene
+Löschvorschläge für verwaltete Angebote sind in
+[`../waage-handybedienung/spec.md`](../waage-handybedienung/spec.md) spezifiziert.
+
 ## Ausgangslage
 
 Aus dem Laden: *„Ist es möglich den Wochenplan auch hochauflösend mit HD-Auflösung zu drucken und diesen
@@ -49,8 +53,12 @@ nimmt nur JPEG/GIF. Anzeigeprofile laut Programmieranleitung und Foto siehe F12.
   Wochenplan-Tab; für Aktionen: Aktions-Vorschau und Aktionsmenü.
 - **F4** Der Knopf öffnet den **Waagen-Dialog**: Art wählbar (Vollbild/Dauerwerbung), „Neu“ mit Miniatur und
   Haken je Datei, „Bereits auf der Waage“ mit Miniatur und Haken „löschen“, Brückenstatus, Zähler `n / 99`.
-- **F5** Vorauswahl zum Löschen: Bilder mit dem Präfix der Art des Auftrags (`10_Wochenplan_`, `20_Angebot_`);
-  andere Bilder sind anwählbar, „Alle“/„Keine“ schalten um. Gleichnamige neue Bilder ersetzen die alten.
+- **F5** Vorauswahl zum Löschen: Wochenplanbilder derselben Woche und Angebotsbilder
+  ausgewählter Ausgabepositionen werden vorgeschlagen. Beim verwalteten CMS-Angebot
+  können zusätzlich nur abgelaufene Angebotsbilder derselben Waagenart und Umgebung
+  vorgeschlagen werden; aktive oder geplante Fremdangebote sowie sonstige Werbung
+  bleiben geschützt. „Alle“/„Keine“ schalten nur zulässige Kandidaten um.
+  Gleichnamige neue Bilder ersetzen die alten.
 - **F6** Ablauf „Übertragen“: erst alle angehakten neuen Bilder hochladen; nur wenn **alle** gelungen sind, die
   angehakten alten löschen. Ergebnis je Datei; bei Fehlern wird nichts gelöscht. Mehr als 99 Bilder nach dem
   Löschen sind nicht möglich (Knopf gesperrt, Hinweis).
@@ -63,8 +71,11 @@ nimmt nur JPEG/GIF. Anzeigeprofile laut Programmieranleitung und Foto siehe F12.
   Dazu **ein Bild je Artikel** (Artikelbild groß, Name, Details, Preis, Statt-Preis
   durchgestrichen, −%-Badge, Gültigkeit, Logo). Alle Bilder sind im Dialog angehakt. Die Kachel-Overrides des
   Hochformat-Editors gelten hier nicht.
-- **F9** Dateinamen: `10_Wochenplan_KW<kw>.jpg`; `20_Angebot_<von>_00_Uebersicht.jpg`,
-  `20_Angebot_<von>_<nn>_<Artikel>.jpg` (nn = Position, Artikel bereinigt, ≤ 60 Zeichen).
+- **F9** Wochenplan-Dateinamen bleiben `10_Wochenplan_KW<kw>.jpg`.
+  Verwaltete Angebotsbilder verwenden
+  `21_<scope>_<aktionskennung>_<revision>_<von>_<bis>_<seite>.jpg`; Datums-
+  und Seitenangaben sind Teil der Brückenreihenfolge und werden serverseitig
+  gegen die aktuelle Umgebung und Aktionskennung geprüft.
 - **F10** Während des Erstellens zeigt der Dialog den Fortschritt („Bilder werden erstellt 3 / 12“); Abbrechen
   ist möglich; ohne Artikelbild wird der Artikel trotzdem ohne Bild dargestellt.
 - **F11** Das CMS lädt `kiosk-werbebilder.js`; die Anmeldung läuft über das vorhandene CMS-Token (Cloud-API
@@ -140,5 +151,5 @@ nimmt nur JPEG/GIF. Anzeigeprofile laut Programmieranleitung und Foto siehe F12.
 ## Offen / bewusst nicht Teil dieser Änderung
 
 - Kachel-Overrides (Position/Größe je Artikel) des Hochformat-Editors fürs Querformat.
-- Zeitliche Steuerung (Gültigkeit bis) auf der Waage; alte Aktionsbilder werden von Hand im Dialog gelöscht.
+- Zeitliche Steuerung (Gültigkeit bis) auf der Waage; abgelaufene verwaltete Angebotsbilder werden im Dialog vorgeschlagen und nur nach Bestätigung gelöscht.
 - Schärfere Artikelbilder: Die Auflösung der Bilder in SharePoint bestimmt das Ergebnis.

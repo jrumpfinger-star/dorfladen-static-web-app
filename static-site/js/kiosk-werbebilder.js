@@ -40,6 +40,8 @@ window.KWerbebilder = (function () {
   var _staged = [];          // [{file,url,status,fehler}]
   var _abgelehnt = [];       // Texte zu Dateien, die nicht uebernommen wurden
   var _lauf = false;
+  var _auswahlModus = false;
+  var _ausgewaehlt = new Set();
   var _blobs = {};           // art/name/etag -> Objekt-URL der Miniatur
   var _lb = null;            // offene Grossansicht {items,i}
   var _dlg = null;
@@ -48,6 +50,32 @@ window.KWerbebilder = (function () {
     return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  function loeschenAuswahlFragen() {
+    if (_lauf || !_ausgewaehlt.size) return;
+    var namen = Array.from(_ausgewaehlt), art = _art;
+    bestaetigen(namen.length + (namen.length === 1 ? ' Bild löschen?' : ' Bilder löschen?'),
+      namen.length + ' ausgewählte ' + (namen.length === 1 ? 'Datei' : 'Dateien') + ' werden aus dem Cloudspeicher entfernt. Die Waage übernimmt die Entfernung beim nächsten Abgleich.',
+      'Löschen (' + namen.length + ')', function () {
+        _lauf = true;
+        var i = 0, geloescht = 0, fehler = 0, erfolgreich = [];
+        (function weiter() {
+          if (i >= namen.length) {
+            _lauf = false;
+            _auswahlModus = fehler > 0;
+            erfolgreich.forEach(function (name) { _ausgewaehlt.delete(name); });
+            toast(fehler ? geloescht + ' gelöscht, ' + fehler + ' nicht gelöscht' : namen.length + (namen.length === 1 ? ' Bild gelöscht' : ' Bilder gelöscht'));
+            laden();
+            return;
+          }
+          var name = namen[i++];
+          anfrage('DELETE', qs(art, name) + '&quelle=kiosk').then(json)
+            .then(function () { geloescht++; erfolgreich.push(name); })
+            .catch(function () { fehler++; })
+            .then(weiter);
+        })();
+      });
   }
   function host() { return document.getElementById('wb-root'); }
   function toast(msg) { if (window.K && typeof K.toast === 'function') K.toast(msg); }
@@ -125,6 +153,9 @@ window.KWerbebilder = (function () {
         d.bruecke.direkt, d.bruecke.vor_s < 90 ? 0 : Math.floor(d.bruecke.vor_s / 60)], d.bilder]);
       var aenderung = sig !== _sig || _fehler || _laden;
       _sig = sig; _bilder = d.bilder || []; _bruecke = d.bruecke || null;
+      _ausgewaehlt.forEach(function (name) {
+        if (!_bilder.some(function (bild) { return bild.name === name; })) _ausgewaehlt.delete(name);
+      });
       _geladen = true; _laden = false; _fehler = '';
       var jetzt = {};
       _bilder.forEach(function (b) { jetzt[key(art, b)] = 1; });
@@ -478,6 +509,37 @@ window.KWerbebilder = (function () {
     return { an: an, loesch: loesch, ersetzt: ersetzt, danach: danach, zuviel: danach > MAX_BILDER, neuNamen: neuNamen };
   }
 
+  function angebotsPosition(name) {
+    var match = /_(\d{2})\.jpg$/i.exec(name || '');
+    return match ? Number(match[1]) : null;
+  }
+
+  function abgelaufen(status) { return /^abgelaufen(?:_|$)/.test(status || ''); }
+
+  function aktualisiereAutoLoeschwahl(u) {
+    if (!u || !u.o.verwaltetesAngebot || !u.o.nurAktion) return;
+    var positionen = new Set(u.neu.filter(function (bild) { return bild.an; }).map(function (bild) {
+      return angebotsPosition(bild.name);
+    }).filter(function (position) { return position !== null; }));
+    u.alt.forEach(function (bild) {
+      if (bild.manuell || u.o.nurVorschau) return;
+      if (bild.abgelaufen) bild.an = true;
+      else if (bild.gleichAktion) {
+        var position = angebotsPosition(bild.name);
+        bild.an = position !== null && positionen.has(position);
+      }
+    });
+  }
+
+  function alterAngebotstitel(bild) {
+    if (bild.gleichAktion && _ueb) {
+      var position = angebotsPosition(bild.name);
+      var aktuell = _ueb.neu.find(function (neu) { return position !== null && angebotsPosition(neu.name) === position; });
+      if (aktuell) return 'Bisher · ' + bildTitel(aktuell);
+    }
+    return bildTitel(bild);
+  }
+
   // Dateinamen verwalteter Angebote (21_<Bereich>_<Aktion>_<Fassung>_<von>_<bis>_NN.jpg) sind für die Waagenbrücke; angezeigt wird Klartext.
   function bildTitel(b) {
     if (b.titel) return b.titel;
@@ -520,6 +582,9 @@ window.KWerbebilder = (function () {
   function uebRender() {
     var u = _ueb;
     if (!u || !u.el) return;
+    u.mobile = window.matchMedia && window.matchMedia('(max-width: 600px)').matches;
+    u.el.classList.toggle('wb-flow-overlay', !!u.mobile);
+    var mobileFlow = u.mobile;
     var dialog = u.el.querySelector('.wb-ueb-dlg');
     var scrollTop = dialog ? dialog.scrollTop : 0;
     var aktiv = document.activeElement;
@@ -529,9 +594,16 @@ window.KWerbebilder = (function () {
       art: aktiv.getAttribute('data-art')
     } : null;
     var z = uebZahlen(u);
-    var h = '<div class="wb-dlg wb-ueb-dlg" role="dialog" aria-modal="true" aria-label="' + esc(u.o.titel || 'Auf die Waage') + '">'
+    var h = '<div class="wb-dlg wb-ueb-dlg"' + (mobileFlow ? ' data-mobile-flow="true" data-phase="' + esc(u.phase) + '"' : '') + ' role="dialog" aria-modal="true" aria-label="' + esc(u.o.titel || 'Auf die Waage') + '">'
       + '<div class="wb-ueb-kopf"><h3>' + esc(u.o.titel || 'Auf die Waage übertragen') + '</h3>'
       + '<button class="wb-btn" data-ueb="zu"' + (u.laufend ? ' disabled' : '') + ' aria-label="Schließen">✕</button></div>';
+
+    if (mobileFlow) {
+      var schritte = [['neu', '1 · Bilder wählen'], ['alt', '2 · Alte prüfen'], ['bestaetigen', '3 · Bestätigen']];
+      h += '<div class="wb-flow-steps" aria-label="Übertragungsschritte">' + schritte.map(function (step) {
+        return '<span class="' + (u.phase === step[0] ? 'aktuell' : '') + '"' + (u.phase === step[0] ? ' aria-current="step"' : '') + '>' + step[1] + '</span>';
+      }).join('') + '</div>';
+    }
 
     if (u.o.artWaehlbar !== false) {
       h += '<div class="wb-art" role="tablist">';
@@ -550,7 +622,7 @@ window.KWerbebilder = (function () {
     }
 
     // Neu
-    h += '<div class="wb-card"><h3>Neu auf die Waage <span class="wb-zaehl">' + z.an.length + ' von ' + u.neu.length + '</span></h3>';
+    h += '<section class="wb-flow-new"><div class="wb-card"><h3>Neu auf die Waage <span class="wb-zaehl">' + z.an.length + ' von ' + u.neu.length + '</span></h3>';
     if (!u.erzeugt && !u.fehlerNeu) {
       h += '<p class="wb-klein" role="status" id="wb-ueb-fort">' + esc(u.fort || 'Bilder werden erstellt …') + '</p>';
     } else if (u.fehlerNeu) {
@@ -569,11 +641,11 @@ window.KWerbebilder = (function () {
       });
       h += '</div>';
     }
-    h += '</div>';
+    h += '</div></section>';
 
     // Bereits auf der Waage
-    h += '<div class="wb-card"><h3>' + (u.o.verwaltetesAngebot ? 'Im Cloudspeicher' : 'Bereits auf der Waage') + ' <span class="wb-zaehl">' + u.alt.length + ' / ' + MAX_BILDER + '</span></h3>';
-    if (u.o.nurAktion) h += '<p class="wb-klein">Nur frühere Ausgaben dieser Aktion können ersetzt werden. Andere Aktionen und Werbung bleiben unverändert.</p>';
+    h += '<section class="wb-flow-old"><div class="wb-card"><h3>' + (u.o.verwaltetesAngebot ? 'Im Cloudspeicher' : 'Bereits auf der Waage') + ' <span class="wb-zaehl">' + u.alt.length + ' / ' + MAX_BILDER + '</span></h3>';
+    if (u.o.nurAktion) h += '<p class="wb-klein">Ausgewählte Positionen dieser Aktion werden ersetzt. Abgelaufene Angebote derselben Waagenart und Umgebung sind zusätzlich vorgeschlagen. Andere Werbung bleibt geschützt.</p>';
     if (u.fehlerAlt) {
       h += '<p class="wb-fehler" role="alert">' + esc(u.fehlerAlt) + '</p>';
     } else if (!u.altGeladen) {
@@ -581,7 +653,7 @@ window.KWerbebilder = (function () {
     } else if (!u.alt.length) {
       h += '<p class="wb-klein">Noch keine Bilder in diesem Verzeichnis.</p>';
     } else {
-      h += '<div class="wb-aktionen wb-ueb-umschalter"><button class="wb-btn" data-ueb="alle"' + (u.laufend || u.ergebnis || u.o.nurVorschau ? ' disabled' : '') + '>' + (u.o.nurAktion ? 'Alle dieser Aktion' : 'Alle zum Löschen wählen') + '</button>'
+      h += '<div class="wb-aktionen wb-ueb-umschalter"><button class="wb-btn" data-ueb="alle"' + (u.laufend || u.ergebnis || u.o.nurVorschau ? ' disabled' : '') + '>' + (u.o.nurAktion ? 'Alle Löschkandidaten' : 'Alle zum Löschen wählen') + '</button>'
         + '<button class="wb-btn" data-ueb="keine"' + (u.laufend || u.ergebnis || u.o.nurVorschau ? ' disabled' : '') + '>Keine</button></div>';
       h += '<div class="wb-raster">';
       u.alt.forEach(function (b, i) {
@@ -591,27 +663,50 @@ window.KWerbebilder = (function () {
           + ((b.an && !ersetzt) ? ' checked' : '') + ((u.laufend || u.ergebnis || ersetzt || b.wahlbar === false || u.o.nurVorschau) ? ' disabled' : '') + ' aria-label="' + esc(b.name) + ' löschen"></label>'
           + '<button class="wb-thumb" data-ueb-thumb="' + esc(b.name) + '" data-ueb="gross-alt" data-i="' + i + '" aria-label="Vorschau ' + esc(b.name) + '">'
           + (b.url ? '<img alt="" src="' + b.url + '">' : '') + '</button>'
-          + '<div class="wb-info"><b title="' + esc(b.name) + '">' + esc(bildTitel(b)) + '</b><span>' + groesse(b.groesse) + '</span>'
+          + '<div class="wb-info"><b title="' + esc(b.name) + '">' + esc(u.o.verwaltetesAngebot ? alterAngebotstitel(b) : bildTitel(b)) + '</b><span>' + groesse(b.groesse) + '</span>'
           + '<span class="wb-sync ' + (ersetzt ? 'wartet' : (b.an ? 'wartet' : 'auf')) + '">' + (ersetzt ? 'wird ersetzt' : (b.an ? 'wird gelöscht' : 'bleibt')) + '</span>'
           + (u.o.verwaltetesAngebot ? '<span class="wb-klein">' + esc(bildStatusText(b.status, u.bruecke && !u.bruecke.online)) + '</span>' : '') + '</div></div>';
       });
       h += '</div>';
     }
-    h += '</div>';
+    h += '</div></section>';
 
     // Zusammenfassung, Ergebnis, Knoepfe
     h += '<p class="wb-klein wb-ueb-status" role="status">' + esc(brueckeText(u.bruecke)) + '</p>';
     if (u.statusFehler) h += '<p class="wb-fehler" role="alert">' + esc(u.statusFehler) + '</p>';
     if (u.ergebnis) {
       h += '<p class="' + (u.ergebnis.ok ? 'wb-klein wb-ok-text' : 'wb-fehler') + '" role="' + (u.ergebnis.ok ? 'status' : 'alert') + '">' + esc(u.ergebnis.text) + '</p>';
-    } else {
+    } else if (!mobileFlow || u.phase !== 'bestaetigen') {
       h += '<p class="wb-klein" id="wb-ueb-summe">' + z.an.length + ' neu' + (z.ersetzt ? ' (davon ' + z.ersetzt + ' ersetzen ein Bild)' : '') + ' · ' + z.loesch.length + ' löschen · danach ' + z.danach + ' / ' + MAX_BILDER
         + '</p>';
       if (z.zuviel) h += '<p class="wb-fehler" role="alert">Mehr als ' + MAX_BILDER + ' Bilder passen nicht auf die Waage. Bitte weniger Bilder wählen oder mehr alte löschen.</p>';
     }
+    if (mobileFlow && u.phase === 'bestaetigen') {
+      var ablaufLoeschungen = z.loesch.filter(function (bild) { return bild.abgelaufen && !bild.gleichAktion; }).length;
+      h += '<section class="wb-flow-confirm"><div class="wb-card"><h3>Übertragung prüfen</h3>'
+        + '<p>' + z.an.length + ' neue Bilder · ' + z.loesch.length + ' Löschungen · Bestand danach ' + z.danach + ' / ' + MAX_BILDER + '</p>'
+        + (ablaufLoeschungen ? '<p>' + ablaufLoeschungen + ' abgelaufene Angebotsbilder aus anderen Aktionen werden nach erfolgreichem Upload entfernt.</p>' : '')
+        + (z.ersetzt ? '<p>' + z.ersetzt + ' gleichnamige Dateien werden ersetzt, nicht zusätzlich gelöscht.</p>' : '')
+        + '<p class="wb-klein">Uploads werden zuerst abgeschlossen. Bei einem Uploadfehler werden keine alten Bilder gelöscht. Die Waage bestätigt die Änderung beim nächsten Abgleich.</p>'
+        + '<ul>' + z.loesch.map(function (bild) { return '<li>' + esc(alterAngebotstitel(bild)) + (bild.abgelaufen ? ' · abgelaufen' : '') + '</li>'; }).join('') + '</ul>'
+        + '</div></section>';
+    }
     h += '<div class="wb-dlg-foot">';
     if (u.ergebnis && u.ergebnis.ok) {
       h += '<button class="wb-btn wb-haupt" data-ueb="zu">Fertig</button>';
+    } else if (mobileFlow) {
+      if (u.phase === 'neu') {
+        h += '<button class="wb-btn" data-ueb="zu"' + (u.laufend ? ' disabled' : '') + '>Abbrechen</button>'
+          + '<button class="wb-btn wb-haupt" data-ueb="phase-next"' + (u.laufend || !u.erzeugt || !u.altGeladen || u.ergebnis ? ' disabled' : '') + '>Weiter · alte Bilder</button>';
+      } else if (u.phase === 'alt') {
+        h += '<button class="wb-btn" data-ueb="phase-back"' + (u.laufend || u.ergebnis ? ' disabled' : '') + '>Zurück</button>'
+          + '<button class="wb-btn wb-haupt" data-ueb="phase-next"' + (u.laufend || !u.altGeladen || u.ergebnis || z.zuviel || (!z.an.length && !z.loesch.length) ? ' disabled' : '') + '>Weiter · prüfen</button>';
+      } else {
+        h += '<button class="wb-btn" data-ueb="phase-back"' + (u.laufend || u.ergebnis ? ' disabled' : '') + '>Zurück</button>'
+          + '<button class="wb-btn wb-haupt" data-ueb="start" id="wb-ueb-start"'
+          + ((u.o.nurVorschau || u.laufend || !u.erzeugt || z.zuviel || (!z.an.length && !z.loesch.length) || !u.altGeladen) ? ' disabled' : '') + '>'
+          + (u.laufend ? 'Wird übertragen …' : (u.ergebnis ? 'Erneut versuchen' : 'Übertragen · ' + z.an.length + ' neu, ' + z.loesch.length + ' löschen')) + '</button>';
+      }
     } else {
       h += '<button class="wb-btn" data-ueb="zu"' + (u.laufend ? ' disabled' : '') + '>Abbrechen</button>'
         + '<button class="wb-btn wb-haupt" data-ueb="start" id="wb-ueb-start"'
@@ -638,6 +733,7 @@ window.KWerbebilder = (function () {
     if (u.poll) { clearInterval(u.poll); u.poll = null; }
     var tok = ++u.token;
     u.erzeugt = false; u.fehlerNeu = ''; u.fort = 'Bilder werden erstellt …'; u.altGeladen = false; u.fehlerAlt = ''; u.ergebnis = null;
+    u.phase = 'neu';
     u.neu.forEach(function (n) { if (n.url) URL.revokeObjectURL(n.url); });
     u.alt.forEach(function (b) { if (b.url) URL.revokeObjectURL(b.url); });
     u.neu = []; u.alt = [];
@@ -657,6 +753,7 @@ window.KWerbebilder = (function () {
         return { name: x.name, titel: x.titel, blob: x.blob, an: x.an !== false, url: URL.createObjectURL(x.blob), status: '' };
       });
       u.erzeugt = true;
+      aktualisiereAutoLoeschwahl(u);
       uebRender();
     }).catch(function (e) {
       if (ende()) return;
@@ -670,11 +767,16 @@ window.KWerbebilder = (function () {
       if (ende()) return;
       u.alt = (d.bilder || []).map(function (b) {
         var sameAction = !!(u.o.praefix && b.name.indexOf(u.o.praefix) === 0);
+        var offerName = /^21_([a-f0-9]{6})_[a-f0-9]{12}_[a-f0-9]{12}_\d{8}_\d{8}_\d{2}\.jpg$/i.exec(b.name || '');
+        var expiredOffer = !!(u.o.verwaltetesAngebot && offerName && u.o.scope === offerName[1] && abgelaufen(b.status));
         return { name: b.name, groesse: b.groesse, etag: b.etag, status: b.status, url: '',
-                 wahlbar: !u.o.nurAktion || sameAction, an: !u.o.nurVorschau && sameAction };
+                 gleichAktion: sameAction, abgelaufen: expiredOffer, manuell: false,
+                 wahlbar: !u.o.nurAktion || sameAction || expiredOffer,
+                 an: !u.o.nurVorschau && (sameAction || expiredOffer) };
       });
       u.bruecke = d.bruecke || null;
       u.altGeladen = true;
+      aktualisiereAutoLoeschwahl(u);
       uebRender();
       uebThumbs(tok);
     }).catch(function (e) {
@@ -727,7 +829,7 @@ window.KWerbebilder = (function () {
       if (i >= z.an.length) return loeschen();
       var n = z.an[i++];
       n.status = 'laeuft'; uebRender();
-      anfrage('POST', qs(art, n.name) + (u.o.verwaltetesAngebot ? '&angebot=1' : ''), n.blob, 'image/jpeg', 60000).then(json)
+      anfrage('POST', qs(art, n.name) + (u.o.verwaltetesAngebot ? '&angebot=1&aktion=' + encodeURIComponent(u.o.aktion || '') : ''), n.blob, 'image/jpeg', 60000).then(json)
         .then(function (d) { n.status = 'ok'; n.etag = d.etag; })
         .catch(function (e) { n.status = 'fehler'; n.fehler = fehlerText(e); fehler++; })
         .then(weiterHoch);
@@ -745,7 +847,11 @@ window.KWerbebilder = (function () {
       (function eins() {
         if (!_ueb || _ueb !== u) return;
         if (k >= z.loesch.length) return fertig(loeschFehler);
-        anfrage('DELETE', qs(art, z.loesch[k++].name) + (u.o.verwaltetesAngebot ? '&angebot=1' : '')).then(json).catch(function () { loeschFehler++; }).then(eins);
+        var bild = z.loesch[k++];
+        var angebotQuery = u.o.verwaltetesAngebot
+          ? '&angebot=1&aktion=' + encodeURIComponent(u.o.aktion || '') + (bild.abgelaufen && !bild.gleichAktion ? '&abgelaufen=1' : '')
+          : '';
+        anfrage('DELETE', qs(art, bild.name) + angebotQuery).then(json).catch(function () { loeschFehler++; }).then(eins);
       })();
     }
 
@@ -800,10 +906,22 @@ window.KWerbebilder = (function () {
     var a = t.getAttribute('data-ueb');
     var i = parseInt(t.getAttribute('data-i'), 10);
     if (a === 'zu') { if (!u.laufend) uebZu(); }
+    else if (a === 'phase-next' && !u.laufend && !u.ergebnis) {
+      var zahlen = uebZahlen(u);
+      if (u.phase === 'neu' && u.erzeugt && u.altGeladen) u.phase = 'alt';
+      else if (u.phase === 'alt' && u.altGeladen && !zahlen.zuviel && (zahlen.an.length || zahlen.loesch.length)) u.phase = 'bestaetigen';
+      var dialog = u.el.querySelector('.wb-ueb-dlg'); if (dialog) dialog.scrollTop = 0;
+      uebRender();
+    }
+    else if (a === 'phase-back' && !u.laufend && !u.ergebnis) {
+      u.phase = u.phase === 'bestaetigen' ? 'alt' : 'neu';
+      var alterDialog = u.el.querySelector('.wb-ueb-dlg'); if (alterDialog) alterDialog.scrollTop = 0;
+      uebRender();
+    }
     else if (a === 'art') { if (!u.laufend && t.getAttribute('data-art') !== u.art) { u.art = t.getAttribute('data-art'); uebNeuLaden(); } }
     else if (a === 'start') uebStart();
-    else if (a === 'alle' && !u.o.nurVorschau) { u.alt.forEach(function (b) { b.an = b.wahlbar !== false; }); uebRender(); }
-    else if (a === 'keine') { u.alt.forEach(function (b) { b.an = false; }); uebRender(); }
+    else if (a === 'alle' && !u.o.nurVorschau) { u.alt.forEach(function (b) { b.an = b.wahlbar !== false; b.manuell = true; }); uebRender(); }
+    else if (a === 'keine') { u.alt.forEach(function (b) { b.an = false; b.manuell = true; }); uebRender(); }
     else if (a === 'gross' || a === 'gross-alt') {
       var quelle = (a === 'gross' ? u.neu : u.alt).filter(function (x) { return x.url; });
       var idx = quelle.indexOf((a === 'gross' ? u.neu : u.alt)[i]);
@@ -817,8 +935,8 @@ window.KWerbebilder = (function () {
     if (!u || !t || !t.getAttribute) return;
     var a = t.getAttribute('data-ueb');
     var i = parseInt(t.getAttribute('data-i'), 10);
-    if (a === 'an' && u.neu[i]) { u.neu[i].an = t.checked; uebRender(); }
-    else if (a === 'loesch' && u.alt[i] && u.alt[i].wahlbar !== false && !u.o.nurVorschau) { u.alt[i].an = t.checked; uebRender(); }
+    if (a === 'an' && u.neu[i]) { u.neu[i].an = t.checked; aktualisiereAutoLoeschwahl(u); uebRender(); }
+    else if (a === 'loesch' && u.alt[i] && u.alt[i].wahlbar !== false && !u.o.nurVorschau) { u.alt[i].an = t.checked; u.alt[i].manuell = true; uebRender(); }
   }
 
   /* opts: { titel, art ('vollbild'|'dauer'), artWaehlbar (Standard true), hinweisDauer ('' = keiner),
@@ -830,10 +948,11 @@ window.KWerbebilder = (function () {
     stil();
     uebZu();
     var el = document.createElement('div');
-    el.className = 'wb-overlay';
+    el.className = 'wb-overlay' + (window.matchMedia && window.matchMedia('(max-width: 600px)').matches ? ' wb-flow-overlay' : '');
     el.id = 'wb-ueb';
     _ueb = { o: opts, art: opts.art === 'vollbild' ? 'vollbild' : 'dauer', neu: [], alt: [], token: 0, el: el,
-             laufend: false, erzeugt: false, altGeladen: false, ergebnis: null, bruecke: null };
+             laufend: false, erzeugt: false, altGeladen: false, ergebnis: null, bruecke: null, phase: 'neu',
+             mobile: window.matchMedia && window.matchMedia('(max-width: 600px)').matches };
     el.addEventListener('click', uebKlick);
     el.addEventListener('change', uebAenderung);
     // Ein modaler Dialog (z. B. CMS-Aktionseditor) liegt in der Top-Layer; nur Kinder davon sind sichtbar und bedienbar.
@@ -881,7 +1000,7 @@ window.KWerbebilder = (function () {
       var k = 0;
       (function loesche() {
         if (k >= weg.length) return fertig();
-        anfrage('DELETE', qs(art, weg[k++]))
+        anfrage('DELETE', qs(art, weg[k++]) + '&quelle=kiosk')
           .then(json).catch(function () { fehler++; }).then(loesche);
       })();
     }
@@ -911,7 +1030,7 @@ window.KWerbebilder = (function () {
   function loeschenFragen(name) {
     bestaetigen('Bild löschen?', '„' + name + '“ wird entfernt und von der Waage gelöscht, sobald die Brücke das nächste Mal abgleicht.', 'Löschen', function () {
       var art = _art;
-      anfrage('DELETE', qs(art, name)).then(json).then(function () {
+      anfrage('DELETE', qs(art, name) + '&quelle=kiosk').then(json).then(function () {
         toast('Bild gelöscht'); laden();
       }).catch(function (e) { toast(fehlerText(e)); laden(); });
     });
@@ -1090,16 +1209,25 @@ window.KWerbebilder = (function () {
     _bilder.forEach(function (b, i) {
       var k = key(_art, b);
       var auf = b.status === 'auf_waage';
-      h += '<div class="wb-item" data-wb-bild="' + esc(b.name) + '">'
+      h += '<div class="wb-item' + (_ausgewaehlt.has(b.name) ? ' wb-ausgewaehlt' : '') + '" data-wb-bild="' + esc(b.name) + '">'
         + '<span class="wb-pos">' + (i + 1) + '</span>'
+        + (_auswahlModus ? '<label class="wb-wahl" aria-label="' + esc(b.name) + ' auswählen"><input type="checkbox" data-wb-auswahl="' + esc(b.name) + '"' + (_ausgewaehlt.has(b.name) ? ' checked' : '') + '><span></span></label>' : '')
         + '<button class="wb-thumb" data-key="' + esc(k) + '" data-wb="vorschau" data-i="' + i + '" aria-label="Vorschau ' + esc(b.name) + '">'
         + (_blobs[k] ? '<img alt="" src="' + _blobs[k] + '">' : '') + '</button>'
         + '<div class="wb-info"><b>' + esc(b.name) + '</b><span>' + groesse(b.groesse) + '</span>'
         + '<span class="wb-sync ' + (auf ? 'auf' : 'wartet') + '" data-wb-status="' + esc(b.status) + '">'
         + esc(bildStatusText(b.status, _bruecke && !_bruecke.online)) + '</span></div>'
-        + '<button class="wb-btn wb-del" data-wb="loeschen" data-name="' + esc(b.name) + '" aria-label="' + esc(b.name) + ' löschen">Löschen</button></div>';
+        + (_auswahlModus ? '' : '<button class="wb-btn wb-del" data-wb="loeschen" data-name="' + esc(b.name) + '" aria-label="' + esc(b.name) + ' löschen">Löschen</button>') + '</div>';
     });
-    return h + '</div></div>';
+    h += '</div>';
+    if (_auswahlModus) {
+      h += '<div class="wb-bulkbar" role="region" aria-label="Ausgewählte Waagenbilder">'
+        + '<span class="wb-bulk-count" aria-live="polite">' + _ausgewaehlt.size + ' ausgewählt</span>'
+        + '<button class="wb-btn" data-wb="alle-auswaehlen"' + (_lauf ? ' disabled' : '') + '>Alle auswählen</button>'
+        + '<button class="wb-btn" data-wb="keine-auswaehlen"' + (_lauf || !_ausgewaehlt.size ? ' disabled' : '') + '>Keine</button>'
+        + '<button class="wb-btn wb-gefahr" data-wb="auswahl-loeschen"' + (_lauf || !_ausgewaehlt.size ? ' disabled' : '') + '>Löschen (' + _ausgewaehlt.size + ')</button></div>';
+    }
+    return h + '</div>';
   }
 
   function render() {
@@ -1108,7 +1236,8 @@ window.KWerbebilder = (function () {
     var art = ARTEN.filter(function (a) { return a.id === _art; })[0];
     var st = statusText();
     var h = '<div class="wb-kopf"><h2>Werbebilder der Waage</h2><span class="wb-stat ' + st.klasse + '" id="wb-stat">' + esc(st.text) + '</span>'
-      + '<span class="wb-sp"></span><button class="wb-btn" data-wb="neu">Aktualisieren</button></div>';
+      + '<span class="wb-sp"></span><button class="wb-btn" data-wb="neu"' + (_lauf || _laden ? ' disabled' : '') + '>Status aktualisieren</button>'
+      + '<button class="wb-btn" data-wb="auswahlmodus"' + (_lauf || !_bilder.length ? ' disabled' : '') + '>' + (_auswahlModus ? 'Auswahl beenden' : 'Auswählen') + '</button></div>';
     h += '<div class="wb-art" role="tablist">';
     ARTEN.forEach(function (a) {
       h += '<button class="wb-btn' + (a.id === _art ? ' on' : '') + '" role="tab" aria-selected="' + (a.id === _art) + '" data-wb="art" data-art="' + a.id + '"'
@@ -1138,8 +1267,17 @@ window.KWerbebilder = (function () {
     if (!t || !host().contains(t)) return;
     var a = t.getAttribute('data-wb');
     var i = parseInt(t.getAttribute('data-i'), 10);
-    if (a === 'art') { if (_lauf) return; _art = t.getAttribute('data-art'); _bilder = []; _sig = ''; alleAnpassen(); laden(); }
+    if (a === 'art') { if (_lauf) return; _art = t.getAttribute('data-art'); _bilder = []; _sig = ''; _auswahlModus = false; _ausgewaehlt.clear(); alleAnpassen(); laden(); }
     else if (a === 'neu') laden();
+    else if (a === 'auswahlmodus') {
+      if (_lauf) return;
+      _auswahlModus = !_auswahlModus;
+      if (!_auswahlModus) _ausgewaehlt.clear();
+      render();
+    }
+    else if (a === 'alle-auswaehlen') { _bilder.forEach(function (b) { _ausgewaehlt.add(b.name); }); render(); }
+    else if (a === 'keine-auswaehlen') { _ausgewaehlt.clear(); render(); }
+    else if (a === 'auswahl-loeschen') loeschenAuswahlFragen();
     else if (a === 'hoch') hochladen(false);
     else if (a === 'einfuegen') clipLesen();
     else if (a === 'kamera') kameraOeffnen();
@@ -1160,6 +1298,12 @@ window.KWerbebilder = (function () {
     el.addEventListener('click', klick);
     el.addEventListener('change', function (e) {
       if (_lauf) return;
+      if (e.target && e.target.hasAttribute('data-wb-auswahl')) {
+        var name = e.target.getAttribute('data-wb-auswahl');
+        if (e.target.checked) _ausgewaehlt.add(name); else _ausgewaehlt.delete(name);
+        render();
+        return;
+      }
       if (e.target && e.target.hasAttribute('data-wb-modus')) {
         var s = _staged[Number(e.target.getAttribute('data-wb-modus'))];
         if (s) { s.modus = e.target.value === 'cover' ? 'cover' : 'contain'; anpassen(s); render(); }
@@ -1227,6 +1371,7 @@ window.KWerbebilder = (function () {
       '.wb-x{flex:none;width:44px;height:44px;border:none;background:transparent;font-size:18px;cursor:pointer;color:var(--wm)}',
       '.wb-btn.wb-del{flex:none;padding:8px 12px;color:#b91c1c;border-color:#fecaca}',
       '.wb-aktionen{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}',
+      '.wb-wahl{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}.wb-wahl input{width:24px;height:24px;accent-color:var(--wp)}.wb-ausgewaehlt{border-color:var(--wp)}.wb-bulkbar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px -4px -4px;padding:10px 8px;background:var(--ws);border:1px solid var(--wb);border-radius:8px;box-shadow:0 -4px 12px rgba(0,0,0,.08)}.wb-bulk-count{font-weight:600;margin-right:auto}',
       '.wb-warn,.wb-fehler{font-size:13px;margin:8px 0;padding:8px 12px;border-radius:10px}.wb-warn{background:#fef3c7;color:#92400e}.wb-fehler{background:#fee2e2;color:#991b1b}',
       '.wb-info span.wb-sync{font-weight:600}.wb-info span.wb-sync.auf{color:#15803d}.wb-info span.wb-sync.wartet{color:#b45309}',
       '.wb-dlg.wb-ueb-dlg{max-width:860px;max-height:92vh;overflow-y:auto;overscroll-behavior:contain}.wb-ueb-kopf{display:flex;align-items:center;gap:8px;margin-bottom:6px}.wb-ueb-kopf h3{flex:1;margin:0}',
@@ -1240,7 +1385,9 @@ window.KWerbebilder = (function () {
       '.wb-lb-name{color:#fff;font-size:14px;text-align:center}',
       '.wb-lb-x{position:absolute;top:12px;right:12px;width:48px;height:48px;border:none;border-radius:24px;background:rgba(255,255,255,.18);color:#fff;font-size:22px;cursor:pointer;z-index:2}',
       '.wb-lb-pf{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:none;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;font-size:34px;cursor:pointer;z-index:2}.wb-lb-zur{left:10px}.wb-lb-vor{right:10px}',
-      '@media(max-width:560px){.wb-raster{grid-template-columns:1fr}.wb-lb-pf{width:40px}}'
+      '.wb-flow-steps{display:flex;gap:6px;margin:6px 0 12px}.wb-flow-steps span{flex:1;padding:6px 4px;border-bottom:2px solid var(--wb);text-align:center;font-size:12px;color:var(--wm)}.wb-flow-steps .aktuell{border-color:var(--wp);color:var(--wp);font-weight:600}.wb-flow-confirm ul{padding-left:20px;max-height:30vh;overflow:auto}.wb-flow-confirm li{margin:6px 0}',
+      '@media(max-width:600px){.wb-overlay.wb-flow-overlay{align-items:flex-end;padding:0}.wb-ueb-dlg[data-mobile-flow=true]{width:100%;height:92vh;height:92dvh;max-height:92vh;max-height:92dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:14px 14px calc(10px + env(safe-area-inset-bottom,0px))}.wb-ueb-dlg[data-mobile-flow=true] .wb-ueb-kopf{position:sticky;top:-14px;z-index:3;margin:-14px -14px 8px;padding:12px 14px;background:var(--ws);border-bottom:1px solid var(--wb)}.wb-ueb-dlg[data-mobile-flow=true] .wb-ueb-kopf h3{font-size:17px}.wb-ueb-dlg[data-mobile-flow=true] .wb-flow-steps{position:sticky;top:46px;z-index:2;background:var(--ws);padding:4px 0}.wb-ueb-dlg[data-mobile-flow=true][data-phase=neu] .wb-flow-old,.wb-ueb-dlg[data-mobile-flow=true][data-phase=neu] .wb-flow-confirm,.wb-ueb-dlg[data-mobile-flow=true][data-phase=alt] .wb-flow-new,.wb-ueb-dlg[data-mobile-flow=true][data-phase=alt] .wb-flow-confirm,.wb-ueb-dlg[data-mobile-flow=true][data-phase=bestaetigen] .wb-flow-new,.wb-ueb-dlg[data-mobile-flow=true][data-phase=bestaetigen] .wb-flow-old{display:none}.wb-ueb-dlg[data-mobile-flow=true] .wb-dlg-foot{position:sticky;bottom:-10px;z-index:3;margin:10px -14px -10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));background:var(--ws);border-top:1px solid var(--wb);box-shadow:0 -4px 14px rgba(0,0,0,.1)}.wb-ueb-dlg[data-mobile-flow=true] .wb-dlg-foot .wb-btn{flex:1;min-height:48px;padding:10px;font-size:15px}.wb-ueb-dlg[data-mobile-flow=true] .wb-card{padding:10px}.wb-ueb-dlg[data-mobile-flow=true] .wb-raster{grid-template-columns:1fr}.wb-ueb-dlg[data-mobile-flow=true] .wb-item{gap:7px;padding:7px}.wb-ueb-dlg[data-mobile-flow=true] .wb-thumb{width:62px;height:48px}.wb-ueb-dlg[data-mobile-flow=true] .wb-info b{white-space:normal;overflow-wrap:anywhere;font-size:14px}.wb-ueb-dlg[data-mobile-flow=true] .wb-haken{width:44px;height:44px}.wb-ueb-dlg[data-mobile-flow=true] .wb-info .wb-btn{min-height:44px}.wb-flow-steps span{font-size:13px}}',
+      '@media(max-width:560px){.wb-kopf{position:sticky;top:0;z-index:4;padding:8px;background:var(--ws);border-bottom:1px solid var(--wb)}.wb-kopf h2{flex:1 1 100%}.wb-kopf .wb-stat{flex:1}.wb-kopf .wb-btn{flex:1 1 auto;padding:8px 10px}.wb-raster{grid-template-columns:1fr}.wb-item{gap:6px;padding:6px}.wb-thumb{width:68px;height:54px}.wb-info b{white-space:normal;overflow-wrap:anywhere}.wb-wahl{width:40px}.wb-bulkbar{bottom:env(safe-area-inset-bottom,0px)}.wb-bulkbar .wb-btn{flex:1 1 30%;padding:8px}.wb-lb-pf{width:40px}}'
     ].join('\n');
     document.head.appendChild(s);
   }

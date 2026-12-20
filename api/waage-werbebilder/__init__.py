@@ -9,6 +9,7 @@ Die Logik steht in shared/waage.py; hier nur Auth, CORS und die Azure-Typen.
 
 import json
 import logging
+import time
 
 import azure.functions as func
 
@@ -50,8 +51,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                     raise waage.WaageFehler(401, "Bitte zuerst mit dem CMS-Passwort anmelden.")
                 if not scale_enabled():
                     raise waage.WaageFehler(403, "Echter Angebotsversand ist in dieser Vorschau gesperrt. Vorschau und Export bleiben möglich.")
-                if meta is None or meta["scope"] != scale_scope(namespace()):
-                    raise waage.WaageFehler(403, "Dieses Angebotsbild gehört zu einer anderen Umgebung.")
+                waage.pruefe_angebotsbereich(name, scale_scope(namespace()))
+                if req.params.get("angebot") == "1":
+                    waage.pruefe_angebotsaktion(req.method, name, req.params, time.time())
+                elif req.method == "POST" or req.params.get("quelle") != "kiosk":
+                    raise waage.WaageFehler(403, "Bitte Angebotsbilder über die bestätigte CMS-Aktion oder den Kiosk ändern.")
         status, typ, daten = waage.verarbeite(
             req.method, dict(req.params), req.get_body(),
             waage.GraphSpeicher(), waage.TabellenStatus())

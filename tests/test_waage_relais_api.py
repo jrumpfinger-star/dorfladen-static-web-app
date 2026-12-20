@@ -3,13 +3,24 @@
 Ohne Netz: Speicher und Tabelle sind Attrappen. Aufruf: python tests\\test_waage_relais_api.py
 """
 import json
+import importlib.util
 import os
 import sys
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import patch
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.abspath(os.path.join(HIER, "..", "api")))
 
 from shared import waage as w  # noqa: E402
+
+ENDPOINT_SPEZ = importlib.util.spec_from_file_location(
+    "waage_werbebilder_endpoint",
+    os.path.join(HIER, "..", "api", "waage-werbebilder", "__init__.py"),
+)
+ENDPOINT = importlib.util.module_from_spec(ENDPOINT_SPEZ)
+ENDPOINT_SPEZ.loader.exec_module(ENDPOINT)
 
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF" + b"\x00" * 20
 GIF = b"GIF89a" + b"\x00" * 20
@@ -61,6 +72,31 @@ def rufe(methode, params, body=None, sp=None, tb=None, jetzt=1000.0):
     return status, daten
 
 
+def endpoint_rufe(methode, params, speicher, tb, token=True, enabled=True, scope="abcdef", jetzt=None):
+    class Request:
+        def __init__(self):
+            self.method = methode
+            self.params = params
+
+        def get_body(self):
+            return b""
+
+    jetzt = datetime(2026, 10, 28, 12, tzinfo=timezone.utc).timestamp() if jetzt is None else jetzt
+    with patch.multiple(
+        ENDPOINT,
+        admin_auth_guard=lambda req: None,
+        token_valid=lambda req: token,
+        scale_enabled=lambda: enabled,
+        namespace=lambda: "test",
+        scale_scope=lambda namespace: scope,
+    ), patch.object(ENDPOINT, "time", SimpleNamespace(time=lambda: jetzt)), \
+            patch.object(ENDPOINT.waage, "time", SimpleNamespace(time=lambda: jetzt)), \
+            patch.object(ENDPOINT.waage, "GraphSpeicher", return_value=speicher), \
+            patch.object(ENDPOINT.waage, "TabellenStatus", return_value=tb):
+        response = ENDPOINT.main(Request())
+    return response.status_code, json.loads(response.get_body().decode("utf-8"))
+
+
 def main():
     sp, tb = FakeSpeicher(), FakeTabelle()
 
@@ -101,6 +137,68 @@ def main():
     pruefe("TC-F17-02  anderes Format waere ein neuer Name (b00.gif) -> bei 99 Bildern 409", s == 409, d)
     s, d = rufe("POST", {"art": "dauer", "name": "b00.jpg"}, JPEG, sp2, tb)
     pruefe("TC-F17-02  gleiches Format ersetzt vorhandenes Bild", s == 200 and d["name"] == "b00.jpg", d)
+
+    # CMS-Angebotsbilder: eigene Aktion darf schreiben; fremde Angebote nur nach Ablauf loeschen.
+    jetzt = datetime(2026, 10, 28, 12, tzinfo=timezone.utc).timestamp()
+    eigene_aktion = "21_abcdef_111111111111_222222222222_20261001_20261031_01.jpg"
+    fremd_abgelaufen = "21_abcdef_333333333333_444444444444_20261001_20261027_01.jpg"
+    fremd_aktiv = "21_abcdef_555555555555_666666666666_20261001_20261031_01.jpg"
+    sp3 = FakeSpeicher()
+    sp3.schreibe("dauer", fremd_abgelaufen, JPEG)
+    sp3.schreibe("dauer", fremd_aktiv, JPEG)
+    pruefe("TC-WHM-07  scopegleiche Angebotsdatei ist erlaubt",
+           w.pruefe_angebotsbereich(fremd_aktiv, "abcdef")["scope"] == "abcdef")
+    try:
+        w.pruefe_angebotsbereich(fremd_aktiv, "fedcba")
+        falscher_scope = False
+    except w.WaageFehler as exc:
+        falscher_scope = exc.status == 403
+    pruefe("TC-WHM-07  fremder Angebots-Scope wird verweigert", falscher_scope)
+    cms = {"art": "dauer", "name": eigene_aktion, "angebot": "1", "aktion": "111111111111"}
+    s, d = rufe("POST", cms, JPEG, sp3, tb, jetzt=jetzt)
+    pruefe("TC-WHM-09  Upload der aktuellen Aktion gelingt", s == 200 and d["success"], d)
+    fremd_upload = dict(cms, name=fremd_aktiv)
+    s, d = rufe("POST", fremd_upload, JPEG, sp3, tb, jetzt=jetzt)
+    pruefe("TC-WHM-09  Upload einer fremden Aktion wird verweigert", s == 403 and fremd_aktiv in sp3.d["dauer"], d)
+    fremd_delete = {"art": "dauer", "name": fremd_abgelaufen, "angebot": "1",
+                    "aktion": "111111111111", "abgelaufen": "1"}
+    s, d = rufe("DELETE", fremd_delete, None, sp3, tb, jetzt=jetzt)
+    pruefe("TC-WHM-10  abgelaufenes Bild einer anderen Aktion darf geloescht werden",
+           s == 200 and fremd_abgelaufen not in sp3.d["dauer"], d)
+    fremd_delete["name"] = fremd_aktiv
+    s, d = rufe("DELETE", fremd_delete, None, sp3, tb, jetzt=jetzt)
+    pruefe("TC-WHM-10  aktives Bild einer anderen Aktion bleibt geschuetzt",
+           s == 403 and fremd_aktiv in sp3.d["dauer"], d)
+
+    sp4 = FakeSpeicher()
+    sp4.schreibe("dauer", fremd_abgelaufen, JPEG)
+    sp4.schreibe("dauer", fremd_aktiv, JPEG)
+    api_delete = {"art": "dauer", "name": fremd_abgelaufen, "angebot": "1",
+                  "aktion": "111111111111", "abgelaufen": "1"}
+    s, d = endpoint_rufe("DELETE", api_delete, sp4, tb, token=False)
+    pruefe("TC-WHM-07  fehlendes CMS-Token wird vor dem Zugriff verweigert",
+           s == 401 and fremd_abgelaufen in sp4.d["dauer"], d)
+    s, d = endpoint_rufe("DELETE", api_delete, sp4, tb, scope="fedcba")
+    pruefe("TC-WHM-07  fremder Scope wird serverseitig verweigert",
+           s == 403 and fremd_abgelaufen in sp4.d["dauer"], d)
+    s, d = endpoint_rufe("DELETE", api_delete, sp4, tb, enabled=False)
+    pruefe("TC-WHM-07  deaktivierter Angebotsversand wird verweigert",
+           s == 403 and fremd_abgelaufen in sp4.d["dauer"], d)
+    s, d = endpoint_rufe("DELETE", api_delete, sp4, tb)
+    pruefe("TC-WHM-07  gültiger Ablaufkandidat wird nach Serverprüfung gelöscht",
+           s == 200 and fremd_abgelaufen not in sp4.d["dauer"], d)
+    api_delete["name"] = fremd_aktiv
+    s, d = endpoint_rufe("DELETE", api_delete, sp4, tb)
+    pruefe("TC-WHM-07  aktive Fremdaktion bleibt trotz Client-Markierung geschützt",
+           s == 403 and fremd_aktiv in sp4.d["dauer"], d)
+    normal_delete = {"art": "dauer", "name": fremd_aktiv}
+    s, d = endpoint_rufe("DELETE", normal_delete, sp4, tb)
+    pruefe("TC-WHM-07  unmarkierter Zugriff auf Angebotsdateien wird verweigert",
+           s == 403 and fremd_aktiv in sp4.d["dauer"], d)
+    kiosk_delete = dict(normal_delete, quelle="kiosk")
+    s, d = endpoint_rufe("DELETE", kiosk_delete, sp4, tb)
+    pruefe("TC-WHM-07  expliziter Kiosk-Löschpfad bleibt verfügbar",
+           s == 200 and fremd_aktiv not in sp4.d["dauer"], d)
 
     # F17 Loeschen
     s, d = rufe("DELETE", {"art": "vollbild", "name": "b_zwei.jpg"}, None, sp, tb)

@@ -130,12 +130,34 @@ def angebotsdatei(name):
     return {"scope": scope, "action": action, "revision": revision, "start": dates[0], "end": dates[1]}
 
 
+def pruefe_angebotsbereich(name, erwarteter_scope):
+    meta = angebotsdatei(name)
+    if meta is None or meta["scope"] != erwarteter_scope:
+        raise WaageFehler(403, "Dieses Angebotsbild gehört zu einer anderen Umgebung.")
+    return meta
+
+
 def angebotsstatus(name, jetzt):
     meta = angebotsdatei(name)
     if meta is None:
         return None
     day = datetime.fromtimestamp(jetzt, timezone.utc).astimezone(ZoneInfo("Europe/Berlin")).date().isoformat()
     return "geplant" if day < meta["start"] else "abgelaufen" if day > meta["end"] else "aktiv"
+
+
+def pruefe_angebotsaktion(methode, name, params, jetzt):
+    """Beschraenkt CMS-Angebotsschreibvorgaenge auf die eigene Aktion oder abgelaufene Angebote."""
+    meta = angebotsdatei(name)
+    if params.get("angebot") != "1":
+        return
+    aktion = params.get("aktion", "")
+    if not re.fullmatch(r"[a-f0-9]{12}", aktion or "") or meta is None:
+        raise WaageFehler(403, "Dieses Angebotsbild kann nicht für diese Aktion geändert werden.")
+    if methode == "POST" and meta["action"] != aktion:
+        raise WaageFehler(403, "Ein neues Angebotsbild muss zur aktuellen Aktion gehören.")
+    if methode == "DELETE" and meta["action"] != aktion:
+        if params.get("abgelaufen") != "1" or angebotsstatus(name, jetzt) != "abgelaufen":
+            raise WaageFehler(403, "Andere Angebote dürfen nur nach Ablauf gelöscht werden.")
 
 
 def _anzeigestatus(art, bild, bericht, jetzt):
@@ -206,12 +228,14 @@ def verarbeite(methode, params, body, speicher, tabelle, jetzt=None):
             vorhanden = [b["name"] for b in _bilder(speicher, art)]
             sauber = pruefe_upload(art, name, body or b"", vorhanden)
             angebotsdatei(sauber)
+            pruefe_angebotsaktion(methode, sauber, params, jetzt)
             item = speicher.schreibe(art, sauber, body)
             return _json(200, {"success": True, "name": sauber, "groesse": len(body),
                                "etag": (item or {}).get("etag", "")})
         if methode == "DELETE":
             if not NAME_OK.match(name or ""):
                 raise WaageFehler(400, "Ungueltiger Dateiname")
+            pruefe_angebotsaktion(methode, name, params, jetzt)
             if not speicher.loesche(art, name):
                 raise WaageFehler(404, "Bild nicht gefunden")
             return _json(200, {"success": True})
