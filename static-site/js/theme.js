@@ -97,23 +97,34 @@
     var data = (res && res.data) ? res.data : res;
     var flags = data ? data.feature_flags : null;
     if (typeof flags === 'string') { try { flags = JSON.parse(flags); } catch (e) { flags = null; } }
-    return window.dlFlagOn(flags, 'dark_mode', false); // Default: nicht erlaubt
+    return flags || {};
   }
   try {
-    fetch('/api/cms-config', { headers: { 'Accept': 'application/json' } })
-      .then(function (r) { return r.json(); })
+    window.dlFeatureFlagsReady = fetch('/api/cms-config', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Feature configuration: ' + r.status);
+        return r.json();
+      })
       .then(function (res) {
-        var allowed = fromFlags(res);
+        if (res.success === false) throw new Error('Feature configuration unavailable');
+        var flags = fromFlags(res);
+        window._dlFeatureFlags = flags;
+        var allowed = window.dlFlagOn(flags, 'dark_mode', false);
         writeAllowCache(allowed);
         applyAllowed(allowed);
+        return flags;
       })
-      .catch(function () {
+      .catch(function (error) {
+        console.error('Feature-Einstellungen konnten nicht geladen werden', error);
         // Fallback bei API-Fehler: erlaubt (heutiges Verhalten = System).
         // Cache NICHT überschreiben, damit der nächste Pre-Paint den letzten
         // bekannten Wert nutzt.
         applyAllowed(true);
+        return null;
       });
   } catch (e) {
+    console.error('Feature-Einstellungen konnten nicht geladen werden', e);
+    window.dlFeatureFlagsReady = Promise.resolve(null);
     applyAllowed(true);
   }
 

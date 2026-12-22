@@ -33,7 +33,7 @@
     };
   }
   function esc(s){var d=document.createElement('div');d.textContent=s;return d.innerHTML;}
-  function getFeatureFlags(){return window.SOCIAL_FEATURE_FLAGS||window._featureFlags||{};}
+  function getFeatureFlags(){return window.SOCIAL_FEATURE_FLAGS||window._featureFlags||window._dlFeatureFlags||{};}
   function getMeals(){
     if(typeof window.SOCIAL_MEALS==='function') return window.SOCIAL_MEALS();
     if(typeof meals!=='undefined' && meals && meals.length) return meals;

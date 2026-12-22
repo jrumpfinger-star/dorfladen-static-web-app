@@ -9427,6 +9427,7 @@
         if(typeof flags==='string'){try{flags=JSON.parse(flags);}catch(e){flags={};}}
         if(!flags)flags={};
         _featureFlags=flags;
+        window._dlFeatureFlags=flags;
         renderWP();
       }
     }).catch(function(){});
@@ -9517,6 +9518,7 @@
         if(typeof flags==='string'){try{flags=JSON.parse(flags);}catch(e){flags={};}}
         if(!flags)flags={};
         _featureFlags=flags;
+        window._dlFeatureFlags=flags;
         esApplyFlags(flags);
       }
     }).catch(function(e){
@@ -9547,6 +9549,7 @@
       if(res.success){
         statusEl.style.display='none';
         _featureFlags=flags;
+        window._dlFeatureFlags=flags;
         esApplyFlags(flags);
         toast('Feature-Einstellungen gespeichert!');
         if(hint){hint.style.display='inline-flex';setTimeout(function(){hint.style.display='none';},3000);}

@@ -1,8 +1,42 @@
-/* Shop nur auf TEST: Auf der Live-Seite wird der Inhalt sofort durch einen Hinweis ersetzt. */
+/* Sichtbarkeitsfreigabe; bestehende Anmeldung und API-Berechtigungen bleiben separat. */
 (function(){
-  if(/witty-island|proud-dune|dorfladen-test|localhost|127\.0\.0\.1/.test(location.hostname)) return;
-  window.stop && window.stop();
-  document.documentElement.innerHTML='<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nicht verf\u00fcgbar</title></head>'
-    +'<body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px;color:#1f2d24"><h1 style="font-size:20px">Dieser Bereich ist noch nicht freigeschaltet.</h1>'
-    +'<p><a href="/" style="color:#2d5016;font-weight:700">Zur Startseite</a></p></body>';
+  var root=document.documentElement;
+  root.style.visibility='hidden';
+  var ready=new Promise(function(resolve){
+    if(document.readyState!=='loading')resolve();
+    else document.addEventListener('DOMContentLoaded',resolve,{once:true});
+  });
+  function notice(message){
+    document.title='Shop nicht verf\u00fcgbar';
+    var main=document.createElement('main');
+    main.style.cssText='max-width:560px;margin:60px auto;padding:20px;text-align:center';
+    var heading=document.createElement('h1');
+    heading.textContent=message;
+    var link=document.createElement('a');
+    link.href='/';
+    link.textContent='Zur Startseite';
+    main.appendChild(heading);
+    main.appendChild(link);
+    document.body.replaceChildren(main);
+  }
+  var config=fetch('/api/cms-config').then(function(response){
+    if(!response.ok)throw new Error('Shop feature configuration: '+response.status);
+    return response.json();
+  }).then(function(result){
+    if(!result.success||!result.data)throw new Error('Shop feature configuration unavailable');
+    var flags=result.data.feature_flags;
+    if(typeof flags==='string')flags=JSON.parse(flags);
+    return window.dlFlagOn(flags,'orders',false);
+  }).catch(function(error){
+    console.error('Shop-Freigabe konnte nicht geladen werden',error);
+    return null;
+  });
+  Promise.all([ready,config]).then(function(results){
+    if(results[1]===null){
+      notice('Die Shop-Freigabe konnte nicht geladen werden. Bitte lade die Seite erneut.');
+    }else if(!results[1]){
+      notice('Dieser Bereich ist noch nicht freigeschaltet.');
+    }
+    root.style.visibility='';
+  });
 })();

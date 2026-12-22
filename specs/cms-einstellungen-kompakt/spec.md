@@ -126,6 +126,12 @@ am Hostnamen erkannt (`witty-island`, `proud-dune`, `dorfladen-test`,
   PWA/Push, Scanner, Wochenplan-Bilder, TagesInfo, Dark Mode, Social-Poster),
   verwenden die Hilfsfunktion bzw. eine gleichwertige lokale Normalisierung.
 - Bestehende Werte `true`/`false` verhalten sich unverändert.
+- Der Schalter `orders` steuert Shop- und Bestellverwaltungslinks auf Desktop
+  und Mobil sowie die Sichtbarkeit beider Shop-Seiten: `true` erlaubt die
+  jeweilige Umgebung, `false` sperrt sie, `"dev"` erlaubt nur TEST. Frühere
+  fest eingebaute TEST-Sperren dürfen eine ausdrückliche Freigabe nicht
+  übersteuern. Bei Ladefehlern zeigen die Shop-Seiten einen Fehlerhinweis
+  statt Shop-Inhalte. Bestehende Anmeldung und API-Berechtigungen bleiben.
 - Auf Live ist ein `"dev"`-Flag in keiner Oberfläche wirksam; Menüpunkte,
   Kiosk-Reiter und Links erscheinen dort nicht.
 - In der Live-CMS werden Zeilen mit Wert `"dev"` nicht angezeigt und der Haken
@@ -140,6 +146,19 @@ am Hostnamen erkannt (`witty-island`, `proud-dune`, `dorfladen-test`,
 - TC-F3-03: Kiosk mit `kiosk_shop:"dev"`: Reiter „Abholung“ auf TEST sichtbar, auf Live nicht.
 - TC-F3-04: Live-CMS zeigt keine Zeile mit Wert `"dev"` und keinen Haken „Nur Dev“;
   Speichern in der Live-CMS lässt `"dev"`-Werte unverändert.
+- TC-F3-05: Shop-Links und beide Shop-Seiten folgen auf TEST und Live den
+  Werten `true`, `false` und `"dev"`; eine fehlgeschlagene Konfigurationsabfrage
+  zeigt einen ausdrücklichen Fehler ohne Shop-Inhalt.
+- TC-F3-06: Alle 20 Feature-Schlüssel werden auf TEST und Live mit
+  `true`/`false`/`"dev"` und ihrem Standardwert geprüft. Die zehn Kiosk-Reiter
+  werden in allen drei Kiosk-Varianten geprüft. Homepage-Verbraucher,
+  Kontakt-Chat, Push/Scanner, Dark Mode, Wochenplan- und Social-Bilder werden
+  mit kontrollierten API-Antworten geprüft.
+- Push/Scanner müssen die geladenen Flags auch auf Seiten ohne den
+  Startseiten-Loader verwenden. Das gemeinsame Social-Modul muss die
+  aktuellen Flags im CMS und Kiosk erhalten; ein CMS-Speichern aktualisiert
+  diese Quelle unmittelbar. Bestehende Geräte-/Browserbeschränkungen und
+  Zeitregeln bleiben zusätzlich wirksam.
 
 ### F4: Speicherformat und Rückwärtskompatibilität
 

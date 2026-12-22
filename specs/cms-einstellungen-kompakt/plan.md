@@ -22,7 +22,15 @@ Spec: [spec.md](./spec.md) · Mockup: [feature-einstellungen-mockup.html](../../
    `js/app.js`, `js/pwa.js`, `js/social.js` (soweit Flags gelesen werden), `cms.js`
    (Wochenplan-Bilder). Die vorläufigen Hostprüfungen aus dem Commit „Shop nur auf TEST“
    (`isStaging`, `TEST_UMGEBUNG`) werden durch die gemeinsame Funktion ersetzt;
-   `js/nur-test.js` bleibt für die Shop-Seiten bestehen.
+   `js/nur-test.js` wertet für beide Shop-Seiten ebenfalls `orders` über
+   `dlFlagOn` aus, statt Live unabhängig vom CMS zu sperren. Während des Ladens
+   bleibt der Inhalt verborgen; bei Fehlern erscheint ein ausdrücklicher
+   Hinweis. `theme.js` wird dafür vor diesem Skript geladen.
+   Die vorhandene Konfigurationsabfrage in `theme.js` stellt ihre Flags samt
+   Bereitschafts-Promise auch Push/Scanner auf Unterseiten und dem
+   Social-Modul bereit. CMS-Laden und -Speichern aktualisieren die gemeinsame
+   Flag-Quelle. Vor dem Social-Vorschaurendern wird die erste Abfrage
+   abgewartet; bestehende synchrone Teilen-Abläufe bleiben unverändert.
 3. **Einstellungsseite neu aufbauen** in `cms.html`: dieselben Eingabe-IDs, neue
    Struktur aus `<details>`-Gruppen; Feature-Zeilen als wiederholte Struktur
    (Checkbox `feat-*` bleibt als Eingabe, visuell als Schalter; ein zusätzliches

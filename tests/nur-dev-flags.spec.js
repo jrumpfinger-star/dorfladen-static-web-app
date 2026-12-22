@@ -60,6 +60,41 @@ test.describe('F3 – dlFlagOn', () => {
 test.describe('F3 – Wirkung', () => {
   const flags = { orders: 'dev', kiosk_shop: 'dev', mittagstisch: true, kiosk_kontakt: 'dev' };
 
+  for (const value of [true, false, 'dev']) {
+    test(`TC-F3-05: Shop-Freigabe ${value} steuert Links und beide Seiten`, async ({ page }) => {
+      for (const host of [TEST_HOST, LIVE_HOST]) {
+        const enabled = value === true || (value === 'dev' && host === TEST_HOST);
+        await mockApi(page, { orders: value });
+        await page.goto(url(host, '/index.html'), { waitUntil: 'domcontentloaded' });
+        await page.evaluate(() => window._dlFlagsReady);
+        const links = await page.locator('.feature-orders-link').evaluateAll((els) => els
+          .filter((e) => e.matches('a[href="/shop"],a[href="/shop-admin"]') || e.querySelector('a[href="/shop"],a[href="/shop-admin"]'))
+          .map((e) => getComputedStyle(e).display !== 'none'));
+        expect(links).toHaveLength(4);
+        expect(links.every((visible) => visible === enabled)).toBe(true);
+        for (const path of ['/shop.html', '/shop-admin.html']) {
+          await page.goto(url(host, path), { waitUntil: 'domcontentloaded' });
+          await expect(page.locator('html')).toHaveCSS('visibility', 'visible');
+          if (enabled) {
+            await expect(page.locator(path === '/shop.html' ? '.shop-header' : '.top').first()).toBeAttached();
+            await expect(page.locator('body')).not.toContainText('Dieser Bereich ist noch nicht freigeschaltet.');
+          } else {
+            await expect(page.locator('body')).toContainText('Dieser Bereich ist noch nicht freigeschaltet.');
+          }
+        }
+        await page.unroute('**/api/**');
+      }
+    });
+  }
+
+  test('TC-F3-05: Fehler beim Laden der Shop-Freigabe wird angezeigt', async ({ page }) => {
+    await mockApi(page, {});
+    await page.route('**/api/cms-config', (route) => route.fulfill({ status: 503, body: '{}' }));
+    await page.goto(url(LIVE_HOST, '/shop.html'), { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('body')).toContainText('Die Shop-Freigabe konnte nicht geladen werden.');
+    await expect(page.locator('.shop-header')).toHaveCount(0);
+  });
+
   test('TC-F3-02: Startseite – Shop-Links nur auf Test sichtbar', async ({ page }) => {
     for (const [host, sichtbar] of [[TEST_HOST, true], [LIVE_HOST, false]]) {
       await mockApi(page, flags);

@@ -409,7 +409,7 @@ window.addEventListener('resize',pwaBannerPlatz);
   // Feature-Flags (gecacht) auswerten – bei Fehler nicht blockieren.
   function whenFlags(cb){
     try{
-      (window._dlFlagsReady||Promise.resolve()).then(function(){cb(window._dlFeatureFlags||{});});
+      (window._dlFlagsReady||window.dlFeatureFlagsReady||Promise.resolve()).then(function(){cb(window._dlFeatureFlags||{});});
     }catch(e){cb({});}
   }
 

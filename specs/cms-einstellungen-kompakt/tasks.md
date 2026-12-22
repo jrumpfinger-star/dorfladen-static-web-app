@@ -32,6 +32,24 @@ Spec: [spec.md](./spec.md) · Plan: [plan.md](./plan.md)
 
 ## Validation & Rollout
 
+- [x] T17 Veraltete Host-Sperren in Startseitenlinks und Shop-Seiten durch die
+  gespeicherte `orders`-Freigabe ersetzen; Matrix `true/false/"dev"` auf beiden
+  Umgebungen und Fehlerpfad testen. (TC-F3-05)
+- [x] T18 Alle 20 Verbraucher einschließlich drei Kiosk-Varianten prüfen;
+  fehlende Flag-Weitergabe an Unterseiten und Social-Modul korrigieren und
+  automatisiert testen. (TC-F3-06)
+
+Lokale Nachprüfung: 52 Verbrauchertests in vier Ansichten grün; zusätzlich
+136 Einstellungs-/Nur-Dev-/Dark-Mode-Regressionstests, fünf
+Desktop-Social-Vorschautests und acht API-Isolationstests grün.
+Rollout von T17/T18 nach gesonderter Nutzerfreigabe auf Dev/TEST und Main/Live.
+
+Die drei gefundenen Weitergabefehler betreffen Shop-Sichtbarkeit,
+Push/Scanner ohne Startseiten-Lader und Social-Poster-Bilder. Die übrigen
+Verbraucher verwenden die zentrale Auswertung. Der klassische Kiosk enthält
+bereits zuvor keine Drax-/Werbebilder-Reiter; dort wurden die acht
+vorhandenen Feature-Reiter geprüft, in beiden aktuellen Varianten alle zehn.
+
 - [ ] T14 Vier Ansichten sichtbar prüfen (Screenshots), kein Überlauf.
 - [ ] T15 Commit, `git push origin dev`, TEST-Workflow erfolgreich, geänderte Dateien auf TEST per Abruf bestätigt.
 - [ ] T16 Status in Spec auf „Implemented (dev)“ setzen.
