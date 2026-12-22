@@ -1,6 +1,6 @@
 # Feature-Flags nach Umgebung trennen — Specification
 
-**Status:** Implemented locally on dev; Dev/TEST deployment pending
+**Status:** Implemented and deployed to Dev/TEST and Live
 
 ## Overview
 
@@ -33,7 +33,8 @@ gesendete Stand unter `feature_flags_dev` gespeichert, ohne `feature_flags` zu
   `"dev"`).
 - Kein automatisches Kopieren oder Ändern von Dataverse-Daten außerhalb des
   normalen ersten Speicherns aus Dev.
-- Kein Live-Deployment im Rahmen dieser Änderung.
+- Kein Live-Deployment ohne ausdrückliche Nutzerfreigabe; die Freigabe für
+  diesen Release wurde erteilt.
 
 ## Requirements
 
@@ -103,5 +104,5 @@ eine unerkannte Umgebung verwendet werden.
 - Alle Testfälle TC-F1-01 bis TC-F3-02 bestehen.
 - Bestehende CMS- und Feature-Flag-Tests bleiben grün.
 - Kein Test schreibt in ein echtes Dataverse.
-- Bei einer späteren Veröffentlichung erfolgt sie ausschließlich auf Dev/TEST;
-  Live bleibt bis zu einer gesonderten Freigabe unverändert.
+- Die Änderung wurde zuerst auf Dev/TEST und nach gesonderter Freigabe auch auf
+  Live veröffentlicht. Es wurde keine Dataverse-Migration ausgeführt.

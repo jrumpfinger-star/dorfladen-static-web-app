@@ -23,8 +23,11 @@ Spec: [spec.md](./spec.md) · Plan: [plan.md](./plan.md)
   sicherstellen, dass kein echter Dataverse-Aufruf stattfindet. (alle TC)
 - [x] T06 Diff und Dev-Arbeitsbaum prüfen; keine fremden/untracked Dateien
   aufnehmen. Kein Live-Deployment. (Acceptance)
-- [ ] T07 Änderungen nach ausdrücklicher Freigabe nach `origin/dev` pushen und
-  das TEST-Deployment verifizieren. Kein Live-Deployment. (Acceptance)
+- [x] T07 Änderungen nach ausdrücklicher Freigabe nach `origin/dev` pushen und
+  das TEST-Deployment verifizieren (Workflow `51132672621`). (Acceptance)
+- [x] T08 Nach gesonderter Freigabe nach `main` mergen, Live-Workflow
+  (`51133258972`) und ausgelieferte API-/Seitenressourcen verifizieren.
+  Keine Dataverse-Migration. (Acceptance)
 
 ## Traceability
 
@@ -37,3 +40,4 @@ Spec: [spec.md](./spec.md) · Plan: [plan.md](./plan.md)
 | T05 | Acceptance | all |
 | T06 | Acceptance | all |
 | T07 | Acceptance | Dev/TEST-only rollout |
+| T08 | Acceptance | Live rollout after explicit approval |

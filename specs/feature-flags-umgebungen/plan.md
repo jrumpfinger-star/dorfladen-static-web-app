@@ -50,9 +50,16 @@ Spec: [spec.md](./spec.md)
 
 ## Rollout
 
-1. Implement and test in the existing `dev` worktree only.
-2. Commit/push to Dev only after review, passing targeted tests, and explicit
-   user approval.
-3. Verify on TEST that a first Dev save targets `feature_flags_dev`; do not
-   perform a Live deployment.
-4. Prepare a later Live release only after the user separately authorizes it.
+1. Implement and test in the existing `dev` worktree.
+2. Commit/push to Dev after review, passing targeted tests, and user approval.
+3. Verify TEST deployment and confirm that the API exposes `feature_flags`
+   without exposing the internal Dev key.
+4. Merge to `main` only after separate user approval; verify the Live workflow
+   and deployed API/page assets. Do not perform a Dataverse migration.
+
+## Deployment record
+
+- TEST workflow `51132672621` completed successfully; TEST API returned the
+  public `feature_flags` key and hid `feature_flags_dev`.
+- Merge commit `cce2b7f3` was pushed to `main`; Live workflow `51133258972`
+  completed successfully. Live API and settings assets returned successfully.
