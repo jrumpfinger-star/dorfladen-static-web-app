@@ -26,6 +26,7 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
 <link rel="stylesheet" href="/css/dl-design.css">
 <link rel="stylesheet" href="/css/cms-neu.css">
 <link rel="stylesheet" href="/css/angebote.css">
+<link rel="stylesheet" href="/css/cms-einstellungen.css">
 
 <div id="cms-login" class="cms-wrap" lang="de" style="display:none">
   <div class="cms-login-box">
@@ -460,187 +461,17 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
     </div>
   </div>
 
-  <!-- Settings / Feature-Flags -->
-  <div id="cms-panel-settings" style="display:none">
-    <h3 style="font-size:var(--schrift-gross);font-weight:600;color:var(--ink);margin:0 0 6px">&#9881; Feature-Einstellungen</h3>
-    <p style="font-size:var(--schrift-normal);color:var(--mut);margin:0 0 18px">Funktionen f&uuml;r alle Besucher der Website ein- oder ausschalten. &Auml;nderungen werden sofort wirksam.</p>
-
-    <div id="settings-status" style="display:none;padding:10px 14px;border-radius:var(--r-s);font-size:.85rem;margin-bottom:14px"></div>
-
-    <div class="cms-card">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#9881; Features</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:0">
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128276; Push-Benachrichtigungen</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">Zeigt den &bdquo;Benachrichtigungen aktivieren&ldquo;-Button im Men&uuml; an</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-push" checked style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128247; Barcode-Scanner</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">Zeigt den Barcode-Scan-Button in Preisliste &amp; Sortiment an</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-scanner" checked style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128444;&#65039; Bilder im Wochenplan</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">Zeigt Produktbilder neben den Gerichten in der Wochenplan-&Uuml;bersicht an</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-wp-images" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--line)">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128444;&#65039; Bilder im Social-Post</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">Zeigt Produktbilder im generierten Social-Media-Poster an (falls vorhanden)</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-post-images" checked style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128240; TagesInfo immer anzeigen</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">TagesInfo wird auch nach Ladenschluss angezeigt (zum Testen). Normalerweise 30 Min vor Schluss ausgeblendet.</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-tagesinfo-immer" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 0;border-top:1px solid var(--line)">
-          <div>
-            <div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#127769; Dark Mode erlauben</div>
-            <div style="font-size:.78rem;color:var(--mut);margin-top:2px">Wenn aktiv, folgt die gesamte Website der Dunkel-/Hell-Einstellung des Ger&auml;ts. Wenn aus, wird alles hell dargestellt.</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-darkmode" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-      </div>
-    </div>
-
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#128273; Funktionen freischalten (Homepage &amp; Kiosk)</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:0">
-        <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0 0 6px">W&auml;hlen Sie, welche Funktionen auf der &ouml;ffentlichen <strong>Homepage</strong> und im internen <strong>Kiosk</strong> erscheinen. Nur aktivierte Funktionen sind sichtbar.</p>
-
-        <div style="font-weight:600;font-size:.82rem;color:var(--blu);text-transform:uppercase;letter-spacing:.03em;padding:10px 0 2px">&#127968; Homepage</div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128722; Online-Shop</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Online-Bestellungen &amp; Shop-Links auf der Homepage</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-hp-shop" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#127869; Mittagessen</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">&bdquo;Jetzt bestellen&ldquo;-Buttons im Wochenplan</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-hp-mittag" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#129385; Fleischbestellung</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Fleisch-Vorbestellung &amp; Aktions-Banner auf der Homepage</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-hp-fleisch" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128240; Tagesinfo</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">TagesInfo/Social auf der Homepage anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-hp-tagesinfo" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="font-weight:600;font-size:.82rem;color:var(--blu);text-transform:uppercase;letter-spacing:.03em;padding:16px 0 2px;border-top:1px solid var(--line);margin-top:8px">&#128421;&#65039; Kiosk</div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128722; Online-Shop</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;Online-Shop&ldquo; im Kiosk anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-shop" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#127869; Mittagessen</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;Mittagstisch&ldquo; im Kiosk anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-mittag" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#129385; Fleischbestellung</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;Metzger&ldquo; im Kiosk anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-fleisch" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#129360; B&auml;ckerbestellung</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;B&auml;cker&ldquo; im Kiosk anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-baecker" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128240; Tagesinfo</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;Social&ldquo; im Kiosk anzeigen</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-tagesinfo" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 0">
-          <div><div style="font-weight:600;font-size:.9rem;color:var(--ink)">&#128172; Kontakt-Chat</div><div style="font-size:.78rem;color:var(--mut);margin-top:2px">Tab &bdquo;Kontakt&ldquo; im Kiosk + Chat auf der Homepage aktivieren</div></div>
-          <label style="position:relative;display:inline-block;width:48px;height:26px;flex-shrink:0">
-            <input type="checkbox" id="feat-k-kontakt" style="opacity:0;width:0;height:0">
-            <span style="position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:26px;transition:.25s" class="feat-slider"></span>
-          </label>
-        </div>
-
-      </div>
-    </div>
-
-    <div style="margin-top:14px;display:flex;gap:8px">
-      <button class="cms-btn cms-btn-primary" id="settings-save" data-action="settingsSave">&#128190; Speichern</button>
-      <span id="settings-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
-    </div>
-
-    <!-- Kontaktdaten / Laden-Stammdaten -->
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#127978; Kontaktdaten &amp; Laden-Info</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:10px">
+<!-- Settings / Feature-Flags -->
+<div id="cms-panel-settings" class="es-root" style="display:none">
+<div class="es-hd"><h3><i data-lucide="sliders-horizontal"></i>Einstellungen</h3><span class="es-env" id="es-env">Umgebung: <b id="es-env-name">Live</b></span></div>
+<p class="es-lead">Funktionen f&uuml;r alle Besucher der Website ein- oder ausschalten. &Auml;nderungen werden mit &bdquo;Features speichern&ldquo; wirksam.</p>
+<div id="settings-status" class="es-status" style="display:none"></div>
+<div class="es-hint" id="es-hint-dev"><i data-lucide="info"></i><span><b>Nur Dev</b> = wirkt nur auf Dev/TEST. Auf der Live-Seite bleibt die Funktion unsichtbar und ist in der Live-CMS nicht w&auml;hlbar.</span></div>
+<div class="es-scroll"><div class="es-cols">
+<details class="es-grp" data-g="allg" open><summary><i class="es-ic" data-lucide="settings-2"></i><span class="es-t">Allgemein</span><span class="es-cnt" data-es-count="allg"></span><i class="es-chev" data-lucide="chevron-down"></i></summary><div class="es-row" data-flag="push" data-input="feat-push" data-default="1"><span class="es-ico"><i data-lucide="bell"></i></span><div class="es-tx"><b>Push-Benachrichtigungen</b><span>Zeigt den &bdquo;Benachrichtigungen aktivieren&ldquo;-Button im Men&uuml; an</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-push-dev" class="es-dev" aria-label="Push-Benachrichtigungen: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-push" role="switch" aria-label="Push-Benachrichtigungen"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="scanner" data-input="feat-scanner" data-default="1"><span class="es-ico"><i data-lucide="scan-barcode"></i></span><div class="es-tx"><b>Barcode-Scanner</b><span>Zeigt den Barcode-Scan-Button in Preisliste &amp; Sortiment an</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-scanner-dev" class="es-dev" aria-label="Barcode-Scanner: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-scanner" role="switch" aria-label="Barcode-Scanner"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="wp_images" data-input="feat-wp-images" data-default="0"><span class="es-ico"><i data-lucide="image"></i></span><div class="es-tx"><b>Bilder im Wochenplan</b><span>Zeigt Produktbilder neben den Gerichten in der Wochenplan-&Uuml;bersicht an</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-wp-images-dev" class="es-dev" aria-label="Bilder im Wochenplan: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-wp-images" role="switch" aria-label="Bilder im Wochenplan"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="post_images" data-input="feat-post-images" data-default="1"><span class="es-ico"><i data-lucide="images"></i></span><div class="es-tx"><b>Bilder im Social-Post</b><span>Zeigt Produktbilder im generierten Social-Media-Poster an (falls vorhanden)</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-post-images-dev" class="es-dev" aria-label="Bilder im Social-Post: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-post-images" role="switch" aria-label="Bilder im Social-Post"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="tagesinfo_immer" data-input="feat-tagesinfo-immer" data-default="0"><span class="es-ico"><i data-lucide="newspaper"></i></span><div class="es-tx"><b>TagesInfo immer anzeigen</b><span>TagesInfo wird auch nach Ladenschluss angezeigt (zum Testen). Normalerweise 30 Min vor Schluss ausgeblendet.</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-tagesinfo-immer-dev" class="es-dev" aria-label="TagesInfo immer anzeigen: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-tagesinfo-immer" role="switch" aria-label="TagesInfo immer anzeigen"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="dark_mode" data-input="feat-darkmode" data-default="0"><span class="es-ico"><i data-lucide="moon"></i></span><div class="es-tx"><b>Dark Mode erlauben</b><span>Wenn aktiv, folgt die gesamte Website der Dunkel-/Hell-Einstellung des Ger&auml;ts. Wenn aus, wird alles hell dargestellt.</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-darkmode-dev" class="es-dev" aria-label="Dark Mode erlauben: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-darkmode" role="switch" aria-label="Dark Mode erlauben"><span class="es-sw-ui"></span></label></div></div></details>
+<details class="es-grp" data-g="hp" open><summary><i class="es-ic" data-lucide="house"></i><span class="es-t">Homepage</span><span class="es-cnt" data-es-count="hp"></span><i class="es-chev" data-lucide="chevron-down"></i></summary><div class="es-row" data-flag="orders" data-input="feat-hp-shop" data-default="0"><span class="es-ico"><i data-lucide="shopping-cart"></i></span><div class="es-tx"><b>Online-Shop</b><span>Online-Bestellungen &amp; Shop-Links auf der Homepage</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-hp-shop-dev" class="es-dev" aria-label="Online-Shop: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-hp-shop" role="switch" aria-label="Online-Shop"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="mittagstisch" data-input="feat-hp-mittag" data-default="0"><span class="es-ico"><i data-lucide="utensils"></i></span><div class="es-tx"><b>Mittagessen</b><span>&bdquo;Jetzt bestellen&ldquo;-Buttons im Wochenplan</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-hp-mittag-dev" class="es-dev" aria-label="Mittagessen: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-hp-mittag" role="switch" aria-label="Mittagessen"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="fleisch_home" data-input="feat-hp-fleisch" data-default="0"><span class="es-ico"><i data-lucide="beef"></i></span><div class="es-tx"><b>Fleischbestellung</b><span>Fleisch-Vorbestellung &amp; Aktions-Banner auf der Homepage</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-hp-fleisch-dev" class="es-dev" aria-label="Fleischbestellung: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-hp-fleisch" role="switch" aria-label="Fleischbestellung"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="tagesinfo_home" data-input="feat-hp-tagesinfo" data-default="0"><span class="es-ico"><i data-lucide="newspaper"></i></span><div class="es-tx"><b>Tagesinfo</b><span>TagesInfo/Social auf der Homepage anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-hp-tagesinfo-dev" class="es-dev" aria-label="Tagesinfo: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-hp-tagesinfo" role="switch" aria-label="Tagesinfo"><span class="es-sw-ui"></span></label></div></div></details>
+<details class="es-grp es-span" data-g="ki" open><summary><i class="es-ic" data-lucide="monitor"></i><span class="es-t">Kiosk</span><span class="es-cnt" data-es-count="ki"></span><i class="es-chev" data-lucide="chevron-down"></i></summary><div class="es-row" data-flag="kiosk_shop" data-input="feat-k-shop" data-default="0"><span class="es-ico"><i data-lucide="shopping-cart"></i></span><div class="es-tx"><b>Online-Shop</b><span>Tab &bdquo;Online-Shop&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-shop-dev" class="es-dev" aria-label="Online-Shop: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-shop" role="switch" aria-label="Online-Shop"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_mittag" data-input="feat-k-mittag" data-default="0"><span class="es-ico"><i data-lucide="utensils"></i></span><div class="es-tx"><b>Mittagessen</b><span>Tab &bdquo;Mittagstisch&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-mittag-dev" class="es-dev" aria-label="Mittagessen: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-mittag" role="switch" aria-label="Mittagessen"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_metzger" data-input="feat-k-fleisch" data-default="0"><span class="es-ico"><i data-lucide="beef"></i></span><div class="es-tx"><b>Fleischbestellung</b><span>Tab &bdquo;Metzger&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-fleisch-dev" class="es-dev" aria-label="Fleischbestellung: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-fleisch" role="switch" aria-label="Fleischbestellung"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_baecker" data-input="feat-k-baecker" data-default="1"><span class="es-ico"><i data-lucide="croissant"></i></span><div class="es-tx"><b>B&auml;ckerbestellung</b><span>Tab &bdquo;B&auml;cker&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-baecker-dev" class="es-dev" aria-label="B&auml;ckerbestellung: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-baecker" role="switch" aria-label="B&auml;ckerbestellung"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_social" data-input="feat-k-tagesinfo" data-default="0"><span class="es-ico"><i data-lucide="newspaper"></i></span><div class="es-tx"><b>Tagesinfo</b><span>Tab &bdquo;Social&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-tagesinfo-dev" class="es-dev" aria-label="Tagesinfo: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-tagesinfo" role="switch" aria-label="Tagesinfo"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_kontakt" data-input="feat-k-kontakt" data-default="0"><span class="es-ico"><i data-lucide="message-circle"></i></span><div class="es-tx"><b>Kontakt-Chat</b><span>Tab &bdquo;Kontakt&ldquo; im Kiosk + Chat auf der Homepage aktivieren</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-kontakt-dev" class="es-dev" aria-label="Kontakt-Chat: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-kontakt" role="switch" aria-label="Kontakt-Chat"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_metzgerbest" data-input="feat-k-metzgerbest" data-default="1"><span class="es-ico"><i data-lucide="ham"></i></span><div class="es-tx"><b>Metzger Mair<span class="es-badge es-badge-neu">neu in Einstellungen</span></b><span>Tab &bdquo;Metzger Mair&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-metzgerbest-dev" class="es-dev" aria-label="Metzger Mair: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-metzgerbest" role="switch" aria-label="Metzger Mair"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_getraenke" data-input="feat-k-getraenke" data-default="1"><span class="es-ico"><i data-lucide="cup-soda"></i></span><div class="es-tx"><b>Getr&auml;nke<span class="es-badge es-badge-neu">neu in Einstellungen</span></b><span>Tab &bdquo;Getr&auml;nke&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-getraenke-dev" class="es-dev" aria-label="Getr&auml;nke: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-getraenke" role="switch" aria-label="Getr&auml;nke"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_drax" data-input="feat-k-drax" data-default="1"><span class="es-ico"><i data-lucide="wheat"></i></span><div class="es-tx"><b>Drax M&uuml;hle<span class="es-badge es-badge-neu">neu in Einstellungen</span></b><span>Tab &bdquo;Drax M&uuml;hle&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-drax-dev" class="es-dev" aria-label="Drax M&uuml;hle: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-drax" role="switch" aria-label="Drax M&uuml;hle"><span class="es-sw-ui"></span></label></div></div><div class="es-row" data-flag="kiosk_werbebilder" data-input="feat-k-werbebilder" data-default="1"><span class="es-ico"><i data-lucide="images"></i></span><div class="es-tx"><b>Werbebilder<span class="es-badge es-badge-neu">neu in Einstellungen</span></b><span>Tab &bdquo;Werbebilder&ldquo; im Kiosk anzeigen</span></div><div class="es-ctl"><label class="es-dv"><input type="checkbox" id="feat-k-werbebilder-dev" class="es-dev" aria-label="Werbebilder: nur Dev">Nur Dev</label><label class="es-sw"><input type="checkbox" id="feat-k-werbebilder" role="switch" aria-label="Werbebilder"><span class="es-sw-ui"></span></label></div></div></details>
+<details class="es-grp es-span" data-g="kontakt"><summary><i class="es-ic" data-lucide="store"></i><span class="es-t">Laden &amp; Kontakt</span><span class="es-cnt">13 Felder</span><i class="es-chev" data-lucide="chevron-down"></i></summary><div class="es-body">
         <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0">Diese Daten werden in E-Mails, im Footer und auf der Website verwendet.</p>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -719,13 +550,9 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
           <button class="cms-btn cms-btn-primary" data-action="kontaktSave">&#128190; Kontaktdaten speichern</button>
           <span id="kontakt-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
         </div>
-      </div>
-    </div>
-
-    <!-- Baeckerei-Bestellung -->
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--amb)!important">&#129360; B&auml;ckerei-Bestellung</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:12px">
+</div></details>
+<details class="es-grp es-span es-lief" data-g="lief"><summary><i class="es-ic" data-lucide="truck"></i><span class="es-t">Lieferanten &amp; Bestellwege</span><span class="es-cnt">B&auml;cker &middot; Metzger Mair &middot; Getr&auml;nke &middot; Drax M&uuml;hle</span><i class="es-chev" data-lucide="chevron-down"></i></summary><div class="es-tabs" role="tablist" aria-label="Lieferanten"><button type="button" class="es-tab" role="tab" id="es-lt-baecker" aria-controls="es-lp-baecker" aria-selected="true" data-es-tab="baecker">B&auml;cker</button><button type="button" class="es-tab" role="tab" id="es-lt-metzger" aria-controls="es-lp-metzger" aria-selected="false" data-es-tab="metzger">Metzger Mair</button><button type="button" class="es-tab" role="tab" id="es-lt-getraenke" aria-controls="es-lp-getraenke" aria-selected="false" data-es-tab="getraenke">Getr&auml;nke</button><button type="button" class="es-tab" role="tab" id="es-lt-drax" aria-controls="es-lp-drax" aria-selected="false" data-es-tab="drax">Drax M&uuml;hle</button></div><div class="es-tabpanel" role="tabpanel" id="es-lp-baecker" aria-labelledby="es-lt-baecker">
+<div class="es-body">
         <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0">Steuert den Tab &bdquo;B&auml;cker&ldquo; im Kiosk: an welchen Tagen wer liefert, bis wann bestellt wird und an wen die Bestellung geht.</p>
 
         <div id="bkcfg-auswahl" style="display:none;gap:8px;flex-wrap:wrap"></div>
@@ -819,13 +646,9 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
           <button class="cms-btn cms-btn-primary" id="bkcfg-save" data-action="bkcfgSave">&#128190; B&auml;cker-Einstellungen speichern</button>
           <span id="bkcfg-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
         </div>
-      </div>
-    </div>
-
-    <!-- Metzger-Bestellung (Metzgerei Mair) -->
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#129385; Metzger-Bestellung</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:12px">
+</div>
+</div><div class="es-tabpanel" role="tabpanel" id="es-lp-metzger" aria-labelledby="es-lt-metzger" hidden>
+<div class="es-body">
         <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0">Steuert den Tab &bdquo;Metzger Mair&ldquo; im Kiosk: an welchen Tagen geliefert wird, bis wann bestellt wird und an wen die Bestellung geht.</p>
 
         <div id="mbcfg-status" style="display:none;padding:10px 14px;border-radius:var(--r-s);font-size:.85rem"></div>
@@ -885,13 +708,9 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
           <button class="cms-btn cms-btn-primary" id="mbcfg-save" data-action="mbcfgSave">&#128190; Metzger-Einstellungen speichern</button>
           <span id="mbcfg-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
         </div>
-      </div>
-    </div>
-
-    <!-- Getränke-Bestellung (Getränke Kratzer) – specs/getraenke-bestellung/spec.md -->
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#127870; Getr&auml;nke-Bestellung</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:12px">
+</div>
+</div><div class="es-tabpanel" role="tabpanel" id="es-lp-getraenke" aria-labelledby="es-lt-getraenke" hidden>
+<div class="es-body">
         <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0">Steuert den Tab &bdquo;Getr&auml;nke&ldquo; im Kiosk. Hier wird <em>unregelm&auml;&szlig;ig</em> bestellt &ndash; es gibt deshalb keine festen Bestelltage, sondern einen frei w&auml;hlbaren Liefertermin.</p>
 
         <div id="gkcfg-status" style="display:none;padding:10px 14px;border-radius:var(--r-s);font-size:.85rem"></div>
@@ -945,12 +764,9 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
           <button class="cms-btn cms-btn-primary" id="gkcfg-save" data-action="gkcfgSave">&#128190; Getr&auml;nke-Einstellungen speichern</button>
           <span id="gkcfg-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
         </div>
-      </div>
-    </div>
-    <!-- Drax-Bestellung (Drax-Mühle) – specs/drax-bestellung/spec.md -->
-    <div class="cms-card" style="margin-top:18px">
-      <div class="cms-card-header" style="background:var(--gr)!important">&#127806; Drax-Bestellung</div>
-      <div class="cms-card-body" style="display:flex;flex-direction:column;gap:12px">
+</div>
+</div><div class="es-tabpanel" role="tabpanel" id="es-lp-drax" aria-labelledby="es-lt-drax" hidden>
+<div class="es-body">
         <p style="font-size:var(--schrift-klein);color:var(--mut);margin:0">Steuert den Tab &bdquo;Drax M&uuml;hle&ldquo; im Kiosk: an welchem Tag geliefert wird, bis wann bestellt sein muss und an wen die Bestellung geht.</p>
 
         <div id="dxcfg-status" style="display:none;padding:10px 14px;border-radius:var(--r-s);font-size:.85rem"></div>
@@ -1016,9 +832,11 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
           <button class="cms-btn cms-btn-primary" id="dxcfg-save" data-action="dxcfgSave">&#128190; Drax-Einstellungen speichern</button>
           <span id="dxcfg-saved-hint" style="display:none;font-size:.82rem;color:var(--gr);font-weight:600;align-self:center">&#x2705; Gespeichert!</span>
         </div>
-      </div>
-    </div>
-  </div>
+</div>
+</div></details>
+</div></div>
+<div class="es-save"><div class="es-st" id="es-dirty">Features: alles gespeichert</div><button type="button" class="cms-btn es-btn-sec" id="es-reset" disabled>Verwerfen</button><button type="button" class="cms-btn cms-btn-primary" id="settings-save" data-action="settingsSave" disabled><i data-lucide="save"></i> Features speichern</button><span id="settings-saved-hint" class="es-saved" style="display:none"><i data-lucide="check"></i> Gespeichert!</span></div>
+</div>
   <!-- Statistik / Analytics -->
   <div id="cms-panel-stats" style="display:none">
     <div class="cms-flex cms-between cms-mb">

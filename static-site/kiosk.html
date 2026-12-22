@@ -677,8 +677,6 @@
     // gemerkt sind - ist er die weitaus wahrscheinlichere Wahl. Ist er
     // ausnahmsweise abgeschaltet, raeumt setTabs() das gleich auf.
     var STANDARD_AN = {mittag:true,baecker:true,metzgerbest:true,getraenke:true,drax:true,werbebilder:true};
-    // Abhol-Bestellungen (Shop) sind auf der TEST-Umgebung immer freigeschaltet.
-    var TEST_UMGEBUNG = /witty-island|proud-dune|127\.0\.0\.1|localhost/.test(location.hostname);
 
     var flags = null;
     try{ flags = JSON.parse(localStorage.getItem('k-tab-flags') || 'null'); }catch(e){}
@@ -687,10 +685,9 @@
     // Lieber ein Reiter zu wenig als einer, der gleich wieder verschwindet.
     function sichtbar(tab){
       if(!MAP[tab]) return true;               // Kalender, Stammkunden
-      if(tab==='abhol' && TEST_UMGEBUNG) return true;
       var f = flags ? flags[MAP[tab]] : undefined;
       if(!flags) return !!STANDARD_AN[tab];
-      return STANDARD_AN[tab] ? (f !== false) : (f === true);
+      return window.dlFlagOn(flags, MAP[tab], !!STANDARD_AN[tab]);
     }
 
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.k-tab'));
@@ -1230,8 +1227,7 @@ var K = (function(){
     function setTabs(flags,pickDefault){
       Object.keys(map).forEach(function(tab){
         var flag=flags[map[tab]];
-        var on = defaultAn[tab] ? (flag!==false) : (flag===true);
-        if(tab==='abhol' && /witty-island|proud-dune|127\.0\.0\.1|localhost/.test(location.hostname)) on=true;
+        var on = window.dlFlagOn(flags, map[tab], !!defaultAn[tab]);
         var t=document.querySelector('.k-tab[data-tab="'+tab+'"]');
         if(t) t.style.display=on?'':'none';
       });

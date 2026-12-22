@@ -424,7 +424,7 @@ window.addEventListener('resize',pwaBannerPlatz);
   // Scanner-Flag unabhaengig vom Push-Support auswerten (greift sonst auf
   // iPhones nie, weil die Push-Pruefung vorher abbricht).
   whenFlags(function(ff){
-    if(ff.scanner===false){
+    if(!window.dlFlagOn(ff,'scanner',true)){
       window._dlFeatScanner=false;
       var sb=document.getElementById('mob-pl-barcode-btn');if(sb)sb.style.display='none';
       var sbd=document.querySelector('.so-barcode-btn');if(sbd)sbd.style.display='none';
@@ -507,14 +507,14 @@ window.addEventListener('resize',pwaBannerPlatz);
     // den Weg erklaeren. Auf sonstigen Browsern ohne Push bleibt er verborgen.
     if(IOS_NEEDS_INSTALL){
       window.pushToggle=showIosPushHint;
-      whenFlags(function(ff){if(ff.push!==false)showPushButtons();});
+      whenFlags(function(ff){if(window.dlFlagOn(ff,'push',true))showPushButtons();});
     }
     return;
   }
 
   // Push-Button nur zeigen, wenn das Feature nicht deaktiviert ist.
   whenFlags(function(ff){
-    if(ff.push===false){
+    if(!window.dlFlagOn(ff,'push',true)){
       if(pushBtn)pushBtn.style.display='none';
       if(pushBtnDt)pushBtnDt.style.display='none';
       return;

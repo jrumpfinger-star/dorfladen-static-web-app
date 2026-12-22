@@ -13,6 +13,22 @@
  *   <script src="/js/theme.js"></script>
  * einbinden (möglichst früh im <head> für flimmerfreies Laden).
  */
+/*
+ * Gemeinsame Auswertung der CMS-Feature-Flags (Wert: true | false | "dev").
+ * "dev" = nur auf Dev-/TEST-Umgebungen aktiv, auf der Live-Seite wie "aus".
+ * Fehlt der Schluessel, gilt defaultOn.
+ */
+(function () {
+  var TEST_HOST = /witty-island|proud-dune|dorfladen-test|localhost|127\.0\.0\.1/;
+  window.dlIstTestUmgebung = function () { return TEST_HOST.test(location.hostname); };
+  window.dlFlagOn = function (flags, key, defaultOn) {
+    var v = flags ? flags[key] : undefined;
+    if (v === undefined || v === null) return !!defaultOn;
+    if (v === 'dev') return window.dlIstTestUmgebung();
+    return v === true;
+  };
+})();
+
 (function () {
   // ALLOW_KEY = gecachte CMS-Freigabe ('1' | '0') für flackerfreien ersten Paint.
   // Legacy-Key 'dl-theme' (manuelle Wahl) wird bewusst NICHT mehr gesetzt und
@@ -81,7 +97,7 @@
     var data = (res && res.data) ? res.data : res;
     var flags = data ? data.feature_flags : null;
     if (typeof flags === 'string') { try { flags = JSON.parse(flags); } catch (e) { flags = null; } }
-    return !!(flags && flags.dark_mode === true); // Default: nicht erlaubt
+    return window.dlFlagOn(flags, 'dark_mode', false); // Default: nicht erlaubt
   }
   try {
     fetch('/api/cms-config', { headers: { 'Accept': 'application/json' } })

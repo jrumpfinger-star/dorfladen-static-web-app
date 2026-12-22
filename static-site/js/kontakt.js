@@ -136,7 +136,7 @@
   function hole(versuch){
     fetch(API+'/cms-config').then(function(r){return r.json();}).then(function(res){
       var flags={}; if(res&&res.success&&res.data){ flags=res.data.feature_flags; if(typeof flags==='string'){try{flags=JSON.parse(flags);}catch(e){flags={};}} }
-      var an = !!(flags && flags.kiosk_kontakt===true);
+      var an = window.dlFlagOn(flags,'kiosk_kontakt',false);
       merke(an);
       if(an) enable(); else disable();
     }).catch(function(){
