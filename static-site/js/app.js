@@ -454,7 +454,7 @@ function applyCmsHomeDesignConfig(c){
       // Always show Mon-Fri (101000-101004)
       var weekDays=[101000,101001,101002,101003,101004];
 
-      var _wpImgs=window._dlFeatureFlags&&window._dlFeatureFlags.wp_images;
+      var _wpImgs=window.dlFlagOn&&window.dlFlagOn(window._dlFeatureFlags,'wp_images',false);
       var html='<table class="wp-table'+(_wpImgs?' wp-has-imgs':'')+'"><thead><tr><th class="wp-th-day"></th>'+(_wpImgs?'<th class="wp-th-img"></th>':'')+'<th></th><th class="wp-th-price">Verzehr im Laden<br><small>oder zum Mitnehmen</small></th></tr></thead><tbody>';
       weekDays.forEach(function(dc,dIdx){
         var dayMeals=byDay[dc]||[];

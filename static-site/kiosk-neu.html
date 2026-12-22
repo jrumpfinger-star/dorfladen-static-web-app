@@ -692,7 +692,7 @@
       if(!MAP[tab]) return true;               // Kalender, Stammkunden
       var f = flags ? flags[MAP[tab]] : undefined;
       if(!flags) return !!STANDARD_AN[tab];
-      return STANDARD_AN[tab] ? (f !== false) : (f === true);
+      return window.dlFlagOn(flags, MAP[tab], !!STANDARD_AN[tab]);
     }
 
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.k-tab'));
@@ -1232,7 +1232,7 @@ var K = (function(){
     function setTabs(flags,pickDefault){
       Object.keys(map).forEach(function(tab){
         var flag=flags[map[tab]];
-        var on = defaultAn[tab] ? (flag!==false) : (flag===true);
+        var on = window.dlFlagOn(flags, map[tab], !!defaultAn[tab]);
         var t=document.querySelector('.k-tab[data-tab="'+tab+'"]');
         if(t) t.style.display=on?'':'none';
       });

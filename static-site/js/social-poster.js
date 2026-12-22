@@ -420,7 +420,7 @@
   // Ermittelt je Produkt die Bild-URL - gleiche Logik fuer Vorschau UND Teilen.
   function socialResolveImgMap(selected){
     var imgMap={};
-    if(getFeatureFlags().post_images===false)return imgMap;
+    if(!window.dlFlagOn(getFeatureFlags(),'post_images',true))return imgMap;
     var _socMtBilder=M._socMtBilder()||{};var _socialKatalog=M._socialKatalog()||[];var _socFreeItems=M._socFreeItems()||[];
     selected.forEach(function(p){
       var url='';var pName=p.name||p.gericht||'';

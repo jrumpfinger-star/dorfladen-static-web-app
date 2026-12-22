@@ -778,6 +778,11 @@ test.describe('Getränke-Einstellungen im CMS', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#cms-app').waitFor({ state: 'visible', timeout: 20000 });
     await page.evaluate(() => window.cmsTab('settings'));
+    // Der Mock kennt keine Angebotsliste; der Hinweisdialog der Angebote würde sonst die Klicks abfangen.
+    await page.evaluate(() => document.querySelectorAll('dialog.an-dialog[open]').forEach((d) => d.close()));
+    // Die Lieferanten stehen in einer eingeklappten Gruppe mit Reitern - wie ein Nutzer öffnen.
+    await page.locator('#cms-panel-settings details[data-g="lief"] > summary').click();
+    await page.locator('[data-es-tab="getraenke"]').click();
     await page.locator('#gkcfg-empfaenger').waitFor({ timeout: 15000 });
     return gespeichert;
   }

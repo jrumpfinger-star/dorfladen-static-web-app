@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MOCKUP · CMS-Einstellungen kompakt</title>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<style>
+/* Tokens aus static-site/css/dl-design.css */
+:root{--gr:#2e7d4f;--gr-d:#1b5e3a;--gr-l:#e8f3ec;--gr-t:#f5faf7;--ink:#132a1e;--mut:#688073;--flaeche:#f1f5f2;--karte:#fff;--line:#e1ebe5;
+--amb:#b45309;--amb-l:#fff5e6;--amb-b:#f5d9a8;--blu:#1d4ed8;--blu-l:#eaf1ff;--blu-b:#c3d8fb;--red:#b91c1c;--red-l:#fdeeed;--r-s:10px;--r-m:14px;
+--sh:0 1px 2px rgba(16,40,28,.06),0 4px 12px rgba(16,40,28,.05);--s-k:12px;--s-n:14px;--s-g:16px}
+*{box-sizing:border-box}
+body{margin:0;background:#dfe6e1;color:var(--ink);font:var(--s-n)/1.35 system-ui,"Segoe UI",sans-serif}
+.mock-bar{background:#fff7dc;border-bottom:1px solid var(--amb-b);padding:6px 14px;font-size:var(--s-k);color:var(--amb);font-weight:600}
+.stage{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;padding:16px}
+.frame{background:var(--flaeche);border:1px solid #b9c4bb;border-radius:var(--r-m);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.frame.desk{width:1040px;height:860px}.frame.mob{width:375px;height:700px}
+.cap{width:100%;font-weight:600;margin:0 0 -8px}.cap small{font-weight:400;color:var(--mut)}
+.pane{flex:1;overflow:auto;padding:12px 14px}
+.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.hd h2{margin:0;font-size:var(--s-g);font-weight:600;flex:1;min-width:140px;display:flex;align-items:center;gap:7px}
+.hd h2 i{width:18px;height:18px;color:var(--gr)}
+.env{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 4px 3px 10px;font-size:var(--s-k);color:var(--mut)}
+.env b{color:var(--ink);font-weight:600}
+.env button{border:0;background:var(--gr-l);color:var(--gr-d);border-radius:999px;font:600 12px system-ui;padding:5px 10px;min-height:28px;cursor:pointer}
+.env.live{border-color:var(--amb-b);background:var(--amb-l)}
+.hint{display:flex;gap:8px;align-items:flex-start;background:var(--blu-l);border:1px solid var(--blu-b);color:#1e3a8a;border-radius:var(--r-s);padding:7px 10px;font-size:var(--s-k);margin:0 0 10px}
+.hint i{width:16px;height:16px;flex:none;margin-top:1px}
+.hint.live{background:var(--amb-l);border-color:var(--amb-b);color:var(--amb)}
+.cols{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
+.desk .cols{grid-template-columns:1fr 1fr}.desk .cols .span{grid-column:1/-1}
+/* Gruppe = natives details wie im Designer */
+details.grp{background:var(--karte);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--sh)}
+details.grp>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:600}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp>summary i.ic{width:18px;height:18px;color:var(--gr)}
+details.grp>summary .t{flex:1}
+details.grp>summary .cnt{font-weight:400;font-size:var(--s-k);color:var(--mut)}
+details.grp>summary .chev{width:16px;height:16px;color:var(--mut);transition:transform .15s}
+details.grp[open]>summary .chev{transform:rotate(180deg)}
+details.grp.sup>summary i.ic{color:var(--amb)}
+.sec{padding:10px 12px;border-top:1px solid var(--line)}
+.sec>.lead{margin:0 0 8px;font-size:var(--s-k);color:var(--mut)}
+/* Feature-Zeilen */
+.row{display:grid;grid-template-columns:30px 1fr auto;gap:4px 10px;align-items:center;padding:6px 12px;min-height:48px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .ico{width:30px;height:30px;border-radius:8px;background:var(--gr-l);color:var(--gr-d);display:grid;place-items:center}
+.row .ico i{width:16px;height:16px}
+.row .tx b{display:block;font-weight:600}
+.row .tx>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--s-k);color:var(--mut)}
+.row.chg{background:#fbfdf5;box-shadow:inset 3px 0 0 var(--gr)}
+.badge{display:inline-block;margin-left:6px;font-size:11px;font-weight:600;color:var(--amb);background:var(--amb-l);border:1px solid var(--amb-b);border-radius:999px;padding:0 6px;vertical-align:1px}
+.badge.neu{color:var(--blu);background:var(--blu-l);border-color:var(--blu-b)}
+.ctl{display:flex;align-items:center;gap:12px}
+.sw{position:relative;width:48px;height:28px;flex:none;border:0;padding:0;border-radius:28px;background:var(--line);cursor:pointer;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:.2s}
+.sw[aria-checked=true]{background:var(--gr)}.sw[aria-checked=true]::after{left:23px}
+.sw.dev[aria-checked=true]{background:var(--amb)}
+.dv{display:inline-flex;align-items:center;gap:6px;font-size:var(--s-k);min-height:32px;cursor:pointer;white-space:nowrap}
+.dv input{width:18px;height:18px;accent-color:var(--amb);margin:0}.dv.off{opacity:.4;cursor:default}
+.mob .row{grid-template-columns:30px 1fr}.mob .row .ctl{grid-column:1/-1;justify-content:space-between}
+/* Formularfelder (Lieferanten, Kontakt): dichtes Raster, Label links neben dem Feld ab Desktop */
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px 12px}
+.fg .full{grid-column:1/-1}
+.f>label{display:block;font-size:var(--s-k);font-weight:600;margin-bottom:2px}
+.f>input,.f>select{width:100%;min-height:36px;border:1px solid var(--line);border-radius:var(--r-s);padding:0 10px;font:inherit;background:#fff;color:var(--ink)}
+.f small{display:block;color:var(--mut);font-size:11px;margin-top:2px;line-height:1.25}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.day{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-s);background:#fff;font-weight:600;cursor:pointer}
+.day.on{border-color:var(--amb);background:var(--amb-l);color:var(--amb)}
+.day input{accent-color:var(--amb);margin:0;width:16px;height:16px}
+.day.wide{display:flex;width:100%}
+.pick{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.pick button{min-height:34px;padding:0 12px;border-radius:var(--r-s);border:1px solid var(--line);background:#fff;font:600 13px system-ui;cursor:pointer}
+.pick button.on{border-color:var(--amb);background:var(--amb-l);color:var(--amb)}
+.mode{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:var(--r-s);padding:8px 10px;margin-top:8px;font-size:var(--s-k)}
+.mode.test{background:var(--amb-l);border:1px solid var(--amb-b);color:var(--amb)}
+.mode.echt{background:var(--gr-l);border:1px solid #c8e2d0;color:var(--gr-d)}
+.mode span{flex:1;min-width:160px}
+.mode button{min-height:34px;padding:0 12px;border-radius:var(--r-s);border:1px solid var(--amb);background:#fff;color:var(--amb);font:600 12px system-ui;cursor:pointer}
+.ok{display:inline-flex;gap:6px;align-items:center}
+.sb{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.btn{min-height:40px;padding:0 16px;border-radius:var(--r-s);border:1px solid var(--gr);background:var(--gr);color:#fff;font:600 14px system-ui;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.btn.sec{background:#fff;color:var(--gr-d)}.btn[disabled]{opacity:.45;cursor:default}
+.btn i{width:16px;height:16px}
+/* Feste Speicherleiste (nur Features) */
+.save{display:flex;align-items:center;gap:10px;background:#fff;border-top:1px solid var(--line);padding:8px 12px}
+.save .st{flex:1;min-width:0;font-size:var(--s-k);color:var(--mut)}
+.mob .save .btn{padding:0 10px;font-size:13px;white-space:nowrap}.save .st b{color:var(--ink)}
+/* Zuordnung */
+.map{max-width:1100px;margin:0 16px 30px;background:#fff;border:1px solid var(--line);border-radius:var(--r-m);padding:12px 14px}
+.map h3{margin:0 0 6px;font-size:var(--s-g);font-weight:600}
+.map table{border-collapse:collapse;width:100%;font-size:var(--s-k)}
+.map td,.map th{border-bottom:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+.map th{color:var(--mut);font-weight:600}.map code{background:var(--gr-t);padding:0 4px;border-radius:4px}
+.map ul{margin:6px 0 0 18px;padding:0;font-size:var(--s-k)}
+</style>
+</head>
+<body>
+<div class="mock-bar">MOCKUP – nicht umgesetzt. Klickbar: Schalter und Haken „Nur Dev“, Gruppen auf-/zuklappen, Lieferant wechseln, „Als Live ansehen“. Gilt für die GANZE Seite Einstellungen (7 bisherige Karten).</div>
+<div class="stage">
+  <p class="cap">Desktop 1280 · CMS → Einstellungen <small>(Ansicht in der Dev-/Test-Umgebung; Inhalt scrollt, Speicherleiste fest)</small></p>
+  <div class="frame desk" id="desk"></div>
+  <p class="cap">Handy 375 · gleiche Seite <small>(eine Spalte, Schalter und Haken unter dem Text)</small></p>
+  <div class="frame mob" id="mob"></div>
+</div>
+
+<div class="map">
+  <h3>Funktionserhalt – alle 7 bisherigen Karten der Seite „Einstellungen“</h3>
+  <table>
+    <tr><th>Bisherige Karte</th><th>Inhalt (bleibt vollständig)</th><th>Neu</th></tr>
+    <tr><td>Features</td><td>6 Schalter: Push, Scanner, Bilder im Wochenplan, Bilder im Social-Post, TagesInfo immer, Dark Mode</td><td>Gruppe „Allgemein“ (Features)</td></tr>
+    <tr><td>Funktionen freischalten (Homepage &amp; Kiosk)</td><td>4 Homepage- und 6 Kiosk-Schalter</td><td>Gruppen „Homepage“ und „Kiosk“; dazu 4 bisher fehlende Kiosk-Reiter: Metzger Mair, Getränke, Drax Mühle, Werbebilder</td></tr>
+    <tr><td>Kontaktdaten &amp; Laden-Info</td><td>13 Felder inkl. Hinweise, „Kontaktdaten speichern“</td><td>Gruppe „Laden &amp; Kontakt“, Felder im Raster</td></tr>
+    <tr><td>Bäckerei-Bestellung</td><td>2 Bäckereien (Auswahl), Name, Bestelltage Mo–So, Doppellieferhinweis, Schluss, Kunden-Nr., Tour Mo–Fr/Sa, Empfänger, Anrede, Adresse, Format, Papierausdruck, Test-/Scharf-Hinweis + „An die Bäckerei umstellen“, Speichern</td><td>Gruppe „Lieferanten“ → Reiter „Bäcker“</td></tr>
+    <tr><td>Metzger-Bestellung</td><td>Name, Liefertage, Schluss, Kunden-Nr., Empfänger, Anrede, Adresse, Test-/Scharf, Speichern</td><td>Reiter „Metzger Mair“</td></tr>
+    <tr><td>Getränke-Bestellung</td><td>Lieferant, Kunden-Nr., Tour, Empfänger, Anrede, Adresse, Test-/Scharf, Speichern</td><td>Reiter „Getränke“</td></tr>
+    <tr><td>Drax-Bestellung</td><td>Mühle, Kunden-Nr., Liefertag, Schluss-Tag/-Uhrzeit, Empfänger, Anrede, Adresse, Test-/Scharf, Speichern</td><td>Reiter „Drax Mühle“</td></tr>
+  </table>
+  <ul>
+    <li><b>Entschieden:</b> Ein/Aus-Schalter bleibt, daneben Haken „Nur Dev“; drei Gruppen einklappbar; Dev-Funktionen in der Live-CMS komplett ausgeblendet.</li>
+    <li><b>Zur Freigabe:</b> (1) Die vier Lieferanten-Karten werden zu <i>einer</i> einklappbaren Gruppe „Lieferanten &amp; Bestellwege“ mit Reitern (statt 4 untereinander). Jeder Lieferant behält sein eigenes „Speichern“ und seine eigenen Daten – kein Zusammenlegen von Werten. (2) Emoji werden zu Lucide-Icons. (3) Gruppen „Allgemein/Homepage/Kiosk“ sind geöffnet, „Laden &amp; Kontakt“ und „Lieferanten“ eingeklappt.</li>
+    <li><b>„Nur Dev“:</b> wirkt nur auf Dev/TEST (Hostprüfung wie <code>nur-test.js</code>). Live behandelt die Funktion wie „Aus“. In der Live-CMS wird so eine Zeile nicht angezeigt. Speicherung rückwärtskompatibel: bisher <code>true/false</code>, zusätzlich <code>"dev"</code>.</li>
+    <li><b>Bleibt unverändert:</b> alle Feld-IDs, Speicherwege (<code>cms-config</code>), Validierungen, Test-/Scharf-Umschaltung.</li>
+  </ul>
+</div>
+
+<script>
+const GROUPS=[
+ {id:'allg',t:'Allgemein',ic:'settings-2',f:[
+  ['push','Push-Benachrichtigungen','Zeigt den „Benachrichtigungen aktivieren“-Button im Menü an','bell','alle'],
+  ['scanner','Barcode-Scanner','Barcode-Scan-Button in Preisliste & Sortiment','scan-barcode','alle'],
+  ['wp_images','Bilder im Wochenplan','Produktbilder neben den Gerichten in der Wochenplan-Übersicht','image','aus'],
+  ['post_images','Bilder im Social-Post','Produktbilder im generierten Social-Media-Poster (falls vorhanden)','images','alle'],
+  ['tagesinfo_immer','TagesInfo immer anzeigen','Auch nach Ladenschluss (zum Testen); normal 30 Min vor Schluss ausgeblendet','newspaper','aus'],
+  ['dark_mode','Dark Mode erlauben','Folgt der Dunkel-/Hell-Einstellung des Geräts; aus = alles hell','moon','aus']]},
+ {id:'hp',t:'Homepage',ic:'house',f:[
+  ['orders','Online-Shop','Online-Bestellungen & Shop-Links auf der Homepage','shopping-cart','dev'],
+  ['mittagstisch','Mittagessen','„Jetzt bestellen“-Buttons im Wochenplan','utensils','alle'],
+  ['fleisch_home','Fleischbestellung','Fleisch-Vorbestellung & Aktions-Banner','beef','aus'],
+  ['tagesinfo_home','Tagesinfo','TagesInfo/Social auf der Homepage anzeigen','newspaper','alle']]},
+ {id:'ki',t:'Kiosk',ic:'monitor',span:1,f:[
+  ['kiosk_shop','Online-Shop','Reiter „Online-Shop“ im Kiosk','shopping-cart','dev'],
+  ['kiosk_mittag','Mittagessen','Reiter „Mittagstisch“ im Kiosk','utensils','alle'],
+  ['kiosk_metzger','Fleischbestellung','Reiter „Metzger“ im Kiosk','beef','aus'],
+  ['kiosk_baecker','Bäckerbestellung','Reiter „Bäcker“ im Kiosk','croissant','alle'],
+  ['kiosk_social','Tagesinfo','Reiter „Social“ im Kiosk','newspaper','alle'],
+  ['kiosk_kontakt','Kontakt-Chat','Reiter „Kontakt“ im Kiosk und Chat auf der Homepage','message-circle','alle'],
+  ['kiosk_metzgerbest','Metzger Mair','Reiter „Metzger Mair“ im Kiosk','ham','alle',1],
+  ['kiosk_getraenke','Getränke','Reiter „Getränke“ im Kiosk','cup-soda','alle',1],
+  ['kiosk_drax','Drax Mühle','Reiter „Drax Mühle“ im Kiosk','wheat','alle',1],
+  ['kiosk_werbebilder','Werbebilder','Reiter „Werbebilder“ im Kiosk','images','alle',1]]}
+];
+const INIT={}; GROUPS.forEach(g=>g.f.forEach(x=>INIT[x[0]]=x[4]));
+const ST={}; ['desk','mob'].forEach(id=>ST[id]={env:'dev',v:{...INIT},lief:'baecker',open:{allg:true,hp:id==='desk',ki:id==='desk',kontakt:false,lief:id==='desk'},test:{baecker:true,metzger:true,getraenke:true,drax:true}});
+
+const F=(l,v,h,c)=>'<div class="f '+(c||'')+'"><label>'+l+'</label><input value="'+(v||'')+'">'+(h?'<small>'+h+'</small>':'')+'</div>';
+const DAYS=(sel,txt)=>'<div class="f full"><label>'+txt[0]+'</label><div class="days">'+['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>'<label class="day'+(sel.includes(d)?' on':'')+'"><input type="checkbox"'+(sel.includes(d)?' checked':'')+'>'+d+'</label>').join('')+'</div><small>'+txt[1]+'</small></div>';
+const MODE=(S,k,wer)=>S.test[k]?'<div class="mode test"><i data-lucide="flask-conical" style="width:16px;height:16px"></i><span><b>Testbetrieb.</b> Bestellungen gehen an die oben eingetragene Adresse, nicht an '+wer+'. Im Kiosk und in der Mail ist das gekennzeichnet.</span><button data-act="echt" data-k="'+k+'">An '+wer.replace(/^(den|die|der) /,'')+' umstellen</button></div>':'<div class="mode echt"><i data-lucide="circle-check" style="width:16px;height:16px"></i><span><b>Scharf geschaltet.</b> Bestellungen gehen direkt an '+wer+'.</span></div>';
+const SAVE=(l)=>'<div class="sb"><button class="btn" data-act="lsave"><i data-lucide="save"></i>'+l+'</button></div>';
+const MAIL=(p)=>F('Bestellung geht an','info@example.de','Empfänger der Bestellmail – hier zum Testen die eigene Adresse eintragen.')+F('Anrede im Mailtext','Bestellung')+F(p,'info@example.de','Nur zum Abgleich: Weicht der Empfänger davon ab, läuft der Testbetrieb.');
+function lieferant(S){
+  const tabs=[['baecker','Bäcker'],['metzger','Metzger Mair'],['getraenke','Getränke'],['drax','Drax Mühle']];
+  let h='<div class="sec"><div class="pick">'+tabs.map(t=>'<button data-act="lief" data-k="'+t[0]+'" class="'+(S.lief===t[0]?'on':'')+'">'+t[1]+'</button>').join('')+'</div>';
+  if(S.lief==='baecker') h+='<p class="lead">Steuert den Tab „Bäcker“ im Kiosk: an welchen Tagen wer liefert, bis wann bestellt wird und an wen die Bestellung geht.</p><div class="pick"><button class="on">Bäckerei Freundl</button><button>Martin\'s Backstube</button></div><div class="fg">'
+    +F('Name der Bäckerei','Bäckerei Freundl','Erscheint im Kiosk und auf dem Formular.','full')+DAYS(['Mi','Do','Fr','Sa'],['Bestelltage – an diesen Wochentagen wird geliefert','Die Bestellung wird jeweils am Vortag verschickt.'])
+    +F('Bestellschluss','13:00','Ab dieser Uhrzeit blinkt der Tab, solange nichts erfasst ist.')+F('Kunden-Nr.','1190','Steht im Kopf des Bestellformulars.')+F('Tour-Nr. (Mo–Fr)','87')+F('Tour-Nr. (Samstag)','8','Samstags fährt oft eine andere Tour. Leer lassen, wenn die Bäckerei keine Tour-Nummern nutzt.')
+    +MAIL('Adresse der Bäckerei')+'<div class="f"><label>Formular</label><select><option>Word-Dokument (.docx)</option><option>PDF</option></select><small>Das Format des Anhangs an die Bäckerei.</small></div><div class="f"><label>Papierausdruck</label><label class="day on wide"><input type="checkbox" checked>Nach dem Senden ausdrucken</label><small>Der Tag gilt erst nach dem Druck als erledigt.</small></div></div>'+MODE(S,'baecker','die Bäckerei')+SAVE('Bäcker-Einstellungen speichern');
+  if(S.lief==='metzger') h+='<p class="lead">Steuert den Tab „Metzger Mair“ im Kiosk: an welchen Tagen geliefert wird, bis wann bestellt wird und an wen die Bestellung geht.</p><div class="fg">'
+    +F('Name der Metzgerei','Metzgerei Mair','Erscheint im Kiosk und auf dem Bestellformular.','full')+DAYS(['Di','Fr'],['Liefertage – an diesen Wochentagen liefert die Metzgerei','Bestellt wird jeweils am letzten Arbeitstag davor.'])
+    +F('Bestellschluss','13:00','Ab dieser Uhrzeit blinkt der Tab, solange nichts erfasst ist.')+F('Kunden-Nr.','2210','Steht im Kopf des Bestellformulars.')+MAIL('Adresse der Metzgerei')+'</div>'+MODE(S,'metzger','die Metzgerei')+SAVE('Metzger-Einstellungen speichern');
+  if(S.lief==='getraenke') h+='<p class="lead">Steuert den Tab „Getränke“ im Kiosk. Hier wird unregelmäßig bestellt – es gibt deshalb keine festen Bestelltage, sondern einen frei wählbaren Liefertermin.</p><div class="fg">'
+    +F('Name des Lieferanten','Getränke Huber','Erscheint im Kiosk.','full')+F('Kunden-Nr.','4711','Steht in jeder Bestellmail.')+F('Tour','','Optional – steht neben der Kunden-Nr.')+MAIL('Adresse des Lieferanten')+'</div>'+MODE(S,'getraenke','den Getränkelieferanten')+SAVE('Getränke-Einstellungen speichern');
+  if(S.lief==='drax') h+='<p class="lead">Steuert den Tab „Drax Mühle“ im Kiosk: an welchem Tag geliefert wird, bis wann bestellt sein muss und an wen die Bestellung geht.</p><div class="fg">'
+    +F('Name der Mühle','Drax Mühle','Erscheint im Kiosk und auf dem Bestellblatt.')+F('Kunden-Nr.','8800','Steht im Kopf des Bestellblatts.')
+    +'<div class="f"><label>Liefertag</label><select><option>Donnerstag</option></select><small>Die Mühle liefert vormittags.</small></div><div class="f"><label>Bestellschluss am</label><select><option>Dienstag</option></select><small>Darf nicht der Liefertag sein.</small></div>'+F('Bestellschluss um','12:00','Ab dann mahnt der Kiosk.')+MAIL('Adresse der Mühle')+'</div>'+MODE(S,'drax','die Mühle')+SAVE('Drax-Einstellungen speichern');
+  return h+'</div>';
+}
+function kontakt(){
+  return '<div class="sec"><p class="lead">Diese Daten werden in E-Mails, im Footer und auf der Website verwendet.</p><div class="fg">'
+   +F('Laden-Name','Dorfladen Oberornau')+F('Slogan','Frisch aus dem Dorf')+F('Adresse','Hauptstraße 1','', 'full')+F('Telefon (Anzeige)','08xx 123456')+F('Telefon (Link)','+49…')
+   +F('E-Mail (Kontakt)','info@…')+F('E-Mail (Reply-To)','info@…')+F('Website','dorfladen-oberornau.de')+F('Website URL','https://…')+F('Shop URL','https://…')+F('Logo URL','https://…')
+   +F('M365 Postfach (Absender)','bestellung@…','Aus diesem Postfach wird gesendet – die Adresse muss im M365-Tenant existieren. Die Kopie im Ordner „Gesendet“ liegt ebenfalls dort.','full')
+   +F('Kopie der Bestellungen an (CC)','','Bestellungen an Bäcker, Metzger und Getränke gehen zusätzlich in Kopie hierher, damit im Laden nachvollziehbar bleibt, was bestellt wurde. Leer lassen = es wird die Ladenadresse oben verwendet. Zum Abschalten „aus“ eintragen.','full')
+   +'</div>'+SAVE('Kontaktdaten speichern')+'</div>';
+}
+function render(id){
+  const S=ST[id], el=document.getElementById(id), live=S.env==='live', desk=id==='desk';
+  const dirty=Object.keys(INIT).filter(k=>S.v[k]!==INIT[k]).length;
+  let h='<div class="pane"><div class="hd"><h2><i data-lucide="sliders-horizontal"></i>Einstellungen</h2><span class="env '+(live?'live':'')+'">Umgebung: <b>'+(live?'Live':'Dev / TEST')+'</b><button data-act="env">'+(live?'Zurück zu Dev':'Als Live ansehen')+'</button></span></div>'
+   +(live?'<div class="hint live"><i data-lucide="eye-off"></i><span>Live: Funktionen, die nur für Dev vorgesehen sind, werden hier nicht angezeigt und sind nicht wählbar.</span></div>':'<div class="hint"><i data-lucide="info"></i><span><b>Nur Dev</b> = wirkt nur auf Dev/TEST. Auf der Live-Seite bleibt die Funktion unsichtbar und ist in der Live-CMS nicht wählbar.</span></div>')
+   +'<div class="cols">';
+  GROUPS.forEach(g=>{
+    const list=g.f.filter(x=>!(live&&(x[4]==='dev'||S.v[x[0]]==='dev')));
+    const an=list.filter(x=>S.v[x[0]]!=='aus').length, dv=list.filter(x=>S.v[x[0]]==='dev').length;
+    h+='<details class="grp'+(g.span?' span':'')+'" data-g="'+g.id+'"'+(S.open[g.id]?' open':'')+'><summary><i class="ic" data-lucide="'+g.ic+'"></i><span class="t">'+g.t+'</span><span class="cnt">'+an+' an'+(dv?' · '+dv+' nur Dev':'')+'</span><i class="chev" data-lucide="chevron-down"></i></summary>';
+    list.forEach(x=>{const k=x[0],v=S.v[k],chg=v!==INIT[k],on=v!=='aus',dev=v==='dev';
+      h+='<div class="row'+(chg?' chg':'')+'" data-k="'+k+'"><div class="ico"><i data-lucide="'+x[3]+'"></i></div><div class="tx"><b>'+x[1]+(x[4]==='dev'&&!live?'<span class="badge">in Erprobung</span>':'')+(x[5]?'<span class="badge neu">neu in Einstellungen</span>':'')+'</b><span>'+x[2]+'</span></div><div class="ctl">'
+       +(live?'':'<label class="dv'+(on?'':' off')+'"><input type="checkbox" data-dv'+(on?'':' disabled')+(dev?' checked':'')+'>Nur Dev</label>')
+       +'<button class="sw'+(dev?' dev':'')+'" role="switch" aria-checked="'+on+'" aria-label="'+x[1]+'" data-sw></button></div></div>';});
+    h+='</details>';
+  });
+  h+='<details class="grp span" data-g="kontakt"'+(S.open.kontakt?' open':'')+'><summary><i class="ic" data-lucide="store"></i><span class="t">Laden &amp; Kontakt</span><span class="cnt">13 Felder</span><i class="chev" data-lucide="chevron-down"></i></summary>'+kontakt()+'</details>';
+  h+='<details class="grp sup span" data-g="lief"'+(S.open.lief?' open':'')+'><summary><i class="ic" data-lucide="truck"></i><span class="t">Lieferanten &amp; Bestellwege</span><span class="cnt">Bäcker · Metzger Mair · Getränke · Drax Mühle</span><i class="chev" data-lucide="chevron-down"></i></summary>'+lieferant(S)+'</details>';
+  h+='</div></div><div class="save"><div class="st">'+(dirty?'<b>'+dirty+' Änderung'+(dirty>1?'en':'')+'</b> bei Features nicht gespeichert':'Features: alles gespeichert')+'</div><button class="btn sec" data-act="reset"'+(dirty?'':' disabled')+'>Verwerfen</button><button class="btn" data-act="save"'+(dirty?'':' disabled')+'><i data-lucide="save"></i>Features speichern</button></div>';
+  const top=el.querySelector('.pane'); const sc=top?top.scrollTop:0; el.innerHTML=h; lucide.createIcons(); const np=el.querySelector('.pane'); if(np) np.scrollTop=sc;
+}
+['desk','mob'].forEach(id=>{
+  const el=document.getElementById(id);
+  el.addEventListener('click',e=>{
+    const S=ST[id]; const cb=e.target.closest('input[data-dv]'); if(cb){ S.v[cb.closest('.row').dataset.k]=cb.checked?'dev':'alle'; render(id); return; }
+    const b=e.target.closest('button'); if(!b) return;
+    if(b.hasAttribute('data-sw')){ const k=b.closest('.row').dataset.k; S.v[k]=S.v[k]==='aus'?'alle':'aus'; render(id); }
+    else if(b.dataset.act==='env'){ S.env=S.env==='dev'?'live':'dev'; render(id); }
+    else if(b.dataset.act==='reset'){ S.v={...INIT}; render(id); }
+    else if(b.dataset.act==='lief'){ S.lief=b.dataset.k; render(id); }
+    else if(b.dataset.act==='echt'){ S.test[b.dataset.k]=false; render(id); }
+    else if(b.dataset.act==='save'){ Object.assign(INIT,S.v); ['desk','mob'].forEach(i=>{ST[i].v={...INIT};render(i);}); }
+  });
+  el.addEventListener('toggle',e=>{ const g=e.target.dataset&&e.target.dataset.g; if(g) ST[id].open[g]=e.target.open; },true);
+  render(id);
+});
+</script>
+</body>
+</html>

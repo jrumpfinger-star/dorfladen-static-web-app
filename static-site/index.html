@@ -1605,13 +1605,16 @@
     // Reuse cms-config from app.js _dlFlagsReady (no extra fetch)
     (window._dlFlagsReady||Promise.resolve()).then(function(){
       var flags=window._dlFeatureFlags||{};
-      var isStaging=location.hostname.indexOf('witty-island')>=0;
-      var show=!!(flags.orders===true)||isStaging;
-      document.querySelectorAll('.feature-orders-link').forEach(function(el){el.style.display=show?'':'none';});
-      var showMT=!!(flags.mittagstisch===true);
+      var isStaging=!!(window.dlIstTestUmgebung&&window.dlIstTestUmgebung());
+      var show=window.dlFlagOn(flags,'orders',false)||isStaging;
+      var shopSel='a[href="/shop"],a[href="/shop-admin"]';
+      document.querySelectorAll('.feature-orders-link').forEach(function(el){/* Shop und Shop-Verwaltung nur auf TEST; Kiosk-Link bleibt flag-gesteuert. */
+        var shopLink=el.matches(shopSel)||!!el.querySelector(shopSel);
+        el.style.display=(shopLink?isStaging:show)?'':'none';});
+      var showMT=window.dlFlagOn(flags,'mittagstisch',false);
       window._featureMittagstisch=showMT;
       document.querySelectorAll('.feature-mittagstisch').forEach(function(el){el.style.display=showMT?'':'none';});
-      var showFleisch=!!(flags.fleisch_home===true);
+      var showFleisch=window.dlFlagOn(flags,'fleisch_home',false);
       var fa=document.getElementById('fleisch-aktion');if(fa)fa.style.display=showFleisch?'':'none';
       var mam=document.getElementById('mob-action-meat');if(mam)mam.style.display=showFleisch?'':'none';
     });
@@ -2685,8 +2688,8 @@ html[data-theme="dark"] .ord-tab.an{background:#2e7d4f;border-color:#2e7d4f;colo
   var _tagesInfoEnabled=false;
   var _flagsP=(window._dlFlagsReady||Promise.resolve()).then(function(){
     var ff=window._dlFeatureFlags||{};
-    if(ff.tagesinfo_immer===true) _tagesInfoImmer=true;
-    if(ff.tagesinfo_home===true) _tagesInfoEnabled=true;
+    if(window.dlFlagOn(ff,'tagesinfo_immer',false)) _tagesInfoImmer=true;
+    if(window.dlFlagOn(ff,'tagesinfo_home',false)) _tagesInfoEnabled=true;
   });
   var _tpP=window._tpEarlyP||fetch('/api/tagespost').then(function(r){return r.json();}).catch(function(){return null;});
   var _hoursP=window._dlHoursP||fetch('/api/hours').then(function(r){return r.json();}).catch(function(){return null;});

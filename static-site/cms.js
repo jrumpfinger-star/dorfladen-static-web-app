@@ -3480,7 +3480,7 @@
     if(meals.length===0){grid.style.display='none';empty.style.display='';return;}
     grid.style.display='';empty.style.display='none';
 
-    var showImgs=_featureFlags.wp_images;
+    var showImgs=window.dlFlagOn(_featureFlags,'wp_images',false);
 
     var byDay={};
     [101000,101001,101002,101003,101004].forEach(function(d){byDay[d]=[];});
@@ -3544,7 +3544,7 @@
     });
 
     // Load images if enabled but not yet loaded
-    if(_featureFlags.wp_images&&!_wpImgsRequested){
+    if(window.dlFlagOn(_featureFlags,'wp_images',false)&&!_wpImgsRequested){
       _wpImgsRequested=true;
       socialLoadMtBilder(function(){renderWP();});
     }
@@ -9431,6 +9431,80 @@
       }
     }).catch(function(){});
   }
+  // Eine Zeile je Funktion: Eingabe-ID, Flag-Schluessel, Standard (an, solange nicht ausdruecklich aus).
+  var FEAT_ROWS=[
+    ['feat-push','push',true],['feat-scanner','scanner',true],['feat-wp-images','wp_images',false],
+    ['feat-post-images','post_images',true],['feat-tagesinfo-immer','tagesinfo_immer',false],['feat-darkmode','dark_mode',false],
+    ['feat-hp-shop','orders',false],['feat-hp-mittag','mittagstisch',false],['feat-hp-fleisch','fleisch_home',false],['feat-hp-tagesinfo','tagesinfo_home',false],
+    ['feat-k-shop','kiosk_shop',false],['feat-k-mittag','kiosk_mittag',false],['feat-k-fleisch','kiosk_metzger',false],
+    ['feat-k-tagesinfo','kiosk_social',false],['feat-k-kontakt','kiosk_kontakt',false],
+    // Bäcker und die folgenden Reiter sind an, solange sie nicht ausdrücklich abgeschaltet wurden –
+    // sonst wären sie nach dem Ausrollen unsichtbar, bis jemand hier einmal speichert.
+    ['feat-k-baecker','kiosk_baecker',true],['feat-k-metzgerbest','kiosk_metzgerbest',true],
+    ['feat-k-getraenke','kiosk_getraenke',true],['feat-k-drax','kiosk_drax',true],['feat-k-werbebilder','kiosk_werbebilder',true]
+  ];
+  var _featBase={};          // zuletzt geladener/gespeicherter Stand je Flag: 'aus' | 'an' | 'dev'
+  var ES_COUNT_GROUPS={allg:1,hp:1,ki:1};
+  function esIstTest(){return !!(window.dlIstTestUmgebung&&window.dlIstTestUmgebung());}
+  function esStateOf(v,dflt){
+    if(v==='dev')return 'dev';
+    if(v===undefined||v===null)return dflt?'an':'aus';
+    return v===true?'an':'aus';
+  }
+  function esReadRow(row){
+    var cb=document.getElementById(row.getAttribute('data-input'));
+    var dv=row.querySelector('.es-dev');
+    if(!cb.checked)return 'aus';
+    return dv&&dv.checked?'dev':'an';
+  }
+  function esWriteRow(row,state){
+    var cb=document.getElementById(row.getAttribute('data-input'));
+    var dv=row.querySelector('.es-dev');
+    cb.checked=state!=='aus';
+    if(dv){dv.checked=state==='dev';dv.disabled=state==='aus';}
+    row.classList.toggle('es-dev-on',state==='dev');
+  }
+  function esUpdateRows(){
+    var live=!esIstTest(),dirty=0;
+    Array.prototype.forEach.call(document.querySelectorAll('#cms-panel-settings .es-row'),function(row){
+      var key=row.getAttribute('data-flag');
+      var cur=esReadRow(row);
+      var changed=cur!==_featBase[key];
+      row.classList.toggle('es-chg',changed);
+      if(changed)dirty++;
+      var dv=row.querySelector('.es-dev');
+      if(dv)dv.disabled=cur==='aus';
+      // Live-CMS: Dev-Funktionen sind weder sichtbar noch wählbar.
+      row.hidden=live&&(_featBase[key]==='dev'||cur==='dev');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#cms-panel-settings .es-cnt[data-es-count]'),function(el){
+      var g=el.getAttribute('data-es-count');
+      var rows=Array.prototype.filter.call(document.querySelectorAll('#cms-panel-settings details[data-g="'+g+'"] .es-row'),function(r){return !r.hidden;});
+      var an=0,dv=0;rows.forEach(function(r){var s=esReadRow(r);if(s!=='aus')an++;if(s==='dev')dv++;});
+      el.textContent=an+' an'+(dv?' \u00b7 '+dv+' nur Dev':'');
+    });
+    var info=document.getElementById('es-dirty');
+    if(info)info.innerHTML=dirty?'<b>'+dirty+' \u00c4nderung'+(dirty>1?'en':'')+'</b> nicht gespeichert':'Features: alles gespeichert';
+    var sv=document.getElementById('settings-save'),rs=document.getElementById('es-reset');
+    if(sv)sv.disabled=!dirty;
+    if(rs)rs.disabled=!dirty;
+    var hint=document.getElementById('es-hint-dev');
+    if(hint)hint.style.display=live?'none':'';
+    var root=document.getElementById('cms-panel-settings');
+    if(root)root.classList.toggle('es-live',live);
+    var env=document.getElementById('es-env-name');
+    if(env)env.textContent=live?'Live':'Dev / TEST';
+  }
+  function esApplyFlags(flags){
+    FEAT_ROWS.forEach(function(r){
+      var row=document.querySelector('#cms-panel-settings .es-row[data-flag="'+r[1]+'"]');
+      var st=esStateOf(flags[r[1]],r[2]);
+      _featBase[r[1]]=st;
+      if(row)esWriteRow(row,st);
+    });
+    esUpdateRows();
+  }
+  function esAlsFlagWert(state){return state==='dev'?'dev':state==='an';}
   function loadFeatureFlags(){
     _settingsLoaded=true;
     var statusEl=document.getElementById('settings-status');
@@ -9442,42 +9516,8 @@
         var flags=res.data.feature_flags;
         if(typeof flags==='string'){try{flags=JSON.parse(flags);}catch(e){flags={};}}
         if(!flags)flags={};
-        var fp=document.getElementById('feat-push');
-        var fs=document.getElementById('feat-scanner');
-        var fwi=document.getElementById('feat-wp-images');
-        var fpi=document.getElementById('feat-post-images');
-        var fti=document.getElementById('feat-tagesinfo-immer');
-        var fd=document.getElementById('feat-darkmode');
-        var hpShop=document.getElementById('feat-hp-shop');
-        var hpMittag=document.getElementById('feat-hp-mittag');
-        var hpFleisch=document.getElementById('feat-hp-fleisch');
-        var hpTages=document.getElementById('feat-hp-tagesinfo');
-        var kShop=document.getElementById('feat-k-shop');
-        var kMittag=document.getElementById('feat-k-mittag');
-        var kFleisch=document.getElementById('feat-k-fleisch');
-        var kTages=document.getElementById('feat-k-tagesinfo');
-        var kKontakt=document.getElementById('feat-k-kontakt');
-        var kBaecker=document.getElementById('feat-k-baecker');
-        if(fp)fp.checked=flags.push!==false;
-        if(fs)fs.checked=flags.scanner!==false;
-        if(fwi)fwi.checked=flags.wp_images===true;
-        if(fpi)fpi.checked=flags.post_images!==false;
-        if(fti)fti.checked=flags.tagesinfo_immer===true;
-        if(fd)fd.checked=flags.dark_mode===true;
-        if(hpShop)hpShop.checked=flags.orders===true;
-        if(hpMittag)hpMittag.checked=flags.mittagstisch===true;
-        if(hpFleisch)hpFleisch.checked=flags.fleisch_home===true;
-        if(hpTages)hpTages.checked=flags.tagesinfo_home===true;
-        if(kShop)kShop.checked=flags.kiosk_shop===true;
-        if(kMittag)kMittag.checked=flags.kiosk_mittag===true;
-        if(kFleisch)kFleisch.checked=flags.kiosk_metzger===true;
-        if(kTages)kTages.checked=flags.kiosk_social===true;
-        if(kKontakt)kKontakt.checked=flags.kiosk_kontakt===true;
-        // Bäcker ist an, solange er nicht ausdrücklich abgeschaltet wurde –
-        // sonst wäre der Tab nach dem Ausrollen unsichtbar, bis jemand
-        // hier einmal speichert.
-        if(kBaecker)kBaecker.checked=flags.kiosk_baecker!==false;
         _featureFlags=flags;
+        esApplyFlags(flags);
       }
     }).catch(function(e){
       statusEl.style.display='block';statusEl.style.background='#fef2f2';statusEl.style.color='#dc2626';
@@ -9485,43 +9525,19 @@
     });
   }
   function saveFeatureFlags(){
-    var fp=document.getElementById('feat-push');
-    var fs=document.getElementById('feat-scanner');
-    var fwi=document.getElementById('feat-wp-images');
-    var fpi=document.getElementById('feat-post-images');
-    var fti=document.getElementById('feat-tagesinfo-immer');
-    var fd=document.getElementById('feat-darkmode');
-    var hpShop=document.getElementById('feat-hp-shop');
-    var hpMittag=document.getElementById('feat-hp-mittag');
-    var hpFleisch=document.getElementById('feat-hp-fleisch');
-    var hpTages=document.getElementById('feat-hp-tagesinfo');
-    var kShop=document.getElementById('feat-k-shop');
-    var kMittag=document.getElementById('feat-k-mittag');
-    var kFleisch=document.getElementById('feat-k-fleisch');
-    var kTages=document.getElementById('feat-k-tagesinfo');
-    var kKontakt=document.getElementById('feat-k-kontakt');
-    var kBaecker=document.getElementById('feat-k-baecker');
     var flags={};
+    // Basis ist der geladene Stand: unbekannte Schlüssel und in der Live-CMS verborgene Dev-Werte bleiben erhalten.
     for(var _fk in _featureFlags){if(Object.prototype.hasOwnProperty.call(_featureFlags,_fk))flags[_fk]=_featureFlags[_fk];}
-    flags.push=fp?fp.checked:true;
-    flags.scanner=fs?fs.checked:true;
-    flags.wp_images=fwi?fwi.checked:false;
-    flags.post_images=fpi?fpi.checked:true;
-    flags.tagesinfo_immer=fti?fti.checked:false;
-    flags.dark_mode=fd?fd.checked:false;
-    flags.orders=hpShop?hpShop.checked:false;
-    flags.mittagstisch=hpMittag?hpMittag.checked:false;
-    flags.fleisch_home=hpFleisch?hpFleisch.checked:false;
-    flags.tagesinfo_home=hpTages?hpTages.checked:false;
-    flags.kiosk_shop=kShop?kShop.checked:false;
-    flags.kiosk_mittag=kMittag?kMittag.checked:false;
-    flags.kiosk_metzger=kFleisch?kFleisch.checked:false;
-    flags.kiosk_social=kTages?kTages.checked:false;
-    flags.kiosk_kontakt=kKontakt?kKontakt.checked:false;
-    flags.kiosk_baecker=kBaecker?kBaecker.checked:true;
+    FEAT_ROWS.forEach(function(r){
+      var row=document.querySelector('#cms-panel-settings .es-row[data-flag="'+r[1]+'"]');
+      if(!row)return;
+      if(row.hidden&&_featBase[r[1]]==='dev'){flags[r[1]]='dev';return;}
+      flags[r[1]]=esAlsFlagWert(esReadRow(row));
+    });
     var btn=document.getElementById('settings-save');
     var hint=document.getElementById('settings-saved-hint');
     var statusEl=document.getElementById('settings-status');
+    var btnHtml=btn?btn.innerHTML:'';
     if(btn){btn.disabled=true;btn.textContent='\u23F3 Speichern\u2026';}
     fetch('/api/cms-config',{
       method:'POST',
@@ -9531,8 +9547,9 @@
       if(res.success){
         statusEl.style.display='none';
         _featureFlags=flags;
+        esApplyFlags(flags);
         toast('Feature-Einstellungen gespeichert!');
-        if(hint){hint.style.display='inline';setTimeout(function(){hint.style.display='none';},3000);}
+        if(hint){hint.style.display='inline-flex';setTimeout(function(){hint.style.display='none';},3000);}
         renderWP();
       }else{
         statusEl.style.display='block';statusEl.style.background='#fef2f2';statusEl.style.color='#dc2626';
@@ -9543,8 +9560,34 @@
       statusEl.style.display='block';statusEl.style.background='#fef2f2';statusEl.style.color='#dc2626';
       statusEl.textContent='\u274c Netzwerkfehler';
       toast(_cmsErr(e),'error');
-    }).then(function(){if(btn){btn.disabled=false;btn.textContent='\uD83D\uDCBE Speichern';}});
+    }).then(function(){if(btn){btn.innerHTML=btnHtml;esUpdateRows();if(window.lucide)lucide.createIcons({nameAttr:'data-lucide'});}});
   }
+  // Bedienung der neuen Einstellungsseite: Schalter, „Nur Dev“, Verwerfen, Lieferanten-Reiter.
+  document.addEventListener('change',function(e){
+    var el=e.target;
+    if(!el||!el.closest||!el.closest('#cms-panel-settings .es-row'))return;
+    var row=el.closest('.es-row');
+    if(el.matches('.es-dev')){esUpdateRows();return;}
+    if(!el.checked){var dv=row.querySelector('.es-dev');if(dv)dv.checked=false;}
+    esUpdateRows();
+  });
+  document.addEventListener('click',function(e){
+    var t=e.target&&e.target.closest?e.target.closest('#es-reset,[data-es-tab]'):null;
+    if(!t)return;
+    if(t.id==='es-reset'){
+      Array.prototype.forEach.call(document.querySelectorAll('#cms-panel-settings .es-row'),function(row){
+        var st=_featBase[row.getAttribute('data-flag')];if(st)esWriteRow(row,st);
+      });
+      esUpdateRows();return;
+    }
+    var id=t.getAttribute('data-es-tab');
+    Array.prototype.forEach.call(document.querySelectorAll('#cms-panel-settings [data-es-tab]'),function(b){
+      var on=b.getAttribute('data-es-tab')===id;b.setAttribute('aria-selected',on?'true':'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#cms-panel-settings .es-tabpanel'),function(p){
+      p.hidden=p.id!=='es-lp-'+id;
+    });
+  });
 
   // --- Kontaktdaten (shop_kontakt in Dataverse) ---
   var _kontaktLoaded=false;

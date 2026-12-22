@@ -1,0 +1,125 @@
+/* CMS · Einstellungen (Features, Laden & Kontakt, Lieferanten) — Tokens aus dl-design.css.
+   Spec: specs/cms-einstellungen-kompakt/spec.md · Mockup: mockups/feature-einstellungen-mockup.html */
+
+#cms-panel-settings.es-root{--es-r:var(--r-m,14px);--es-rs:var(--r-s,10px)}
+.es-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}
+.es-hd h3{margin:0;flex:1;min-width:140px;display:flex;align-items:center;gap:7px;font-size:var(--schrift-gross,16px);font-weight:600;color:var(--ink)}
+.es-hd h3 i{width:18px;height:18px;color:var(--gr)}
+.es-env{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--karte,#fff);border-radius:999px;padding:3px 10px;font-size:var(--schrift-klein,12px);color:var(--mut)}
+.es-env b{color:var(--ink);font-weight:600}
+.es-lead{margin:0 0 8px;font-size:var(--schrift-klein,12px);color:var(--mut)}
+.es-status{padding:8px 12px;border-radius:var(--es-rs);font-size:var(--schrift-klein,12px);margin-bottom:8px}
+.es-hint{display:flex;gap:8px;align-items:flex-start;background:var(--blu-l);border:1px solid var(--blu-b);color:var(--blu);border-radius:var(--es-rs);padding:7px 10px;font-size:var(--schrift-klein,12px);margin:0 0 10px}
+.es-hint i{width:16px;height:16px;flex:none;margin-top:1px}
+
+.es-cols{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
+.es-root .es-grp{background:var(--karte,#fff);border:1px solid var(--line);border-radius:var(--es-r);box-shadow:var(--sh,0 1px 2px rgba(16,40,28,.06));min-width:0}
+.es-grp>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;cursor:pointer;font-weight:600;color:var(--ink)}
+.es-grp>summary::-webkit-details-marker{display:none}
+.es-grp>summary:focus-visible{outline:2px solid var(--gr);outline-offset:-2px;border-radius:var(--es-r)}
+.es-ic{width:18px;height:18px;color:var(--gr);flex:none}
+.es-t{flex:1;min-width:0}
+.es-cnt{font-weight:400;font-size:var(--schrift-klein,12px);color:var(--mut);white-space:nowrap}
+.es-chev{width:16px;height:16px;color:var(--mut);flex:none;transition:transform .15s}
+.es-grp[open]>summary .es-chev{transform:rotate(180deg)}
+.es-grp[open]>summary{border-bottom:1px solid var(--line)}
+.es-body{padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+
+/* Feature-Zeile */
+.es-row{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:6px 12px;min-height:48px;border-top:1px solid var(--line)}
+.es-row:first-of-type{border-top:0}
+.es-row[hidden]{display:none}
+.es-ico{width:30px;height:30px;border-radius:8px;background:var(--gr-l);color:var(--gr-d,var(--gr));display:grid;place-items:center}
+.es-ico i{width:16px;height:16px}
+.es-tx{min-width:0}
+.es-tx b{display:block;font-weight:600;font-size:var(--schrift-normal,14px);color:var(--ink)}
+.es-tx>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:var(--schrift-klein,12px);color:var(--mut)}
+.es-row.es-chg{background:var(--gr-t);box-shadow:inset 3px 0 0 var(--gr)}
+.es-badge{display:inline-block;margin-left:6px;font-size:11px;font-weight:600;border-radius:999px;padding:0 6px;vertical-align:1px}
+.es-badge-neu{color:var(--blu);background:var(--blu-l);border:1px solid var(--blu-b)}
+.es-ctl{display:flex;align-items:center;gap:12px}
+.es-dv{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:var(--schrift-klein,12px);color:var(--ink);cursor:pointer;white-space:nowrap}
+.es-dv input{width:18px;height:18px;margin:0;accent-color:var(--amb)}
+.es-dv input:disabled{opacity:.4;cursor:default}
+/* Live-CMS: „Nur Dev“ wird gar nicht angeboten */
+.es-live .es-dv{display:none}
+.es-row.es-dev-on .es-ico{background:var(--amb-l);color:var(--amb)}
+
+/* Schalter: die echte Checkbox (feat-*) bleibt im DOM, nur ihre Darstellung ändert sich */
+.es-sw{position:relative;display:inline-block;width:48px;height:28px;flex:none;cursor:pointer}
+.es-sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+.es-sw-ui{position:absolute;inset:0;border-radius:28px;background:var(--line);transition:.2s}
+.es-sw-ui::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+.es-sw input:checked+.es-sw-ui{background:var(--gr)}
+.es-sw input:checked+.es-sw-ui::after{left:23px}
+.es-row.es-dev-on .es-sw input:checked+.es-sw-ui{background:var(--amb)}
+.es-sw input:focus-visible+.es-sw-ui{outline:2px solid var(--gr);outline-offset:2px}
+
+/* Felder (Kontakt, Lieferanten) wie im Mockup: ein durchgehendes Raster, niedrige Felder.
+   Inhalt, IDs und Hinweise bleiben unverändert. */
+.es-body{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 12px;padding:10px 12px;align-items:start}
+.es-body>*{min-width:0}
+/* Alte Zeilenraster auflösen: ihre Felder rücken ins gemeinsame Raster */
+.es-body>[style*="grid-template-columns"]{display:contents!important}
+/* Volle Breite: Erklärung, Namenszeile, Tage, Statusmeldungen, Hinweise, Speichern */
+.es-body>p,.es-body>[id$="-status"],.es-body>[id$="-auswahl"],.es-body>[id$="-testhinweis"],.es-body>[id$="-echthinweis"],
+.es-body>[style*="display:flex"]{grid-column:1/-1}
+.es-body>div:has(>[id$="-tage"]){grid-column:1/-1}
+.es-body>div:has(>#bkcfg-name),.es-body>div:has(>#mbcfg-name),.es-body>div:has(>#gkcfg-name),.es-body>div:has(>#dxcfg-name){grid-column:1/-1}
+/* Beschriftung, Eingabe, Hinweis */
+.es-body label[style*="font-weight:600"]{display:block;font-size:12px!important;font-weight:600!important;color:var(--ink)!important;margin:0 0 2px!important;line-height:1.2}
+.cmsneu-inhalt #cms-panel-settings .es-body input.cms-input,.cmsneu-inhalt #cms-panel-settings .es-body select.cms-input,
+.es-body input.cms-input,.es-body select.cms-input{box-sizing:border-box;width:100%;max-width:100%;height:36px;min-height:36px;padding:0 10px;font-size:14px;border:1px solid var(--line);border-radius:var(--r-s,10px);background:var(--karte,#fff);color:var(--ink)}
+.es-body select.cms-input{padding:0 8px}
+.es-body [style*="color:var(--mut)"][style*="margin-top"]{font-size:11px!important;line-height:1.3;margin-top:2px!important}
+.es-body>p{margin:0!important;font-size:12px!important}
+/* Wochentage und Papierausdruck als kleine Chips */
+.es-body [id$="-tage"]{display:flex;flex-wrap:wrap;gap:6px!important}
+.es-body [id$="-tage"]>label,.es-body [id$="-tage"]>div{display:inline-flex!important;align-items:center;min-height:32px!important;padding:0 10px!important;gap:5px!important;font-size:13px!important;font-weight:600;border-radius:var(--r-s,10px)!important}
+.es-body input[type="checkbox"]:not(.es-dev){width:16px;height:16px;margin:0;accent-color:var(--amb)}
+.es-body label:has(>#bkcfg-druck){display:flex!important;align-items:center;gap:6px;height:36px;padding:0 10px!important;border:1px solid var(--amb-b)!important;border-radius:var(--r-s,10px)!important;background:var(--amb-l)!important;color:var(--amb);font-size:13px!important;font-weight:600;white-space:nowrap}
+/* Test-/Scharf-Hinweis als Leiste */
+.es-body [id$="-testhinweis"],.es-body [id$="-echthinweis"],.es-body [id$="-doppelt"],.es-body [id$="-status"]{padding:8px 10px!important;font-size:12px!important;border-radius:var(--r-s,10px)!important;line-height:1.35}
+.es-body [id$="-testhinweis"]>*,.es-body [id$="-echthinweis"]>*{display:inline}
+.es-body [id$="-testhinweis"] .cms-btn{margin-left:auto;display:inline-flex;align-items:center;white-space:nowrap;background:var(--karte,#fff);color:var(--amb);border:1px solid var(--amb)}
+.es-body [id$="-testhinweis"]:not([style*="display:none"]),.es-body [id$="-echthinweis"]:not([style*="display:none"]){display:block!important}
+.es-body [id$="-testhinweis"] .cms-btn{float:right;margin:-2px 0 -2px 10px}
+/* Schaltflächen */
+.cmsneu-inhalt #cms-panel-settings .es-body .cms-btn,
+.es-body .cms-btn{min-height:34px;height:34px;padding:0 12px;font-size:13px;font-weight:600;border-radius:var(--r-s,10px);text-transform:none;letter-spacing:0}
+.es-body>[style*="display:flex"][style*="margin-top"]{justify-content:flex-end;align-items:center;margin-top:2px!important}
+.cmsneu-inhalt #cms-panel-settings .es-body [id$="-save"],
+.es-body [id$="-save"]{height:38px;min-height:38px;padding:0 16px;font-size:14px}
+
+/* Lieferanten-Reiter */
+.es-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 0}
+.es-tab{min-height:32px;padding:0 12px;border-radius:var(--es-rs);border:1px solid var(--line);background:var(--karte,#fff);color:var(--ink);font:600 12.5px system-ui,sans-serif;cursor:pointer}
+.es-tab[aria-selected="true"]{border-color:var(--amb);background:var(--amb-l);color:var(--amb)}
+.es-tab:focus-visible{outline:2px solid var(--gr);outline-offset:2px}
+.es-tabpanel[hidden]{display:none}
+
+/* Speicherleiste */
+.es-save{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--karte,#fff);border:1px solid var(--line);border-radius:var(--es-r);padding:8px 12px;margin-top:10px;box-shadow:var(--sh,0 1px 2px rgba(16,40,28,.06))}
+.es-st{flex:1;min-width:140px;font-size:var(--schrift-klein,12px);color:var(--mut)}
+.es-st b{color:var(--ink)}
+.es-save .cms-btn{min-height:40px;display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:14px}
+.es-save .cms-btn i{width:16px;height:16px}
+.es-btn-sec{background:var(--karte,#fff)!important;color:var(--gr-d,var(--gr))!important;border:1px solid var(--gr)!important}
+.es-save .cms-btn[disabled]{opacity:.45;cursor:default}
+.es-saved{display:none;align-items:center;gap:4px;color:var(--gr);font-weight:600;font-size:var(--schrift-klein,12px)}
+
+@media(min-width:900px){
+  .es-cols{grid-template-columns:1fr 1fr}
+  .es-cols .es-span{grid-column:1/-1}
+}
+@media(max-width:599px){
+  .es-row{grid-template-columns:30px minmax(0,1fr)}
+  .es-ctl{grid-column:1/-1;justify-content:space-between}
+  .es-st{flex:1 1 100%}
+  .es-save{gap:6px 8px;padding:6px 10px}
+  .es-save .cms-btn{flex:1 1 0;justify-content:center;padding:0 8px}
+}
+
+/* Dunkelmodus: nur Tokens, daher kaum Sonderregeln */
+html[data-theme="dark"] .es-sw-ui::after{background:#e6eae8}
+html[data-theme="dark"] .es-row.es-chg{background:var(--gr-t)}
