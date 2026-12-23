@@ -15,6 +15,7 @@
   <meta property="og:site_name" content="Dorfladen Oberornau">
   <meta property="og:locale" content="de_DE">
   <script src="/js/theme.js"></script>
+  <script src="/js/konto-api.js"></script>
   <script src="/js/geraete-id.js"></script>
   <style>
     b,strong{font-weight:600}
@@ -573,11 +574,10 @@ if(window!==window.parent){
     var knopf=$('mk-login-knopf');
     knopf.disabled=true; knopf.textContent='Einen Moment …';
     fehler('mk-anmelde-fehler','');
-    fetch(API+'/auth-login',{
+    dlKontoAnfrage(API+'/auth-login',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({email:mail,passwort:pw})
     })
-      .then(function(r){ return r.json(); })
       .then(function(res){
         knopf.disabled=false; knopf.textContent='Anmelden';
         if(res && res.success && res.token){
@@ -599,9 +599,10 @@ if(window!==window.parent){
           esc((res && (res.error||(res.errors||[]).join(' ')))
               || 'Anmeldung nicht möglich. Bitte E-Mail und Passwort prüfen.'));
       })
-      .catch(function(){
+      .catch(function(e){
+        console.error('[Konto] Anmeldung fehlgeschlagen',e);
         knopf.disabled=false; knopf.textContent='Anmelden';
-        fehler('mk-anmelde-fehler','Keine Verbindung. Bitte später noch einmal versuchen.');
+        fehler('mk-anmelde-fehler',esc(dlKontoFehlertext(e)));
       });
   }
 
@@ -628,11 +629,10 @@ if(window!==window.parent){
     var knopf=$('mk-neu-knopf');
     knopf.disabled=true; knopf.textContent='Einen Moment …';
     fehler('mk-neu-fehler','');
-    fetch(API+'/auth-register',{
+    dlKontoAnfrage(API+'/auth-register',{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(body)
     })
-      .then(function(r){ return r.json(); })
       .then(function(res){
         knopf.disabled=false; knopf.textContent='Konto erstellen';
         if(res && res.success){
@@ -647,9 +647,10 @@ if(window!==window.parent){
           esc((res && ((res.errors||[]).join(' ') || res.error))
               || 'Das Konto konnte nicht angelegt werden.'));
       })
-      .catch(function(){
+      .catch(function(e){
+        console.error('[Konto] Registrierung fehlgeschlagen',e);
         knopf.disabled=false; knopf.textContent='Konto erstellen';
-        fehler('mk-neu-fehler','Keine Verbindung. Bitte später noch einmal versuchen.');
+        fehler('mk-neu-fehler',esc(dlKontoFehlertext(e)));
       });
   }
 
@@ -732,14 +733,15 @@ if(window!==window.parent){
 
     // Das Telefon steht nicht im gespeicherten Konto-Objekt (kam nie
     // vom Server zurueck) - deshalb frisch von dort holen, wenn vorhanden.
-    fetch(API+'/auth-profile',{headers:{'X-Shop-Token':zeichen()}})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-profile',{headers:{'X-Shop-Token':zeichen()}})
       .then(function(res){
         if(res && res.success && res.profil){
           $('pf-telefon').value=res.profil.telefon||'';
+        } else {
+          fehler('pf-fehler',esc(res.error||'Das Profil konnte nicht geladen werden.'));
         }
       })
-      .catch(function(){});
+      .catch(function(e){console.error('[Konto] Profil laden fehlgeschlagen',e);fehler('pf-fehler',esc(dlKontoFehlertext(e)));});
   }
 
   function profilSpeichern(){
@@ -777,12 +779,11 @@ if(window!==window.parent){
     knopf.disabled=true; knopf.textContent='Wird gespeichert …';
     fehler('pf-fehler',''); fehler('pf-ok','');
 
-    fetch(API+'/auth-profile',{
+    dlKontoAnfrage(API+'/auth-profile',{
       method:'PATCH',
       headers:{'Content-Type':'application/json','X-Shop-Token':zeichen()},
       body:JSON.stringify(body)
     })
-      .then(function(r){return r.json();})
       .then(function(res){
         knopf.disabled=false; knopf.textContent='Änderungen speichern';
         if(res && res.success){
@@ -806,9 +807,10 @@ if(window!==window.parent){
         fehler('pf-fehler',
           esc((res && ((res.errors||[]).join(' ') || res.error)) || 'Änderung nicht möglich.'));
       })
-      .catch(function(){
+      .catch(function(e){
+        console.error('[Konto] Profil speichern fehlgeschlagen',e);
         knopf.disabled=false; knopf.textContent='Änderungen speichern';
-        fehler('pf-fehler','Keine Verbindung. Bitte später noch einmal versuchen.');
+        fehler('pf-fehler',esc(dlKontoFehlertext(e)));
       });
   }
 

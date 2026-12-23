@@ -6,7 +6,10 @@ azure-data-tables
 azure-storage-blob
 tzdata
 PyJWT
-bcrypt
+# Azure baut auf neuerem Linux als die SWA-Laufzeit. Daher dasselbe bcrypt
+# auf Linux x86_64 gezielt als manylinux_2_28 statt manylinux_2_34 laden.
+bcrypt @ https://files.pythonhosted.org/packages/2f/60/10ed756c1f341eef87fb886cca206cf7e24ff800294aff79833ac87bebc9/bcrypt-5.1.0-cp39-abi3-manylinux_2_28_x86_64.whl#sha256=516dda021fffcead050780c5cd1c80093b3ec8450f778bf897226238db444e97 ; sys_platform == "linux" and platform_machine == "x86_64"
+bcrypt==5.1.0 ; sys_platform != "linux" or platform_machine != "x86_64"
 Pillow
 # Ab 44.0.1 liefert pip ein manylinux_2_34-Wheel (GLIBC 2.33+); die
 # Production-Laufzeit der Static Web App hat ein aelteres glibc, der Import

@@ -185,6 +185,32 @@ neues Passwort setzen), `admin-reset` (Admin setzt Passwort direkt per `kunde_id
 - **Setup:** `expiry` in Vergangenheit.
 - **Expected:** `400`, Passwort unverändert.
 
+### F5: Laufzeitkompatibilitaet und verstaendliche Dienstfehler
+
+- Die nativen Auth-Abhaengigkeiten muessen nicht nur auf dem Build-Rechner,
+  sondern auch in der aelteren Linux-Laufzeit der SWA importierbar sein.
+  Fuer Linux x86_64 ist das kompatible manylinux_2_28-Wheel von bcrypt 5.1.0
+  festgelegt; andere Plattformen verwenden dieselbe Paketversion.
+- Anmeldung, Registrierung, Passwort-Reset und Profilpflege unterscheiden
+  einen ausgefallenen Dienst von einer fehlgeschlagenen Netzwerkverbindung.
+  Leere, HTML- und unerwartete JSON-Antworten duerfen keine Erfolgsmeldung
+  ausloesen. HTTP-5xx liefert einen freundlichen Diensthinweis, keine
+  technischen Serverdetails.
+- Bisherige JSON-Validierungsfehler und erfolgreiche Ablaeufe bleiben erhalten.
+  Eingaben bleiben bei Fehlern stehen; deaktivierte Absendeaktionen werden
+  wieder bedienbar.
+- Gemeinsame Behandlung: `static-site/js/konto-api.js`, verwendet in
+  `shop.html` und `mein-konto.html`. Kein Laden des Angebotseditors als
+  Abhaengigkeit der Kundenanmeldung.
+
+| Testfall | Erwartung |
+|---|---|
+| TC-AUTH-F5-01 | Frische Linux-Installation: alle vier Auth-Module importieren; OPTIONS liefert 200. |
+| TC-AUTH-F5-02 | Bestehender bcrypt-Hash wird weiter geprueft; neue Hashes und falsche Passwoerter werden korrekt verarbeitet. |
+| TC-AUTH-F5-03 | Leere HTTP-500-, HTML- und ungueltige JSON-Antworten zeigen einen Diensthinweis, keinen Internetfehler. |
+| TC-AUTH-F5-04 | Echte Netzwerkunterbrechung zeigt einen Verbindungshinweis; Formular bleibt wiederholbar. |
+| TC-AUTH-F5-05 | Gueltiger JSON-Validierungsfehler bleibt sichtbar; Erfolg und Verifizierungsanforderung bleiben unveraendert. |
+
 ## 5. Data & Contracts
 
 - JWT: `HS256`, Claims `sub` (Kunden-ID), `email`, `name`, `iat`, `exp` (+90 Tage), Secret `SHOP_JWT_SECRET`. Die Gültigkeit von **90 Tagen ist bewusst gewählt** (Dorfladen-Stammkunden, geringe Missbrauchsfläche, Komfort vor kurzer Session-Dauer).
@@ -204,3 +230,4 @@ neues Passwort setzen), `admin-reset` (Admin setzt Passwort direkt per `kunde_id
 | F2 | TC-AUTH-F2-01..03 | — | — |
 | F3 | TC-AUTH-F3-01..02 | — | — |
 | F4 | TC-AUTH-F4-01..04 | — | — |
+| F5 | TC-AUTH-F5-01..05 | Session-Reparaturplan | Laufzeit-, Konto- und UI-Pruefung |
