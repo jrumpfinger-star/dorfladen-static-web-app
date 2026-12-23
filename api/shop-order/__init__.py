@@ -5,28 +5,31 @@ POST: Place a new order (requires JWT)
 GET: Fetch orders (customer: own orders; CMS: all orders)
 PATCH: Update order status (CMS only)
 
-Abholtermin: Wird vom Frontend als Slot (Datum + Zeitfenster) mitgesendet.
-Die Slots basieren auf den Öffnungszeiten aus /api/hours.
-Fallback: _calc_abholdatum() mit BESTELLSCHLUSS_HOUR (nur für ältere Clients).
-Mindestbestellwert: Aus CMS-Config (dl_seiteninhalt, Schlüssel 'shop_mindestbestellwert'),
-Fallback MINDESTBESTELLWERT_DEFAULT.
+Abholtermin und Mindestbestellwert werden anhand der aktuellen Öffnungszeiten
+und CMS-Konfiguration geprüft. Fehlende Konfigurationswerte verwenden die
+vorhandenen Standardwerte; ein fehlgeschlagener Abruf blockiert die Bestellung.
+Ältere Clients ohne Slot verwenden weiterhin _calc_abholdatum().
 """
 import azure.functions as func
 import json
+from email import policy
+from email.parser import BytesParser
 import os
 import sys
 import uuid
 import logging
 import msal
 import requests
-import jwt
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
+
+from shared.shop_konto import account_can_shop, decode_customer_token
+from shared.shop_pricing import calc_menge_vk, normalize_warengruppe
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopbestellungs"
-JWT_SECRET = os.environ.get("SHOP_JWT_SECRET", "dorfladen-shop-secret-change-in-production-2026")
 
 # Order statuses
 STATUS_NEU = 0
@@ -40,39 +43,106 @@ BESTELLSCHLUSS_HOUR = 16  # Fallback, nur verwendet wenn Frontend keinen Slot se
 MINDESTBESTELLWERT_DEFAULT = 10.0  # Fallback – wird aus CMS-Config überschrieben
 
 
-def _decrypt_iban(enc):
-    """Decrypt an IBAN stored by auth-register.
-    Supports 'ENC2:' (Fernet, key from IBAN_ENCRYPTION_KEY) and legacy 'ENC:' (base64)."""
-    import base64
-    if not enc:
-        return ""
+def _load_checkout_settings(base_url, headers):
+    settings = {
+        "shop_mindestbestellwert": Decimal(str(MINDESTBESTELLWERT_DEFAULT)),
+        "shop_vorlauf_h": Decimal("2"),
+        "shop_abhol_offset_h": Decimal("1"),
+    }
+    query = " or ".join(f"dl_schluessel eq '{key}'" for key in settings)
+    response = requests.get(
+        f"{base_url}/api/data/v9.2/dl_seiteninhalts",
+        params={"$filter": query, "$select": "dl_schluessel,dl_wert"},
+        headers=headers, timeout=15,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"Checkout settings returned {response.status_code}")
     try:
-        if enc.startswith("ENC2:"):
-            key = os.environ.get("IBAN_ENCRYPTION_KEY", "").strip()
-            if not key:
-                return ""
-            from cryptography.fernet import Fernet
-            return Fernet(key.encode()).decrypt(enc[5:].encode()).decode()
-        if enc.startswith("ENC:"):
-            return base64.b64decode(enc[4:]).decode()
-    except Exception:
-        return ""
-    return ""
+        data = response.json()
+    except ValueError as exc:
+        raise RuntimeError("Invalid checkout settings response") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("value"), list) or data.get("@odata.nextLink"):
+        raise RuntimeError("Incomplete checkout settings")
+    seen = set()
+    for item in data["value"]:
+        if not isinstance(item, dict):
+            raise RuntimeError("Invalid checkout setting")
+        key = item.get("dl_schluessel")
+        if key not in settings or key in seen:
+            raise RuntimeError("Invalid checkout setting key")
+        seen.add(key)
+        try:
+            value = Decimal(str(item.get("dl_wert")))
+        except InvalidOperation as exc:
+            raise RuntimeError("Invalid checkout setting value") from exc
+        if not value.is_finite() or value < 0:
+            raise RuntimeError("Invalid checkout setting range")
+        settings[key] = value
+    return settings
 
 
-def _load_mindestbestellwert(base_url, headers):
-    """Load shop_mindestbestellwert from CMS-Config (dl_seiteninhalt). Returns float."""
+def _resolve_pickup_slot(slot, settings, base_url, headers):
+    from shared.feiertage import ist_feiertag
+
+    if slot is None:
+        slot = {"datum": _calc_abholdatum(), "period": "vm"}
+    if not isinstance(slot, dict):
+        raise ValueError("Bitte wählen Sie ein gültiges Abholzeitfenster.")
+    raw_date = slot.get("datum")
+    period = slot.get("period", "vm")
+    if not isinstance(raw_date, str) or period not in ("vm", "nm"):
+        raise ValueError("Bitte wählen Sie ein gültiges Abholzeitfenster.")
     try:
-        url = f"{base_url}/api/data/v9.2/dl_seiteninhalts?$filter=dl_schluessel eq 'shop_mindestbestellwert'&$select=dl_wert&$top=1"
-        r = requests.get(url, headers=headers, timeout=10)
-        if r.status_code == 200:
-            items = r.json().get("value", [])
-            if items:
-                val = items[0].get("dl_wert", "")
-                return float(val)
-    except Exception as e:
-        logging.debug(f"[shop-order] CMS-Config load failed: {e}")
-    return MINDESTBESTELLWERT_DEFAULT
+        pickup_date = datetime.strptime(raw_date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("Der gewählte Abholtag ist ungültig.") from exc
+    if pickup_date.strftime("%Y-%m-%d") != raw_date:
+        raise ValueError("Der gewählte Abholtag ist ungültig.")
+    now = jetzt_lokal()
+    days_ahead = (pickup_date.date() - now.date()).days
+    if days_ahead < 0 or days_ahead >= 8 or ist_feiertag(pickup_date):
+        raise ValueError("Der gewählte Abholtag ist nicht mehr verfügbar. Bitte wählen Sie neu.")
+    response = requests.get(
+        f"{base_url}/api/data/v9.2/dl_oeffnungszeits",
+        params={"$filter": f"dl_wochentag eq {101000 + pickup_date.weekday()}"},
+        headers=headers, timeout=15,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"Checkout opening hours returned {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise RuntimeError("Invalid checkout opening hours response") from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("Invalid checkout opening hours")
+    hours = data.get("value")
+    if not isinstance(hours, list) or data.get("@odata.nextLink") or len(hours) > 1:
+        raise RuntimeError("Incomplete or ambiguous checkout opening hours")
+    if hours and not isinstance(hours[0], dict):
+        raise RuntimeError("Invalid checkout opening hours")
+    if not hours or hours[0].get("dl_geschlossen"):
+        raise ValueError("Das Geschäft ist am gewählten Abholtag geschlossen.")
+    prefix = "dl_vormittag" if period == "vm" else "dl_nachmittag"
+    record = hours[0]
+    if not record.get(prefix + "_von") or not record.get(prefix + "_bis"):
+        raise ValueError("Das gewählte Abholzeitfenster ist nicht verfügbar.")
+    try:
+        opening = datetime.strptime(str(record[prefix + "_von"])[:5], "%H:%M").time()
+        closing = datetime.strptime(str(record[prefix + "_bis"])[:5], "%H:%M").time()
+    except ValueError as exc:
+        raise RuntimeError("Invalid checkout opening time") from exc
+    start = datetime.combine(pickup_date.date(), opening, tzinfo=now.tzinfo)
+    end = datetime.combine(pickup_date.date(), closing, tzinfo=now.tzinfo)
+    pickup_start = start + timedelta(hours=float(settings["shop_abhol_offset_h"]))
+    if end <= pickup_start:
+        raise ValueError("Für dieses Zeitfenster ist keine Abholung mehr möglich.")
+    if now >= start - timedelta(hours=float(settings["shop_vorlauf_h"])):
+        raise ValueError("Der Bestellschluss für dieses Zeitfenster ist erreicht. Bitte wählen Sie neu.")
+    return pickup_date, {
+        "datum": raw_date, "period": period,
+        "label": "Vormittag" if period == "vm" else "Nachmittag",
+        "abhol_von": pickup_start.strftime("%H:%M"), "abhol_bis": end.strftime("%H:%M"),
+    }
 
 
 def get_token():
@@ -131,11 +201,261 @@ def _verify_jwt(req):
             token_str = auth[7:]
     if not token_str:
         return None
+    return decode_customer_token(token_str)
+
+
+def _json_error(message, status_code):
+    return func.HttpResponse(
+        json.dumps({"success": False, "error": message}, ensure_ascii=False),
+        status_code=status_code, headers=get_cors_headers()
+    )
+
+
+def _load_checkout_customer(user, base_url, headers):
     try:
-        return jwt.decode(token_str, JWT_SECRET, algorithms=["HS256"])
-    except Exception as e:
-        logging.error(f"JWT verify failed: {type(e).__name__}: {e}")
-        return None
+        customer_id = str(uuid.UUID(user.get("sub", "")))
+    except (ValueError, TypeError, AttributeError):
+        return None, _json_error("Bitte melden Sie sich erneut an.", 401)
+
+    fields = (
+        "dl_shopkundeid,dl_email,dl_aktiv,dl_konto_status,dl_email_verifiziert,"
+        "dl_shopkonto_status,dl_mandatsstatus,dl_schapfl_kundennummer"
+    )
+    url = f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})"
+    try:
+        response = requests.get(url, params={"$select": fields}, headers=headers, timeout=15)
+    except requests.RequestException:
+        logging.exception("[shop-order] Customer status lookup failed")
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
+
+    if response.status_code == 404:
+        return None, _json_error("Das Kundenkonto wurde nicht gefunden.", 401)
+    if response.status_code != 200:
+        logging.error("[shop-order] Customer status lookup returned %s: %s", response.status_code, response.text[:500])
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
+
+    customer = response.json()
+    if (customer.get("dl_email") or "").strip().lower() != (user.get("email") or "").strip().lower():
+        return None, _json_error("Bitte melden Sie sich erneut an.", 401)
+    if not account_can_shop(customer):
+        return None, _json_error("Ihr Kundenkonto ist für Shopbestellungen noch nicht freigegeben.", 403)
+    return customer, None
+
+
+def _load_current_customer(user, base_url, headers):
+    try:
+        customer_id = str(uuid.UUID(user.get("sub", "")))
+    except (ValueError, TypeError, AttributeError):
+        return None, _json_error("Bitte melden Sie sich erneut an.", 401)
+    url = f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})"
+    try:
+        response = requests.get(
+            url,
+            params={"$select": "dl_shopkundeid,dl_email,dl_aktiv,dl_konto_status"},
+            headers=headers,
+            timeout=15,
+        )
+    except requests.RequestException:
+        logging.exception("[shop-order] Customer access lookup failed")
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden.", 503)
+    if response.status_code != 200:
+        logging.error("[shop-order] Customer access lookup returned %s", response.status_code)
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden.", 503)
+    customer = response.json()
+    if (customer.get("dl_email") or "").strip().lower() != (user.get("email") or "").strip().lower():
+        return None, _json_error("Bitte melden Sie sich erneut an.", 401)
+    if not account_can_login(customer):
+        return None, _json_error("Dieses Kundenkonto ist gesperrt.", 403)
+    return customer, None
+
+
+def _fetch_all_dataverse(url, headers, params=None):
+    items = []
+    current_url = url
+    current_params = params
+    for _ in range(20):
+        response = requests.get(current_url, params=current_params, headers=headers, timeout=30)
+        if response.status_code != 200:
+            raise RuntimeError(f"Dataverse returned {response.status_code}: {response.text[:500]}")
+        data = response.json()
+        items.extend(data.get("value", []))
+        current_url = data.get("@odata.nextLink")
+        if not current_url:
+            return items
+        current_params = None
+    raise RuntimeError("Dataverse pagination exceeded the supported limit")
+
+
+def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
+    barcodes = []
+    for pos in positionen:
+        barcode = (pos.get("strichcode") or "").strip() if isinstance(pos, dict) else ""
+        if not barcode or len(barcode) > 100:
+            raise ValueError("Für einen Warenkorb-Artikel fehlt ein gültiger Strichcode.")
+        if barcode not in barcodes:
+            barcodes.append(barcode)
+
+    freigaben = _fetch_all_dataverse(
+        f"{base_url}/api/data/v9.2/dl_shopfreigabes",
+        headers,
+        {
+            "$select": "dl_strichcode,dl_aktiv,dl_gueltig_bis,dl_verfuegbare_tage",
+            "$filter": "dl_aktiv eq true",
+        },
+    )
+    valid_on = pickup_date.date().isoformat() if pickup_date else jetzt_lokal().date().isoformat()
+    freigaben_map = {}
+    for freigabe in freigaben:
+        barcode = (freigabe.get("dl_strichcode") or "").strip()
+        if not barcode:
+            continue
+        gueltig_bis = (freigabe.get("dl_gueltig_bis") or "")[:10]
+        if gueltig_bis and gueltig_bis < valid_on:
+            continue
+        if barcode in freigaben_map:
+            raise RuntimeError(f"Mehrere aktive Shop-Freigaben für Strichcode {barcode}")
+        freigaben_map[barcode] = freigabe
+
+    missing = [barcode for barcode in barcodes if barcode not in freigaben_map]
+    if missing:
+        raise ValueError("Mindestens ein Artikel ist nicht mehr für den Shop freigegeben.")
+
+    escaped = [f"cr5d4_strichcode eq '{barcode.replace(chr(39), chr(39) * 2)}'" for barcode in barcodes]
+    article_select = (
+        "cr5d4_tableid,cr5d4_artikelnummeredeka,cr5d4_artikelbezeichnung,"
+        "cr5d4_strichcode,cr5d4_vk_dorf,cr5d4_warengruppebez,cr5d4_mengentyp,"
+        "cr5d4_mengeneinheit,cr5d4_gpfaktor,cr5d4_mengenerfassung,cr5d4_bestelleinheit"
+    )
+    articles = _fetch_all_dataverse(
+        f"{base_url}/api/data/v9.2/cr5d4_tables",
+        headers,
+        {"$select": article_select, "$filter": " or ".join(escaped)},
+    )
+    article_map = {}
+    for article in articles:
+        barcode = (article.get("cr5d4_strichcode") or "").strip()
+        if barcode in barcodes:
+            if barcode in article_map:
+                raise RuntimeError(f"Mehrere Artikelstammsätze für Strichcode {barcode}")
+            article_map[barcode] = article
+    if any(barcode not in article_map for barcode in barcodes):
+        raise ValueError("Mindestens ein Artikel ist im aktuellen Artikelstamm nicht verfügbar.")
+
+    offers = _fetch_all_dataverse(
+        f"{base_url}/api/data/v9.2/dl_angebotes",
+        headers,
+        {
+            "$select": "dl_artikelnummer,dl_angebotspreis",
+            "$filter": "dl_aktiv eq true",
+        },
+    )
+    offer_map = {
+        str(offer.get("dl_artikelnummer") or "").strip(): offer.get("dl_angebotspreis")
+        for offer in offers
+        if str(offer.get("dl_artikelnummer") or "").strip()
+    }
+
+    result = {}
+    for barcode, article in article_map.items():
+        name = (article.get("cr5d4_artikelbezeichnung") or "").strip()
+        base_price = Decimal(str(article.get("cr5d4_vk_dorf") or "0"))
+        if not name or base_price <= 0:
+            raise ValueError("Mindestens ein Artikel hat keinen gültigen Namen oder Preis.")
+
+        warengruppe = normalize_warengruppe(article.get("cr5d4_warengruppebez") or "")
+        displayed_price, displayed_unit = calc_menge_vk(
+            base_price,
+            article.get("cr5d4_mengentyp"),
+            article.get("cr5d4_mengeneinheit"),
+            article.get("cr5d4_gpfaktor"),
+            article.get("cr5d4_mengenerfassung"),
+            warengruppe,
+        )
+        order_unit = (article.get("cr5d4_bestelleinheit") or "").strip()
+        if not order_unit:
+            is_kg_metered = (
+                (article.get("cr5d4_mengentyp") or "").strip().lower() == "kg"
+                and str(article.get("cr5d4_mengenerfassung") or "").strip() == "3"
+            )
+            order_unit = "kg" if is_kg_metered else "Stück"
+        is_weight = order_unit == "kg"
+
+        article_number = (
+            (article.get("cr5d4_artikelnummeredeka") or "").strip()
+            or barcode
+            or article.get("cr5d4_tableid", "")
+        )
+        offer_raw = offer_map.get(article_number)
+        unit_price = base_price if is_weight else Decimal(str(displayed_price))
+        if offer_raw not in (None, ""):
+            offer_price = Decimal(str(offer_raw))
+            if offer_price <= 0:
+                raise ValueError("Ein aktiver Angebotspreis ist ungültig.")
+            if is_weight and displayed_unit.strip().lower() == "100 g":
+                offer_price *= 10
+            unit_price = offer_price
+
+        if pickup_date:
+            js_weekday = str((pickup_date.weekday() + 1) % 7)
+            available_days = (freigaben_map[barcode].get("dl_verfuegbare_tage") or "").strip()
+            if available_days and js_weekday not in [day.strip() for day in available_days.split(",")]:
+                raise ValueError(f"{name} ist am gewählten Abholtag nicht verfügbar.")
+
+        result[barcode] = {
+            "artikelnummer": article_number,
+            "bezeichnung": name,
+            "einheit": order_unit,
+            "gewichtsware": is_weight,
+            "einzelpreis": unit_price,
+        }
+    return result
+
+
+def _clean_order_positions(positionen, catalog):
+    if not isinstance(positionen, list) or not positionen or len(positionen) > 100:
+        raise ValueError("Der Warenkorb enthält keine gültigen Artikel.")
+
+    clean = []
+    total = Decimal("0.00")
+    seen_barcodes = set()
+    for pos in positionen:
+        if not isinstance(pos, dict):
+            raise ValueError("Ein Warenkorb-Artikel ist ungültig.")
+        barcode = (pos.get("strichcode") or "").strip()
+        if barcode in seen_barcodes:
+            raise ValueError("Ein Artikel darf im Warenkorb nur einmal vorkommen.")
+        seen_barcodes.add(barcode)
+        article = catalog.get(barcode)
+        if not article:
+            raise ValueError("Mindestens ein Artikel ist nicht mehr verfügbar.")
+        try:
+            quantity = Decimal(str(pos.get("menge", "")))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("Eine Warenkorb-Menge ist ungültig.")
+        if not quantity.is_finite():
+            raise ValueError("Eine Warenkorb-Menge ist ungültig.")
+
+        if article["gewichtsware"]:
+            if quantity < Decimal("0.05") or quantity > Decimal("9.999"):
+                raise ValueError("Gewichtsartikel müssen zwischen 50 g und 9999 g liegen.")
+        elif quantity < 1 or quantity > 99 or quantity != quantity.to_integral_value():
+            raise ValueError("Stückzahlen müssen ganze Werte zwischen 1 und 99 sein.")
+
+        unit_price = Decimal(str(article["einzelpreis"]))
+        line_total = (unit_price * quantity).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        total += line_total
+        clean.append({
+            "artikelnummer": article["artikelnummer"],
+            "bezeichnung": article["bezeichnung"],
+            "menge": float(quantity),
+            "einheit": article["einheit"],
+            "einzelpreis": float(unit_price),
+            "positionspreis": float(line_total),
+            "strichcode": barcode,
+            "gepackt": False,
+            "gepackt_menge": 0,
+        })
+    return clean, total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 
@@ -228,151 +548,114 @@ def _generate_bestellnummer():
     return f"DL-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:4].upper()}"
 
 
+def _store_checkout_transaction(customer, payload, base_url, headers):
+    etag = customer.get("@odata.etag")
+    if not etag:
+        return None, _json_error("Der Kontostand hat keine Versionskennung. Bitte erneut versuchen.", 503)
+    batch = "batch_" + uuid.uuid4().hex
+    change = "changeset_" + uuid.uuid4().hex
+    customer_id = customer["dl_shopkundeid"]
+    lines = [
+        f"--{batch}", f"Content-Type: multipart/mixed; boundary={change}", "",
+        f"--{change}", "Content-Type: application/http", "Content-Transfer-Encoding: binary", "Content-ID: 1", "",
+        f"PATCH {base_url}/api/data/v9.2/dl_shopkundes({customer_id}) HTTP/1.1",
+        "Content-Type: application/json", f"If-Match: {etag}", "",
+        json.dumps({"dl_shopkonto_status": "freigegeben"}), "",
+        f"--{change}", "Content-Type: application/http", "Content-Transfer-Encoding: binary", "Content-ID: 2", "",
+        f"POST {base_url}/api/data/v9.2/{ENTITY_SET} HTTP/1.1",
+        "Content-Type: application/json", "", json.dumps(payload, ensure_ascii=False), "",
+        f"--{change}--", f"--{batch}--", "",
+    ]
+    try:
+        response = requests.post(
+            f"{base_url}/api/data/v9.2/$batch",
+            headers={**headers, "Content-Type": f"multipart/mixed; boundary={batch}"},
+            data="\r\n".join(lines).encode("utf-8"), timeout=60,
+        )
+    except requests.RequestException:
+        logging.exception("[shop-order] Atomic checkout outcome unclear")
+        return None, _json_error("Das Bestellergebnis ist unklar. Bitte prüfen Sie Ihre Bestellungen, bevor Sie erneut bestellen.", 503)
+    if response.status_code not in (200, 202):
+        logging.error("[shop-order] Atomic checkout transport returned %s", response.status_code)
+        return None, _json_error("Die Bestellung konnte nicht sicher gespeichert werden.", 503)
+    content_type = response.headers.get("Content-Type", "")
+    try:
+        message = BytesParser(policy=policy.default).parsebytes(
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("ascii")
+            + response.content
+        )
+        statuses = [
+            int(part.get_payload(decode=True).splitlines()[0].split()[1])
+            for part in message.walk() if part.get_content_type() == "application/http"
+        ]
+    except (ValueError, IndexError, TypeError, UnicodeError):
+        logging.exception("[shop-order] Invalid atomic checkout response")
+        return None, _json_error("Die Speicherbestätigung ist unklar. Bitte prüfen Sie Ihre Bestellungen vor einem erneuten Versuch.", 503)
+    if 412 in statuses:
+        return None, _json_error("Ihr Kontostatus wurde während des Bestellens geändert. Bitte prüfen Sie Ihr Konto.", 409)
+    if len(statuses) != 2 or any(status not in (200, 201, 204) for status in statuses):
+        logging.error("[shop-order] Atomic checkout returned operation statuses %s", statuses)
+        return None, _json_error("Die Bestellung wurde nicht vollständig bestätigt. Bitte prüfen Sie Ihre Bestellungen.", 503)
+    return response, None
+
+
 def _handle_post(req, dv_token, base_url, headers):
     """Place a new order."""
     user = _verify_jwt(req)
     if not user:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Bitte melden Sie sich an."}, ensure_ascii=False),
-            status_code=401, headers=get_cors_headers()
-        )
+        return _json_error("Bitte melden Sie sich an.", 401)
+
+    customer, customer_error = _load_checkout_customer(user, base_url, headers)
+    if customer_error:
+        return customer_error
 
     try:
         body = req.get_json()
     except:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Ungültiger JSON-Body"}),
-            status_code=400, headers=get_cors_headers()
-        )
+        return _json_error("Ungültiger JSON-Body", 400)
+    if not isinstance(body, dict):
+        return _json_error("Ungültiger JSON-Body", 400)
 
     positionen = body.get("positionen", [])
-    anmerkungen = (body.get("anmerkungen") or "").strip()
+    anmerkungen = str(body.get("anmerkungen") or "").strip()
     abholslot = body.get("abholslot")  # {datum, period, label, abhol_von, abhol_bis}
+    if not isinstance(positionen, list) or not positionen:
+        return _json_error("Warenkorb ist leer.", 400)
 
-    if not positionen:
+    try:
+        settings = _load_checkout_settings(base_url, headers)
+        pickup_date, abholslot = _resolve_pickup_slot(abholslot, settings, base_url, headers)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    except (requests.RequestException, RuntimeError, OverflowError):
+        logging.exception("[shop-order] Checkout schedule validation failed")
+        return _json_error("Abholzeiten und Bestellregeln können gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
+
+    try:
+        catalog = _load_checkout_catalog(positionen, base_url, headers, pickup_date)
+        clean_positionen, gesamtsumme = _clean_order_positions(positionen, catalog)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    except Exception:
+        logging.exception("[shop-order] Checkout catalog validation failed")
+        return _json_error("Artikel, Preise und Freigaben können gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
+
+    mindestbestellwert = float(settings["shop_mindestbestellwert"])
+    if gesamtsumme < settings["shop_mindestbestellwert"]:
         return func.HttpResponse(
-            json.dumps({"success": False, "error": "Warenkorb ist leer."}, ensure_ascii=False),
+            json.dumps({"success": False, "error": f"Der Mindestbestellwert beträgt {mindestbestellwert:.2f} €. Aktueller Warenkorbwert: {gesamtsumme:.2f} €.", "mindestbestellwert": mindestbestellwert, "aktuell": float(gesamtsumme)}, ensure_ascii=False),
             status_code=400, headers=get_cors_headers()
         )
-
-    # Validate positions and calculate total
-    gesamtsumme = 0
-    clean_positionen = []
-    for pos in positionen:
-        artnr = (pos.get("artikelnummer") or "").strip()
-        bezeichnung = (pos.get("bezeichnung") or "").strip()
-        menge = pos.get("menge", 0)
-        einheit = (pos.get("einheit") or "Stück").strip()
-        einzelpreis = pos.get("einzelpreis", 0)
-
-        if not bezeichnung or menge <= 0:
-            continue
-
-        positionspreis = round(einzelpreis * menge, 2)
-        gesamtsumme += positionspreis
-        strichcode = (pos.get("strichcode") or "").strip()
-        clean_positionen.append({
-            "artikelnummer": artnr,
-            "bezeichnung": bezeichnung,
-            "menge": menge,
-            "einheit": einheit,
-            "einzelpreis": einzelpreis,
-            "positionspreis": positionspreis,
-            "strichcode": strichcode,
-            "gepackt": False,
-            "gepackt_menge": 0
-        })
-
-    if not clean_positionen:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Keine gültigen Positionen im Warenkorb."}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers()
-        )
-
-    # Mindestbestellwert prüfen (aus CMS-Config oder Default)
-    mindestbestellwert = _load_mindestbestellwert(base_url, headers)
-    if gesamtsumme < mindestbestellwert:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": f"Der Mindestbestellwert beträgt {mindestbestellwert:.2f} €. Aktueller Warenkorbwert: {gesamtsumme:.2f} €.", "mindestbestellwert": mindestbestellwert, "aktuell": round(gesamtsumme, 2)}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers()
-        )
-
-    # Tagesverfügbarkeit prüfen: Alle bestellten Artikel müssen am Abholtag verfügbar sein
-    if abholslot and isinstance(abholslot, dict) and abholslot.get("datum"):
-        try:
-            abhol_date_obj = datetime.strptime(abholslot["datum"][:10], "%Y-%m-%d")
-            # Python weekday: 0=Mon..6=Sun → JS getDay: 0=Sun,1=Mon..6=Sat
-            py_dow = abhol_date_obj.weekday()  # 0=Mon
-            js_dow = (py_dow + 1) % 7  # 1=Mon..6=Sat, 0=Sun
-            js_dow_str = str(js_dow)
-
-            # Load freigaben to check verfuegbare_tage
-            freigaben_url = f"{base_url}/api/data/v9.2/dl_shopfreigabes?$select=dl_strichcode,dl_verfuegbare_tage&$filter=dl_aktiv eq true"
-            fr = requests.get(freigaben_url, headers=headers, timeout=15)
-            if fr.status_code == 200:
-                freigaben_map = {}
-                for fg in fr.json().get("value", []):
-                    sc = (fg.get("dl_strichcode") or "").strip()
-                    if sc:
-                        freigaben_map[sc] = (fg.get("dl_verfuegbare_tage") or "").strip()
-
-                unavail_articles = []
-                for pos in clean_positionen:
-                    sc = pos.get("strichcode", "")
-                    if not sc:
-                        continue
-                    vt = freigaben_map.get(sc, "")
-                    if vt and js_dow_str not in vt.split(","):
-                        unavail_articles.append(pos.get("bezeichnung", sc))
-
-                if unavail_articles:
-                    return func.HttpResponse(
-                        json.dumps({
-                            "success": False,
-                            "error": f"Folgende Artikel sind am gewählten Abholtag nicht verfügbar: {', '.join(unavail_articles)}",
-                            "unavailable": unavail_articles
-                        }, ensure_ascii=False),
-                        status_code=400, headers=get_cors_headers()
-                    )
-        except Exception as e:
-            logging.warning(f"[shop-order] Day availability check failed (non-blocking): {e}")
 
     bestellnummer = _generate_bestellnummer()
     now_str = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Abholslot: vom Kunden gewählt, Fallback auf altes System
-    if abholslot and isinstance(abholslot, dict) and abholslot.get("datum"):
-        abholdatum = abholslot["datum"]
-        abhol_period = abholslot.get("period", "vm")
-        abhol_label = abholslot.get("label", "Vormittag")
-        abhol_von = abholslot.get("abhol_von", "")
-        abhol_bis = abholslot.get("abhol_bis", "")
-        abhol_display = f"Abholung: {abholdatum} {abhol_label} ({abhol_von}–{abhol_bis} Uhr)"
-    else:
-        abholdatum = _calc_abholdatum()
-        abhol_period = "vm"
-        abhol_label = "Vormittag"
-        abhol_von = "07:30"
-        abhol_bis = "14:00"
-        abhol_display = f"Abholung: {abholdatum} vormittags"
-
-    # Load customer IBAN + Kontoinhaber for Beipackzettel
-    iban_masked = ""
-    kontoinhaber = ""
-    try:
-        cust_email = user["email"]
-        cust_url = f"{base_url}/api/data/v9.2/dl_shopkundes?$filter=dl_email eq '{cust_email}'&$select=dl_iban_encrypted,dl_kontoinhaber&$top=1"
-        cr = requests.get(cust_url, headers=headers, timeout=15)
-        if cr.status_code == 200:
-            cust_items = cr.json().get("value", [])
-            if cust_items:
-                kontoinhaber = cust_items[0].get("dl_kontoinhaber", "")
-                enc_iban = cust_items[0].get("dl_iban_encrypted", "")
-                raw_iban = _decrypt_iban(enc_iban)
-                if raw_iban:
-                    iban_masked = raw_iban[:4] + " **** **** **** " + raw_iban[-4:] if len(raw_iban) >= 8 else raw_iban
-    except Exception as e:
-        logging.warning(f"[shop-order] Could not load customer IBAN: {e}")
+    abholdatum = abholslot["datum"]
+    abhol_period = abholslot["period"]
+    abhol_label = abholslot["label"]
+    abhol_von = abholslot["abhol_von"]
+    abhol_bis = abholslot["abhol_bis"]
+    abhol_display = f"Abholung: {abholdatum} {abhol_label} ({abhol_von}–{abhol_bis} Uhr)"
 
     payload = {
         "dl_bestellnummer": bestellnummer,
@@ -383,20 +666,18 @@ def _handle_post(req, dv_token, base_url, headers):
         "dl_abholdatum": abholdatum,
         "dl_abhol_zeitslot": json.dumps({"period": abhol_period, "label": abhol_label, "von": abhol_von, "bis": abhol_bis}, ensure_ascii=False),
         "dl_status": STATUS_NEU,
-        "dl_gesamtsumme": round(gesamtsumme, 2),
+        "dl_gesamtsumme": float(gesamtsumme),
         "dl_anmerkungen": anmerkungen,
         "dl_positionen_json": json.dumps(clean_positionen, ensure_ascii=False),
     }
     # IBAN/Kontoinhaber: nur setzen wenn Felder in Dataverse existieren
     # Werden vorerst im Kundenstamm (dl_shopkundes) abgerufen statt in der Bestellung gespeichert
 
-    logging.info(f"[shop-order] POST payload keys: {list(payload.keys())}")
-    logging.info(f"[shop-order] POST payload: {json.dumps(payload, ensure_ascii=False, default=str)[:2000]}")
-
     try:
-        post_headers = {**headers, "Prefer": "return=representation"}
-        r = requests.post(f"{base_url}/api/data/v9.2/{ENTITY_SET}", headers=post_headers, json=payload, timeout=30)
-        if r.status_code in (200, 201, 204):
+        r, transaction_error = _store_checkout_transaction(customer, payload, base_url, headers)
+        if transaction_error:
+            return transaction_error
+        if r.status_code in (200, 202):
             # Send confirmation email (best-effort, direct import)
             try:
                 api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -417,11 +698,9 @@ def _handle_post(req, dv_token, base_url, headers):
                         abholdatum_de = f"{dp[2]}.{dp[1]}.{dp[0]}"
                 except Exception:
                     pass
-                zahlungsart = "Lastschrift" if iban_masked else "Bar bei Abholung"
+                zahlungsart = "Lastschrift"
                 email_subject = f"{laden_name} – Bestellbestätigung {bestellnummer}"
                 zahlung_text = zahlungsart
-                if iban_masked:
-                    zahlung_text += f" ({iban_masked})"
                 email_body = (
                     f"{anrede},\n\n"
                     f"vielen Dank für Ihre Bestellung! Wir haben folgende Bestellung erhalten "
@@ -477,7 +756,7 @@ def _handle_post(req, dv_token, base_url, headers):
                     f'</table></div>'
                 )
                 notify_mod.send_email(user["email"], kunde_name, email_subject, email_body, positions_html)
-                logging.info(f"[shop-order] Confirmation email sent to {user['email']}")
+                logging.info("[shop-order] Confirmation email requested")
             except Exception as ne:
                 logging.warning(f"[shop-order] Confirmation email failed (non-blocking): {ne}")
 
@@ -503,7 +782,7 @@ def _handle_post(req, dv_token, base_url, headers):
                     "success": True,
                     "bestellnummer": bestellnummer,
                     "abholdatum": abholdatum,
-                    "gesamtsumme": round(gesamtsumme, 2),
+                    "gesamtsumme": float(gesamtsumme),
                     "positionen": len(clean_positionen),
                     "abhol_display": abhol_display,
                     "message": f"Bestellung {bestellnummer} aufgegeben! {abhol_display}"
@@ -576,6 +855,9 @@ def _handle_get(req, dv_token, base_url, headers):
         url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select=dl_shopbestellungid,dl_bestellnummer,dl_kunde_email,dl_kunde_name,dl_bestelldatum,dl_abholdatum,dl_abhol_zeitslot,dl_status,dl_gesamtsumme,dl_anmerkungen,dl_positionen_json,dl_pack_json,dl_kunde_kommentar,dl_personal_antwort,dl_kommentar_gelesen&$orderby=createdon desc&$top=200"
     elif user:
         # Customer mode: own orders
+        _, customer_error = _load_current_customer(user, base_url, headers)
+        if customer_error:
+            return customer_error
         email = user["email"]
         url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_kunde_email eq '{email}'&$select=dl_shopbestellungid,dl_bestellnummer,dl_bestelldatum,dl_abholdatum,dl_abhol_zeitslot,dl_status,dl_gesamtsumme,dl_anmerkungen,dl_positionen_json,dl_kunde_kommentar,dl_personal_antwort,dl_kommentar_gelesen&$orderby=createdon desc&$top=50"
     else:
@@ -679,6 +961,9 @@ def _handle_patch(req, dv_token, base_url, headers):
                 json.dumps({"success": False, "error": "Bitte melden Sie sich an."}, ensure_ascii=False),
                 status_code=401, headers=get_cors_headers()
             )
+        _, customer_error = _load_current_customer(user, base_url, headers)
+        if customer_error:
+            return customer_error
         check_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})?$select=dl_kunde_email"
         cr = requests.get(check_url, headers=headers, timeout=15)
         if cr.status_code != 200:
@@ -699,6 +984,9 @@ def _handle_patch(req, dv_token, base_url, headers):
                 json.dumps({"success": False, "error": "Bitte melden Sie sich an."}, ensure_ascii=False),
                 status_code=401, headers=get_cors_headers()
             )
+        _, customer_error = _load_current_customer(user, base_url, headers)
+        if customer_error:
+            return customer_error
         check_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})?$select=dl_kunde_email,dl_status,dl_abholdatum,dl_abhol_zeitslot"
         cr = requests.get(check_url, headers=headers, timeout=30)
         if cr.status_code != 200:
@@ -866,6 +1154,33 @@ def _handle_delete(req, dv_token, base_url, headers):
 def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    from shared.auth import admin_auth_required
+
+    admin_request = False
+    if req.method == "GET":
+        admin_request = req.params.get("mode", "") in ("cms", "pack")
+    elif req.method == "DELETE":
+        admin_request = True
+    elif req.method == "PATCH":
+        try:
+            body = req.get_json()
+        except Exception:
+            body = {}
+        admin_fields = ("status", "pack_json", "personal_antwort", "kommentar_gelesen")
+        customer_only = (
+            body.get("customer_action") == "cancel"
+            and not any(body.get(key) is not None for key in admin_fields)
+        ) or (
+            body.get("kunde_kommentar") is not None
+            and not any(body.get(key) is not None for key in admin_fields)
+            and not body.get("customer_action")
+        )
+        admin_request = not customer_only
+    if admin_request:
+        auth_response = admin_auth_required(req)
+        if auth_response is not None:
+            return auth_response
 
     dv_token = get_token()
     if not dv_token:

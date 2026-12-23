@@ -77,7 +77,7 @@ class VerifySpeicher:
         self.bestaetigt = bestaetigt
 
     def get(self, url, **kw):
-        return Antwort(200, {"value": [{"dl_shopkundeid": "k1", "dl_vorname": "Anna",
+        return Antwort(200, {"value": [{"dl_shopkundeid": "k1", "dl_vorname": "Anna", "@odata.etag": 'W/"1"',
                                         "dl_email_verifiziert": self.bestaetigt}]})
 
     def patch(self, url, **kw):

@@ -77,6 +77,8 @@ const KOPF = `<!-- ═══ Header ═══ -->
   <div id="k-sparkline" title="Bestellungen heute"></div>
   <div class="k-header-acts">
     <button class="k-hbtn k-head-extra" id="k-kunden-btn" onclick="K.switchTab('kunden')" title="Stammkunden verwalten" aria-label="Stammkunden verwalten"><i data-lucide="users"></i></button>
+    <a class="k-hbtn k-head-extra k-shop-account-link" data-shop-accounts href="/shop-konten" target="_blank" rel="noopener" title="Onlinekonten" aria-label="Onlinekonten"><i data-lucide="user-check"></i><span class="k-account-badge" id="k-shop-account-badge" hidden></span></a>
+    <a class="k-hbtn k-head-extra" href="/shop-freigabe" target="_blank" rel="noopener" title="Artikelfreigabe" aria-label="Artikelfreigabe"><i data-lucide="package-check"></i></a>
     <a class="k-hbtn k-head-extra" href="/index.html" title="Zur Website" aria-label="Zur Website"><i data-lucide="house"></i></a>
     <a class="k-hbtn k-head-extra" href="/cms.html" title="Zum CMS" aria-label="Zum CMS"><i data-lucide="settings"></i></a>
     <a class="k-hbtn k-head-extra" href="/inventur" title="Zur Inventur" aria-label="Zur Inventur"><i data-lucide="clipboard-list"></i></a>

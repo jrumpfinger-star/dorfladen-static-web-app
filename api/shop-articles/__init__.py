@@ -11,7 +11,6 @@ import azure.functions as func
 import json
 import logging
 import os
-import re
 import sys
 
 # `shared` liegt eine Ebene hoeher - der Pfad wird hier gesetzt, damit der
@@ -19,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_iso  # noqa: E402
+from shared.shop_pricing import calc_menge_vk, normalize_warengruppe  # noqa: E402
 import msal
 import requests
 from datetime import datetime, timedelta
@@ -103,50 +103,6 @@ def _num(value, default=0):
         return float(value)
     except (TypeError, ValueError):
         return default
-
-
-def normalize_warengruppe(name):
-    """Clean up category names."""
-    name = str(name or "")
-    name = re.sub(r'\s*\(?\d+%\)?', '', name)
-    name = re.sub(r'\s+Bis\s+\d{4}.*$', '', name, flags=re.IGNORECASE)
-    name = name.strip()
-    RENAME = {"Mopro": "Molkereiprodukte"}
-    MERGE = {"Obst und Gemüse Stück": "Obst und Gemüse", "Waage Gemüse Obst": "Obst und Gemüse"}
-    if name in RENAME:
-        return RENAME[name]
-    if name in MERGE:
-        return MERGE[name]
-    return name
-
-
-_KG_PREIS_WARENGRUPPEN = {"obst und gemüse", "obst", "gemüse"}
-
-def calc_menge_vk(preis, mengentyp, mengeneinheit, gpfaktor, mengenerfassung, warengruppe=""):
-    """Calculate corrected price and unit display string.
-    warengruppe: if in _KG_PREIS_WARENGRUPPEN, show kg price instead of 100g.
-    """
-    mt = (mengentyp or "").strip().lower()
-    me_val = str(mengenerfassung or "").strip()
-    preis = _num(preis)
-    gpfaktor = _num(gpfaktor, 1)
-    vk_korr = preis
-    menge_str = ""
-    if mt == "kg" and me_val == "3":
-        wg = (warengruppe or "").strip().lower()
-        if wg in _KG_PREIS_WARENGRUPPEN:
-            vk_korr = preis
-            menge_str = "1 kg"
-        else:
-            vk_korr = round(preis / 10, 2)
-            menge_str = "100 g"
-    elif mt == "kg" and gpfaktor and gpfaktor != 1:
-        vk_korr = round(preis * gpfaktor, 2)
-        if mengeneinheit:
-            menge_str = f"{mengeneinheit:g} kg"
-    elif mt == "g" and mengeneinheit:
-        menge_str = f"{int(mengeneinheit)} g"
-    return vk_korr, menge_str
 
 
 def _popularity_score(letzter_verkauf_str):

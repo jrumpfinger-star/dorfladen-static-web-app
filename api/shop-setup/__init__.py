@@ -104,8 +104,32 @@ def _create_entity(base_url, headers, schema_name, display_name, display_plural,
         return {"entity": logical, "status": "error", "code": r.status_code, "detail": r.text[:500]}
 
 
+def _attribute_exists(base_url, headers, entity_logical, schema_name):
+    url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
+    response = requests.get(
+        url,
+        headers=headers,
+        params={
+            "$select": "LogicalName",
+            "$filter": f"LogicalName eq '{schema_name.lower()}'",
+        },
+        timeout=30,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(
+            f"Could not inspect Dataverse attribute {entity_logical}.{schema_name} "
+            f"({response.status_code})"
+        )
+    return any(
+        (attribute.get("LogicalName") or "").lower() == schema_name.lower()
+        for attribute in response.json().get("value", [])
+    )
+
+
 def _add_string_attr(base_url, headers, entity_logical, schema_name, display_name, max_length=200, required=False):
     """Add a string attribute to an existing entity."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.StringAttributeMetadata",
@@ -122,6 +146,8 @@ def _add_string_attr(base_url, headers, entity_logical, schema_name, display_nam
 
 def _add_boolean_attr(base_url, headers, entity_logical, schema_name, display_name, default_val=False):
     """Add a boolean attribute to an existing entity."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.BooleanAttributeMetadata",
@@ -143,6 +169,8 @@ def _add_boolean_attr(base_url, headers, entity_logical, schema_name, display_na
 
 def _add_decimal_attr(base_url, headers, entity_logical, schema_name, display_name, precision=2, min_val=0, max_val=999999):
     """Add a decimal attribute to an existing entity."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.DecimalAttributeMetadata",
@@ -161,6 +189,8 @@ def _add_decimal_attr(base_url, headers, entity_logical, schema_name, display_na
 
 def _add_integer_attr(base_url, headers, entity_logical, schema_name, display_name, min_val=0, max_val=999999):
     """Add an integer attribute to an existing entity."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.IntegerAttributeMetadata",
@@ -178,6 +208,8 @@ def _add_integer_attr(base_url, headers, entity_logical, schema_name, display_na
 
 def _add_datetime_attr(base_url, headers, entity_logical, schema_name, display_name, date_only=True):
     """Add a datetime attribute to an existing entity."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.DateTimeAttributeMetadata",
@@ -195,6 +227,8 @@ def _add_datetime_attr(base_url, headers, entity_logical, schema_name, display_n
 
 def _add_memo_attr(base_url, headers, entity_logical, schema_name, display_name, max_length=10000):
     """Add a memo (multiline text) attribute."""
+    if _attribute_exists(base_url, headers, entity_logical, schema_name):
+        return True
     url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity_logical}')/Attributes"
     payload = {
         "@odata.type": "Microsoft.Dynamics.CRM.MemoAttributeMetadata",
@@ -209,13 +243,48 @@ def _add_memo_attr(base_url, headers, entity_logical, schema_name, display_name,
     return r.status_code in (200, 201, 204)
 
 
+def _ensure_unique_number_key(base_url, headers):
+    entity = "dl_shopkundennummer"
+    url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity}')"
+    response = requests.get(
+        url,
+        headers=headers,
+        params={"$select": "LogicalName", "$expand": "Keys($select=LogicalName,KeyAttributes,EntityKeyIndexStatus)"},
+        timeout=30,
+    )
+    if response.status_code != 200:
+        return False
+    for key in response.json().get("Keys", []):
+        if [str(attr).lower() for attr in key.get("KeyAttributes", [])] == ["dl_nummer"]:
+            return key.get("EntityKeyIndexStatus") in (2, "Active")
+
+    payload = {
+        "@odata.type": "Microsoft.Dynamics.CRM.EntityKeyMetadata",
+        "SchemaName": "dl_SchapflNummerAK",
+        "KeyAttributes": ["dl_nummer"],
+        "DisplayName": {
+            "@odata.type": "Microsoft.Dynamics.CRM.Label",
+            "LocalizedLabels": [{
+                "@odata.type": "Microsoft.Dynamics.CRM.LocalizedLabel",
+                "Label": "Eindeutige Schapfl-Kundennummer",
+                "LanguageCode": 1031,
+            }],
+        },
+    }
+    created = requests.post(f"{url}/Keys", headers=headers, json=payload, timeout=60)
+    if created.status_code in (200, 201, 204):
+        logging.info("[shop-setup] Unique number key created; activation must be confirmed separately")
+    return False
+
+
 def main(req: func.HttpRequest) -> func.HttpResponse:
-    from shared.auth import admin_auth_guard
-    _auth = admin_auth_guard(req)
-    if _auth is not None:
-        return _auth
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    from shared.auth import admin_auth_required
+    _auth = admin_auth_required(req)
+    if _auth is not None:
+        return _auth
 
     token = get_token()
     if not token:
@@ -257,6 +326,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         _add_string_attr(base_url, headers, e, "dl_verify_token", "Verifizierungs-Token", 200)
         _add_string_attr(base_url, headers, e, "dl_reset_token", "Reset-Token", 200)
         _add_string_attr(base_url, headers, e, "dl_sepa_pdf_url", "SEPA-Mandat PDF URL", 500)
+        _add_string_attr(base_url, headers, e, "dl_shopkonto_status", "Shopkonto-Status", 40)
+        _add_string_attr(base_url, headers, e, "dl_konto_status", "Kontostatus", 40)
+        _add_string_attr(base_url, headers, e, "dl_schapfl_kundennummer", "Schapfl-Kundennummer", 50)
+        _add_string_attr(base_url, headers, e, "dl_sepa_textversion", "SEPA-Textversion", 50)
+        _add_memo_attr(base_url, headers, e, "dl_shopkonto_prozess_json", "Shopkonto-Prozess (JSON)")
 
     # ── 2. dl_shopbestellung ──
     r2 = _create_entity(base_url, headers,
@@ -325,6 +399,21 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         _add_string_attr(base_url, headers, e, "dl_edeka_nr", "EDEKA-Nr.", 50)
         _add_string_attr(base_url, headers, e, "dl_freigegeben_von", "Freigegeben von", 100)
         _add_boolean_attr(base_url, headers, e, "dl_kurzfristig", "Kurzfristig verfügbar", False)
+        _add_string_attr(base_url, headers, e, "dl_verfuegbare_tage", "Verfügbare Wochentage", 20)
+
+    # ── 6. Eindeutiges Register der manuell zugeordneten Schapfl-Nummern ──
+    r5 = _create_entity(
+        base_url, headers,
+        "dl_shopkundennummer", "Schapfl-Kundennummer", "Schapfl-Kundennummern",
+        "Eindeutige Zuordnung einer Schapfl-Kundennummer zu einem Onlinekonto",
+        "dl_nummer", "Schapfl-Kundennummer",
+    )
+    if r5["status"] in ("created", "already_exists"):
+        e = "dl_shopkundennummer"
+        _add_string_attr(base_url, headers, e, "dl_shopkundeid", "Onlinekonto-ID", 50, True)
+        r5["unique_key"] = "ready" if _ensure_unique_number_key(base_url, headers) else "pending_or_error"
+    results.append(r5)
+    results.append({"schema_version": 2})
 
     return func.HttpResponse(
         json.dumps({"success": True, "results": results}, ensure_ascii=False, indent=2),

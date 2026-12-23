@@ -10,14 +10,14 @@ import azure.functions as func
 import json
 import os
 import logging
+import uuid
 import msal
 import requests
-import jwt as pyjwt
+from shared.shop_konto import account_can_login, decode_customer_token
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
-JWT_SECRET = os.environ.get("SHOP_JWT_SECRET", "dorfladen-shop-secret-change-in-production-2026")
 FAV_KEY_PREFIX = "shop_favs_"
 MAX_FAVORITES = 200
 
@@ -45,13 +45,7 @@ def get_cors_headers():
 
 def _verify_jwt(req):
     token = req.headers.get("X-Shop-Token", "")
-    if not token:
-        return None
-    try:
-        payload = pyjwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-        return payload
-    except Exception:
-        return None
+    return decode_customer_token(token)
 
 
 def _resolve_entity_set(base_url, headers):
@@ -94,6 +88,36 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             "OData-MaxVersion": "4.0",
             "OData-Version": "4.0",
         }
+        try:
+            customer_id = str(uuid.UUID(user_sub))
+        except (ValueError, TypeError, AttributeError):
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Ungültiger Token"}),
+                status_code=401, mimetype="application/json", headers=get_cors_headers()
+            )
+        customer_response = requests.get(
+            f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})",
+            params={"$select": "dl_email,dl_aktiv,dl_konto_status"},
+            headers=headers,
+            timeout=15,
+        )
+        if customer_response.status_code != 200:
+            logging.error("[shop-favorites] Customer status lookup returned %s", customer_response.status_code)
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Kontostatus kann nicht geprüft werden."}),
+                status_code=503, mimetype="application/json", headers=get_cors_headers()
+            )
+        customer = customer_response.json()
+        if (customer.get("dl_email") or "").strip().lower() != (user.get("email") or "").strip().lower():
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bitte melden Sie sich erneut an."}),
+                status_code=401, mimetype="application/json", headers=get_cors_headers()
+            )
+        if not account_can_login(customer):
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Dieses Kundenkonto ist gesperrt."}),
+                status_code=403, mimetype="application/json", headers=get_cors_headers()
+            )
         entity_set = _resolve_entity_set(base_url, headers)
 
         if req.method == "GET":

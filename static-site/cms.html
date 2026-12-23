@@ -2613,7 +2613,11 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
     <div class="cms-card">
       <div class="cms-card-header"><i data-lucide="users" style="width:14px;height:14px;vertical-align:-2px"></i> Registrierte Kunden</div>
       <div class="cms-card-body">
-        <div style="margin-bottom:12px"><button class="cms-btn cms-btn-primary cms-btn-sm" onclick="cmsLoadKunden()"><i data-lucide="refresh-cw" style="width:13px;height:13px;vertical-align:-2px"></i> Kunden laden</button></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <a class="cms-btn cms-btn-primary cms-btn-sm" href="/shop-konten.html" target="_blank" rel="noopener"><i data-lucide="user-check" style="width:14px;height:14px"></i> Onlinekonten und Freigaben</a>
+          <a class="cms-btn cms-btn-sm" href="/shop-freigabe.html" target="_blank" rel="noopener"><i data-lucide="package-check" style="width:14px;height:14px"></i> Artikelfreigabe</a>
+          <button class="cms-btn cms-btn-sm" onclick="cmsLoadKunden()"><i data-lucide="refresh-cw" style="width:13px;height:13px;vertical-align:-2px"></i> Kunden laden</button>
+        </div>
         <div id="cms-kunden-list" style="font-size:var(--schrift-normal)">
           <p style="color:var(--mut);text-align:center;padding:20px">Klicken Sie "Kunden laden" um die Kundenliste anzuzeigen</p>
         </div>

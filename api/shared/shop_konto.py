@@ -1,0 +1,109 @@
+"""Shared customer-token and bank-data security helpers for the shop."""
+
+import os
+import re
+
+import jwt
+
+
+class ConfigurationError(RuntimeError):
+    """A required account-security setting is missing or invalid."""
+
+
+def _jwt_secret():
+    secret = os.environ.get("SHOP_JWT_SECRET", "").strip()
+    if len(secret.encode("utf-8")) < 32:
+        return None
+    return secret
+
+
+def customer_token_secret_configured():
+    return bool(_jwt_secret())
+
+
+def encode_customer_token(payload):
+    secret = _jwt_secret()
+    if not secret:
+        raise ConfigurationError("SHOP_JWT_SECRET is missing or too short")
+    return jwt.encode(payload, secret, algorithm="HS256")
+
+
+def decode_customer_token(token):
+    secret = _jwt_secret()
+    if not secret or not token:
+        return None
+    try:
+        return jwt.decode(token, secret, algorithms=["HS256"])
+    except jwt.InvalidTokenError:
+        return None
+
+
+def _iban_cipher():
+    key = os.environ.get("IBAN_ENCRYPTION_KEY", "").strip()
+    if not key:
+        raise ConfigurationError("IBAN_ENCRYPTION_KEY is not configured")
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise ConfigurationError("IBAN_ENCRYPTION_KEY is invalid") from exc
+
+
+def encrypt_iban(iban):
+    clean = "".join((iban or "").split()).upper()
+    if not clean:
+        return ""
+    token = _iban_cipher().encrypt(clean.encode("ascii")).decode("ascii")
+    return "ENC2:" + token
+
+
+def decrypt_iban(value):
+    if not value:
+        return ""
+    if not value.startswith("ENC2:"):
+        raise ValueError("IBAN is not stored with the supported encryption format")
+    from cryptography.fernet import InvalidToken
+    try:
+        return _iban_cipher().decrypt(value[5:].encode("ascii")).decode("ascii")
+    except ConfigurationError:
+        raise
+    except (InvalidToken, ValueError) as exc:
+        raise ValueError("Encrypted IBAN could not be decrypted") from exc
+
+
+def mask_iban(iban):
+    clean = "".join((iban or "").split())
+    if not clean:
+        return ""
+    if len(clean) < 8:
+        return "****"
+    return clean[:4] + " **** **** " + clean[-4:]
+
+
+def account_can_login(customer):
+    if customer.get("dl_aktiv") is False:
+        return False
+    status = (customer.get("dl_konto_status") or "aktiv").strip().lower()
+    return status == "aktiv"
+
+
+def account_can_shop(customer):
+    return (
+        account_can_login(customer)
+        and customer.get("dl_email_verifiziert") is True
+        and (customer.get("dl_shopkonto_status") or "").strip().lower() == "freigegeben"
+        and (customer.get("dl_mandatsstatus") or "").strip().lower() == "aktiv"
+        and bool((customer.get("dl_schapfl_kundennummer") or "").strip())
+    )
+
+
+def validate_iban(iban):
+    value = "".join(str(iban or "").split()).upper()
+    if len(value) < 15 or len(value) > 34 or not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", value):
+        return False
+    rearranged = value[4:] + value[:4]
+    numeric = "".join(
+        character if character.isdigit() else str(ord(character) - 55)
+        for character in rearranged
+    )
+    return int(numeric) % 97 == 1

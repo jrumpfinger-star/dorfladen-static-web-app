@@ -138,8 +138,13 @@
       && url.indexOf('nr=') === -1;
     var isAngeboteRead = method === 'GET'
       && /\/api\/angebote(?:-(?:verwaltung|bilder))?(?:[/?#]|$)/.test(url);
+    var isShopAdminRead = method === 'GET' && (
+      /\/api\/shop-(?:admin|freigabe)(?:[/?#]|$)/.test(url)
+      || /\/api\/shop-order\?(?:[^#]*&)?mode=(?:cms|pack)(?:&|#|$)/.test(url)
+      || /\/api\/shop-account\?(?:[^#]*&)?scope=staff(?:&|#|$)/.test(url)
+    );
 
-    if (isAdminCall || isKalenderRead || isLunchListe || isAngeboteRead) {
+    if (isAdminCall || isKalenderRead || isLunchListe || isAngeboteRead || isShopAdminRead) {
       var tok = getToken();
       if (tok) {
         var h = headersToObj(init.headers);
@@ -151,7 +156,7 @@
     var call = _fetch.call(this, input, init);
     // 401-Fallback (Login-Dialog + Retry) gilt auch für lesende Kalender-GETs,
     // damit reine Betrachter sich anmelden können und nicht nur bei Schreib-Aktionen.
-    if (!isAdminCall && !isKalenderRead && !isLunchListe && !isAngeboteRead) return call;
+    if (!isAdminCall && !isKalenderRead && !isLunchListe && !isAngeboteRead && !isShopAdminRead) return call;
 
     return call.then(function (resp) {
       if (resp.status !== 401) return resp;

@@ -1,0 +1,452 @@
+const { test, expect } = require('@playwright/test');
+const { PW_HASH } = require('./_kiosk-angemeldet');
+
+const BASE = process.env.TEST_URL || 'http://127.0.0.1:8099';
+const ID = '00000000-0000-0000-0000-000000000001';
+const profile = { vorname: 'Anna', nachname: 'Beispiel', email: 'anna@example.invalid', telefon: '0000 000000', strasse: 'Beispielweg 1', plz: '00000', ort: 'Demodorf' };
+const mandate = { version: 'test-v1', creditor_name: 'Testbetrieb', creditor_id: 'TEST', creditor_address: 'Nur Fixture', text: 'Ausschließlich lokaler Testmandatstext.' };
+const master = [
+  { strichcode: '80001', bezeichnung: 'Bauernbrot', warengruppe: 'Backwaren', edeka_nr: '1001', preis: 4.1 },
+  { strichcode: '80002', bezeichnung: 'Vollmilch', warengruppe: 'Molkerei', edeka_nr: '1002', preis: 1.4 },
+  { strichcode: '80003', bezeichnung: 'Bergkäse', warengruppe: 'Molkerei', edeka_nr: '1003', preis: 2.8 },
+];
+
+async function fixtures(context, { loggedIn = true } = {}) {
+  const state = {
+    account: {
+      profil: { ...profile }, konto_status: 'aktiv', email_verifiziert: true,
+      shopkonto_status: '', mandatsstatus: 'kein_mandat', einkaufsberechtigt: false,
+      schapfl_kundennummer: '', iban_maskiert: '', sepa_antrag_verfuegbar: true,
+      sepa_textversion: mandate.version, sepa_mandatstext: mandate.text,
+      prozess: { status: '', mail_status: '', manual_task: '', ereignisse: [] },
+    },
+    applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
+    partial: false, urls: [], failAccount: false, failApply: false, failImage: false, failCheckout: false,
+    approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
+  };
+  await context.addInitScript(({ loggedIn, profile }) => {
+    localStorage.setItem('cms_auth_token', 'staff-fixture');
+    localStorage.setItem('dl-dark-allowed', '1');
+    if (loggedIn) {
+      localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+      localStorage.setItem('dl_shop_user', JSON.stringify(profile));
+    }
+  }, { loggedIn, profile });
+  context.on('request', (req) => state.urls.push(req.url()));
+  await context.route('https://unpkg.com/**', (route) => route.fulfill({
+    contentType: 'text/javascript', body: 'window.lucide={createIcons:function(){}};',
+  }));
+  await context.route('**/api/**', async (route) => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname;
+    const body = req.method() === 'GET' ? null : req.postDataJSON();
+    const json = (value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) });
+    const account = state.account;
+    if (path === '/api/cms-config') return json({ success: true, data: { feature_flags: { orders: true, dark_mode: true } } });
+    if (path === '/api/cms-auth') return json({ success: true, authenticated: true });
+    if (/^\/api\/angebote(?:-(?:verwaltung|bilder|flyer))?$/.test(path)) {
+      return json({ success: true, data: [], actions: [], config: {}, homepage: {} });
+    }
+    if (path === '/api/hours') return json({ success: true, data: Array.from({ length: 7 }, (_, day) => ({
+      wochentag: 101000 + day, geschlossen: day === 6,
+      vormittag_von: '06:30', vormittag_bis: '14:00',
+      nachmittag_von: '16:30', nachmittag_bis: '19:00',
+    })) });
+    if (path === '/api/werbebilder') {
+      if (body && Object.hasOwn(body, 'dl_artikelnummer')) {
+        state.imageWrites.push(body);
+        return state.failImage ? json({ success: false, error: 'Bild konnte nicht gespeichert werden.' }, 503) : json({ success: true });
+      }
+      return json([]);
+    }
+    if (path === '/api/shop-admin') return json({ success: true, kunden: [{ ...profile, id: ID, etag: 'W/"1"', aktiv: true }] });
+    if (path === '/api/shop-articles') return json({
+      success: true, articles: master.map((a) => ({ ...a, artikelnummer: a.strichcode, vk: a.preis, einheit: 'Stück', menge: '500 g' })),
+      categories: ['Backwaren', 'Molkerei'], bestsellers: [],
+    });
+    if (path === '/api/shop-favorites') return json({ success: true, favorites: [] });
+    if (path === '/api/shop-order' && req.method() === 'POST') {
+      state.checkouts.push(body);
+      return state.failCheckout
+        ? json({ success: false, error: 'Der Abholslot wurde geändert. Bitte neu wählen.' }, 409)
+        : json({ success: true, bestellnummer: 'FIXTURE-02', gesamtsumme: 12.3, abholdatum: body.abholslot.datum });
+    }
+    if (path === '/api/shop-order') return json({ success: true, orders: [{
+      bestellnummer: 'ALT-01', status: 3, gesamtsumme: 4.1, createdon: '2025-01-01',
+      positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
+    }] });
+    if (path === '/api/lunch-order') return json({ success: true, orders: [] });
+    if (path === '/api/auth-profile') {
+      if (body) account.profil = { ...account.profil, ...body };
+      return json({ success: true, profil: account.profil, kunde: account.profil });
+    }
+    if (path === '/api/auth-register') { state.registrations.push(body); return json({ success: true }); }
+    if (path === '/api/shop-account') {
+      if (url.searchParams.get('scope') === 'config') return json({ success: true, verfuegbar: true, mandat: mandate });
+      if (req.method() === 'GET') {
+        if (state.failAccount) return json({ success: false, error: 'Kontodienst nicht verfügbar.' }, 503);
+        if (url.searchParams.get('scope') === 'staff') return json({ success: true, kunden: [{
+          ...account.profil, id: ID, etag: 'W/"1"', aktiv: true, kontoinhaber: 'Anna Beispiel', ...account,
+        }] });
+        return json({ success: true, account });
+      }
+      if (req.method() === 'POST') {
+        if (body.action === 'apply' && state.failApply) return json({ success: false, error: 'Der Antrag wurde nicht gespeichert.' }, 503);
+        state.applications.push({ ...body, key: req.headers()['idempotency-key'] });
+        if (body.action === 'apply') Object.assign(account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt', iban_maskiert: 'DE89 **** **** 3000' });
+        if (body.action === 'withdraw') {
+          Object.assign(account, { shopkonto_status: 'widerrufen', mandatsstatus: 'widerrufen', einkaufsberechtigt: false });
+          account.prozess.manual_task = 'schapfl_sperren';
+        }
+        return json({ success: true });
+      }
+      state.decisions.push(body);
+      if (body.decision === 'approve') Object.assign(account, {
+        shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true,
+        schapfl_kundennummer: body.schapfl_kundennummer,
+      });
+      if (body.decision === 'complete_schapfl') account.prozess.manual_task = '';
+      if (body.decision === 'delete_request') Object.assign(account, { konto_status: 'loeschung_beantragt', einkaufsberechtigt: false });
+      if (body.decision === 'complete_deletion') Object.assign(account, { konto_status: 'geloescht', shopkonto_status: 'geloescht', einkaufsberechtigt: false });
+      return json({ success: true, status: account.shopkonto_status, mail_status: 'gesendet' });
+    }
+    if (path === '/api/shop-freigabe') {
+      if (url.searchParams.has('articles')) return json({ success: true, articles: master });
+      if (req.method() === 'GET') return json({ success: true, freigaben: state.approvals });
+      state.approvalWrites.push(body);
+      return json({ success: true, results: body.items.map((item, index) => {
+        const status = state.partial && index === 1 ? 'error' : 'updated';
+        if (status === 'updated') {
+          state.approvals = state.approvals.filter((a) => a.strichcode !== item.strichcode).concat(item);
+        }
+        return { strichcode: item.strichcode, status };
+      }) });
+    }
+    return json({ success: false, error: `Unexpected fixture endpoint: ${path}` }, 503);
+  });
+  return state;
+}
+
+test('Registrierung bleibt ohne Bankdaten möglich und das Konto ist unabhängig vom Shop erreichbar', async ({ context, page }) => {
+  const state = await fixtures(context, { loggedIn: false });
+  await page.goto(`${BASE}/mein-konto.html#neu`);
+  await page.locator('#mk-vorname').fill('Anna');
+  await page.locator('#mk-nachname').fill('Beispiel');
+  await page.locator('#mk-neu-mail').fill(profile.email);
+  await page.locator('#mk-neu-pw').fill('nur-test-passwort');
+  await page.locator('#mk-neu-pw2').fill('nur-test-passwort');
+  await page.locator('#mk-dsgvo').check();
+  await page.locator('#mk-agb').check();
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-bestaetigen')).toBeVisible();
+  expect(state.registrations).toHaveLength(1);
+  expect(state.registrations[0].ohne_bankdaten).toBe(true);
+  expect(state.registrations[0].iban).toBeUndefined();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle Löschprüfung verwenden denselben Zustand', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/mein-konto.html?von=shop`);
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('nicht freigeschaltet');
+  await page.locator('#mk-sepa summary').click();
+  await page.locator('#mk-iban').fill('DE89370400440532013000');
+  await page.locator('#mk-sepa-zustimmung').check();
+  await page.locator('#mk-sepa-antrag').click();
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('wird geprüft');
+  expect(state.applications[0].key).toBeTruthy();
+  await expect(page.locator('#mk-widerruf')).toBeVisible();
+  const staff = await context.newPage();
+  await staff.goto(`${BASE}/shop-konten.html`);
+  await expect(staff.locator('#profile-form')).toBeVisible();
+  await staff.getByRole('button', { name: 'Einkauf freigeben', exact: true }).click();
+  expect(state.decisions).toHaveLength(0);
+  await staff.locator('[name="schapfl_kundennummer"]').fill('00012345');
+  await staff.locator('[name="schapfl_bestaetigt"]').check();
+  await staff.getByRole('button', { name: 'Einkauf freigeben', exact: true }).click();
+  await expect(staff.locator('#message')).toContainText('gespeichert');
+  expect(state.decisions[0].schapfl_kundennummer).toBe('00012345');
+  await page.reload();
+  await page.locator('#mk-karte-zeigen').click();
+  await expect(page.locator('#mk-karten-dialog')).toBeVisible();
+  await expect(page.locator('#mk-barcode-fehler')).toBeHidden();
+  await page.addScriptTag({ url: `${BASE}/js/vendor/zxing-library.min.js` });
+  const decoded = await page.evaluate(() => {
+    const canvas = document.querySelector('#mk-kundenbarcode');
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const gray = new Uint8ClampedArray(canvas.width * canvas.height);
+    for (let i = 0; i < gray.length; i++) gray[i] = pixels[i * 4];
+    const source = new ZXing.RGBLuminanceSource(gray, canvas.width, canvas.height);
+    return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(source))).getText();
+  });
+  expect(decoded).toBe('00012345');
+  expect(state.urls.filter((url) => url.includes('00012345'))).toEqual([]);
+  await page.locator('#mk-karte-schliessen').click();
+  await page.locator('#mk-widerruf').click();
+  await page.locator('#dl-confirm-ok').click();
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('widerrufen');
+  await expect(page.locator('#mk-kundenkarte')).toBeHidden();
+  await staff.reload();
+  await staff.getByRole('button', { name: 'Schapfl-Sperre bestätigen', exact: true }).click();
+  await staff.locator('[name="schapfl_bestaetigt"]').check();
+  await staff.locator('[name="grund"]').fill('Manuell gesperrt, reiner Fixture-Test.');
+  await staff.locator('#decision-submit').click();
+  await expect(staff.locator('#decision-dialog')).toBeHidden();
+  await staff.locator('#all').click();
+  await staff.getByRole('button', { name: 'Geprüfte Kontolöschung beginnen' }).click();
+  await staff.locator('[name="confirm"]').check();
+  await staff.locator('[name="grund"]').fill('Test-Löschantrag');
+  await staff.locator('#decision-submit').click();
+  await expect(staff.getByRole('button', { name: 'Prüfung und zulässige Anonymisierung' })).toBeVisible();
+  await staff.getByRole('button', { name: 'Prüfung und zulässige Anonymisierung' }).click();
+  await staff.locator('#decision-submit').click();
+  expect(state.decisions.some((d) => d.decision === 'complete_deletion')).toBe(false);
+  for (const key of ['forderungen_geklaert', 'aufbewahrung_geklaert', 'daten_loeschbar', 'schapfl_bestaetigt']) await staff.locator(`[name="${key}"]`).check();
+  await staff.locator('[name="grund"]').fill('Nur Fixture: Belege geprüft und getrennt aufbewahrt.');
+  await staff.locator('#decision-submit').click();
+  await expect(staff.locator('#decision-dialog')).toBeHidden();
+  expect(state.decisions.at(-1).decision).toBe('complete_deletion');
+});
+
+test('Artikelfreigabe erhält alle Eigenschaften, trennt Auswahl von Freigabe und behält Teilspeicherfehler als Entwurf', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await page.locator('#filter').selectOption('all');
+  await page.locator('[data-action="detail"][data-code="80001"]').click();
+  await expect(page.locator('#article-detail')).toBeVisible();
+  await page.locator('#field-kurzfristig').check();
+  await page.locator('#field-gueltig_bis').fill('');
+  await page.locator('[data-day="3"]').uncheck();
+  expect(state.approvalWrites).toHaveLength(0);
+  if (page.viewportSize().width < 1000) await page.locator('[data-action="back"]').click();
+  await page.getByRole('checkbox', { name: 'Markieren: Bauernbrot' }).check();
+  await page.getByRole('checkbox', { name: 'Markieren: Vollmilch' }).check();
+  await page.locator('#bulk-open').click();
+  await page.locator('#batch-enable').click();
+  state.partial = true;
+  await page.locator('#btn-save').click();
+  await page.locator('#dl-confirm-ok').click();
+  await expect(page.locator('#message')).toContainText('1 von 2');
+  await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');
+  const first = state.approvalWrites[0].items.find((a) => a.strichcode === '80001');
+  expect(first).toMatchObject({ aktiv: true, kurzfristig: true, gueltig_bis: null, verfuegbare_tage: '1,2,4,5,6', edeka_nr: '1001' });
+  expect(first.preis).toBeUndefined();
+  state.partial = false;
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#btn-save')).toBeDisabled();
+  expect(state.approvalWrites[1].items).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Bildpflege unterstützt Datei und Löschen getrennt von Freigabeentwürfen', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await page.locator('[data-action="detail"][data-code="80001"]').click();
+  await page.getByRole('button', { name: 'Bild verwalten' }).click();
+  await page.locator('#img-file').setInputFiles({
+    name: 'fixture.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCeUAAAAASUVORK5CYII=', 'base64'),
+  });
+  await page.locator('#img-upload').click();
+  await expect(page.locator('#img-dialog')).toBeHidden();
+  expect(state.imageWrites[0].dl_bild_base64).toMatch(/^data:image\/png/);
+  expect(state.approvalWrites).toHaveLength(0);
+  await page.getByRole('button', { name: 'Bild verwalten' }).click();
+  await page.locator('#img-delete').click();
+  await page.locator('#img-delete-confirm').click();
+  await expect(page.locator('#img-dialog')).toBeHidden();
+  expect(state.imageWrites[1]).toMatchObject({ dl_artikelnummer: '80001', loeschen: true });
+});
+
+test('Bild-Einfügen und Drag-and-drop erhalten die Vorschau bei einem Speicherfehler', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await page.locator('[data-action="detail"][data-code="80001"]').click();
+  for (const kind of ['paste', 'drop']) {
+    await page.getByRole('button', { name: 'Bild verwalten' }).click();
+    await page.evaluate((kind) => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCeUAAAAASUVORK5CYII='), (c) => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'fixture.png', { type: 'image/png' }));
+      if (kind === 'paste') document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true }));
+      else document.querySelector('#img-drop').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+    }, kind);
+    await expect(page.locator('#img-preview')).toBeVisible();
+    await expect(page.locator('#img-upload')).toBeVisible();
+    if (kind === 'paste') {
+      state.failImage = true;
+      await page.locator('#img-upload').click();
+      await expect(page.locator('#img-error')).toContainText('nicht gespeichert');
+      await expect(page.locator('#img-dialog')).toBeVisible();
+      await expect(page.locator('#img-preview')).toBeVisible();
+      state.failImage = false;
+    }
+    await page.locator('#img-upload').click();
+    await expect(page.locator('#img-dialog')).toBeHidden();
+  }
+  expect(state.imageWrites).toHaveLength(3);
+  expect(state.approvalWrites).toHaveLength(0);
+});
+
+test('CMS erhält die Kundenpflege und öffnet den gemeinsamen Löschprozess sowie die Artikelfreigabe', async ({ context, page }) => {
+  await fixtures(context);
+  await page.goto(`${BASE}/cms.html`);
+  if (!await page.locator('#cms-tab-orders').isVisible()) await page.getByRole('button', { name: 'CMS-Bereich wechseln' }).click();
+  await page.locator('#cms-tab-orders').click();
+  await page.getByRole('button', { name: 'Kunden laden', exact: true }).click();
+  await page.locator('#cms-kunden-list').getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(page.locator('#kd-reset-pw')).toBeVisible();
+  const customerPage = context.waitForEvent('page');
+  await page.locator('#kd-delete').click();
+  const staff = await customerPage;
+  await expect(staff.locator('#staff-vorname')).toHaveValue(profile.vorname);
+  await expect(staff.locator('#all')).toHaveClass(/active/);
+  await expect(staff).toHaveURL(new RegExp(`/shop-konten.html#${ID}$`));
+  await page.locator('#kd-close').click();
+  const articlePage = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Artikelfreigabe', exact: true }).click();
+  const editor = await articlePage;
+  await expect(editor.locator('[data-action="detail"]')).toHaveCount(1);
+});
+
+test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nach bestätigter Bestellung', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true, schapfl_kundennummer: '00012345' });
+  await page.goto(`${BASE}/shop.html`);
+  const card = page.locator('.shop-card[data-artnr="80001"]');
+  await card.locator('[data-add]').click();
+  await card.locator('[data-card-qty-inc]').click();
+  await card.locator('[data-card-qty-inc]').click();
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
+  await page.locator('#shop-cart-note').fill('Nur Fixture: Bitte Brot nicht schneiden.');
+  state.failCheckout = true;
+  await page.locator('#shop-checkout-btn').click();
+  await expect(page.getByText('Der Abholslot wurde geändert. Bitte neu wählen.', { exact: true })).toBeVisible();
+  expect(state.checkouts).toHaveLength(1);
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Nur Fixture: Bitte Brot nicht schneiden.');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(1);
+  state.failCheckout = false;
+  await page.locator('#shop-checkout-btn').click();
+  await expect(page.getByRole('heading', { name: 'Bestellung aufgegeben!' })).toBeVisible();
+  expect(state.checkouts[1].positionen[0].menge).toBe(3);
+  expect(state.checkouts[1].anmerkungen).toContain('nicht schneiden');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(0);
+});
+
+test('Angemeldeter Shop beginnt trotz Historie mit allen Artikeln und öffnet das echte Konto', async ({ context, page }) => {
+  await fixtures(context);
+  await page.goto(`${BASE}/shop.html`);
+  await expect(page.locator('.shop-card')).toHaveCount(master.length);
+  if (await page.locator('#shop-menu-btn').isVisible()) {
+    await page.locator('#shop-menu-btn').click();
+    await page.locator('#shop-menu-account').click();
+  } else await page.locator('#shop-user-btn').click();
+  await expect(page).toHaveURL(/mein-konto\.html/);
+  await page.locator('#mk-tab-orders').click();
+  await page.getByRole('link', { name: 'Shopbestellungen mit Wiederbestellung und Nachrichten öffnen' }).click();
+  await expect(page).toHaveURL(/shop\.html#bestellungen/);
+  await page.locator('[data-order-filter="all"]').click();
+  await expect(page.locator('#shop-content')).toContainText('ALT-01');
+});
+
+test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeleditoren wie das CMS', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt' });
+  await context.addInitScript((hash) => sessionStorage.setItem('cms_auth_ok', hash), PW_HASH);
+  await page.goto(`${BASE}/kiosk.html`);
+  const link = page.locator('[data-shop-accounts]');
+  await expect(page.locator('#k-shop-account-badge')).toHaveText('1');
+  if (!await link.isVisible()) await page.locator('.k-head-mehr').click();
+  const customerPage = context.waitForEvent('page');
+  await link.click();
+  const staff = await customerPage;
+  await staff.waitForLoadState('domcontentloaded');
+  await expect(staff.getByRole('button', { name: 'Einkauf freigeben', exact: true })).toBeVisible();
+  await expect(staff).toHaveURL(/shop-konten/);
+  const articlePage = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Artikelfreigabe', exact: true }).click();
+  const editor = await articlePage;
+  await editor.locator('#filter').selectOption('all');
+  await expect(editor.locator('[data-action="detail"]')).toHaveCount(master.length);
+  await expect(editor).toHaveURL(/shop-freigabe/);
+});
+
+test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt keine Karte frei', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/mein-konto.html`);
+  await page.locator('#mk-sepa summary').click();
+  await page.locator('#mk-sepa-strasse').fill('Geänderte Fixture 2');
+  await page.locator('#mk-iban').fill('DE89370400440532013000');
+  await page.locator('#mk-sepa-zustimmung').check();
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#mk-sepa-strasse')).toHaveValue('Geänderte Fixture 2');
+  await expect(page.locator('#mk-sepa')).toHaveAttribute('open', '');
+  state.failApply = true;
+  await page.locator('#mk-sepa-antrag').click();
+  await expect(page.locator('#mk-sepa-fehler')).toContainText('nicht gespeichert');
+  await expect(page.locator('#mk-iban')).toHaveValue('DE89370400440532013000');
+  await expect(page.locator('#mk-sepa-zustimmung')).toBeChecked();
+  await expect(page.locator('#mk-sepa-antrag')).toBeEnabled();
+  Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', email_verifiziert: false });
+  await page.reload();
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('gesperrt');
+  await expect(page.locator('#mk-kundenkarte')).toBeHidden();
+  await page.locator('#mk-verify-resend').click();
+  await expect(page.locator('#mk-konto-meldung')).toContainText('Bestätigungslink');
+  expect(state.applications.at(-1).action).toBe('resend_verification');
+  state.failAccount = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#mk-shopkonto-badge')).toHaveText('Stand nicht aktuell');
+  await expect(page.locator('#mk-kundenkarte')).toBeHidden();
+});
+
+test('Hell/Dunkel, nutzbare Arbeitsfläche, Tastatur und Dialoggrenzen bleiben auf jeder Ansicht bedienbar', async ({ context, page }) => {
+  await fixtures(context);
+  for (const theme of ['light', 'dark']) {
+    for (const target of [
+      { url: 'mein-konto.html', workspace: '.mk-box' },
+      { url: 'shop-konten.html', workspace: '.workspace-content' },
+      { url: 'shop-freigabe.html', workspace: '#workspace' },
+    ]) {
+      await page.goto(`${BASE}/${target.url}`);
+      await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), theme);
+      const box = await page.locator(target.workspace).boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(page.viewportSize().height / 2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.locator('[data-action="detail"][data-code="80001"]').click();
+    const fieldArea = await page.locator('#article-detail fieldset').evaluate((fieldset) => {
+      let top = Math.max(0, fieldset.getBoundingClientRect().top);
+      let bottom = Math.min(innerHeight, fieldset.getBoundingClientRect().bottom);
+      for (let parent = fieldset.parentElement; parent; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowY !== 'visible') {
+          const box = parent.getBoundingClientRect();
+          top = Math.max(top, box.top);
+          bottom = Math.min(bottom, box.bottom);
+        }
+      }
+      return Math.max(0, bottom - top);
+    });
+    expect(fieldArea).toBeGreaterThanOrEqual(page.viewportSize().height / 2);
+    const release = page.locator('#field-aktiv');
+    await release.focus();
+    await page.keyboard.press('Tab');
+    const focus = await page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement);
+      return { width: style.outlineWidth, type: style.outlineStyle };
+    });
+    expect(parseFloat(focus.width)).toBeGreaterThanOrEqual(2);
+    expect(focus.type).not.toBe('none');
+    await page.getByRole('button', { name: 'Bild verwalten' }).click();
+    const dialog = page.locator('#img-dialog');
+    await expect(dialog).toBeVisible();
+    const dialogBox = await dialog.boundingBox();
+    expect(dialogBox.x).toBeGreaterThanOrEqual(0);
+    expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(page.viewportSize().width);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    const button = page.locator('[data-action="image"]');
+    if (page.viewportSize().width < 600 || await page.evaluate(() => matchMedia('(pointer:coarse)').matches)) {
+      expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+  }
+});

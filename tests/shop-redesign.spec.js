@@ -35,6 +35,7 @@ async function openShop(page) {
 test.describe('Shop – kompakter Mockup-Transfer', () => {
   test('zeigt ein responsives Raster, mobile Navigation und Desktop-Warenkorb', async ({ page }) => {
     await openShop(page);
+    await expect(page.locator('#shop-slot-dd-label')).toHaveText(/\d{2}\.\d{2}\.\s*·\s*\d{2}:\d{2}$/);
     const layout = await page.evaluate(() => {
       const grid = document.querySelector('.shop-grid');
       const cards = Array.from(document.querySelectorAll('.shop-card')).slice(0, 4);
@@ -48,22 +49,41 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         navTop: navRect.top,
         navDisplay: getComputedStyle(nav).display,
         cartAside: getComputedStyle(document.querySelector('.shop-cart-panel')).transform,
-        contentMargin: parseFloat(getComputedStyle(document.querySelector('#shop-content')).marginRight),
+        contentRight: window.innerWidth-document.querySelector('#shop-content').getBoundingClientRect().right,
+        headerHeight: document.querySelector('.shop-header').getBoundingClientRect().height,
+        photoHeight: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().height,
+        cardFont: getComputedStyle(cards[0].querySelector('.shop-card-name')).fontSize,
+        headerActions: ['#shop-user-btn', '#shop-history-btn', '#shop-favorites-btn'].map((selector) => {
+          const rect = document.querySelector(selector).getBoundingClientRect();
+          return { left: rect.left, right: rect.right };
+        }),
       };
     });
 
     expect(layout.documentWidth).toBeLessThanOrEqual(layout.width);
+    expect(layout.headerHeight).toBe(96);
+    expect(layout.photoHeight).toBe(56);
+    expect(layout.cardFont).toBe('16px');
     if (layout.width <= 400) {
       expect(layout.columns).toBe(2);
       expect(layout.navDisplay).not.toBe('none');
       expect(layout.firstFourBottom).toBeLessThanOrEqual(layout.navTop);
     } else if (layout.width >= 1000) {
-      expect(layout.columns).toBe(4);
-      expect(layout.contentMargin).toBeGreaterThanOrEqual(319);
+      expect(layout.columns).toBe(3);
+      expect(layout.contentRight).toBe(320);
       expect(layout.cartAside).toBe('none');
+      expect(layout.headerActions[0].right).toBeLessThanOrEqual(layout.headerActions[1].left);
+      expect(layout.headerActions[1].right).toBeLessThanOrEqual(layout.headerActions[2].left);
+      for (const selector of ['#shop-history-btn', '#shop-favorites-btn']) {
+        expect(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      }
     } else {
       expect(layout.columns).toBe(3);
     }
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.shop-bottom-nav')).toBeHidden();
+    expect(await page.locator('#shop-content').evaluate((el) => getComputedStyle(el).position)).toBe('static');
+    expect(await page.locator('body').evaluate((el) => getComputedStyle(el).overflow)).toBe('visible');
   });
 
   test('Stückmenge wird mit Plus ergänzt und danach direkt auf der Kachel geändert', async ({ page }) => {
@@ -76,15 +96,14 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
     await expect(page.locator('#shop-cart-bar-count')).toHaveText('1');
   });
 
-  test('mobiler Kategorienfilter und Raster-/Listenumschaltung bleiben erreichbar', async ({ page }) => {
-    test.skip(page.viewportSize().width > 600, 'Nur für die mobile Navigation');
+  test('Kategorienfilter und Raster-/Listenumschaltung entsprechen dem Mockup', async ({ page }) => {
     await openShop(page);
     await page.locator('#shop-filter-btn').click();
     await expect(page.locator('#shop-cats')).toBeVisible();
-    await page.locator('#shop-cats .shop-quickcat[data-cat="Molkerei"]').click();
+    await page.locator('#shop-cats-desktop [data-cat="Molkerei"]').click();
     await expect(page.locator('#shop-cats')).toBeHidden();
     await expect(page.locator('.shop-card')).toHaveCount(2);
-    await page.locator('[data-shop-view="list"]').click();
+    await page.getByRole('button', { name: 'Listenansicht', exact: true }).click();
     await expect(page.locator('.shop-list-item')).toHaveCount(2);
     await expect(page.locator('.shop-list-item[data-artnr="S-02"] .shop-grundpreis')).toContainText('28,00');
   });
@@ -94,15 +113,14 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
 
     const packageCard = page.locator('.shop-card[data-artnr="S-01"]');
     await expect(packageCard.locator('.shop-grundpreis')).toContainText('8,20');
-    await packageCard.locator('[data-product-info="S-01"]').click();
+    await packageCard.locator('.shop-card-name').click();
     await expect(page.locator('#img-popup-price')).toContainText('8,20');
     await page.locator('.img-popup-close').click();
 
     const offerCard = page.locator('.shop-card[data-artnr="S-05"]');
     await expect(offerCard.locator('.shop-grundpreis')).toContainText('14,00');
     await packageCard.locator('[data-add="S-01"]').click();
-    const cartButton = page.viewportSize().width <= 600 ? '#shop-cart-bar' : '#shop-cart-btn';
-    await page.locator(cartButton).click();
+    if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
     await expect(page.locator('.shop-cart-item-unitprice')).toContainText('8,20');
   });
 

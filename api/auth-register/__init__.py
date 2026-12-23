@@ -14,16 +14,16 @@ import requests
 import bcrypt
 from datetime import datetime
 
+from shared.shop_konto import (
+    ConfigurationError,
+    customer_token_secret_configured,
+    encrypt_iban,
+    validate_iban,
+)
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopkundes"
-
-# SEPA-Gläubigerdaten
-GLAEUBIGER_ID = "DE98ZZZ09999999999"  # Gläubiger-Identifikationsnummer (bei Bundesbank beantragt)
-GLAEUBIGER_NAME = "Dorfladen Oberornau UG (haftungsbeschränkt)"
-GLAEUBIGER_ADRESSE = "Dorfstraße 1, 84166 Adlkofen"
-MANDAT_VERFALL_MONATE = 36  # SEPA-Mandat verfällt nach 36 Monaten Inaktivität
 
 
 def get_token():
@@ -70,21 +70,7 @@ def _headers(token):
 
 
 def _validate_iban(iban):
-    """Basic IBAN validation (format + check digits)."""
-    iban = iban.replace(" ", "").upper()
-    if len(iban) < 15 or len(iban) > 34:
-        return False
-    if not re.match(r'^[A-Z]{2}\d{2}[A-Z0-9]+$', iban):
-        return False
-    # Move first 4 chars to end, convert letters to numbers
-    rearranged = iban[4:] + iban[:4]
-    numeric = ""
-    for ch in rearranged:
-        if ch.isdigit():
-            numeric += ch
-        else:
-            numeric += str(ord(ch) - 55)
-    return int(numeric) % 97 == 1
+    return validate_iban(iban)
 
 
 def _validate_email(email):
@@ -97,43 +83,9 @@ def _generate_mandatsreferenz():
     return f"DL-{now.year}-{uuid.uuid4().hex[:5].upper()}"
 
 
-def _get_iban_cipher():
-    """Return a Fernet cipher built from the IBAN_ENCRYPTION_KEY app setting.
-    Returns None if the key is missing or invalid."""
-    key = os.environ.get("IBAN_ENCRYPTION_KEY", "").strip()
-    if not key:
-        return None
-    try:
-        from cryptography.fernet import Fernet
-        return Fernet(key.encode())
-    except Exception as e:
-        logging.warning(f"[iban] Cipher init failed: {e}")
-        return None
-
-
 def _encrypt_iban(iban):
-    """Encrypt IBAN for storage using Fernet (AES-128-CBC + HMAC-SHA256).
-    Key comes from the IBAN_ENCRYPTION_KEY app setting (no paid service needed).
-    Fernet values are prefixed 'ENC2:'. If no key is configured, falls back to
-    legacy base64 obfuscation ('ENC:') and logs a warning.
-
-    Ohne IBAN bleibt das Feld LEER. Sonst entstuende fuer ein Konto ohne
-    Bankverbindung ein Kryptogramm des leeren Textes - ein Wert, der
-    "da ist" und beim Entschluesseln nichts ergibt. Jede spaetere Pruefung
-    "hat der Kunde eine IBAN?" muesste dann entschluesseln, statt hinsehen
-    zu koennen. (Spec konto-ohne-bankdaten)
-    """
-    import base64
-    clean = iban.replace(" ", "").upper()
-    if not clean:
-        return ""
-    cipher = _get_iban_cipher()
-    if cipher:
-        token = cipher.encrypt(clean.encode()).decode()
-        return f"ENC2:{token}"
-    logging.warning("[iban] IBAN_ENCRYPTION_KEY not set – storing base64-obfuscated IBAN")
-    encoded = base64.b64encode(clean.encode()).decode()
-    return f"ENC:{encoded}"
+    """Encrypt an IBAN; missing encryption configuration is an error."""
+    return encrypt_iban(iban)
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
@@ -159,6 +111,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     ort = (body.get("ort") or "").strip()
     iban = (body.get("iban") or "").strip()
     kontoinhaber = (body.get("kontoinhaber") or "").strip()
+    sepa_text_version = (body.get("sepa_text_version") or "").strip()
     sepa_zustimmung = body.get("sepa_zustimmung", False)
     dsgvo_zustimmung = body.get("dsgvo_zustimmung", False)
     agb_zustimmung = body.get("agb_zustimmung", False)
@@ -175,6 +128,10 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     # Lastschriftmandat werden. Die Absicht muss aus der Anfrage
     # hervorgehen.
     ohne_bank = bool(body.get("ohne_bankdaten", False))
+    if ohne_bank:
+        iban = ""
+        kontoinhaber = ""
+        sepa_zustimmung = False
 
     # Woher kam die Registrierung? Nur bekannte Schluessel; alles andere
     # faellt still weg (dann gilt auf der Bestaetigungsseite der alte
@@ -220,6 +177,31 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             status_code=400, headers=get_cors_headers()
         )
 
+    if not customer_token_secret_configured():
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Kontodienst derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers()
+        )
+
+    mandate_config = {
+        "version": os.environ.get("SHOP_SEPA_MANDATE_VERSION", "").strip(),
+        "creditor_id": os.environ.get("SHOP_SEPA_CREDITOR_ID", "").strip(),
+        "creditor_name": os.environ.get("SHOP_SEPA_CREDITOR_NAME", "").strip(),
+        "creditor_address": os.environ.get("SHOP_SEPA_CREDITOR_ADDRESS", "").strip(),
+        "text": os.environ.get("SHOP_SEPA_MANDATE_TEXT", "").strip(),
+    }
+    if not ohne_bank and (
+        not all(mandate_config.values())
+        or sepa_text_version != mandate_config["version"]
+    ):
+        return func.HttpResponse(
+            json.dumps({
+                "success": False,
+                "error": "Lastschriftbeantragung ist derzeit nicht verfügbar. Bitte wählen Sie ein Basiskonto oder versuchen Sie es später erneut.",
+            }, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers()
+        )
+
     token = get_token()
     if not token:
         return func.HttpResponse(
@@ -234,15 +216,23 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     check_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_email eq '{email}'&$select=dl_shopkundeid,dl_email"
     try:
         check_r = requests.get(check_url, headers=headers, timeout=30)
-        if check_r.status_code == 200:
-            existing = check_r.json().get("value", [])
-            if existing:
-                return func.HttpResponse(
-                    json.dumps({"success": False, "errors": ["Diese E-Mail-Adresse ist bereits registriert. Bitte melden Sie sich an."]}, ensure_ascii=False),
-                    status_code=409, headers=get_cors_headers()
-                )
-    except:
-        pass
+        if check_r.status_code != 200:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Registrierung derzeit nicht verfügbar."}, ensure_ascii=False),
+                status_code=503, headers=get_cors_headers()
+            )
+        existing = check_r.json().get("value", [])
+        if existing:
+            return func.HttpResponse(
+                json.dumps({"success": False, "errors": ["Diese E-Mail-Adresse ist bereits registriert. Bitte melden Sie sich an."]}, ensure_ascii=False),
+                status_code=409, headers=get_cors_headers()
+            )
+    except requests.RequestException:
+        logging.exception("[auth-register] Customer duplicate check failed")
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Registrierung derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers()
+        )
 
     # Hash password
     pw_hash = bcrypt.hashpw(passwort.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
@@ -251,47 +241,48 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     verify_token = uuid.uuid4().hex
 
     # Generate SEPA mandate reference
-    mandatsreferenz = _generate_mandatsreferenz()
+    hat_bank = bool(iban)
+    mandatsreferenz = _generate_mandatsreferenz() if hat_bank else ""
 
     # Encrypt IBAN
-    iban_encrypted = _encrypt_iban(iban)
+    try:
+        iban_encrypted = _encrypt_iban(iban)
+    except ConfigurationError:
+        logging.exception("[auth-register] IBAN encryption is not configured")
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Lastschriftbeantragung ist derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers()
+        )
 
     # Create customer record
     now = jetzt_lokal()
     mandatsdatum = now.strftime("%Y-%m-%d")
-    mandatsdatum_display = now.strftime("%d.%m.%Y")
-
-    # Collect signing metadata for legal compliance
-    client_ip = req.headers.get("X-Forwarded-For", req.headers.get("X-Real-IP", "unknown"))
-    user_agent = req.headers.get("User-Agent", "unknown")
-
-    # SEPA-Mandat NUR bei vorhandener Bankverbindung. Ein Mandat ohne
-    # IBAN waere ein Papier ueber nichts: Es truege eine Mandatsreferenz,
-    # den Status "aktiv" und die Angabe, es sei digital unterschrieben
-    # worden - und wuerde damit eine Einzugsermaechtigung behaupten, die
-    # niemand erteilt hat. Der maskierte IBAN-Eintrag saehe obendrein
-    # kurios aus ("****").
-    hat_bank = bool(iban)
     sepa_mandat_json = ""
     if hat_bank:
         sepa_mandat_json = json.dumps({
-            "glaeubiger_id": GLAEUBIGER_ID,
-            "glaeubiger_name": GLAEUBIGER_NAME,
-            "glaeubiger_adresse": GLAEUBIGER_ADRESSE,
+            "glaeubiger_id": mandate_config["creditor_id"],
+            "glaeubiger_name": mandate_config["creditor_name"],
+            "glaeubiger_adresse": mandate_config["creditor_address"],
             "mandatsreferenz": mandatsreferenz,
             "mandatsdatum": mandatsdatum,
             "mandatstyp": "RCUR",  # Wiederkehrende Lastschrift
-            "mandatsstatus": "aktiv",
+            "mandatsstatus": "beantragt",
+            "text_version": mandate_config["version"],
+            "mandatstext": mandate_config["text"],
             "kontoinhaber": kontoinhaber,
             "iban_masked": iban.replace(' ', '').upper()[:4] + '****' + iban.replace(' ', '').upper()[-4:],
-            "unterschrift_digital": True,
-            "unterschrift_ip": client_ip,
-            "unterschrift_useragent": user_agent,
-            "unterschrift_zeitpunkt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "vorabankuendigung_tage": 5,
-            "letzte_lastschrift": None,
-            "verfall_monate": MANDAT_VERFALL_MONATE,
+            "zustimmung_erfasst": True,
         }, ensure_ascii=False)
+
+    process_state = {
+        "version": 1,
+        "status": "beantragt" if hat_bank else "kein_mandat",
+        "mail_status": "nicht_gesendet",
+        "ereignisse": [{
+            "typ": "registrierung_mit_lastschrift" if hat_bank else "basiskonto_angelegt",
+            "zeitpunkt": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }],
+    }
 
     payload = {
         "dl_email": email,
@@ -304,15 +295,16 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         "dl_ort": ort,
         "dl_iban_encrypted": iban_encrypted,
         "dl_kontoinhaber": kontoinhaber,
-        # Ohne Bankverbindung bleiben die Mandatsfelder leer. Der Shop
-        # liest die IBAN ohnehin und schreibt dann "Bar bei Abholung"
-        # statt "Lastschrift" - ein solches Konto kann also einkaufen,
-        # nur eben nicht per Einzug.
         "dl_mandatsreferenz": mandatsreferenz if hat_bank else "",
         "dl_mandatsdatum": mandatsdatum if hat_bank else None,
         "dl_mandatstyp": "RCUR" if hat_bank else "",
-        "dl_mandatsstatus": "aktiv" if hat_bank else "",
+        "dl_mandatsstatus": "beantragt" if hat_bank else "kein_mandat",
         "dl_sepa_mandat_json": sepa_mandat_json,
+        "dl_shopkonto_status": "beantragt" if hat_bank else "kein_mandat",
+        "dl_konto_status": "aktiv",
+        "dl_schapfl_kundennummer": "",
+        "dl_shopkonto_prozess_json": json.dumps(process_state, ensure_ascii=False),
+        "dl_sepa_textversion": mandate_config["version"] if hat_bank else "",
         "dl_email_verifiziert": False,
         "dl_aktiv": True,
         "dl_verify_token": verify_token,
@@ -345,7 +337,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                     else:
                         swa_host = os.environ.get("WEBSITE_HOSTNAME_STATIC", "witty-island-064f9d903.7.azurestaticapps.net")
                 protocol = "https" if "azurestaticapps" in swa_host or "azure" in swa_host else "http"
-                verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={verify_token}&email={email}"
+                verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={verify_token}"
                 # Herkunft mitgeben, damit die Bestaetigungsseite dorthin
                 # zurueckfuehrt, wo die Registrierung begann. Nur ein
                 # Schluessel aus der festen Liste - nie eine Adresse, sonst
@@ -377,25 +369,29 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                     "Bitte bestätigen Sie Ihre E-Mail-Adresse – Dorfladen Oberornau",
                     email_body, verify_btn_html
                 )
-                logging.info(f"[auth-register] Verification email sent to {email}")
+                logging.info("[auth-register] Verification email requested")
             except Exception as ve:
                 logging.warning(f"[auth-register] Verification email failed (non-blocking): {ve}")
 
             return func.HttpResponse(
                 json.dumps({
                     "success": True,
-                    "message": "Registrierung erfolgreich! Bitte bestätigen Sie Ihre E-Mail-Adresse über den Link in der E-Mail.",
+                    "message": (
+                        "Registrierung erfolgreich. Bitte bestätigen Sie Ihre E-Mail-Adresse."
+                        + (" Ihr Lastschriftantrag wartet anschließend auf die Prüfung durch das Personal." if hat_bank else "")
+                    ),
                     "id": record_id,
-                    "mandatsreferenz": mandatsreferenz,
-                    "mandatsdatum": mandatsdatum_display,
-                    "glaeubiger_id": GLAEUBIGER_ID,
-                    "glaeubiger_name": GLAEUBIGER_NAME,
+                    "shopkonto_status": "beantragt" if hat_bank else "kein_mandat",
                 }, ensure_ascii=False),
                 status_code=201, headers=get_cors_headers()
             )
         elif r.status_code == 204:
             return func.HttpResponse(
-                json.dumps({"success": True, "message": "Registrierung erfolgreich!", "mandatsreferenz": mandatsreferenz}, ensure_ascii=False),
+                json.dumps({
+                    "success": True,
+                    "message": "Registrierung erfolgreich. Bitte bestätigen Sie Ihre E-Mail-Adresse.",
+                    "shopkonto_status": "beantragt" if hat_bank else "kein_mandat",
+                }, ensure_ascii=False),
                 status_code=201, headers=get_cors_headers()
             )
         else:

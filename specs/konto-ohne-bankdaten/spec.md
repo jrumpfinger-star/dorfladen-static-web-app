@@ -1,5 +1,13 @@
 # Konto ohne Bankverbindung
 
+> **Aktuelle Abgrenzung:** Die freigegebene
+> [Shop-Kundenworkflow-Spezifikation](../shop-kundenworkflow/spec.md) ergänzt
+> diese Anforderungen. Das Basiskonto bleibt ohne Bankdaten und bei
+> abgeschaltetem Shop nutzbar. Shopkäufe setzen dagegen bestätigte E-Mail,
+> aktive Lastschrift, Personalfreigabe und eindeutige Schapfl-Zuordnung voraus.
+> Die frühere Barzahlungsregel ist abgelöst; Mittagessen und Gerätebestellungen
+> bleiben davon unabhängig.
+
 **Drei Meldungen aus dem Laden, in dieser Reihenfolge:**
 
 1. „Ich möchte, dass die Kachel-Logik so bestehen bleibt, da wir viele
@@ -57,7 +65,11 @@ bestehen: Wer den Shop einmal einschaltet, soll dort dieselbe Wahl haben.
   Mandats-Datensatz noch eine Mandatsreferenz noch der Status „aktiv".
 - **K3** Die Absicht muss **ausdrücklich** in der Anfrage stehen
   (`ohne_bankdaten: true`). Eine bloß fehlende IBAN reicht nicht.
-- **K4** Das vollständige Konto mit Lastschrift bleibt unverändert.
+- **K4** Die Registrierung mit Bankdaten bleibt möglich, erzeugt jedoch
+  ausschließlich einen dokumentierten Lastschriftantrag (`beantragt`).
+  Verschlüsselte IBAN, Zustimmung und freigegebene Textversion sind Pflicht.
+  Sie aktiviert weder Mandat noch Einkaufsrecht; dazu ist nach bestätigter
+  E-Mail die gesonderte Personalprüfung erforderlich.
 - **K5** Der Weg zum Konto funktioniert, **auch wenn der Bestellshop
   abgeschaltet ist**.
 - **K6** Wer angemeldet ist, sieht dort seine eigenen Bestellungen.
@@ -98,14 +110,16 @@ wäre die schlechtere Antwort.
 
 ## Was ein Konto ohne Bankverbindung im Shop bedeutet
 
-Nichts Schlimmes: `shop-order` liest die IBAN ohnehin und schreibt
+Es ist ein Basiskonto, kein freigegebenes Einkaufskonto. Eigene bisherige
+Bestellungen, Profil, Mittagessen und unabhängige Bestellwege bleiben
+verfügbar. Neue Shopbestellungen sind bis zur Freigabe des Lastschriftantrags
+gesperrt — auch bei vorhandenen alten Tokens oder früher gespeicherten
+Bankdaten. Es gibt keinen Rückfall auf „Bar bei Abholung“.
 
-```python
-zahlungsart = "Lastschrift" if iban_masked else "Bar bei Abholung"
-```
-
-Ein solches Konto kann also einkaufen — es zahlt bar bei Abholung. Es
-war keine Sperre nötig.
+Der Antrag kann später in „Mein Konto“ gestellt werden. Widerruf entzieht nur
+das neue Shop-Einkaufsrecht; erst der gesonderte Löschantrag sperrt auch den
+Kontozugang. Details und Testfälle: F3–F7 der
+[Shop-Kundenworkflow-Spezifikation](../shop-kundenworkflow/spec.md).
 
 ## K7: ein Hinweis, der wieder verschwand
 
@@ -187,7 +201,7 @@ darüber, wann sie was zeigt.
 | TC-KB-04 | K1 | Datenschutz und AGB bleiben Pflicht |
 | TC-KB-05 | K1 | Name, Passwortlänge und E-Mail-Form bleiben Pflicht |
 | TC-KB-06 | K3 | **ohne** den Schalter wird die fehlende IBAN weiterhin bemängelt |
-| TC-KB-07 | K4 | das volle Konto erzeugt weiterhin ein Mandat, IBAN verschlüsselt |
+| TC-KB-07 | K4 | vollständiger Antrag mit Textversion und verschlüsselter IBAN; Status ausschließlich `beantragt`, keine Einkaufsfreigabe |
 | TC-KB-08 | K3 | freiwillig angegebene, unbrauchbare IBAN wird bemängelt |
 
 ### Anzeige — [tests/mein-konto.spec.js](../../tests/mein-konto.spec.js)

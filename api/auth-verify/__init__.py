@@ -1,6 +1,6 @@
 """
 Auth Verify API – Verify customer email address via token link.
-GET: ?token=<verify_token>&email=<email>
+GET: ?token=<verify_token> (legacy links may also include email)
 Sets dl_email_verifiziert=True on the customer record.
 """
 import azure.functions as func
@@ -9,6 +9,9 @@ import logging
 import os
 import msal
 import requests
+import re
+
+from shared.shop_konto import account_can_login
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -90,7 +93,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     email = (req.params.get("email") or "").strip().lower()
     ziel_pfad, ziel_text, ziel_hinweis = _ziel(req)
 
-    if not verify_token or not email:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,200}", verify_token):
         return _html_response(
             "Ungültiger Link",
             "Der Bestätigungslink ist ungültig. Bitte prüfen Sie den Link aus der E-Mail.",
@@ -108,11 +111,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     base_url = _base_url()
     headers = _headers(dv_token)
 
-    # Find customer by email + verify_token
+    escaped_email = email.replace("'", "''")
+    email_filter = f"dl_email eq '{escaped_email}' and " if email else ""
     filter_url = (
         f"{base_url}/api/data/v9.2/{ENTITY_SET}"
-        f"?$filter=dl_email eq '{email}' and dl_verify_token eq '{verify_token}'"
-        f"&$select=dl_shopkundeid,dl_email_verifiziert,dl_vorname"
+        f"?$filter={email_filter}dl_verify_token eq '{verify_token}'"
+        f"&$select=dl_shopkundeid,dl_email_verifiziert,dl_vorname,dl_aktiv,dl_konto_status"
     )
 
     try:
@@ -126,7 +130,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             )
 
         records = r.json().get("value", [])
-        if not records:
+        if len(records) != 1:
             return _html_response(
                 "Link ungültig",
                 "Der Bestätigungslink ist ungültig oder abgelaufen. "
@@ -135,6 +139,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             )
 
         kunde = records[0]
+        if not account_can_login(kunde):
+            return _html_response(
+                "Konto gesperrt",
+                "Dieses Konto ist gesperrt. Bitte kontaktieren Sie den Dorfladen.",
+                success=False,
+            )
         kunde_id = kunde["dl_shopkundeid"]
         vorname = kunde.get("dl_vorname", "")
         already_verified = kunde.get("dl_email_verifiziert", False)
@@ -148,7 +158,10 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             )
 
         # Set email as verified and clear verify_token
-        patch_headers = {**headers, "If-Match": "*"}
+        etag = kunde.get("@odata.etag")
+        if not etag:
+            return _html_response("Serverfehler", "Der Kontostand konnte nicht sicher bestätigt werden. Bitte erneut versuchen.", success=False)
+        patch_headers = {**headers, "If-Match": etag}
         patch_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde_id})"
         patch_data = {
             "dl_email_verifiziert": True,
@@ -157,7 +170,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         pr = requests.patch(patch_url, headers=patch_headers, json=patch_data, timeout=30)
 
         if pr.status_code in (200, 204):
-            logging.info(f"[auth-verify] Email verified for {email}")
+            logging.info("[auth-verify] Email verification stored")
             return _html_response(
                 "E-Mail bestätigt! ✅",
                 f"Hallo {vorname}! Ihre E-Mail-Adresse wurde erfolgreich bestätigt. "

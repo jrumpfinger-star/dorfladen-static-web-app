@@ -87,6 +87,7 @@ async function angemeldetOeffnen(page) {
     } catch (e) {}
   });
   await page.reload();
+  await page.locator('#mk-tab-orders').click();
   await page.waitForTimeout(1200);
 }
 
@@ -267,7 +268,7 @@ test.describe('Shop-Formular: dieselbe Wahl, wenn der Shop läuft', () => {
       }
       return route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: {}, artikel: [], kategorien: [] }),
+        body: JSON.stringify({ success: true, data: { feature_flags: { orders: true } }, articles: [], artikel: [], kategorien: [] }),
       });
     });
     await page.goto(`${BASE}/shop.html`);

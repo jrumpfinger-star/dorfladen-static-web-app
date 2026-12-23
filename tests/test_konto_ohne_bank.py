@@ -16,6 +16,9 @@ import importlib.util
 import json
 import os
 import sys
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 API = os.path.abspath(os.path.join(HIER, "..", "api"))
@@ -27,6 +30,15 @@ _fehler = []
 
 # Eine formal gueltige Test-IBAN (Pruefziffern stimmen).
 IBAN_OK = "DE89370400440532013000"
+TEST_CONFIGURATION = {
+    "SHOP_JWT_SECRET": "test-only-shop-jwt-secret-long-enough-32",
+    "IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+    "SHOP_SEPA_MANDATE_VERSION": "test-v1",
+    "SHOP_SEPA_CREDITOR_ID": "test-creditor-id",
+    "SHOP_SEPA_CREDITOR_NAME": "Test Dorfladen",
+    "SHOP_SEPA_CREDITOR_ADDRESS": "Teststraße 1, 84419 Testort",
+    "SHOP_SEPA_MANDATE_TEXT": "Test-Mandatstext, nur für lokale Tests.",
+}
 
 
 def pruefe(name, bedingung, hinweis=""):
@@ -102,6 +114,7 @@ def felder(ohne_bank=True, **anders):
             "plz": "84419", "ort": "Obertaufkirchen",
             "iban": IBAN_OK, "kontoinhaber": "Anna Beispiel",
             "sepa_zustimmung": True,
+            "sepa_text_version": "test-v1",
         })
     d.update(anders)
     return d
@@ -115,7 +128,8 @@ def main():
     def anlegen(body):
         dv = Speicher()
         requests.get, requests.post, requests.patch = dv.get, dv.post, dv.patch
-        antwort = reg.main(Anfrage(body))
+        with patch.dict(os.environ, TEST_CONFIGURATION):
+            antwort = reg.main(Anfrage(body))
         try:
             daten = json.loads(antwort.get_body().decode("utf-8"))
         except Exception:
@@ -203,8 +217,9 @@ def main():
            bool(g.get("dl_sepa_mandat_json")))
     pruefe("TC-KB-07  mit Mandatsreferenz",
            bool(g.get("dl_mandatsreferenz")))
-    pruefe("TC-KB-07  und Status aktiv",
-           g.get("dl_mandatsstatus") == "aktiv")
+    pruefe("TC-KB-07  Mandat bleibt bis zur Personalprüfung beantragt",
+           g.get("dl_mandatsstatus") == "beantragt"
+           and g.get("dl_shopkonto_status") == "beantragt")
     pruefe("TC-KB-07  die IBAN steht verschluesselt da, nicht im Klartext",
            (g.get("dl_iban_encrypted") or "").startswith(("ENC:", "ENC2:"))
            and IBAN_OK not in json.dumps(g),
@@ -213,7 +228,7 @@ def main():
     # ── TC-KB-08: Eine freiwillig angegebene, aber falsche IBAN ist ein
     # Tippfehler - keine Entscheidung gegen die Lastschrift.
     print("\nTC-KB-08  Freiwillige IBAN wird trotzdem geprueft")
-    antwort, daten, dv = anlegen(felder(iban="DE00 kaputt"))
+    antwort, daten, dv = anlegen(felder(ohne_bank=False, iban="DE00 kaputt"))
     pruefe("TC-KB-08  unbrauchbare IBAN wird nicht stillschweigend verworfen",
            antwort.status_code == 400, f"war {antwort.status_code}")
 

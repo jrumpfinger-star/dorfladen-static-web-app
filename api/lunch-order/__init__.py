@@ -100,11 +100,6 @@ QUELLE_PERSONAL = 2
 QUELLE_LAUFKUNDSCHAFT = 3
 QUELLE_LABELS = {0: "Online", 1: "Telefon", 2: "Personal", 3: "Ladenkunde"}
 
-# Anmeldezeichen des Kundenkontos (dasselbe wie im Shop).
-JWT_SECRET = os.environ.get("SHOP_JWT_SECRET",
-                            "dorfladen-shop-secret-change-in-production-2026")
-
-
 def _konto_mail(req):
     """E-Mail des angemeldeten Kunden - oder leer.
 
@@ -124,14 +119,9 @@ def _konto_mail(req):
             zeichen = kopf[7:]
     if not zeichen:
         return ""
-    try:
-        import jwt as _jwt
-        daten = _jwt.decode(zeichen, JWT_SECRET, algorithms=["HS256"])
-        return (daten.get("email") or "").strip().lower()
-    except Exception:
-        # Abgelaufen, gefaelscht oder unlesbar - alles dasselbe Ergebnis:
-        # kein Nachweis. Kein Grund, das dem Aufrufer zu erklaeren.
-        return ""
+    from shared.shop_konto import decode_customer_token
+    daten = decode_customer_token(zeichen)
+    return (daten.get("email") or "").strip().lower() if daten else ""
 
 
 def _parse_verlauf(raw):

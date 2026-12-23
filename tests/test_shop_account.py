@@ -1,0 +1,378 @@
+import importlib.util
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import azure.functions as func
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / "api"
+sys.path.insert(0, str(API))
+
+SPEC = importlib.util.spec_from_file_location("shop_account_workflow", API / "shop-account" / "__init__.py")
+shop_account = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = shop_account
+SPEC.loader.exec_module(shop_account)
+
+
+class Response:
+    status_code = 200
+    text = ""
+
+    def __init__(self, value):
+        self.value = value
+
+    def json(self):
+        return self.value
+
+
+class ShopAccountWorkflowTests(unittest.TestCase):
+    def test_iban_storage_preserves_data_and_distinguishes_configuration_and_runtime_errors(self):
+        from cryptography.fernet import Fernet
+        from shared import shop_konto
+
+        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii")}):
+            stored = shop_konto.encrypt_iban("DE89 3704 0044 0532 0130 00")
+            self.assertTrue(stored.startswith("ENC2:"))
+            self.assertEqual(shop_konto.decrypt_iban(stored), "DE89370400440532013000")
+            with self.assertRaisesRegex(ValueError, "could not be decrypted"):
+                shop_konto.decrypt_iban("ENC2:invalid")
+            with patch.object(shop_konto, "_iban_cipher", side_effect=RuntimeError("fixture failure")):
+                with self.assertRaisesRegex(RuntimeError, "fixture failure"):
+                    shop_konto.decrypt_iban(stored)
+        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": ""}):
+            with self.assertRaises(shop_konto.ConfigurationError):
+                shop_konto.decrypt_iban(stored)
+
+    def customer(self, **overrides):
+        return {
+            "dl_shopkundeid": "00000000-0000-0000-0000-000000000001",
+            "@odata.etag": 'W/"1"',
+            "dl_aktiv": True, "dl_konto_status": "aktiv",
+            "dl_email_verifiziert": True, "dl_shopkonto_status": "freigegeben",
+            "dl_mandatsstatus": "aktiv", "dl_schapfl_kundennummer": "00012345",
+            "dl_shopkonto_prozess_json": '{"version":1,"status":"freigegeben","ereignisse":[]}',
+            **overrides,
+        }
+
+    def pending_customer(self, **overrides):
+        return self.customer(
+            dl_shopkonto_status="beantragt", dl_mandatsstatus="beantragt",
+            dl_iban_encrypted="ENC2:fixture",
+            dl_sepa_mandat_json=json.dumps({
+                "mandatsstatus": "beantragt", "zustimmung_erfasst": True,
+                "text_version": "fixture-v1", "mandatstext": "Ausschließlich Fixture-Mandat.",
+            }),
+            **overrides,
+        )
+
+    def test_approval_reserves_exact_number_and_saves_conditionally_before_email(self):
+        customer = self.pending_customer()
+        with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": 204})()) as save, \
+                patch.object(shop_account, "_send_decision_email", return_value="gesendet") as send, \
+                patch.object(shop_account, "_save_mail_status", return_value=None):
+            response = shop_account._staff_decision({
+                "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(save.call_count, 2)
+        self.assertIn("dl_shopkundennummers(dl_nummer='00012345')", save.call_args_list[0].args[0])
+        self.assertEqual(save.call_args_list[0].kwargs["headers"]["If-None-Match"], "*")
+        payload = save.call_args_list[1].kwargs["json"]
+        self.assertEqual(save.call_args_list[1].kwargs["headers"]["If-Match"], 'W/"1"')
+        self.assertEqual(payload["dl_schapfl_kundennummer"], "00012345")
+        self.assertEqual(payload["dl_mandatsstatus"], "aktiv")
+        send.assert_called_once()
+
+    def test_incomplete_or_corrupt_application_never_reserves_a_number(self):
+        for mandate in ('{}', '{"zustimmung_erfasst":true}', '{', '[]'):
+            customer = self.pending_customer()
+            customer["dl_sepa_mandat_json"] = mandate
+            with self.subTest(mandate=mandate), patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                    patch.object(shop_account, "_reserve_number") as reserve:
+                response = shop_account._staff_decision({
+                    "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                    "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+                }, "https://dataverse.invalid", {})
+            self.assertIn(response.status_code, (409, 503))
+            reserve.assert_not_called()
+
+    def test_staff_queue_never_returns_encrypted_iban_or_raw_mandate_json(self):
+        customer = {
+            "dl_shopkundeid": "00000000-0000-0000-0000-000000000001",
+            "@odata.etag": 'W/"1"',
+            "dl_email": "kunde@example.com",
+            "dl_vorname": "Anna",
+            "dl_nachname": "Beispiel",
+            "dl_iban_encrypted": "ENC2:must-not-leak",
+            "dl_sepa_mandat_json": json.dumps({"iban_masked": "DE89 **** **** 3000"}),
+            "dl_shopkonto_prozess_json": '{"version":1,"ereignisse":[]}',
+        }
+        with patch.object(shop_account.requests, "get", return_value=Response({"value": [customer]})):
+            response = shop_account._staff_queue("https://dataverse.invalid", {})
+
+        payload = json.loads(response.get_body())
+        serialized = json.dumps(payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("ENC2:", serialized)
+        self.assertNotIn("dl_iban_encrypted", serialized)
+        self.assertNotIn("dl_sepa_mandat_json", serialized)
+        self.assertIn("DE89 **** **** 3000", serialized)
+
+    def test_staff_decision_rejects_stale_etag_before_number_reservation(self):
+        customer = {
+            "dl_shopkundeid": "00000000-0000-0000-0000-000000000001",
+            "@odata.etag": 'W/"current"',
+        }
+        with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account, "_reserve_number") as reserve:
+            response = shop_account._staff_decision({
+                "id": customer["dl_shopkundeid"],
+                "etag": 'W/"stale"',
+                "decision": "approve",
+                "schapfl_bestaetigt": True,
+                "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+
+        self.assertEqual(response.status_code, 409)
+        reserve.assert_not_called()
+
+    def test_deletion_request_immediately_disables_account_and_tokens(self):
+        customer = {
+            "dl_shopkundeid": "00000000-0000-0000-0000-000000000001",
+            "dl_shopkonto_prozess_json": '{"version":1,"ereignisse":[]}',
+        }
+        saved = {}
+
+        def capture_save(record, values, *args):
+            saved.update(values)
+            return None
+
+        with patch.object(shop_account, "_save_customer", side_effect=capture_save):
+            response = shop_account._request_deletion(
+                {"confirm": True}, customer, "https://dataverse.invalid", {}
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIs(saved["dl_aktiv"], False)
+        self.assertEqual(saved["dl_konto_status"], "loeschung_beantragt")
+        self.assertEqual(saved["dl_verify_token"], "")
+        self.assertEqual(saved["dl_reset_token"], "")
+
+    def test_withdrawal_blocks_card_and_keeps_number_for_manual_schapfl_task(self):
+        customer = self.customer()
+        with patch.object(shop_account, "_save_customer", return_value=None) as save:
+            response = shop_account._withdraw_mandate(
+                {"confirm": True}, customer, "https://dataverse.invalid", {}
+            )
+        self.assertEqual(response.status_code, 200)
+        changed = {**customer, **save.call_args.args[1]}
+        self.assertFalse(shop_account._public_account(changed)["einkaufsberechtigt"])
+        self.assertEqual(shop_account._public_account(changed)["schapfl_kundennummer"], "")
+        self.assertEqual(changed["dl_schapfl_kundennummer"], "00012345")
+        self.assertEqual(json.loads(changed["dl_shopkonto_prozess_json"])["manual_task"], "schapfl_sperren")
+
+    def test_deletion_needs_all_documented_checks_before_any_write(self):
+        customer = self.customer(dl_konto_status="loeschung_beantragt")
+        with patch.object(shop_account, "_save_customer") as save:
+            response = shop_account._staff_task({
+                "decision": "complete_deletion", "grund": "Prüfung offen",
+                "forderungen_geklaert": True,
+            }, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 409)
+        save.assert_not_called()
+
+    def test_completed_deletion_anonymizes_customer_only_and_preserves_audit(self):
+        customer = self.customer(dl_konto_status="loeschung_beantragt")
+        with patch.object(shop_account, "_save_customer", return_value=None) as save:
+            response = shop_account._staff_task({
+                "decision": "complete_deletion", "grund": "Belege getrennt aufbewahrt, Prüfung abgeschlossen",
+                "forderungen_geklaert": True, "aufbewahrung_geklaert": True,
+                "daten_loeschbar": True, "schapfl_bestaetigt": True,
+            }, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        saved = save.call_args.args[1]
+        self.assertFalse(saved["dl_aktiv"])
+        self.assertEqual(saved["dl_konto_status"], "geloescht")
+        self.assertEqual(saved["dl_iban_encrypted"], "")
+        self.assertEqual(saved["dl_passwort_hash"], "")
+        self.assertEqual(json.loads(saved["dl_shopkonto_prozess_json"])["manual_task"], "")
+        self.assertIn("@konto.invalid", saved["dl_email"])
+        save.assert_called_once()
+
+    def test_unknown_mail_outcome_cannot_resend_without_explicit_review(self):
+        customer = self.customer(dl_shopkonto_prozess_json='{"version":1,"mail_status":"unklar","ereignisse":[]}')
+        with patch.object(shop_account, "_save_customer") as save, \
+                patch.object(shop_account, "_send_decision_email") as send:
+            response = shop_account._staff_task({
+                "decision": "retry_mail", "grund": "Bitte erneut senden",
+            }, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 409)
+        send.assert_not_called()
+        save.assert_not_called()
+
+    def test_manual_retry_keeps_leading_zero_number_and_exposes_status_save_failure(self):
+        customer = self.customer(dl_shopkonto_prozess_json='{"version":1,"mail_status":"unklar","ereignisse":[]}')
+        with patch.object(shop_account, "_save_customer", return_value=None), \
+                patch.object(shop_account, "_send_decision_email", return_value="gesendet") as send, \
+                patch.object(shop_account, "_save_mail_status", return_value=shop_account._error("Konflikt", 409)):
+            response = shop_account._staff_task({
+                "decision": "retry_mail", "grund": "Provider geprüft: keine Zustellung",
+                "zustellung_geprueft": True,
+            }, customer, "https://dataverse.invalid", {})
+        data = json.loads(response.get_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(data["warning"])
+        self.assertEqual(send.call_args.args[2], "00012345")
+
+    def test_schapfl_completion_preserves_withdrawal_and_is_versioned(self):
+        customer = self.customer(
+            dl_mandatsstatus="widerrufen", dl_shopkonto_status="widerrufen",
+            dl_shopkonto_prozess_json='{"version":1,"status":"widerrufen","manual_task":"schapfl_sperren","ereignisse":[]}',
+        )
+        with patch.object(shop_account, "_save_customer", return_value=None) as save:
+            response = shop_account._staff_task({
+                "decision": "complete_schapfl", "grund": "Manuell in Schapfl gesperrt",
+                "schapfl_bestaetigt": True,
+            }, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        changed = {**customer, **save.call_args.args[1]}
+        self.assertFalse(shop_account._public_account(changed)["einkaufsberechtigt"])
+        self.assertEqual(json.loads(changed["dl_shopkonto_prozess_json"])["manual_task"], "")
+
+    def test_public_mandate_config_never_uses_customer_or_dataverse_access(self):
+        with patch.object(shop_account, "_mandate_config", return_value={"version": ""}), \
+                patch.object(shop_account, "get_token") as token:
+            response = shop_account.main(func.HttpRequest(
+                method="GET", url="http://localhost/api/shop-account?scope=config",
+                params={"scope": "config"}, body=b"",
+            ))
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(json.loads(response.get_body())["mandat"])
+        token.assert_not_called()
+
+    def test_staff_auth_is_required_before_any_dataverse_access(self):
+        for method, params in (("GET", {"scope": "staff"}), ("PATCH", {})):
+            with self.subTest(method=method), patch.dict(os.environ, {"CMS_AUTH_TOKEN": "fixture-staff"}), \
+                    patch.object(shop_account, "get_token") as token:
+                response = shop_account.main(func.HttpRequest(
+                    method=method, url="http://localhost/api/shop-account",
+                    params=params, body=b'{"decision":"approve"}',
+                ))
+            self.assertEqual(response.status_code, 401)
+            token.assert_not_called()
+
+    def test_duplicate_number_is_idempotent_only_for_same_customer(self):
+        response = Response({})
+        response.status_code = 412
+        for customer_id, expected in (("same", None), ("other", 409)):
+            with self.subTest(owner=customer_id), patch.object(shop_account.requests, "patch", return_value=response), \
+                    patch.object(shop_account.requests, "get", return_value=Response({
+                        "value": [{"dl_nummer": "00012345", "dl_shopkundeid": customer_id}]
+                    })):
+                error = shop_account._reserve_number("00012345", "same", "https://dataverse.invalid", {})
+            self.assertEqual(error.status_code if error else None, expected)
+
+    def test_apply_retry_is_idempotent_and_does_not_store_or_encrypt_again(self):
+        customer = self.customer(
+            dl_mandatsstatus="beantragt",
+            dl_telefon="000", dl_strasse="Fixture 1", dl_plz="00000", dl_ort="Fixture",
+            dl_shopkonto_prozess_json='{"version":1,"idempotency_key":"same-key","ereignisse":[]}',
+        )
+        request = func.HttpRequest(method="POST", url="http://localhost/api/shop-account",
+                                   headers={"Idempotency-Key": "same-key"}, body=b"")
+        with patch.object(shop_account, "_mandate_config", return_value={
+            "version": "v1", "text": "Test", "creditor_id": "Test",
+            "creditor_name": "Test", "creditor_address": "Test",
+        }), patch.object(shop_account, "encrypt_iban") as encrypt, \
+                patch.object(shop_account, "_save_customer") as save:
+            response = shop_account._apply_mandate(request, {
+                "sepa_textversion": "v1", "sepa_zustimmung": True,
+            }, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(json.loads(response.get_body())["idempotent"])
+        encrypt.assert_not_called()
+        save.assert_not_called()
+
+    def test_deleted_customer_cannot_be_reactivated_by_profile_update(self):
+        customer = self.customer(dl_konto_status="loeschung_beantragt")
+        with patch.object(shop_account, "_save_customer") as save:
+            response = shop_account._staff_profile(
+                {"profil": {"aktiv": True}}, customer, "https://dataverse.invalid", {}
+            )
+        self.assertEqual(response.status_code, 409)
+        save.assert_not_called()
+
+    def test_existing_cms_profile_route_uses_shared_version_and_deletion_guards(self):
+        admin_spec = importlib.util.spec_from_file_location("shop_admin_workflow", API / "shop-admin" / "__init__.py")
+        admin = importlib.util.module_from_spec(admin_spec)
+        admin_spec.loader.exec_module(admin)
+        for state, expected in (("aktiv", 200), ("loeschung_beantragt", 409), ("geloescht", 409)):
+            customer = self.customer(dl_konto_status=state)
+            request = func.HttpRequest(
+                method="PATCH", url="https://local.invalid/api/shop-admin",
+                body=json.dumps({"id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"], "aktiv": False}).encode(),
+            )
+            with self.subTest(state=state), patch.dict(sys.modules, {"shop-account": shop_account}), \
+                    patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                    patch.object(shop_account, "_save_customer", return_value=None) as save:
+                response = admin._patch_kunde(request, "https://dataverse.invalid", {})
+            self.assertEqual(response.status_code, expected)
+            if expected == 200:
+                self.assertIs(save.call_args.args[1]["dl_aktiv"], False)
+            else:
+                save.assert_not_called()
+
+    def test_failed_approval_save_never_sends_email(self):
+        customer = self.pending_customer()
+        with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account, "_reserve_number", return_value=None), \
+                patch.object(shop_account, "_save_customer", return_value=shop_account._error("Konflikt", 409)), \
+                patch.object(shop_account, "_send_decision_email") as send:
+            response = shop_account._staff_decision({
+                "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 409)
+        send.assert_not_called()
+
+    def test_staff_queue_reads_all_pages_and_does_not_hide_corrupted_processes(self):
+        with patch.object(shop_account.requests, "get", side_effect=[
+            Response({"value": [self.customer()], "@odata.nextLink": "https://dataverse.invalid/api/data/v9.2/next"}),
+            Response({"value": [self.customer(dl_shopkonto_prozess_json="{")]}),
+        ]) as get:
+            response = shop_account._staff_queue("https://dataverse.invalid", {})
+        data = json.loads(response.get_body())
+        self.assertEqual(len(data["kunden"]), 2)
+        self.assertIn("Ungültige", data["kunden"][1]["prozess"]["fehler"])
+        self.assertNotIn("$top", get.call_args_list[0].kwargs["params"])
+        self.assertIsNone(get.call_args_list[1].kwargs["params"])
+
+    def test_failed_staff_queue_page_never_returns_partial_success(self):
+        failure = Response({})
+        failure.status_code = 503
+        with patch.object(shop_account.requests, "get", side_effect=[
+            Response({"value": [self.customer()], "@odata.nextLink": "https://dataverse.invalid/api/data/v9.2/next"}),
+            failure,
+        ]):
+            response = shop_account._staff_queue("https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("kunden", json.loads(response.get_body()))
+
+    def test_new_number_requires_atomic_create_through_active_alternate_key(self):
+        response = Response({})
+        response.status_code = 204
+        with patch.object(shop_account.requests, "patch", return_value=response) as save:
+            result = shop_account._reserve_number("00012345", "fixture", "https://dataverse.invalid", {})
+        self.assertIsNone(result)
+        self.assertTrue(save.call_args.args[0].endswith("(dl_nummer='00012345')"))
+        self.assertEqual(save.call_args.kwargs["headers"]["If-None-Match"], "*")
+
+
+if __name__ == "__main__":
+    unittest.main()

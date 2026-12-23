@@ -1,6 +1,6 @@
 /* ERZEUGT aus static-site/kiosk-klassisch.html durch tools/build-kiosk-neu.js.
    Nicht von Hand aendern. Grundlage fuer kiosk-neu.css.
-   SHA256: 1dc2fc7004fe101667e33cd62d6975e9b88137223146ec950a55f75b11a0d990 */
+   SHA256: 389eb1eba7f3ec531a5e64df50b1043be9f786a09d1a59dd291a4f38ecb3df99 */
 :root{--c-pri:var(--dl-green,#2d5016);--c-green:var(--dl-green-action,#2e7d4f);--c-green-light:#dcfce7;--c-red:var(--dl-red,#dc2626);--c-orange:var(--dl-orange,#e65100);--c-yellow:#f59e0b;--c-bg:#f0f2f5;--c-card:#fff;--c-text:#1f2937;--c-muted:#6b7280;--c-border:#e5e7eb;--radius:14px;--touch-min:56px;--c-surf2:#f9fafb;--c-tint:#f0fdf4}
 html[data-theme="dark"]{color-scheme:dark;--c-bg:#12171a;--c-card:#1b2228;--c-text:#e6eae8;--c-muted:#9aa6a0;--c-border:#2a333a;--c-green:#5cb85f;--c-green-light:#1e2a20;--c-surf2:#161c20;--c-tint:#1e2a20}
 #dl-theme-toggle{position:fixed;left:12px;bottom:12px;z-index:9998;width:42px;height:42px;border-radius:50%;border:1px solid rgba(128,128,128,.3);background:var(--c-card);color:var(--c-text);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:0}
@@ -99,6 +99,10 @@ b,strong,th{font-weight:600}
 .k-header h1{font-size:20px;font-weight:600;flex:1}
 .k-header .k-clock{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .k-header .k-date{font-size:13px;opacity:.85}
+.k-shop-account-link{position:relative}
+.k-account-badge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;
+  padding:0 4px;border-radius:999px;background:#b91c1c;color:#fff;font-size:10px;
+  font-weight:700;line-height:17px;text-align:center;border:1px solid #fff}
 
 /* ═══ Tab bar ═══ */
 .k-tabs{display:flex;background:#fff;border-bottom:2px solid var(--c-border);flex-shrink:0}

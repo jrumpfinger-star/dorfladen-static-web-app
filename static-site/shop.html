@@ -766,6 +766,7 @@
     html[data-theme="dark"] .shop-steps{background:#232b31}
     html[data-theme="dark"] .shop-step .b{background:#1b2228}
   </style>
+  <link rel="stylesheet" href="/css/shop.css">
 </head>
 <body>
 <div class="dd-backdrop" id="dd-backdrop"></div>
@@ -784,16 +785,12 @@
 <!-- ── Sticky Header ── -->
 <div class="shop-header">
 <div class="shop-topbar">
-  <a href="/"><img src="/images/dorfladen-logo.png" alt="Dorfladen" class="shop-logo"></a>
-  <div class="shop-title">
-    Online bestellen
-    <small>Abholen im Dorfladen</small>
-  </div>
+  <a href="/" class="shop-brand"><span class="shop-brand-mark"><i data-lucide="store" aria-hidden="true"></i></span>Dorfladen</a>
   <div class="shop-slot-dd" id="shop-slot-dd">
     <button class="shop-slot-dd-btn" id="shop-slot-dd-btn" title="Abholtermin wählen" aria-label="Abholtermin wählen">
       <span class="shop-slot-badge"><i data-lucide="store"></i></span>
       <span class="shop-slot-txt">
-        <span class="shop-slot-top">Abholtermin</span>
+        <span class="shop-slot-top">Abholung</span>
         <span class="shop-slot-main" id="shop-slot-dd-label">Laden…</span>
         <span class="shop-slot-sub" id="shop-slot-dd-sub"></span>
       </span>
@@ -802,12 +799,13 @@
     <div class="shop-slot-dd-list" id="shop-slot-dd-list"></div>
   </div>
   <a href="/shop-admin.html" class="shop-topbar-btn" id="shop-admin-btn" title="Shop Verwaltung" style="text-decoration:none"><i data-lucide="settings" style="width:20px;height:20px"></i></a>
-  <button class="shop-topbar-btn" id="shop-history-btn" title="Meine Bestellungen"><i data-lucide="clipboard-list" style="width:20px;height:20px"></i></button>
   <button class="shop-topbar-btn" id="shop-user-btn" title="Anmelden / Konto"><i data-lucide="user" style="width:20px;height:20px"></i><span class="shop-login-dot" id="shop-login-dot"></span></button>
+  <button class="shop-topbar-btn" id="shop-history-btn" title="Meine Bestellungen">Bestellungen</button>
+  <button class="shop-topbar-btn" id="shop-favorites-btn" type="button" data-shop-nav="favorites">Favoriten</button>
   <button class="shop-topbar-btn" id="shop-cart-btn" title="Warenkorb">
     <i data-lucide="shopping-cart" style="width:20px;height:20px"></i><span class="shop-cart-badge" id="shop-cart-count" style="display:none">0</span>
   </button>
-  <button class="shop-menu-btn" id="shop-menu-btn" title="Menü" aria-label="Menü"><i data-lucide="menu"></i></button>
+  <button class="shop-menu-btn" id="shop-menu-btn" title="Weitere Aktionen" aria-label="Weitere Aktionen"><i data-lucide="ellipsis"></i></button>
 </div>
 
 <!-- ── Mobiles Menü (F2) ── -->
@@ -816,6 +814,7 @@
     <div class="shop-menu-grab"></div>
     <button class="shop-menu-item" id="shop-menu-account"><i data-lucide="user"></i> <span id="shop-menu-account-label">Anmelden / Konto</span></button>
     <button class="shop-menu-item" id="shop-menu-history"><i data-lucide="clipboard-list"></i> Meine Bestellungen</button>
+    <button class="shop-menu-item" id="shop-menu-logout" hidden><i data-lucide="log-out"></i> Abmelden</button>
     <a href="/shop-admin.html" class="shop-menu-item"><i data-lucide="settings"></i> Verwaltung</a>
   </div>
 </div>
@@ -829,6 +828,8 @@
 <!-- ── Category Nav ── -->
 <div class="shop-cats" id="shop-cats" aria-label="Sortiment und Warengruppen">
   <span class="shop-cat-pill active" data-cat="bestseller" tabindex="0" role="button"><i data-lucide="flame" style="width:14px;height:14px"></i> Beliebt</span>
+  <span class="shop-cat-pill" data-cat="short" tabindex="0" role="button"><i data-lucide="clock" aria-hidden="true"></i> Nur kurz verfügbar</span>
+  <span class="shop-cat-pill" data-cat="offers" tabindex="0" role="button"><i data-lucide="tag" aria-hidden="true"></i> Angebote</span>
   <div class="shop-cats-desktop" id="shop-cats-desktop"></div>
   <div class="shop-cat-dd" id="shop-cat-dd">
     <button class="shop-cat-dd-btn" id="shop-cat-dd-btn" type="button"><i data-lucide="layout-grid" style="width:14px;height:14px"></i> Alle Warengruppen</button>
@@ -846,19 +847,19 @@
 </div>
 
 <!-- ── Content ── -->
-<div id="shop-content">
+<main id="shop-content" tabindex="-1" aria-label="Artikelauswahl">
   <div class="shop-loading" id="shop-loading">
     <div class="spinner"></div>
     <p style="margin-top:12px">Artikel werden geladen…</p>
-  </div>
+  </main>
 </div>
 
 <!-- ── Cart Overlay ── -->
 <div class="shop-cart-overlay" id="shop-cart-overlay"></div>
 <div class="shop-cart-panel" id="shop-cart-panel" role="region" aria-label="Warenkorb">
   <div class="shop-cart-header">
-    <h3><i data-lucide="shopping-cart" style="width:20px;height:20px"></i> Warenkorb</h3>
-    <button class="shop-cart-close" id="shop-cart-close"><i data-lucide="x" style="width:20px;height:20px"></i></button>
+    <h3>Ihr Warenkorb</h3>
+    <button class="shop-cart-close" id="shop-cart-close" aria-label="Warenkorb schließen"><i data-lucide="x" style="width:20px;height:20px"></i></button>
   </div>
   <div class="shop-cart-scroll">
     <div class="shop-cart-body" id="shop-cart-body">
@@ -1007,22 +1008,9 @@
         <div class="shop-auth-field"><label>Ort *</label><input type="text" id="reg-ort"></div>
       </div>
       <div class="shop-auth-sepa" data-nur-shop>
-        <strong>🏦 SEPA-Lastschriftmandat (Wiederkehrende Zahlung)</strong>
-        <div style="margin:6px 0 4px;font-size:11px;color:#374151;line-height:1.6">
-          <strong>Zahlungsempfänger (Gläubiger):</strong><br>
-          Dorfladen Oberornau UG (haftungsbeschränkt)<br>
-          Dorfstraße 1, 84166 Adlkofen<br>
-          <strong>Gläubiger-Identifikationsnummer:</strong> DE98ZZZ09999999999<br>
-        </div>
-        <div style="font-size:11px;line-height:1.6;color:#374151">
-          Ich ermächtige die Dorfladen Oberornau UG (haftungsbeschränkt), Zahlungen von meinem Konto mittels SEPA-Basis-Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von der Dorfladen Oberornau UG gezogenen Lastschriften einzulösen.<br><br>
-          <strong>Hinweis:</strong> Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.<br><br>
-          <strong>Mandatstyp:</strong> Wiederkehrende Lastschrift<br>
-          <strong>Vorabankündigung:</strong> Sie werden mindestens 5 Tage vor dem Einzug per E-Mail über den Betrag und das Einzugsdatum informiert (Pre-Notification).<br>
-          <strong>Gültigkeit:</strong> Dieses Mandat gilt bis auf Widerruf. Es verfällt automatisch, wenn 36 Monate seit der letzten Lastschrift vergangen sind.<br>
-          <strong>Widerruf:</strong> Sie können dieses Mandat jederzeit schriftlich oder per E-Mail an info@dorfladen-oberornau.de widerrufen.
-        </div>
-        <div style="margin-top:6px;font-size:10px;color:#6b7280">Die Mandatsreferenz wird Ihnen nach der Registrierung mitgeteilt.</div>
+        <strong>SEPA-Lastschriftmandat</strong>
+        <div id="reg-mandattext" role="status" style="white-space:pre-wrap;margin-top:8px">Freigegebener Mandatstext wird geladen …</div>
+        <p>Der Antrag allein schaltet den Einkauf nicht frei. Erforderlich sind die bestätigte E-Mail und die Prüfung durch das Personal.</p>
       </div>
       <div class="shop-auth-field" data-nur-shop><label>IBAN *</label><input type="text" id="reg-iban" placeholder="DE89 3704 0044 0532 0130 00"><div class="hint">Ihre IBAN wird verschlüsselt gespeichert</div></div>
       <div class="shop-auth-field" data-nur-shop><label>Kontoinhaber *</label><input type="text" id="reg-kontoinhaber"></div>
@@ -1323,9 +1311,9 @@
     if(!selectedSlot||!slots.find(function(s){return s.dateStr===selectedSlot.dateStr&&s.period===selectedSlot.period;})){
       selectedSlot=slots[0];
     }
-    // Update label (two lines: Tag·Zeitraum + Uhrzeit)
     var _bp=slotBtnParts(selectedSlot);
-    label.textContent=_bp.main;
+    label.textContent=selectedSlot.date.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})+' · '+selectedSlot.abholVon;
+    document.getElementById('shop-slot-dd-btn').title=slotDisplayName(selectedSlot);
     if(subEl) subEl.textContent=_bp.sub;
     // Build dropdown grouped by date
     var groups={};var groupOrder=[];
@@ -1599,9 +1587,10 @@
     var footer=document.getElementById('shop-cart-footer');
     var checkout=document.getElementById('shop-cart-checkout');
     if(!cart.length){
-      body.innerHTML='<div class="shop-cart-empty"><div class="icon">🛒</div><p>Ihr Warenkorb ist leer</p></div>';
+      body.innerHTML='<div class="shop-cart-empty">'+lucideHtml('shopping-basket',36)+'<p>Was Gutes liegt gleich drin.</p><small>Artikel auswählen und hinzufügen.</small></div>';
       footer.style.display='none';
       checkout.style.display='none';
+      if(window.lucide) lucide.createIcons();
       return;
     }
     var html='';
@@ -1764,7 +1753,7 @@
   function createSearchInput(){
     var wrap=document.getElementById('shop-search-wrap');
     if(!wrap||document.getElementById('shop-search')) return;
-    wrap.innerHTML='<div class="shop-search-row"><input type="search" class="shop-search-input" id="shop-search" name="shop-query-'+Date.now()+'" placeholder="Artikel suchen..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="shop-filter-btn" id="shop-filter-btn" aria-label="Warengruppen öffnen" aria-controls="shop-cats" aria-expanded="false"><i data-lucide="sliders-horizontal"></i></button><div class="shop-view-toggle shop-toolbar-view" aria-label="Produktansicht"><button type="button" data-shop-view="grid" aria-label="Rasteransicht" aria-pressed="'+(articleViewMode==='grid'?'true':'false')+'" class="'+(articleViewMode==='grid'?'active':'')+'">'+lucideHtml('grid-2x2',16)+'</button><button type="button" data-shop-view="list" aria-label="Listenansicht" aria-pressed="'+(articleViewMode==='list'?'true':'false')+'" class="'+(articleViewMode==='list'?'active':'')+'">'+lucideHtml('list',16)+'</button></div></div>';
+    wrap.innerHTML='<div class="shop-search-row"><input type="search" class="shop-search-input" id="shop-search" name="shop-query-'+Date.now()+'" aria-label="Sortiment durchsuchen" placeholder="Was darf’s heute sein?" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="shop-filter-btn" id="shop-filter-btn" aria-label="Alle Warengruppen und Filter" aria-controls="shop-cats" aria-expanded="false">'+lucideHtml('grid-2x2',20)+'</button><button type="button" class="shop-view-button" id="shop-view-btn" aria-label="'+(articleViewMode==='grid'?'Listenansicht':'Rasteransicht')+'">'+lucideHtml(articleViewMode==='grid'?'list':'grid-2x2',20)+'</button></div>';
     var input=document.getElementById('shop-search');
     input.addEventListener('focus',clearSearchAutofill);
     input.addEventListener('input',function(){
@@ -1779,25 +1768,18 @@
       if(panel.classList.contains('mobile-open')) closeMobileCategories(true);
       else openMobileCategories(this);
     });
-    document.querySelectorAll('[data-shop-view]').forEach(function(btn){
-      btn.addEventListener('click',function(){
-        articleViewMode=btn.getAttribute('data-shop-view');
-        localStorage.setItem('dl_shop_viewmode',articleViewMode);
-        document.querySelectorAll('[data-shop-view]').forEach(function(toggle){
-          var active=toggle.getAttribute('data-shop-view')===articleViewMode;
-          toggle.classList.toggle('active',active);
-          toggle.setAttribute('aria-pressed',active?'true':'false');
-        });
-        if(viewMode==='articles') showArticles();
-        else showCategoryOverview();
-      });
+    document.getElementById('shop-view-btn').addEventListener('click',function(){
+      articleViewMode=articleViewMode==='grid'?'list':'grid';
+      localStorage.setItem('dl_shop_viewmode',articleViewMode);
+      this.setAttribute('aria-label',articleViewMode==='grid'?'Listenansicht':'Rasteransicht');
+      this.innerHTML=lucideHtml(articleViewMode==='grid'?'list':'grid-2x2',20);
+      showArticles();
     });
     if(window.lucide) lucide.createIcons();
   }
 
   var _mobileFilterTrigger=null;
   function openMobileCategories(trigger){
-    if(window.innerWidth>600) return;
     var panel=document.getElementById('shop-cats');
     _mobileFilterTrigger=trigger;
     panel.classList.add('mobile-open');
@@ -1866,6 +1848,7 @@
   }
 
   function updateUserUI(){
+    document.getElementById('shop-menu-logout').hidden=!isLoggedIn();
     clearSearchAutofill();
     var btn=document.getElementById('shop-user-btn');
     var dot=document.getElementById('shop-login-dot');
@@ -1873,10 +1856,12 @@
     if(isLoggedIn()){
       btn.innerHTML=lucideHtml('user-check',20)+'<span class="shop-login-dot" id="shop-login-dot" style="display:none"></span>';
       btn.title='Konto: '+authUser.vorname+' '+authUser.nachname;
+      btn.setAttribute('aria-label','Mein Konto');
       if(banner) banner.style.display='none';
     } else {
       btn.innerHTML=lucideHtml('user',20)+'<span class="shop-login-dot" id="shop-login-dot" style="display:block"></span>';
       btn.title='Anmelden';
+      btn.setAttribute('aria-label','Anmelden / Registrieren');
       if(banner) banner.style.display='block';
     }
     if(window.lucide) lucide.createIcons();
@@ -1974,6 +1959,11 @@
     var pw2=document.getElementById('reg-passwort2').value;
     if(pw1!==pw2){errEl.textContent='Passwörter stimmen nicht überein.';errEl.style.display='';return;}
     var nurAnsehen=regNurAnsehen();
+    if(!nurAnsehen&&!registrationMandate){
+      errEl.textContent='Lastschriftanträge sind derzeit nicht verfügbar. Ein Basiskonto können Sie weiterhin anlegen.';
+      errEl.style.display='';
+      return;
+    }
     function wert(id){ var el=document.getElementById(id); return el?el.value.trim():''; }
     var body={
       email:wert('reg-email'),
@@ -1992,6 +1982,7 @@
       iban:nurAnsehen?'':wert('reg-iban'),
       kontoinhaber:nurAnsehen?'':wert('reg-kontoinhaber'),
       sepa_zustimmung:nurAnsehen?false:document.getElementById('reg-sepa').checked,
+      sepa_text_version:nurAnsehen?'':registrationMandate.version,
       dsgvo_zustimmung:document.getElementById('reg-dsgvo').checked,
       agb_zustimmung:document.getElementById('reg-agb').checked,
       ohne_bankdaten:nurAnsehen,
@@ -2006,7 +1997,7 @@
           shopInfo({
             icon:'✅',
             title:'Registrierung erfolgreich!',
-            msg:'Bitte prüfen Sie Ihren Posteingang und bestätigen Sie Ihre E-Mail-Adresse.\n\n'+(mref?'Ihre SEPA-Mandatsreferenz:\n'+mref+'\n\nGläubiger-ID: DE98ZZZ09999999999\nGläubiger: Dorfladen Oberornau UG\n\nBitte bewahren Sie diese Angaben auf.\n\n':'')+'Erst nach der E-Mail-Bestätigung können Sie sich anmelden.'
+            msg:'Bitte prüfen Sie Ihren Posteingang und bestätigen Sie Ihre E-Mail-Adresse.\n\n'+(mref?'Ihre SEPA-Mandatsreferenz:\n'+mref+'\n\nDer Antrag wird anschließend vom Dorfladen geprüft. Einkaufen ist erst nach der Personalfreigabe möglich.\n\n':'')+'Erst nach der E-Mail-Bestätigung können Sie sich anmelden.'
           });
           showAuth('login');
           document.getElementById('login-email').value=body.email;
@@ -2085,83 +2076,53 @@
     return fmtP(pricePerKg)+'\u00a0\u20ac/kg';
   }
   function renderArticles(items,sectionTitle,sectionEmoji){
-    if(!items.length) return'<div class="shop-loading"><p>Keine Artikel gefunden</p></div>';
-    var html='<div class="shop-section"><div class="shop-section-title"><span class="emoji">'+sectionEmoji+'</span> '+esc(sectionTitle)+' <span class="shop-section-count">('+items.length+')</span></div></div>';
-    html+='<div class="shop-grid">';
+    var list=arguments[3]===true;
+    var html='<div class="shop-section"><div class="shop-section-title"><h2>'+esc(sectionTitle)+'</h2><span class="shop-section-count">'+items.length+' Artikel</span></div></div>';
+    if(!items.length) return html+'<div class="shop-loading"><p>Keine passenden Artikel. Bitte Suche, Filter oder Abholzeit ändern.</p></div>';
+    html+='<ul class="shop-grid'+(list?' shop-list':'')+'">';
     items.forEach(function(a){
       var inCartItem=cart.find(function(c){return c.artikelnummer===a.artikelnummer;});
       var badges='';
-      if(a.kurzfristig){var kfTxt=lucideHtml('clock',10)+' Nur kurz';if(a.gueltig_bis){var gp=a.gueltig_bis.split('-');if(gp.length===3)kfTxt+=' (bis '+gp[2]+'.'+gp[1]+'.)';} badges+='<span class="shop-badge" style="background:#fef3c7;color:#92400e">'+kfTxt+'</span>';}
-      if(a.popularity>=70) badges+='<span class="shop-badge shop-badge-bestseller">'+lucideHtml('trending-up',10)+' Beliebt</span>';
+      if(a.kurzfristig){var kfTxt='Nur kurz';if(a.gueltig_bis){var gp=a.gueltig_bis.split('-');if(gp.length===3)kfTxt+=' · bis '+gp[2]+'.'+gp[1]+'.';} badges+='<span class="shop-badge shop-badge-short">'+kfTxt+'</span>';}
       if(a.angebot) badges+='<span class="shop-badge shop-badge-angebot">Angebot</span>';
       else if(a.rp) badges+='<span class="shop-badge shop-badge-rp">-'+a.discount+'%</span>';
 
-      var priceHtml=fmtP(a.vk)+' €';
-      if(a.menge) priceHtml+=' <span class="unit">/'+esc(a.menge)+'</span>';
-      if(a.angebot&&a.angebot_preis) priceHtml=fmtP(a.angebot_preis)+' € <span class="old">'+fmtP(a.vk)+' €</span>';
+      var priceHtml=fmtP(a.angebot&&a.angebot_preis>0?a.angebot_preis:a.vk)+' €';
+      if(a.menge) priceHtml+=' <span class="unit">/ '+esc(a.menge)+'</span>';
+      if(a.angebot&&a.angebot_preis>0) priceHtml+='<span class="old">'+fmtP(a.vk)+' €</span>';
+      var grundpreis=grundpreisHtml(a);
+      if(grundpreis) priceHtml+='<span class="shop-grundpreis">'+grundpreis+'</span>';
 
-      html+='<div class="shop-card" data-artnr="'+esc(a.artikelnummer)+'">';
-      html+='<span class="shop-cart-badge">'+lucideHtml('shopping-cart',10)+'</span>';
-      html+='<button class="shop-fav-btn'+(isFav(a.artikelnummer)?' active':'')+'" data-fav="'+esc(a.artikelnummer)+'" title="Favorit" aria-label="'+(isFav(a.artikelnummer)?'Aus Favoriten entfernen':'Zu Favoriten hinzufügen')+'" aria-pressed="'+(isFav(a.artikelnummer)?'true':'false')+'">'+(isFav(a.artikelnummer)?'\u2764':'\u2661')+'</button>';
-      html+='<div class="shop-card-badges">'+badges+'</div>';
+      html+='<li class="shop-card'+(list?' shop-list-item':'')+(inCartItem?' in-cart':'')+'" data-artnr="'+esc(a.artikelnummer)+'">';
+      html+='<button type="button" class="shop-card-photo" data-product-info="'+esc(a.artikelnummer)+'" aria-label="Details: '+esc(a.bezeichnung)+'">';
       if(imageCache[a.artikelnummer]) html+='<img class="shop-card-img" id="simg-'+esc(a.artikelnummer)+'" src="'+imageCache[a.artikelnummer]+'" alt="'+esc(a.bezeichnung)+'" loading="lazy">';
       else html+='<div class="shop-card-noimg" id="simg-'+esc(a.artikelnummer)+'">'+getCatTileIcon(a.warengruppe,34)+'</div>';
-      html+='<div class="shop-card-body">';
-      html+='<button type="button" class="shop-card-name shop-card-name-btn" data-product-info="'+esc(a.artikelnummer)+'" aria-label="Details zu '+esc(a.bezeichnung)+'">'+esc(a.bezeichnung)+'</button>';
+      html+='</button><button type="button" class="shop-fav-btn'+(isFav(a.artikelnummer)?' active':'')+'" data-fav="'+esc(a.artikelnummer)+'" title="Favorit" aria-label="Favorit: '+esc(a.bezeichnung)+'" aria-pressed="'+(isFav(a.artikelnummer)?'true':'false')+'">'+lucideHtml('heart',20)+'</button>';
+      html+='<div class="shop-card-badges">'+badges+'</div>';
+      html+='<button type="button" class="shop-card-name shop-card-name-btn" data-product-info="'+esc(a.artikelnummer)+'" aria-label="Details zu '+esc(a.bezeichnung)+'">'+esc(a.bezeichnung).replace(/\//g,'/<wbr>')+'</button>';
       html+='<div class="shop-card-meta">'+esc(a.warengruppe)+'</div>';
-      html+='<div class="shop-card-price">'+priceHtml;
-      var gpG=grundpreisHtml(a);
-      if(gpG) html+='<span class="shop-grundpreis">('+gpG+')</span>';
-      html+='</div>';
-      html+='</div>';
-      html+='<div class="shop-card-footer">';
+      html+='<div class="shop-card-footer"><div class="shop-card-price">'+priceHtml+'</div>';
+      if(inCartItem){
+        html+='<span class="shop-card-stepper-label">'+(a.gewichtsware?'Gramm':'Stück')+' im Korb</span></div>';
+      } else if(a.gewichtsware){
+        html+='<button class="shop-add-btn" type="button" data-weight-select="'+esc(a.artikelnummer)+'" aria-label="Gramm wählen: '+esc(a.bezeichnung)+'" title="Gramm wählen">'+lucideHtml('plus',18)+'</button></div>';
+      } else {
+        html+='<button class="shop-add-btn" type="button" data-add="'+esc(a.artikelnummer)+'" aria-label="Ein Stück hinzufügen: '+esc(a.bezeichnung)+'" title="Ein Stück hinzufügen">'+lucideHtml('plus',18)+'</button></div>';
+      }
       if(inCartItem&&a.gewichtsware){
         var weightGrams=Math.round((inCartItem.menge||0.5)*1000);
-        html+='<div class="shop-qty-ctrl shop-card-stepper"><button class="shop-qty-btn" type="button" data-card-weight-dec="'+esc(a.artikelnummer)+'" aria-label="Gewicht verringern">−</button><input type="number" class="shop-weight-input" data-card-weight="'+esc(a.artikelnummer)+'" aria-label="Menge in Gramm" value="'+weightGrams+'" min="50" max="9999" step="50"><button class="shop-qty-btn" type="button" data-card-weight-inc="'+esc(a.artikelnummer)+'" aria-label="Gewicht erhöhen">+</button></div><span class="shop-card-stepper-label">g</span>';
+        html+='<div class="shop-qty-ctrl shop-card-stepper"><button class="shop-qty-btn" type="button" data-card-weight-dec="'+esc(a.artikelnummer)+'" aria-label="Gewicht verringern">'+lucideHtml('minus',18)+'</button><input type="number" class="shop-weight-input" data-card-weight="'+esc(a.artikelnummer)+'" aria-label="Menge in Gramm" value="'+weightGrams+'" min="50" max="9999" step="50"><button class="shop-qty-btn" type="button" data-card-weight-inc="'+esc(a.artikelnummer)+'" aria-label="Gewicht erhöhen">'+lucideHtml('plus',18)+'</button></div>';
       } else if(inCartItem){
-        html+='<div class="shop-qty-ctrl shop-card-stepper"><button class="shop-qty-btn" type="button" data-card-qty-dec="'+esc(a.artikelnummer)+'" aria-label="Menge verringern">−</button><input type="number" class="shop-qty-val" data-card-qty="'+esc(a.artikelnummer)+'" aria-label="Menge" value="'+inCartItem.menge+'" min="0" max="99" step="1"><button class="shop-qty-btn" type="button" data-card-qty-inc="'+esc(a.artikelnummer)+'" aria-label="Menge erhöhen">+</button></div>';
-      } else if(a.gewichtsware){
-        html+='<button class="shop-add-btn" type="button" data-weight-select="'+esc(a.artikelnummer)+'" aria-label="Gewicht für '+esc(a.bezeichnung)+' wählen" title="Gewicht wählen">'+lucideHtml('plus',20)+'</button>';
-      } else {
-        html+='<button class="shop-add-btn" type="button" data-add="'+esc(a.artikelnummer)+'" aria-label="'+esc(a.bezeichnung)+' hinzufügen" title="Ein Stück hinzufügen">'+lucideHtml('plus',20)+'</button>';
+        html+='<div class="shop-qty-ctrl shop-card-stepper"><button class="shop-qty-btn" type="button" data-card-qty-dec="'+esc(a.artikelnummer)+'" aria-label="Menge verringern">'+lucideHtml('minus',18)+'</button><input type="number" class="shop-qty-val" data-card-qty="'+esc(a.artikelnummer)+'" aria-label="Menge" value="'+inCartItem.menge+'" min="0" max="99" step="1"><button class="shop-qty-btn" type="button" data-card-qty-inc="'+esc(a.artikelnummer)+'" aria-label="Menge erhöhen">'+lucideHtml('plus',18)+'</button></div>';
       }
-      html+='</div></div>';
+      html+='</li>';
     });
-    html+='</div>';
+    html+='</ul>';
     return html;
   }
 
-  // ── Render Articles as compact List ──
   function renderArticlesList(items,sectionTitle,sectionEmoji){
-    if(!items.length) return'<div class="shop-loading"><p>Keine Artikel gefunden</p></div>';
-    var html='<div class="shop-section"><div class="shop-section-title"><span class="emoji">'+sectionEmoji+'</span> '+esc(sectionTitle)+' <span class="shop-section-count">('+items.length+')</span></div></div>';
-    html+='<div class="shop-list">';
-    items.forEach(function(a){
-      var priceHtml=fmtP(a.vk)+' €';
-      if(a.menge) priceHtml+=' <span class="unit">/'+esc(a.menge)+'</span>';
-      if(a.angebot&&a.angebot_preis) priceHtml=fmtP(a.angebot_preis)+' € <span class="old">'+fmtP(a.vk)+' €</span>';
-      var gpL=grundpreisHtml(a);
-      if(gpL) priceHtml+='<span class="shop-grundpreis">('+gpL+')</span>';
-
-      html+='<div class="shop-list-item" data-artnr="'+esc(a.artikelnummer)+'">';
-      html+='<span class="shop-cart-badge">'+lucideHtml('shopping-cart',10)+'</span>';
-      if(imageCache[a.artikelnummer]) html+='<img class="shop-list-img" id="simg-'+esc(a.artikelnummer)+'" src="'+imageCache[a.artikelnummer]+'" alt="">';
-      else html+='<div class="shop-list-noimg" id="simg-'+esc(a.artikelnummer)+'">'+getCatTileIcon(a.warengruppe,20)+'</div>';
-      html+='<div class="shop-list-info"><div style="display:flex;align-items:center;gap:4px"><div class="shop-list-name" style="flex:1">'+esc(a.bezeichnung)+' <span class="shop-list-meta">'+esc(a.warengruppe)+'</span></div><button class="shop-fav-btn'+(isFav(a.artikelnummer)?' active':'')+'" data-fav="'+esc(a.artikelnummer)+'" title="Favorit" aria-label="'+(isFav(a.artikelnummer)?'Aus Favoriten entfernen':'Zu Favoriten hinzufügen')+'" aria-pressed="'+(isFav(a.artikelnummer)?'true':'false')+'">'+(isFav(a.artikelnummer)?'\u2764':'\u2661')+'</button></div>';
-      html+='<div class="shop-list-row"><div class="shop-list-price">'+priceHtml+'</div>';
-      html+='<div class="shop-list-actions">';
-      if(a.gewichtsware){
-        html+='<div class="shop-qty-ctrl"><button class="shop-qty-btn" data-wt-dec="'+esc(a.artikelnummer)+'">-</button><input type="number" class="shop-weight-input" data-artnr-wt="'+esc(a.artikelnummer)+'" value="500" min="50" max="9999" step="50"><button class="shop-qty-btn" data-wt-inc="'+esc(a.artikelnummer)+'">+</button></div><span style="font-size:10px;color:#6b7280">g</span>';
-        html+='<button class="shop-add-btn" data-add="'+esc(a.artikelnummer)+'">+ Hinzu</button>';
-      } else {
-        html+='<div class="shop-qty-ctrl"><button class="shop-qty-btn" data-qty-dec="'+esc(a.artikelnummer)+'">-</button><input type="number" class="shop-qty-val" data-artnr-qty="'+esc(a.artikelnummer)+'" value="1" min="1" max="99" step="1"><button class="shop-qty-btn" data-qty-inc="'+esc(a.artikelnummer)+'">+</button></div>';
-        html+='<button class="shop-add-btn" data-add="'+esc(a.artikelnummer)+'">+ Hinzu</button>';
-      }
-      html+='</div></div></div>';
-      html+='</div>';
-    });
-    html+='</div>';
-    return html;
+    return renderArticles(items,sectionTitle,sectionEmoji,true);
   }
 
   // Lucide icon name mapping for categories
@@ -2337,6 +2298,10 @@
       items=previousArticles;title='Schon bestellt';emoji=lucideHtml('history',16);
     } else if(activeCat==='bestseller'){
       items=bestsellers.filter(isAvailableForSlot);title='Beliebt';emoji=lucideHtml('trending-up',16);
+    } else if(activeCat==='short'){
+      items=visibleArticles().filter(function(a){return a.kurzfristig;});title='Nur kurz verfügbar';
+    } else if(activeCat==='offers'){
+      items=visibleArticles().filter(function(a){return a.angebot||a.rp;});title='Angebote';
     } else if(activeCat!=='all'){
       items=visibleArticles().filter(function(a){return getShopGroup(a.warengruppe)===activeCat;});
       title=activeCat;emoji=getCatIcon(activeCat);
@@ -2351,9 +2316,7 @@
     }
 
     // Breadcrumb + View Toggle
-    var bc='<div class="shop-breadcrumb" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div><a id="bc-home">'+lucideHtml('store',14)+' Sortiment</a> <span>›</span> <span>'+esc(title)+'</span></div>';
-    bc+='<div class="shop-view-toggle"><button id="vt-grid" class="'+(articleViewMode==='grid'?'active':'')+'">'+lucideHtml('grid-2x2',16)+'</button><button id="vt-list" class="'+(articleViewMode==='list'?'active':'')+'">'+lucideHtml('list',16)+'</button></div>';
-    bc+='</div>';
+    var bc='';
 
     // Reorder cards for "Schon bestellt"
     var reorderBanner='';
@@ -2786,12 +2749,10 @@
     imageCache[artnr]=src;
     var el=document.getElementById('simg-'+artnr);
     if(el){
-      var inList=!!el.closest('.shop-list-item');
       var img=document.createElement('img');
-      img.className=inList?'shop-list-img':'shop-card-img';
+      img.className='shop-card-img';
       img.src=src;
       img.alt='';
-      img.addEventListener('click',function(e){e.stopPropagation();showImagePopup(artnr);});
       el.replaceWith(img);
     }
   }
@@ -2957,6 +2918,22 @@
   }
 
   // ── Init ──
+  var registrationMandate=null;
+  fetch(API+'/shop-account?scope=config',{cache:'no-store'}).then(function(response){
+    if(!response.ok) throw new Error('Mandatskonfiguration konnte nicht geladen werden.');
+    return response.json();
+  }).then(function(data){
+    registrationMandate=data.success&&data.verfuegbar?data.mandat:null;
+    var text=document.getElementById('reg-mandattext');
+    text.textContent=registrationMandate
+      ?registrationMandate.creditor_name+'\n'+registrationMandate.creditor_address+'\nGläubiger-ID: '+registrationMandate.creditor_id+'\n\n'+registrationMandate.text
+      :'Lastschriftanträge sind derzeit nicht verfügbar. Ein Basiskonto können Sie weiterhin anlegen.';
+    document.getElementById('reg-sepa').disabled=!registrationMandate;
+  }).catch(function(error){
+    console.error('[Shop] Mandatskonfiguration nicht verfügbar',error);
+    document.getElementById('reg-mandattext').textContent=error.message+' Ein Basiskonto bleibt möglich.';
+    document.getElementById('reg-sepa').disabled=true;
+  });
   initTopbarSlotPicker();
   updateBanner();
   updateCartBadge();
@@ -2970,8 +2947,16 @@
     var hdr=document.querySelector('.shop-header');
     var spacer=document.getElementById('shop-header-spacer');
     if(!hdr||!spacer) return;
-    function sync(){spacer.style.height=hdr.offsetHeight+'px';document.documentElement.style.setProperty('--shop-header-height',hdr.offsetHeight+'px');}
-    sync();window.addEventListener('resize',sync);
+    function sync(){
+      var banner=document.getElementById('env-banner');
+      var offset=banner&&getComputedStyle(banner).display!=='none'?banner.offsetHeight:0;
+      var top=offset+'px';
+      if(hdr.style.top!==top) hdr.style.top=top;
+      var height=(hdr.offsetHeight+offset)+'px';
+      spacer.style.height=height;
+      document.documentElement.style.setProperty('--shop-header-height',height);
+    }
+    sync();window.addEventListener('resize',sync);window.addEventListener('load',sync);
     new MutationObserver(sync).observe(hdr,{childList:true,subtree:true,attributes:true});
   })();
 
@@ -3120,16 +3105,12 @@
       // 3) Load favorites from server if logged in
       loadFavsFromServer();
 
-      // 4) Show default view: "Schon bestellt" if logged in, else category overview
+      // Start with the same catalog for guests and signed-in customers.
       loadPreviousArticles().then(function(prev){
         ensurePreviousPill();
-        if(prev&&prev.length){
-          activeCat='previous';
-          showArticles();
-        } else {
-          activeCat='bestseller';
-          showCategoryOverview();
-        }
+        activeCat='all';
+        showArticles();
+        if(location.hash==='#bestellungen') loadMyOrders();
         // 5) Preload ALL article images in background (after initial render)
         setTimeout(function(){loadImages(allArticles);},500);
       });
@@ -3207,7 +3188,7 @@
     btn.addEventListener('click',function(){
       var target=btn.getAttribute('data-shop-nav');
       if(target==='home'){
-        activeCat='bestseller';showCategoryOverview();window.scrollTo(0,0);
+        activeCat='all';showArticles();document.getElementById('shop-content').scrollTop=0;
       } else if(target==='favorites'){
         activeCat='favorites';showArticles();window.scrollTo(0,0);
       } else if(target==='orders'){
@@ -3400,10 +3381,16 @@
 
   document.getElementById('shop-user-btn').addEventListener('click',function(){
     if(isLoggedIn()){
-      shopConfirm({icon:'👋',title:'Abmelden?',msg:'Du wirst ausgeloggt und deine Sitzung beendet.',ok:'Abmelden',color:'red'},function(){
-        authToken='';authUser=null;previousArticles=[];previousOrders=[];localStorage.removeItem('dl_shop_token');localStorage.removeItem('dl_shop_user');updateUserUI();ensurePreviousPill();showToast('Abgemeldet');
-      });
+      location.href='/mein-konto.html?von=shop';
     } else {showAuth('login');}
+  });
+  document.getElementById('shop-menu-logout').addEventListener('click',function(){
+    document.getElementById('shop-menu-overlay').classList.remove('open');
+    shopConfirm({icon:'log-out',title:'Abmelden?',msg:'Ihre Sitzung wird beendet.',ok:'Abmelden',color:'red'},function(){
+      authToken='';authUser=null;previousArticles=[];previousOrders=[];
+      localStorage.removeItem('dl_shop_token');localStorage.removeItem('dl_shop_user');
+      updateUserUI();ensurePreviousPill();activeCat='all';showArticles();showToast('Abgemeldet');
+    });
   });
 
   document.getElementById('shop-auth-close').addEventListener('click',hideAuth);
@@ -3460,7 +3447,7 @@
     var params=new URLSearchParams(location.search);
     var token=params.get('reset_token');
     var email=params.get('email');
-    if(!token||!email){errEl.textContent='Ungültiger Reset-Link.';errEl.style.display='';return;}
+    if(!token){errEl.textContent='Ungültiger Reset-Link.';errEl.style.display='';return;}
     this.disabled=true;this.textContent='Wird gespeichert…';
     var btn=this;
     dlKontoAnfrage(API+'/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'confirm',token:token,email:email,passwort:pw})})
@@ -3480,7 +3467,7 @@
       .catch(function(e){console.error('Passwort speichern fehlgeschlagen:',e);btn.disabled=false;btn.textContent='Passwort speichern';errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   });
   // Auto-open reset confirm form if URL has reset_token
-  (function(){var p=new URLSearchParams(location.search);if(p.get('reset_token')&&p.get('email')){showAuth('reset-confirm');}})();
+  (function(){var p=new URLSearchParams(location.search);if(p.get('reset_token')){showAuth('reset-confirm');}else if(p.get('aktion')==='passwort'){showAuth('reset-request');}})();
 
   // Category selector
   document.getElementById('shop-cats').addEventListener('click',function(e){
@@ -3490,7 +3477,7 @@
     activeCat=pill.getAttribute('data-cat');
     document.querySelectorAll('.shop-cat-pill').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-cat')===activeCat);});
     var ddBtn=document.getElementById('shop-cat-dd-btn');if(ddBtn){ddBtn.classList.remove('active');ddBtn.innerHTML=lucideHtml('layout-grid',14)+' Alle Warengruppen';if(window.lucide) lucide.createIcons();}
-    if(activeCat==='bestseller'){showCategoryOverview();} else {showArticles();}
+    showArticles();
     window.scrollTo(0,0);
   });
   document.getElementById('shop-cats').addEventListener('keydown',function(e){
@@ -3920,6 +3907,8 @@
     document.body.style.top='';
     var mobileCats=document.getElementById('shop-cats');
     if(mobileCats) mobileCats.classList.remove('mobile-open');
+    var mobileHeader=document.querySelector('.shop-header.mobile-filter-elevated');
+    if(mobileHeader) mobileHeader.classList.remove('mobile-filter-elevated');
     var filterBtn=document.getElementById('shop-filter-btn');
     if(filterBtn) filterBtn.setAttribute('aria-expanded','false');
     window.scrollTo(0,_ddScrollY);

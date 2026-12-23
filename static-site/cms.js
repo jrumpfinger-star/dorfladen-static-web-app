@@ -11090,7 +11090,7 @@
     var wrap=document.getElementById('cms-modal-wrap');
     var html='<div class="cms-modal-bg"><div class="cms-modal" style="max-width:500px">';
     html+='<div class="cms-modal-header"><h3><i data-lucide="user-pen" style="width:18px;height:18px;vertical-align:-3px"></i> Kunde bearbeiten</h3>';
-    html+='<div style="display:flex;gap:8px"><button class="cms-btn cms-btn-danger" id="kd-delete" style="margin-right:auto"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px"></i> Löschen</button>';
+    html+='<div style="display:flex;gap:8px"><button class="cms-btn cms-btn-danger" id="kd-delete" style="margin-right:auto"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px"></i> Löschprozess öffnen</button>';
     html+='<button class="cms-btn cms-btn-primary" id="kd-save"><i data-lucide="save" style="width:14px;height:14px;vertical-align:-2px"></i> Speichern</button>';
     html+='<button class="cms-btn cms-btn-gray" id="kd-close">Abbrechen</button></div></div>';
     html+='<div style="padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px">';
@@ -11130,19 +11130,7 @@
     if(window.lucide)lucide.createIcons();
     document.getElementById('kd-close').onclick=function(){wrap.style.display='none';wrap.innerHTML='';};
     document.getElementById('kd-delete').onclick=function(){
-      cmsConfirm('Kunde "'+k.vorname+' '+k.nachname+'" ('+k.email+') wirklich endgültig löschen?\n\nDiese Aktion kann nicht rückgängig gemacht werden!').then(function(ok){
-      if(!ok)return;
-      fetch(API+'/shop-admin?id='+encodeURIComponent(id),{method:'DELETE'})
-        .then(function(r){return r.json();})
-        .then(function(res){
-          if(!res.success){cmsToast(res.error||'Kunde konnte nicht gelöscht werden.','error');return;}
-          cmsToast('Kunde gelöscht');
-          wrap.style.display='none';wrap.innerHTML='';
-          _kundenData=_kundenData.filter(function(x){return x.id!==id;});
-          cmsRenderKunden();
-        })
-        .catch(function(e){console.error('Kunde löschen fehlgeschlagen:',e);cmsToast('Kunde konnte nicht gelöscht werden. Bitte erneut versuchen.','error');});
-      });
+      window.open('/shop-konten.html#'+encodeURIComponent(id),'_blank','noopener');
     };
     document.getElementById('kd-reset-pw').onclick=function(){
       var newPw=document.getElementById('kd-new-pw').value.trim();
@@ -11160,17 +11148,14 @@
       });
     };
     document.getElementById('kd-save').onclick=function(){
-      var payload={_entity:'kunde',id:id,vorname:document.getElementById('kd-vorname').value.trim(),nachname:document.getElementById('kd-nachname').value.trim(),telefon:document.getElementById('kd-telefon').value.trim(),strasse:document.getElementById('kd-strasse').value.trim(),plz:document.getElementById('kd-plz').value.trim(),ort:document.getElementById('kd-ort').value.trim(),aktiv:document.getElementById('kd-aktiv').checked};
+      var payload={_entity:'kunde',id:id,etag:k.etag,vorname:document.getElementById('kd-vorname').value.trim(),nachname:document.getElementById('kd-nachname').value.trim(),telefon:document.getElementById('kd-telefon').value.trim(),strasse:document.getElementById('kd-strasse').value.trim(),plz:document.getElementById('kd-plz').value.trim(),ort:document.getElementById('kd-ort').value.trim(),aktiv:document.getElementById('kd-aktiv').checked};
       fetch(API+'/shop-admin',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
         .then(function(r){return r.json();})
         .then(function(res){
           if(!res.success){cmsToast('Fehler: '+(res.error||''),'error');return;}
           cmsToast('Kunde gespeichert');
           wrap.style.display='none';wrap.innerHTML='';
-          // Update local data
-          var local=_kundenData.find(function(x){return x.id===id;});
-          if(local){local.vorname=payload.vorname;local.nachname=payload.nachname;local.telefon=payload.telefon;local.strasse=payload.strasse;local.plz=payload.plz;local.ort=payload.ort;local.aktiv=payload.aktiv;}
-          cmsRenderKunden();
+          cmsLoadKunden();
         })
         .catch(function(e){cmsToast(_cmsErr(e),'error');});
     };

@@ -23,14 +23,18 @@ import uuid
 import msal
 import requests
 import bcrypt
-import jwt as pyjwt
 from datetime import datetime, timedelta
 
+from shared.shop_konto import (
+    account_can_login,
+    customer_token_secret_configured,
+    decode_customer_token,
+    encode_customer_token,
+)
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopkundes"
-JWT_SECRET = os.environ.get("SHOP_JWT_SECRET", "dorfladen-shop-secret-change-in-production-2026")
 JWT_EXPIRY_HOURS = 24 * 90
 
 
@@ -95,15 +99,14 @@ def _angemeldeter_kunde(req):
             zeichen = kopf[7:]
     if not zeichen:
         return None
-    try:
-        daten = pyjwt.decode(zeichen, JWT_SECRET, algorithms=["HS256"])
-        kunde_id = daten.get("sub") or ""
-        email = (daten.get("email") or "").strip().lower()
-        if not kunde_id or not email:
-            return None
-        return {"id": kunde_id, "email": email}
-    except Exception:
+    daten = decode_customer_token(zeichen)
+    if not daten:
         return None
+    kunde_id = daten.get("sub") or ""
+    email = (daten.get("email") or "").strip().lower()
+    if not kunde_id or not email:
+        return None
+    return {"id": kunde_id, "email": email}
 
 
 def _create_jwt(kunde_id, email, vorname, nachname):
@@ -114,7 +117,7 @@ def _create_jwt(kunde_id, email, vorname, nachname):
         "iat": datetime.utcnow(),
         "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRY_HOURS),
     }
-    return pyjwt.encode(payload, JWT_SECRET, algorithm="HS256")
+    return encode_customer_token(payload)
 
 
 def _sende_bestaetigungsmail(base_url, headers, kunde_id, email, vorname):
@@ -142,7 +145,7 @@ def _sende_bestaetigungsmail(base_url, headers, kunde_id, email, vorname):
         swa_host = os.environ.get("SWA_HOSTNAME", "") or os.environ.get(
             "WEBSITE_HOSTNAME_STATIC", "witty-island-064f9d903.7.azurestaticapps.net")
         protocol = "https" if "azurestaticapps" in swa_host or "azure" in swa_host else "http"
-        verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={verify_token}&email={email}&ziel=start"
+        verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={verify_token}&ziel=start"
         body = (
             f"Hallo {vorname},\n\n"
             f"Sie haben Ihre E-Mail-Adresse geändert. Bitte bestätigen Sie die neue "
@@ -166,6 +169,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
 
+    if not customer_token_secret_configured():
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Kontodienst derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers(),
+        )
+
     kunde = _angemeldeter_kunde(req)
     if not kunde:
         return func.HttpResponse(
@@ -181,7 +190,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         )
     base_url = _base_url()
     headers = _headers(dv_token)
-    select = "dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_telefon,dl_email_verifiziert,dl_mandatsstatus"
+    select = "dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_telefon,dl_strasse,dl_plz,dl_ort,dl_email_verifiziert,dl_mandatsstatus,dl_aktiv,dl_konto_status"
 
     if req.method == "GET":
         try:
@@ -200,6 +209,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 status_code=404, headers=get_cors_headers(),
             )
         d = r.json()
+        if not account_can_login(d):
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Dieses Konto ist gesperrt."}, ensure_ascii=False),
+                status_code=403, headers=get_cors_headers(),
+            )
         return func.HttpResponse(
             json.dumps({
                 "success": True,
@@ -208,6 +222,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                     "nachname": d.get("dl_nachname", ""),
                     "email": d.get("dl_email", ""),
                     "telefon": d.get("dl_telefon", ""),
+                    "strasse": d.get("dl_strasse", ""),
+                    "plz": d.get("dl_plz", ""),
+                    "ort": d.get("dl_ort", ""),
                     "email_verifiziert": bool(d.get("dl_email_verifiziert")),
                     "hat_bankdaten": (d.get("dl_mandatsstatus") or "") == "aktiv",
                 },
@@ -227,6 +244,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         vorname = body.get("vorname")
         nachname = body.get("nachname")
         telefon = body.get("telefon")
+        strasse = body.get("strasse")
+        plz = body.get("plz")
+        ort = body.get("ort")
         neue_email = (body.get("email") or "").strip().lower()
         neues_passwort = (body.get("neues_passwort") or "").strip()
         aktuelles_passwort = (body.get("aktuelles_passwort") or "").strip()
@@ -236,6 +256,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             errors.append("Vorname darf nicht leer sein.")
         if nachname is not None and not nachname.strip():
             errors.append("Nachname darf nicht leer sein.")
+        if strasse is not None and len(str(strasse).strip()) > 200:
+            errors.append("Die Straße darf höchstens 200 Zeichen lang sein.")
+        if plz is not None and len(str(plz).strip()) > 10:
+            errors.append("Die PLZ darf höchstens 10 Zeichen lang sein.")
+        if ort is not None and len(str(ort).strip()) > 100:
+            errors.append("Der Ort darf höchstens 100 Zeichen lang sein.")
 
         email_wird_geaendert = bool(neue_email) and neue_email != kunde["email"]
         passwort_wird_geaendert = bool(neues_passwort)
@@ -260,7 +286,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         try:
             r = requests.get(
                 f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde['id']})"
-                f"?$select=dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_passwort_hash",
+                f"?$select=dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_passwort_hash,dl_aktiv,dl_konto_status",
                 headers=headers, timeout=30,
             )
         except Exception as e:
@@ -274,6 +300,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 status_code=404, headers=get_cors_headers(),
             )
         vorhanden = r.json()
+        if not account_can_login(vorhanden):
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Dieses Konto ist gesperrt."}, ensure_ascii=False),
+                status_code=403, headers=get_cors_headers(),
+            )
 
         if email_wird_geaendert or passwort_wird_geaendert:
             gespeicherter_hash = vorhanden.get("dl_passwort_hash", "")
@@ -310,6 +341,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             patch_payload["dl_nachname"] = nachname.strip()
         if telefon is not None:
             patch_payload["dl_telefon"] = telefon.strip()
+        if strasse is not None:
+            patch_payload["dl_strasse"] = str(strasse).strip()
+        if plz is not None:
+            patch_payload["dl_plz"] = str(plz).strip()
+        if ort is not None:
+            patch_payload["dl_ort"] = str(ort).strip()
         if email_wird_geaendert:
             patch_payload["dl_email"] = neue_email
         if passwort_wird_geaendert:

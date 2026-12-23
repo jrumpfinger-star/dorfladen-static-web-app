@@ -21,7 +21,11 @@ var ShopImages=(function(){
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({articles:batch})
-    }).then(function(r){return r.json();}).then(function(data){
+    }).then(function(r){
+      if(!r.ok) throw new Error('Produktbilder konnten nicht geladen werden ('+r.status+').');
+      return r.json();
+    }).then(function(data){
+      if(!Array.isArray(data)) throw new Error('Der Bilderdienst hat keine vollständige Bildliste geliefert.');
       var found={};
       (data||[]).forEach(function(row){
         var respNr=(row.dl_artikelnummer||'').toString().trim();
@@ -62,6 +66,7 @@ var ShopImages=(function(){
           await _fetchBatch(batch, keyMap, opts);
         }catch(err){
           console.warn('[ShopImages] batch error',err);
+          if(opts.onError) opts.onError(err,batch);
         }
         await new Promise(function(resolve){setTimeout(resolve,200);});
       }

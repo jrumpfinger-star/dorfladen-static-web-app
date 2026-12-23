@@ -17,11 +17,15 @@
   <script src="/js/theme.js"></script>
   <script src="/js/konto-api.js"></script>
   <script src="/js/geraete-id.js"></script>
+  <script src="/js/vendor/JsBarcode.all.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <script src="/js/dl-confirm.js"></script>
+  <link rel="stylesheet" href="/css/dl-design.css">
   <style>
     b,strong{font-weight:600}
-    :root{--c-pri:var(--dl-green,#2d5016);--c-green:var(--dl-green-action,#2e7d4f);
-          --c-red:var(--dl-red,#dc2626);--c-bg:#f5f0eb;--c-card:#fff;--c-text:#2c2c2c;
-          --c-muted:#6b7280;--c-rand:#e2e8f0;--radius:16px}
+    :root{--c-pri:var(--dl-green,#2d5016);--c-green:var(--gr,#2e7d4f);
+          --c-red:var(--red,#b91c1c);--c-bg:var(--flaeche,#f5f0eb);--c-card:var(--karte,#fff);--c-text:var(--ink,#2c2c2c);
+          --c-muted:var(--mut,#6b7280);--c-rand:var(--line,#e2e8f0);--radius:var(--r-m,14px)}
     html[data-theme="dark"]{color-scheme:dark;--c-bg:#12171a;--c-card:#1b2228;
           --c-text:#e6eae8;--c-muted:#9aa6a0;--c-green:#5cb85f;--c-rand:#2c3a42}
     *{box-sizing:border-box;margin:0;padding:0}
@@ -174,18 +178,81 @@
     .mk-akt-reihe{display:flex;gap:9px;margin-top:16px}
     .mk-akt-reihe .mk-knopf{margin-top:0}
     .mk-akt-reihe .mk-knopf.zweit{flex:0 0 130px}
+    .mk-konto{border-top:1px solid var(--c-rand);margin:14px 0;padding-top:12px}
+    .mk-konto h3{font-size:14px;font-weight:600;margin-bottom:7px}
+    .mk-konto-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;line-height:1.45}
+    .mk-konto-badge{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;
+      border-radius:999px;background:var(--c-bg);font-size:11px;font-weight:600}
+    .mk-konto-note{font-size:12px;color:var(--c-muted);line-height:1.45;margin:6px 0}
+    .mk-konto-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+    .mk-konto-actions button,.mk-sepa summary{min-height:44px}
+    .mk-konto-actions button{border:1px solid var(--c-rand);border-radius:var(--r-s,10px);
+      padding:0 12px;background:var(--c-card);color:var(--c-text);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+    .mk-konto-actions .mk-danger{color:var(--c-red);border-color:var(--c-red)}
+    .mk-sepa{border:1px solid var(--c-rand);border-radius:var(--r-s,10px);margin-top:9px;padding:0 10px}
+    .mk-sepa summary{display:flex;align-items:center;cursor:pointer;font-size:13px;font-weight:600}
+    .mk-sepa-body{padding:0 0 10px}
+    .mk-mandattext{max-height:150px;overflow:auto;white-space:pre-wrap;background:var(--c-bg);
+      border:1px solid var(--c-rand);border-radius:var(--r-s,10px);padding:9px;font-size:12px;line-height:1.45}
+    .mk-kundenkarte{margin-top:10px;padding:10px;border:1px solid var(--c-rand);
+      border-radius:var(--r-s,10px);text-align:center}
+    .mk-kundenkarte[hidden],.mk-konto-actions [hidden],.mk-sepa[hidden]{display:none}
+    .mk-kundenkarte canvas{display:block;width:100%;height:auto;max-height:104px;object-fit:contain}
+    .mk-kundennummer{font-size:15px;font-weight:700;letter-spacing:.04em;margin-top:5px}
+    .mk-konto-msg{margin-top:8px}
+    @media(min-width:600px){
+      .mk-konto-actions button{min-height:36px}
+      .mk-sepa summary{min-height:36px}
+    }
+  </style>
+  <link rel="stylesheet" href="/css/shop-workspace.css">
+  <style>
+    body.shop-workspace{height:100dvh;display:grid;grid-template-rows:48px 48px minmax(0,1fr) auto;overflow:hidden}
+    body.shop-workspace[data-account-logged="false"]{grid-template-rows:48px 0 minmax(0,1fr) auto}
+    .shop-workspace .mk-header{grid-row:1}.shop-workspace #mk-tabs{grid-row:2}.shop-workspace .mk-box{grid-row:3}.shop-workspace>.workspace-foot{grid-row:4}
+    .shop-workspace .mk-header{position:static;background:var(--karte);color:var(--ink);height:48px;padding:2px 12px;border-bottom:1px solid var(--line)}
+    .shop-workspace .mk-header h1{font-size:18px}.mk-header p,.mk-avatar{display:none}
+    .shop-workspace .mk-logo{width:34px;height:34px;border-radius:var(--r-s);background:var(--gr-l);color:var(--gr-d)}
+    .shop-workspace .mk-zurueck{color:var(--ink);opacity:1;font-size:14px}
+    .shop-workspace .mk-box{width:100%;max-width:none;min-height:0;overflow:auto;margin:0;padding:12px}
+    .shop-workspace .mk-karte{max-width:860px;margin:0 auto 12px;padding:14px;border:1px solid var(--line);box-shadow:none;border-radius:var(--r-m)}
+    .shop-workspace .mk-feld label,.shop-workspace .mk-check,.shop-workspace .mk-konto-note,.shop-workspace .mk-mandattext,.shop-workspace .mk-abschnitt-sub,.shop-workspace .mk-hinweis-klein,.shop-workspace .mk-konto-badge{font-size:13px}
+    .shop-workspace .mk-feld input{font-size:16px}.shop-workspace .mk-nutzer-txt b{font-size:18px}.shop-workspace .mk-nutzer-txt small{font-size:13px}
+    .shop-workspace .mk-ok{background:var(--gr-l);border-color:var(--gr);color:var(--ink)}
+    .shop-workspace .mk-fehler{background:var(--red-l);border-color:var(--red);color:var(--ink)}
+    .shop-workspace .mk-knopf{width:auto}.shop-workspace .mk-knopf.zweit{margin-top:0}
+    .shop-workspace .mk-konto{border-top:0;margin:0;padding:0}
+    .shop-workspace .mk-konto h3{font-size:18px}
+    .shop-workspace .mk-check{align-items:center;min-height:44px}
+    .shop-workspace .mk-check input{margin:0}
+    .shop-workspace .mk-best,.shop-workspace .mk-sepa{border-color:var(--line)}
+    .shop-workspace .mk-st,.shop-workspace .mk-datum,.shop-workspace .mk-msg-wer{font-size:13px}
+    .shop-workspace .mk-sepa summary{display:list-item;padding:10px 0;font-size:16px}
+    .shop-workspace .mk-sepa-body{display:grid;gap:8px}
+    .shop-workspace .mk-kundenkarte{margin:0;border:0;padding:8px;background:#fff;color:#132a1e}
+    .shop-workspace .mk-kundenkarte canvas{max-width:100%;width:100%;height:auto;max-height:120px}
+    .shop-workspace .mk-kundennummer{font-size:20px;font-weight:600;letter-spacing:.04em}
+    .shop-workspace .mk-kopf-akt{flex-wrap:wrap}
+    .shop-workspace #mk-abmelden{min-height:44px}
+    .shop-workspace[data-account-view="overview"] #mk-bestellungen,.shop-workspace[data-account-view="orders"] .mk-konto{display:none}
+    @media(max-width:420px){.shop-workspace .mk-nutzer{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.shop-workspace .mk-reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
   </style>
 </head>
-<body>
+<body class="shop-workspace" data-account-view="overview">
 
 <div class="mk-header">
-  <div class="mk-logo">🛒</div>
+  <div class="mk-logo"><i data-lucide="store" aria-hidden="true"></i></div>
   <div class="mk-head-txt">
     <h1>Mein Konto</h1>
     <p>Eigene Bestellungen auf allen Geräten</p>
   </div>
   <a href="/" class="mk-zurueck" id="mk-zurueck-link" onclick="if(window!==window.parent){event.preventDefault();window.parent.postMessage('closeMittagPopup','*')}">Zur Startseite</a>
 </div>
+<nav class="workspace-tools" aria-label="Kontobereich" id="mk-tabs">
+  <button type="button" id="mk-tab-overview" aria-current="page">Übersicht</button>
+  <button type="button" id="mk-tab-orders">Bestellungen</button>
+  <button type="button" id="mk-tab-profile">Profil</button>
+</nav>
 <script>
 /* Eingebettet uebernimmt das Schliessen-Kreuz des modalen Fensters
    diese Aufgabe bereits - an derselben Stelle, oben rechts. Beide
@@ -213,12 +280,60 @@ if(window!==window.parent){
         <button class="mk-abmelden" id="mk-abmelden">Abmelden</button>
       </div>
     </div>
+    <section class="mk-konto" aria-labelledby="mk-shopkonto-titel">
+      <h3 id="mk-shopkonto-titel">Dorfladen-Shopkonto</h3>
+      <div class="mk-konto-status">
+        <span class="mk-konto-badge" id="mk-shopkonto-badge">Status wird geladen</span>
+        <span id="mk-shopkonto-detail"></span>
+      </div>
+      <p class="mk-konto-note" id="mk-shopkonto-hinweis">Der Shopkauf wird erst nach Prüfung des Lastschriftantrags freigeschaltet.</p>
+      <div id="mk-email-status" class="notice warn" hidden><p>Bitte bestätigen Sie Ihre E-Mail-Adresse, bevor der Dorfladen den Einkauf freigeben kann.</p><button type="button" id="mk-verify-resend">Bestätigungslink erneut senden</button></div>
+      <div class="mk-kundenkarte" id="mk-kundenkarte" hidden>
+        <button type="button" class="primary" id="mk-karte-zeigen"><i data-lucide="scan-barcode" aria-hidden="true"></i>Kundenkarte anzeigen</button>
+      </div>
+      <div class="mk-konto-actions">
+        <button type="button" id="mk-widerruf" class="mk-danger" hidden>Lastschrift widerrufen</button>
+        <button type="button" id="mk-konto-loeschen" class="mk-danger">Konto löschen beantragen</button>
+      </div>
+      <details class="mk-sepa" id="mk-sepa">
+        <summary>Lastschrifteinzug beantragen</summary>
+        <div class="mk-sepa-body">
+          <p class="mk-konto-note">Ihre aktuellen Profilangaben werden übernommen. Ergänzungen speichern wir beim Absenden zuerst in Ihrem Profil.</p>
+          <div class="mk-meldung mk-fehler" id="mk-sepa-fehler"></div>
+          <div class="mk-feld"><label for="mk-sepa-telefon">Telefon</label><input id="mk-sepa-telefon" type="tel" autocomplete="tel" required></div>
+          <div class="mk-feld"><label for="mk-sepa-strasse">Straße und Hausnummer</label><input id="mk-sepa-strasse" autocomplete="street-address" required></div>
+          <div class="mk-reihe">
+            <div class="mk-feld"><label for="mk-sepa-plz">Postleitzahl</label><input id="mk-sepa-plz" autocomplete="postal-code" required></div>
+            <div class="mk-feld"><label for="mk-sepa-ort">Ort</label><input id="mk-sepa-ort" autocomplete="address-level2" required></div>
+          </div>
+          <div class="mk-feld">
+            <label for="mk-kontoinhaber">Kontoinhaber</label>
+            <input id="mk-kontoinhaber" autocomplete="name">
+          </div>
+          <div class="mk-feld">
+            <label for="mk-iban">IBAN</label>
+            <input id="mk-iban" autocomplete="off" inputmode="text" autocapitalize="characters">
+          </div>
+          <p class="mk-konto-note">Mandatstext</p>
+          <div class="mk-mandattext" id="mk-mandattext"></div>
+          <label class="mk-check">
+            <input type="checkbox" id="mk-sepa-zustimmung">
+            <span>Ich erteile das oben angezeigte SEPA-Lastschriftmandat.</span>
+          </label>
+          <button type="button" class="mk-knopf" id="mk-sepa-antrag">Antrag verbindlich absenden</button>
+        </div>
+      </details>
+      <div class="mk-meldung mk-ok mk-konto-msg" id="mk-konto-meldung" role="status" hidden></div>
+    </section>
+    <section id="mk-bestellungen">
     <h2>Meine Bestellungen</h2>
+    <p class="mk-sub"><a href="/shop.html#bestellungen">Shopbestellungen mit Wiederbestellung und Nachrichten öffnen</a></p>
     <p class="mk-sub">Alles, was heute oder später ansteht — auf jedem Gerät,
        an dem Sie angemeldet sind.</p>
     <div id="mk-liste">
       <div class="mk-leer">Wird geladen …</div>
     </div>
+    </section>
   </div>
 
   <!-- ── Anmelden ── -->
@@ -236,6 +351,7 @@ if(window!==window.parent){
       <input type="password" id="mk-login-pw" autocomplete="current-password">
     </div>
     <button class="mk-knopf" id="mk-login-knopf">Anmelden</button>
+    <p class="mk-wechsel"><a href="/shop.html?aktion=passwort">Passwort vergessen?</a></p>
     <div class="mk-wechsel">
       Noch kein Konto? <a id="mk-zu-konto">Konto anlegen</a>
     </div>
@@ -244,9 +360,7 @@ if(window!==window.parent){
   <!-- ── Konto anlegen (schlank, ohne Bankverbindung) ── -->
   <div class="mk-karte" id="mk-neu" style="display:none">
     <h2>Konto anlegen</h2>
-    <p class="mk-sub">Nur zum Ansehen Ihrer Bestellungen. Keine Adresse,
-       keine Bankverbindung — die brauchen Sie erst, wenn Sie im
-       Dorfladen-Shop einkaufen möchten.</p>
+    <p class="mk-sub">Ihr Basiskonto funktioniert ohne Bankdaten. Lastschrift und Einkaufsfreigabe beantragen Sie anschließend getrennt.</p>
     <div class="mk-meldung mk-fehler" id="mk-neu-fehler"></div>
     <div class="mk-reihe">
       <div class="mk-feld">
@@ -324,6 +438,20 @@ if(window!==window.parent){
       <label for="pf-telefon">Telefon (optional)</label>
       <input type="tel" id="pf-telefon" placeholder="08082 …" autocomplete="tel">
     </div>
+    <div class="mk-feld">
+      <label for="pf-strasse">Straße und Hausnummer</label>
+      <input type="text" id="pf-strasse" autocomplete="street-address">
+    </div>
+    <div class="mk-reihe">
+      <div class="mk-feld">
+        <label for="pf-plz">PLZ</label>
+        <input type="text" id="pf-plz" autocomplete="postal-code">
+      </div>
+      <div class="mk-feld">
+        <label for="pf-ort">Ort</label>
+        <input type="text" id="pf-ort" autocomplete="address-level2">
+      </div>
+    </div>
 
     <div class="mk-abschnitt">
       <h3>✉️ E-Mail-Adresse</h3>
@@ -364,6 +492,19 @@ if(window!==window.parent){
   </div>
 
 </div>
+
+<footer class="workspace-foot">
+  <a class="button" href="/shop.html"><i data-lucide="store" aria-hidden="true"></i>Shop</a>
+  <button type="button" id="mk-footer-auth">Anmelden</button>
+</footer>
+<dialog id="mk-karten-dialog" aria-labelledby="mk-karten-titel">
+  <div class="modal-head"><h2 id="mk-karten-titel">Ihre Dorfladen-Kundenkarte</h2><button type="button" class="icon" id="mk-karte-schliessen" aria-label="Kundenkarte schließen"><i data-lucide="x" aria-hidden="true"></i></button></div>
+  <div class="modal-body">
+    <div class="mk-kundenkarte"><canvas id="mk-kundenbarcode" role="img" aria-label="Code 128 der Dorfladenkundennummer"></canvas><div class="mk-kundennummer" id="mk-kundennummer"></div></div>
+    <p class="notice warn">Die Karte identifiziert Ihr Konto, sie ist kein Zahlungsnachweis. Ein gespeicherter Screenshot kann nach einem Widerruf nicht zurückgerufen werden.</p>
+    <div id="mk-barcode-fehler" class="notice error" role="alert" hidden></div>
+  </div>
+</dialog>
 
 <!-- Storno-Rückfrage. Der Grund ist Pflicht — die Küche plant nach
      Bestellungen ein, und eine Absage ohne Wort lässt sie rätseln.
@@ -415,11 +556,21 @@ if(window!==window.parent){
     ['mk-angemeldet','mk-anmelden','mk-neu','mk-bestaetigen','mk-profil'].forEach(function(id){
       var el=$(id); if(el) el.style.display=(id===welche)?'':'none';
     });
+    var logged=!!zeichen()&&!!konto();
+    document.body.dataset.accountLogged=String(logged);
+    $('mk-tabs').hidden=!logged;
+    $('mk-footer-auth').textContent=logged?'Abmelden':'Anmelden';
+    if(welche==='mk-profil') kontoAnsicht('profile',false);
   }
   function fehler(id,text){
     var el=$(id); if(!el) return;
-    if(!text){ el.style.display='none'; return; }
-    el.innerHTML=text; el.style.display='block';
+    if(!text){ el.hidden=true; el.style.display='none'; return; }
+    el.hidden=false; el.innerHTML=text; el.style.display='block';
+  }
+  function kontoMeldung(text, istFehler){
+    var el=$('mk-konto-meldung');
+    if(el) el.className='mk-meldung mk-konto-msg '+(istFehler?'mk-fehler':'mk-ok');
+    fehler('mk-konto-meldung',text);
   }
 
   function konto(){
@@ -429,6 +580,224 @@ if(window!==window.parent){
   function zeichen(){
     try{ return (localStorage.getItem('dl_shop_token')||'').trim(); }
     catch(e){ return ''; }
+  }
+
+  var _mandatTextVersion='';
+  var _mandatIdempotencyKey='';
+  var _aktuellesShopkonto=null;
+
+  function kontoAnsicht(view,anzeigen){
+    document.body.dataset.accountView=view;
+    ['overview','orders','profile'].forEach(function(key){
+      var tab=$('mk-tab-'+key);
+      if(key===view) tab.setAttribute('aria-current','page');
+      else tab.removeAttribute('aria-current');
+    });
+    if(anzeigen!==false){
+      if(view==='profile') profilOeffnen();
+      else zeigen('mk-angemeldet');
+    }
+  }
+
+  function kontoAnfrage(method, body){
+    var options={method:method,headers:{'X-Shop-Token':zeichen()}};
+    if(body){
+      options.headers['Content-Type']='application/json';
+      options.body=JSON.stringify(body);
+    }
+    return fetch(API+'/shop-account',options).then(function(response){
+      return response.json().then(function(data){
+        if(!response.ok || !data || data.success!==true){
+          throw new Error((data && data.error)||'Die Kontoanfrage ist fehlgeschlagen.');
+        }
+        return data;
+      });
+    });
+  }
+
+  function shopkontoLaden(){
+    var editing=$('mk-sepa').open;
+    if($('mk-karten-dialog').open) $('mk-karten-dialog').close();
+    _aktuellesShopkonto=null;
+    $('mk-kundenkarte').hidden=true;
+    return kontoAnfrage('GET').then(function(response){
+      if(!response.account) throw new Error('Der Kontodienst hat keinen gültigen Kontostatus geliefert.');
+      var a=response.account;
+      _aktuellesShopkonto=a;
+      var badge=$('mk-shopkonto-badge');
+      var detail=$('mk-shopkonto-detail');
+      var hint=$('mk-shopkonto-hinweis');
+      var status=String(a.shopkonto_status||'').toLowerCase();
+      var mandate=String(a.mandatsstatus||'').toLowerCase();
+      var texte={
+        freigegeben:'Shopkauf freigeschaltet',
+        beantragt:'Lastschriftantrag wird geprüft',
+        abgelehnt:'Antrag abgelehnt',
+        widerrufen:'Lastschrift widerrufen',
+        loeschung_beantragt:'Löschantrag eingegangen'
+      };
+      badge.textContent=a.einkaufsberechtigt?'Einkauf freigegeben':status==='freigegeben'?'Einkauf gesperrt – Voraussetzungen prüfen':texte[status]||'Shopkauf noch nicht freigeschaltet';
+      $('mk-email-status').hidden=!!a.email_verifiziert;
+      detail.textContent=a.iban_maskiert?'IBAN '+a.iban_maskiert:'';
+      hint.textContent=status==='beantragt'
+        ?'Der Dorfladen prüft Ihren Antrag und ordnet die bestätigte Schapfl-Kundennummer zu.'
+        :a.prozess&&a.prozess.manual_task==='schapfl_sperren'
+        ?'Der Widerruf ist wirksam. Vor einem neuen Antrag muss der Dorfladen die manuelle Schapfl-Sperre abschließen.'
+        :a.einkaufsberechtigt
+          ?'Ihre Kundennummer können Sie an der Kasse vorzeigen oder scannen lassen.'
+          :'Der Einkauf im Online-Shop wird erst nach persönlicher Prüfung freigeschaltet.';
+
+      $('mk-widerruf').hidden=mandate!=='aktiv'&&mandate!=='beantragt';
+      $('mk-sepa').hidden=!a.sepa_antrag_verfuegbar || mandate==='beantragt' || mandate==='aktiv' || a.einkaufsberechtigt || !!(a.prozess&&a.prozess.manual_task);
+      $('mk-sepa').open=editing&&!$('mk-sepa').hidden;
+      var creditor=a.sepa_glaeubiger;
+      $('mk-mandattext').textContent=(creditor?[creditor.name,creditor.adresse,'Gläubiger-ID: '+creditor.id].join('\n')+'\n\n':'')+(a.sepa_mandatstext||'Der Mandatstext ist derzeit nicht verfügbar.');
+      if(_mandatTextVersion&&_mandatTextVersion!==a.sepa_textversion) $('mk-sepa-zustimmung').checked=false;
+      _mandatTextVersion=a.sepa_textversion||'';
+      var profil=a.profil||{};
+      if(!editing){
+        $('mk-kontoinhaber').value=((profil.vorname||'')+' '+(profil.nachname||'')).trim();
+        ['telefon','strasse','plz','ort'].forEach(function(key){$('mk-sepa-'+key).value=profil[key]||'';});
+      }
+      $('mk-kundenkarte').hidden=!a.einkaufsberechtigt || !a.schapfl_kundennummer;
+      if(!$('mk-kundenkarte').hidden){
+        $('mk-kundennummer').textContent='Dorfladenkundennummer '+a.schapfl_kundennummer;
+      }
+      if(!a.sepa_antrag_verfuegbar && !a.einkaufsberechtigt){
+        kontoMeldung('Der Antrag ist aktuell nicht verfügbar. Bitte wenden Sie sich an das Dorfladen-Team.',true);
+      }else{
+        kontoMeldung('');
+      }
+      return a;
+    }).catch(function(error){
+      console.error('[Konto] Shopkontostatus laden fehlgeschlagen',error);
+      $('mk-shopkonto-badge').textContent='Stand nicht aktuell';
+      kontoMeldung(esc(error.message||'Der Kontostatus konnte nicht geladen werden.'),true);
+      $('mk-karten-dialog').close();
+      $('mk-kundennummer').textContent='';
+      return null;
+    });
+  }
+
+  function barcodeZeichnen(nummer){
+    var canvas=$('mk-kundenbarcode');
+    try{
+      if(!window.JsBarcode) throw new Error('Die lokale Barcode-Funktion ist nicht verfügbar.');
+      window.JsBarcode(canvas,nummer,{
+        format:'CODE128',displayValue:false,height:80,margin:20,width:2,
+        lineColor:'#000',background:'#fff'
+      });
+    }catch(error){barcodeFehler(error);}
+  }
+  function barcodeFehler(error){
+    console.error('[Konto] Barcode konnte nicht erzeugt werden',error);
+    $('mk-barcode-fehler').textContent='Der Barcode konnte nicht angezeigt werden. Bitte nennen Sie die Kundennummer an der Kasse.';
+    $('mk-barcode-fehler').hidden=false;
+  }
+  function kundenkarteOeffnen(){
+    shopkontoLaden().then(function(a){
+      if(!a||!a.einkaufsberechtigt||!a.schapfl_kundennummer) return;
+      $('mk-barcode-fehler').hidden=true;
+      $('mk-kundenbarcode').getContext('2d').clearRect(0,0,$('mk-kundenbarcode').width,$('mk-kundenbarcode').height);
+      $('mk-karten-dialog').showModal();
+      barcodeZeichnen(String(a.schapfl_kundennummer));
+    });
+  }
+
+  function neuerIdempotenzSchluessel(){
+    if(window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    var bytes=new Uint8Array(16);
+    if(window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for(var i=0;i<bytes.length;i++) bytes[i]=Math.floor(Math.random()*256);
+    return Array.prototype.map.call(bytes,function(value){return value.toString(16).padStart(2,'0');}).join('');
+  }
+
+  function lastschriftBeantragen(){
+    var button=$('mk-sepa-antrag');
+    if(!_mandatTextVersion || !$('mk-sepa-zustimmung').checked){
+      fehler('mk-sepa-fehler','Bitte lesen und bestätigen Sie den angezeigten Mandatstext.');
+      return;
+    }
+    var profile={};
+    var missing=false;
+    ['telefon','strasse','plz','ort'].forEach(function(key){
+      profile[key]=$('mk-sepa-'+key).value.trim();
+      if(!profile[key]) missing=true;
+    });
+    if(missing){
+      fehler('mk-sepa-fehler','Bitte vervollständigen Sie Telefon und Adresse.');
+      return;
+    }
+    if(!_mandatIdempotencyKey) _mandatIdempotencyKey=neuerIdempotenzSchluessel();
+    button.disabled=true; button.textContent='Antrag wird gesendet …';
+    fehler('mk-sepa-fehler','');
+    dlKontoAnfrage(API+'/auth-profile',{
+      method:'PATCH',headers:{'Content-Type':'application/json','X-Shop-Token':zeichen()},
+      body:JSON.stringify(profile)
+    }).then(function(data){
+      if(!data||!data.success) throw new Error((data&&data.error)||'Die Profilangaben konnten nicht gespeichert werden.');
+      return fetch(API+'/shop-account',{
+      method:'POST',
+      headers:{
+        'Content-Type':'application/json',
+        'X-Shop-Token':zeichen(),
+        'Idempotency-Key':_mandatIdempotencyKey
+      },
+      body:JSON.stringify({
+        action:'apply',
+        iban:$('mk-iban').value.trim(),
+        kontoinhaber:$('mk-kontoinhaber').value.trim(),
+        sepa_textversion:_mandatTextVersion,
+        sepa_zustimmung:$('mk-sepa-zustimmung').checked
+      })
+      });
+    }).then(function(response){
+      return response.json().then(function(data){
+        if(!response.ok || !data || data.success!==true){
+          throw new Error((data&&data.error)||'Der Lastschriftantrag konnte nicht gesendet werden.');
+        }
+        _mandatIdempotencyKey='';
+        $('mk-iban').value='';
+        $('mk-sepa-zustimmung').checked=false;
+        $('mk-sepa').open=false;
+        kontoMeldung('Ihr Antrag ist eingegangen. Der Dorfladen prüft ihn und meldet sich per E-Mail.');
+        return shopkontoLaden();
+      });
+    }).catch(function(error){
+      console.error('[Konto] Lastschriftantrag fehlgeschlagen',error);
+      fehler('mk-sepa-fehler',esc(error.message||'Der Lastschriftantrag konnte nicht gesendet werden.'));
+    }).then(function(){
+      button.disabled=false; button.textContent='Antrag verbindlich absenden';
+    });
+  }
+
+  function lastschriftWiderrufen(){
+    dlConfirm({title:'Lastschrift widerrufen?',msg:'Neue Shopkäufe werden sofort gesperrt. Ihr Basiskonto und unabhängige Bestellungen bleiben erhalten. Erneutes Einkaufen erfordert einen neuen Antrag und eine neue Personalprüfung.',ok:'Widerrufen'},function(){
+    kontoAnfrage('POST',{action:'withdraw',confirm:true}).then(function(){
+      kontoMeldung('Der Widerruf ist eingegangen. Der Shopzugang wurde gesperrt.');
+      return shopkontoLaden();
+    }).catch(function(error){
+      console.error('[Konto] Lastschriftwiderruf fehlgeschlagen',error);
+      kontoMeldung(esc(error.message||'Der Widerruf konnte nicht gesendet werden.'),true);
+    });
+    });
+  }
+
+  function kontoLoeschenBeantragen(){
+    if(!window.confirm('Möchten Sie die Löschung Ihres Kontos beantragen? Der Zugang wird sofort gesperrt; der Dorfladen prüft zunächst offene Vorgänge und Aufbewahrungspflichten.')){
+      return;
+    }
+    kontoAnfrage('POST',{action:'delete_request',confirm:true}).then(function(){
+      try{
+        localStorage.removeItem('dl_shop_token');
+        localStorage.removeItem('dl_shop_user');
+      }catch(error){ console.error('[Konto] Lokale Sitzung konnte nicht entfernt werden',error); }
+      window.alert('Ihr Löschantrag ist eingegangen. Der Zugang wurde gesperrt; der Dorfladen prüft die weitere Löschung.');
+      zurueckZurStartseite();
+    }).catch(function(error){
+      console.error('[Konto] Löschantrag fehlgeschlagen',error);
+      kontoMeldung(esc(error.message||'Der Löschantrag konnte nicht gesendet werden.'),true);
+    });
   }
 
   function datumDe(iso){
@@ -563,6 +932,7 @@ if(window!==window.parent){
     var initialen=((k.vorname||' ')[0]||'')+((k.nachname||' ')[0]||'');
     $('mk-initialen').textContent=(initialen.trim()||'?').toUpperCase();
     zeigen('mk-angemeldet');
+    shopkontoLaden();
     bestellungenLaden();
   }
 
@@ -726,6 +1096,9 @@ if(window!==window.parent){
     $('pf-vorname').value=k.vorname||'';
     $('pf-nachname').value=k.nachname||'';
     $('pf-telefon').value=k.telefon||'';
+    $('pf-strasse').value=k.strasse||'';
+    $('pf-plz').value=k.plz||'';
+    $('pf-ort').value=k.ort||'';
     $('pf-email').value=k.email||'';
     $('pf-neu-pw').value=''; $('pf-neu-pw2').value=''; $('pf-akt-pw').value='';
     fehler('pf-fehler',''); fehler('pf-ok','');
@@ -737,6 +1110,9 @@ if(window!==window.parent){
       .then(function(res){
         if(res && res.success && res.profil){
           $('pf-telefon').value=res.profil.telefon||'';
+          $('pf-strasse').value=res.profil.strasse||'';
+          $('pf-plz').value=res.profil.plz||'';
+          $('pf-ort').value=res.profil.ort||'';
         } else {
           fehler('pf-fehler',esc(res.error||'Das Profil konnte nicht geladen werden.'));
         }
@@ -748,6 +1124,9 @@ if(window!==window.parent){
     var vorname=$('pf-vorname').value.trim();
     var nachname=$('pf-nachname').value.trim();
     var telefon=$('pf-telefon').value.trim();
+    var strasse=$('pf-strasse').value.trim();
+    var plz=$('pf-plz').value.trim();
+    var ort=$('pf-ort').value.trim();
     var email=$('pf-email').value.trim().toLowerCase();
     var neuPw=$('pf-neu-pw').value;
     var neuPw2=$('pf-neu-pw2').value;
@@ -770,7 +1149,8 @@ if(window!==window.parent){
       return;
     }
 
-    var body={vorname:vorname, nachname:nachname, telefon:telefon};
+    var body={vorname:vorname, nachname:nachname, telefon:telefon,
+      strasse:strasse, plz:plz, ort:ort};
     if(emailGeaendert) body.email=email;
     if(pwGeaendert) body.neues_passwort=neuPw;
     if(emailGeaendert || pwGeaendert) body.aktuelles_passwort=aktPw;
@@ -875,6 +1255,31 @@ if(window!==window.parent){
   });
   $('mk-storno-nein').addEventListener('click', stornoSchliessen);
   $('mk-storno-ja').addEventListener('click', stornoSenden);
+  $('mk-sepa-antrag').addEventListener('click',lastschriftBeantragen);
+  $('mk-widerruf').addEventListener('click',lastschriftWiderrufen);
+  $('mk-konto-loeschen').addEventListener('click',kontoLoeschenBeantragen);
+  $('mk-karte-zeigen').addEventListener('click',kundenkarteOeffnen);
+  $('mk-verify-resend').addEventListener('click',function(){
+    var button=this;button.disabled=true;
+    kontoAnfrage('POST',{action:'resend_verification'}).then(function(){
+      kontoMeldung('Ein neuer Bestätigungslink wurde versendet.');
+    }).catch(function(error){kontoMeldung(esc(error.message),true);}).then(function(){button.disabled=false;});
+  });
+  $('mk-karte-schliessen').addEventListener('click',function(){$('mk-karten-dialog').close();});
+  ['overview','orders','profile'].forEach(function(view){
+    $('mk-tab-'+view).addEventListener('click',function(){kontoAnsicht(view);});
+  });
+  $('mk-footer-auth').addEventListener('click',function(){
+    if(zeichen()) abmelden();
+    else zeigen('mk-anmelden');
+  });
+  window.addEventListener('focus',function(){if(zeichen()&&konto()) shopkontoLaden();});
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='visible'&&zeichen()&&konto()) shopkontoLaden();
+  });
+  ['mk-iban','mk-kontoinhaber'].forEach(function(id){
+    $(id).addEventListener('input',function(){ _mandatIdempotencyKey=''; });
+  });
 
   document.addEventListener('keydown', function(e){
     if(e.key==='Escape' && $('mk-storno-ov').classList.contains('auf')) stornoSchliessen();
@@ -885,7 +1290,7 @@ if(window!==window.parent){
   $('mk-abmelden').addEventListener('click',abmelden);
   $('mk-zu-profil').addEventListener('click',profilOeffnen);
   $('pf-speichern').addEventListener('click',profilSpeichern);
-  $('pf-abbrechen').addEventListener('click',function(){ zeigen('mk-angemeldet'); });
+  $('pf-abbrechen').addEventListener('click',function(){kontoAnsicht('overview');});
   $('mk-zu-konto').addEventListener('click',function(){ fehler('mk-neu-fehler',''); zeigen('mk-neu'); });
   $('mk-zu-anmelden').addEventListener('click',function(){ fehler('mk-anmelde-fehler',''); zeigen('mk-anmelden'); });
   $('mk-zurueck-anmelden').addEventListener('click',function(){ zeigen('mk-anmelden'); });
@@ -898,7 +1303,11 @@ if(window!==window.parent){
 
   // Wer schon angemeldet ist, sieht sofort seine Bestellungen.
   if(location.hash==='#neu') zeigen('mk-neu');
-  else angemeldetZeigen();
+  else {
+    angemeldetZeigen();
+    if(location.hash==='#bestellungen'&&zeichen()&&konto()) kontoAnsicht('orders');
+  }
+  if(window.lucide) lucide.createIcons();
 })();
 </script>
 </body>

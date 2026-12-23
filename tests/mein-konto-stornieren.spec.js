@@ -66,7 +66,7 @@ async function angemeldet(page) {
   });
 }
 
-const seite = () => `${BASE}/mein-konto.html`;
+const seite = () => `${BASE}/mein-konto.html#bestellungen`;
 
 test.describe('Meine Bestellungen: stornieren', () => {
   test.use({ serviceWorkers: 'block' });

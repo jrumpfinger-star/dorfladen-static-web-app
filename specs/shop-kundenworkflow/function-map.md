@@ -1,0 +1,101 @@
+# Bestandsfunktionen — Vorher-/Nachher-Zuordnung
+
+Dieses Mapping erfasst vorhandenes Verhalten vor der ersten produktiven
+Codeänderung. Gewollte Verhaltensänderungen sind ausdrücklich benannt; alle
+übrigen Funktionen bleiben erhalten. Referenzanforderungen und Regressionen
+stehen in [spec.md](./spec.md).
+
+## Kunden-Shop: `static-site/shop.html`
+
+| Bestehender Bereich/Funktion | Vorher | Nachher | Regression / Spezifikation |
+|---|---|---|---|
+| Artikelladen und Kategorieübersicht | Shopkatalog mit Kategorien, Sortiment, Kategorienavigation | Beibehalten, kompaktes Mockup-Layout und responsives Raster | TC-F2-01, TC-F1-02 |
+| Suche und Schnellfilter | Suche, Warengruppe, Beliebt, Nur-kurz, Angebote und Favoriten | Beibehalten; Filter/Zähler/Leerzustände dürfen keine Artikel verbergen | TC-F2-01, TC-F8-01 |
+| Produktdaten | Bild/Platzhalter, Name, Warengruppe, Stückpreis, Angebot, Grundpreis und Einheit | Beibehalten; Zeilen umbrechen statt Inhalte abzuschneiden | TC-F2-01, TC-F1-03 |
+| Raster-/Listenansicht | Ansichtsumschaltung und gespeicherter Ansichtsmodus | Beibehalten und zustandserhaltend | TC-F2-01 |
+| Produktbilder | Laden, Popup/Details und gemeinsame Upload-/Bildverwaltung | Beibehalten; keine Bildfunktion im Shopeditor verlieren | TC-F2-01, TC-F8-02 |
+| Favoriten | Laden/speichern und Favoritenansicht | Beibehalten; Login-/Offlinefehler sichtbar | TC-F2-01 |
+| Stückmengen | Menge vor Hinzufügen einstellen und in Warenkorb weiter ändern | Mockup-Bedienung: kleines Plus addiert eine Einheit; die hinzugefügte Menge bleibt danach im Warenkorb bearbeitbar | TC-F2-01, TC-F2-04 |
+| Gewichtsware | Grammmenge vor Hinzufügen festlegen | Grammwahl bestätigen, bevor Warenkorb verändert wird; korrekte Kilogramm-/Preisfaktoren erhalten | TC-F2-01, TC-F2-02 |
+| Abholtag/-slot | Tage, Zeitfenster und Warenkorb-Verfügbarkeit | Beibehalten; nicht verfügbare Produkte bleiben mit verständlichem Fehler im Warenkorb | TC-F2-01..02 |
+| Warenkorb | Position ändern/entfernen, Summe, Mindestbestellwert, Notiz, Abholslot und Checkout | Beibehalten; Checkout verlangt zusätzlich F3-Berechtigung; Eingaben bei Fehler behalten | TC-F2-01..04, TC-F3-01..05 |
+| Bestellung und Bestätigung | Bestellung speichern, Nummer/Slot/Summe bestätigen, Bestellmail und Push | Nur für aktuell serverseitig freigegebene Konten; bestehende Bestätigungs-/Fehlerzustände beibehalten | TC-F2-04, TC-F3-04 |
+| „Schon bestellt“/Wiederbestellung | Shopbestellungen anzeigen und Positionen einzeln/gesamt übernehmen | Beibehalten; Checkoutvalidierung gilt weiterhin beim tatsächlichen Absenden | TC-F2-01, TC-F2-04 |
+| Eigene Bestellungen | Verlauf, Status/Details, Nachricht, Storno mit Grund und wiederholte Bestellung | Beibehalten und bestehende Statusregeln erhalten | TC-F2-01, TC-F2-04 |
+| Fleisch-Vorbestellung | Banner und bestehender Verlauf ist im Bestand vorhanden, Prozess aktuell pausiert | Nicht aktivieren; vorhandene historische Anzeige bleibt getrennt und nicht bestellbar | TC-F1-04 |
+| Login/Registrierung | E-Mail, Passwort, Bestätigung und Bestellhistorie; Basis-/Shopkonto-Auswahl | Beibehalten; Shopkonto-Antrag bleibt ausstehend und ist keine Freigabe | TC-F3-01, TC-F4-01 |
+| Passwort zurücksetzen/Abmelden | Bestehender Reset- und Logoutweg | Beibehalten; gesperrte/gelöschte Konten erhalten keine neue Sitzung | TC-F7-02, TC-F9-02 |
+| Navigation und mobile Warenkorbsteuerung | Kopf-/Menünavigation, Warenkorb-Badge und mobiler Warenkorb-Balken | Beibehalten; kompakter, mit zugänglichen Labels/Fokus | TC-F1-02..03 |
+| Druck | Druck-/Kommissionierdarstellung | Beibehalten, Bedienchrome bleibt ausgeblendet | TC-F1-05 |
+
+## Kundenkonto: `static-site/mein-konto.html`, `api/auth-*`
+
+| Bestehender Bereich/Funktion | Vorher | Nachher | Regression / Spezifikation |
+|---|---|---|---|
+| Basiskonto | Ohne Bankdaten registrieren, E-Mail bestätigen und eigene Bestellungen ansehen | Beibehalten; kein Mandat und kein Shop-Checkoutrecht | TC-F3-01, TC-F10-03 |
+| Profil | Name/Telefon; E-Mail/Passwort mit aktuellem Passwort; neues Loginzeichen | Beibehalten; Kontosperren bleiben vorrangig | TC-F10-03 |
+| Bestellübersicht | Eigene Bestellungen, Status, Nachricht, Storno und Verlauf | Beibehalten; Löschsperre entzieht Kontozugang, unabhängige Bestellungen bleiben fachlich erhalten | TC-F2-01, TC-F7-02 |
+| Lastschriftantrag | Keine strukturierte Selbstbedienungs-/Personalfreigabe | Neu: Konto-/Mandatsstatus getrennt, ausstehender Antrag, geschützte Speicherung und Personalentscheidung | TC-F4-01..05 |
+| Widerruf/Löschung | Kein geführter Ablauf; bestehender Admin-DELETE konnte direkt löschen | Neu: sofortige Berechtigungssperre, offene manuelle Aufgabe und spätere geprüfte Bereinigung | TC-F7-01..05 |
+| Kundenkarte | Keine Kundennummer/Barcode | Neu: nur bei frischer aktiver Freigabe; Nummer unverändert als lokaler Code 128 | TC-F6-03..04 |
+
+## Personal-Shop und Artikelfreigabe
+
+| Bestehender Bereich/Funktion | Vorher | Nachher | Regression / Spezifikation |
+|---|---|---|---|
+| Bestellübersicht/Packen/Scan | `shop-admin.html`, CMS, Kiosk und Portal verwenden Shop-Admin-/Shop-Order-APIs | UI bleibt; `mode=cms`, Packen, Scannen und Adminmutationen erfordern immer gültige Personalsitzung | TC-F9-01, TC-F9-04 |
+| Onlinekundenverwaltung | CMS zeigt `shop-admin?action=kunden`; Basisfelder änderbar, Konto direkt löschbar | Kundenliste bleibt; Konto-/Mandatszustände über geprüften Workflow; direkter DELETE wird gesperrt/umgeleitet | TC-F5-06, TC-F7-04 |
+| Bisherige CMS-Profilpflege | Name, Telefon, Adresse und Konto-aktiv im Kundendialog speichern | Erhalten; Listen liefern ETag, der alte Speicherweg verwendet dieselbe versionsgeschützte Profil-/Löschprüfung wie die neue Onlinekontenverwaltung | TC-F5-05..06, TC-F7-04 |
+| Bisheriges Personal-Passwortsetzen | CMS setzt ein neues Passwort über `auth-reset` | Erhalten; zwingende Personalsitzung und aktueller, nicht gesperrter Kontostatus; bedingter Passwort-PATCH verhindert eine konkurrierende Löschänderung | TC-F7-02, TC-F9-01 |
+| Artikelfreigabe | `shop-freigabe.html`/`api/shop-freigabe`: laden, suchen, Filtern, Einzel-/Sammeländerungen, explizit speichern | Gleiche Felder und Speichergrenzen, gemeinsames kompaktes Design und serverseitiger Schutz | TC-F8-01..04 |
+| Gültigkeit und Verfügbarkeit | Aktiv, kurzfristig, Gültig-bis, Tage Mo-Sa und Artikelstammwerte | Beibehalten; Shop-Checkout prüft dieselben Freigaben serverseitig | TC-F2-02, TC-F8-02 |
+| Bildverwaltung | Upload, Vorschau, Löschen, Datei/Paste/Drop über Shopbilder | Beibehalten; kein Stammpreis-/Artikelstamm-Write durch Freigabe | TC-F8-02 |
+| CMS/Kiosk-Zugang | CMS kann Editor öffnen; Kiosk hat keinen gleichwertigen Einstieg | Dieselbe Artikelfreigabe aus beiden Umgebungen erreichbar, ohne zweite Editorimplementierung | TC-F5-06, TC-F8-01 |
+| Onlinekontenfreigabe | Kein geschützter Antragseingang/Personalworkflow im Kiosk | Neue Onlinekontenwarteschlange, Merker, bestätigte Schapfl-Zuordnung, Ablehnung, Widerruf, Löschklärung und Mailstatus | TC-F5-01..05, TC-F6-01..02, TC-F7-01..05 |
+
+## Bewusst verändertes Verhalten
+
+| Verhalten | Vorher | Freigegebene Änderung | Gültigkeit |
+|---|---|---|---|
+| Shopkauf ohne Bankdaten | `shop-order` konnte „Bar bei Abholung“ erzeugen | Shopbestellung nur mit verifiziertem Konto, freigegebenem Mandat und Schapfl-Zuordnung | TC-F3-01..05 |
+| Registrierung mit IBAN | `auth-register` konnte Mandat als aktiv schreiben, bevor E-Mail-/Personalprüfung | Jede Registrierung/Antrag bleibt ausstehend; erst Personalfreigabe aktiviert Einkauf | TC-F4-01, TC-F5-03 |
+| Alte Mandate | Vorhandene Bankdaten wurden beim Shopkauf als Lastschrift verwendet | Altbestand ungeprüft; Personal bestätigt Zuordnung vor erneutem Shopkauf | TC-F3-02 |
+| Personal-GETs | `shop-order?mode=cms`, `shop-admin`-Listen und Freigabe-GET teils offen | Sensible Reads und Änderungen serverseitig authentifizieren | TC-F5-02, TC-F8-04, TC-F9-01,04 |
+| Konto-DELETE | Physisches `shop-admin`-DELETE ohne Löschprozess | Sofort sperren, Forderungs-/Aufbewahrungsklärung; danach zulässige Löschung/Anonymisierung | TC-F7-02..04 |
+| Verschlüsselung | Neue Anmeldung konnte auf Base64-Fallback zurückfallen; Leser akzeptierten Legacy-Base64 | Nur starke konfigurierte Verschlüsselung; sonst Antrag fail-closed | TC-F4-04 |
+
+## Außerhalb dieser Zuordnung
+
+`static-site/kiosk.html` bestehende Stammkundenpflege, Mittagstisch,
+Gerätebestellungen, unabhängige Abholungen sowie sonstige CMS-/Kiosk-
+Arbeitsabläufe bleiben unverändert. Die neue Shoppflicht ist auf `shop-order`
+beschränkt. Es gibt keine automatische Schapfl- oder Dataverse-
+Bestandsumstellung.
+
+## Korrektur des Mockup-Transfers
+
+Die erste veröffentlichte Shopfassung war kein vollständiger Mockup-Transfer.
+Das freigegebene Ziel ist verbindlich: 48-px-Kopf, 48-px-Suche mit einem
+Filter- und einem Ansichtsbutton; Warengruppen im Filter, nicht als zusätzliche
+permanente Leiste. Der Einstieg zeigt auch angemeldet alle Artikel. Verlauf,
+Wiederbestellung und historische Fleischbestellungen bleiben bewusst wählbar
+unter Bestellungen bzw. „Schon bestellt“, nicht vor dem Startsortiment.
+Raster und Liste verwenden dieselbe Artikelkomponente und direkte Korbmengen.
+Bildhöhe 56 px; drei Spalten bei 1280 px inklusive 320-px-Warenkorb; Navigation
+unterhalb 1000 px wie im Mockup. Gesetzte Listen-/Rasterpräferenzen bleiben
+erhalten. Gramm-Packungen zeigen zusätzlich den anschließend angeforderten
+Kilopreis. Diese Preisergänzung ersetzt keine übrige Mockupanforderung.
+
+Die Desktop-Reihenfolge bleibt Abholung, Konto, Bestellungen, Favoriten,
+weitere Aktionen. Der kompakte Abholknopf zeigt Datum und früheste Abholzeit;
+das vollständige Zeitfenster bleibt im Auswahlmenü und Tooltip erhalten.
+Im Personalbereich sind die Kundendaten wie im Mockup zunächst geöffnet.
+Schapfl-Nummer und manuelle Bestätigung stehen direkt im Antragsakkordeon,
+nicht in einem abweichenden Freigabedialog. Bestehende Profilentwürfe werden
+vor einer anderen Aktion nicht still verworfen.
+
+Der bisherige CMS-Löschknopf öffnet statt einer direkten Löschung das
+ausgewählte Konto im gemeinsamen Prüfprozess. Nur die nichtsprechende interne
+Datensatzkennung wird als Fragment verwendet, nicht Name, E-Mail, IBAN oder
+Schapfl-Nummer. Der Fragmentwert wird nicht als HTTP-Parameter übertragen;
+der Personalbereich bleibt unabhängig davon serverseitig geschützt.

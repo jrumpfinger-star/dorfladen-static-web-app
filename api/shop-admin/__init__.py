@@ -320,28 +320,10 @@ def _scan_pickup(req, base_url, headers):
     )
 
 
-KUNDEN_SELECT = "dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_telefon,dl_strasse,dl_plz,dl_ort,dl_aktiv,dl_email_verifiziert,createdon,dl_iban_encrypted,dl_kontoinhaber,dl_mandatsreferenz,dl_mandatsdatum,dl_mandatsstatus"
+KUNDEN_SELECT = "dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_telefon,dl_strasse,dl_plz,dl_ort,dl_aktiv,dl_email_verifiziert,createdon,dl_iban_encrypted,dl_kontoinhaber,dl_mandatsreferenz,dl_mandatsdatum,dl_mandatsstatus,dl_sepa_mandat_json"
 
 
-def _decrypt_iban(enc):
-    """Decrypt an IBAN stored by auth-register.
-    Supports 'ENC2:' (Fernet, key from IBAN_ENCRYPTION_KEY) and legacy 'ENC:' (base64)."""
-    import base64
-    if not enc:
-        return ""
-    try:
-        if enc.startswith("ENC2:"):
-            key = os.environ.get("IBAN_ENCRYPTION_KEY", "").strip()
-            if not key:
-                return ""
-            from cryptography.fernet import Fernet
-            return Fernet(key.encode()).decrypt(enc[5:].encode()).decode()
-        if enc.startswith("ENC:"):
-            return base64.b64decode(enc[4:]).decode()
-    except Exception:
-        return ""
-    return ""
-
+def _list_kunden(req, base_url, headers):
     q = (req.params.get("q") or "").strip().replace("'", "''")
     filters = []
     if q:
@@ -354,19 +336,20 @@ def _decrypt_iban(enc):
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}"}, ensure_ascii=False),
             status_code=r.status_code, headers=get_cors_headers(),
         )
-    import base64
     kunden = []
     for k in r.json().get("value", []):
-        # Mask IBAN for display
-        iban_masked = ""
         enc_iban = k.get("dl_iban_encrypted", "") or ""
-        raw = _decrypt_iban(enc_iban)
-        if raw:
-            iban_masked = raw[:4] + " **** **** " + raw[-4:] if len(raw) >= 8 else raw
-        elif enc_iban:
-            iban_masked = "(Fehler)"
+        mandate = {}
+        try:
+            mandate = json.loads(k.get("dl_sepa_mandat_json") or "{}")
+        except (TypeError, ValueError):
+            mandate = {}
+        iban_masked = mandate.get("iban_masked") or (
+            "vorhanden (nicht angezeigt)" if enc_iban else ""
+        )
         kunden.append({
             "id": k.get("dl_shopkundeid", ""),
+            "etag": k.get("@odata.etag", ""),
             "email": k.get("dl_email", ""),
             "vorname": k.get("dl_vorname", ""),
             "nachname": k.get("dl_nachname", ""),
@@ -394,68 +377,42 @@ def _patch_kunde(req, base_url, headers):
         body = req.get_json()
     except Exception:
         body = {}
-    kunde_id = (body.get("id") or "").strip()
-    if not kunde_id:
+    if not isinstance(body, dict) or not body.get("id"):
         return func.HttpResponse(
             json.dumps({"success": False, "error": "id erforderlich"}, ensure_ascii=False),
             status_code=400, headers=get_cors_headers(),
         )
-    allowed = {"vorname": "dl_vorname", "nachname": "dl_nachname", "telefon": "dl_telefon",
-               "strasse": "dl_strasse", "plz": "dl_plz", "ort": "dl_ort", "aktiv": "dl_aktiv"}
-    patch_payload = {}
-    for key, dv_key in allowed.items():
-        if key in body:
-            val = body[key]
-            if key == "aktiv":
-                val = bool(val)
-            else:
-                val = str(val or "")
-            patch_payload[dv_key] = val
-    if not patch_payload:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Keine Änderung übergeben"}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers(),
-        )
-    patch_headers = {**headers, "If-Match": "*"}
-    r = requests.patch(f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}({kunde_id})", headers=patch_headers, json=patch_payload, timeout=30)
-    if r.status_code not in (200, 204):
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
-            status_code=r.status_code, headers=get_cors_headers(),
-        )
-    return func.HttpResponse(
-        json.dumps({"success": True, "updated": patch_payload}, ensure_ascii=False),
-        status_code=200, headers=get_cors_headers(),
+    from importlib import import_module
+    workflow = import_module("shop-account")
+    profile = {
+        key: body[key]
+        for key in ("vorname", "nachname", "telefon", "strasse", "plz", "ort", "aktiv")
+        if key in body
+    }
+    return workflow._staff_decision(
+        {"id": body["id"], "etag": body.get("etag"), "decision": "profile", "profil": profile},
+        base_url, headers,
     )
 
 
 def _delete_kunde(req, base_url, headers):
-    kunde_id = (req.params.get("id") or "").strip()
-    if not kunde_id:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "id erforderlich"}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers(),
-        )
-    del_headers = {**headers, "If-Match": "*"}
-    r = requests.delete(f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}({kunde_id})", headers=del_headers, timeout=30)
-    if r.status_code not in (200, 204):
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
-            status_code=r.status_code, headers=get_cors_headers(),
-        )
     return func.HttpResponse(
-        json.dumps({"success": True}, ensure_ascii=False),
-        status_code=200, headers=get_cors_headers(),
+        json.dumps({
+            "success": False,
+            "error": "Direktes Löschen ist gesperrt. Bitte den geprüften Onlinekonten-Löschprozess verwenden.",
+        }, ensure_ascii=False),
+        status_code=409, headers=get_cors_headers(),
     )
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
-    from shared.auth import admin_auth_guard
-    _auth = admin_auth_guard(req)
-    if _auth is not None:
-        return _auth
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    from shared.auth import admin_auth_required
+    _auth = admin_auth_required(req)
+    if _auth is not None:
+        return _auth
 
     token = get_token()
     if not token:
