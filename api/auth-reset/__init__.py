@@ -27,13 +27,13 @@ TOKEN_EXPIRY_MINUTES = 60  # Reset token valid for 1 hour
 
 def get_token():
     from shared.dataverse import get_tenant_id, get_client_id
-    tenant_id = get_tenant_id()
-    client_id = get_client_id()
     client_secret = os.environ.get("DV_CLIENT_SECRET", "")
     target_url = os.environ.get(DEFAULT_URL_SETTING, DEFAULT_URL_FALLBACK)
     if not client_secret:
         return None
     try:
+        tenant_id = get_tenant_id()
+        client_id = get_client_id()
         a = msal.ConfidentialClientApplication(
             client_id,
             authority=f"https://login.microsoftonline.com/{tenant_id}",
