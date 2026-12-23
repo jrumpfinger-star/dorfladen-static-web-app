@@ -28,13 +28,13 @@ MANDAT_VERFALL_MONATE = 36  # SEPA-Mandat verfällt nach 36 Monaten Inaktivität
 
 def get_token():
     from shared.dataverse import get_tenant_id, get_client_id
-    tenant_id = get_tenant_id()
-    client_id = get_client_id()
     client_secret = os.environ.get("DV_CLIENT_SECRET", "")
     target_url = os.environ.get(DEFAULT_URL_SETTING, DEFAULT_URL_FALLBACK)
     if not client_secret:
         return None
     try:
+        tenant_id = get_tenant_id()
+        client_id = get_client_id()
         a = msal.ConfidentialClientApplication(
             client_id,
             authority=f"https://login.microsoftonline.com/{tenant_id}",
