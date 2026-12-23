@@ -7,6 +7,7 @@
   <meta name="description" content="Online bestellen, im Dorfladen abholen. Frische Lebensmittel, Getränke und mehr.">
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/theme.js"></script>
+  <script src="/js/konto-api.js"></script>
   <script src="/js/nur-test.js"></script>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#2d5016">
@@ -1750,8 +1751,7 @@
     var errEl=document.getElementById('login-errors');
     if(!email||!pw){errEl.textContent='Bitte E-Mail und Passwort eingeben.';errEl.style.display='';return;}
     errEl.style.display='none';
-    fetch(API+'/auth-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,passwort:pw})})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,passwort:pw})})
       .then(function(res){
         if(res.success){
           authToken=res.token;authUser=res.kunde;
@@ -1769,7 +1769,7 @@
           errEl.textContent=res.error||res.errors?.join(' ')||'Anmeldung nicht möglich. Bitte versuchen Sie es erneut.';errEl.style.display='';
         }
       })
-      .catch(function(e){console.error('Login fehlgeschlagen:',e);errEl.textContent='Verbindung fehlgeschlagen. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.';errEl.style.display='';});
+      .catch(function(e){console.error('Login fehlgeschlagen:',e);errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   }
 
   window.resendVerifyEmail=function(){
@@ -1777,10 +1777,9 @@
     var pw=document.getElementById('login-passwort').value;
     var errEl=document.getElementById('login-errors');
     if(!email||!pw){errEl.textContent='Bitte E-Mail und Passwort eingeben.';errEl.style.display='';return;}
-    fetch(API+'/auth-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,passwort:pw,resend_verify:true})})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,passwort:pw,resend_verify:true})})
       .then(function(res){errEl.textContent=res.error||'Bestätigungslink wurde gesendet.';errEl.style.display='';})
-      .catch(function(e){console.error('Bestätigungslink senden fehlgeschlagen:',e);errEl.textContent='Verbindung fehlgeschlagen. Bitte versuchen Sie es später erneut.';errEl.style.display='';});
+      .catch(function(e){console.error('Bestätigungslink senden fehlgeschlagen:',e);errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   };
 
   /* Welche Art Konto wird gerade angelegt?
@@ -1836,8 +1835,7 @@
       herkunft:'shop'
     };
     errEl.style.display='none';
-    fetch(API+'/auth-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
       .then(function(res){
         if(res.success){
           var mref=res.mandatsreferenz||'';
@@ -1853,7 +1851,7 @@
           errEl.innerHTML=(res.errors||[res.error||'Registrierung nicht möglich. Bitte prüfen Sie Ihre Eingaben.']).join('<br>');errEl.style.display='';
         }
       })
-      .catch(function(e){console.error('Registrierung fehlgeschlagen:',e);errEl.textContent='Verbindung fehlgeschlagen. Bitte prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.';errEl.style.display='';});
+      .catch(function(e){console.error('Registrierung fehlgeschlagen:',e);errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   }
 
   // ── Checkout ──
@@ -3105,8 +3103,7 @@
     errEl.style.display='none';
     this.disabled=true;this.textContent='Wird gesendet…';
     var btn=this;
-    fetch(API+'/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'request',email:email})})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'request',email:email})})
       .then(function(res){
         btn.disabled=false;btn.textContent='Link anfordern';
         if(res.success){
@@ -3117,7 +3114,7 @@
           if(bl) bl.addEventListener('click',function(e){e.preventDefault();showAuth('login');});
         } else {errEl.textContent=res.error||'Fehler';errEl.style.display='';}
       })
-      .catch(function(){btn.disabled=false;btn.textContent='Link anfordern';errEl.textContent='Netzwerkfehler';errEl.style.display='';});
+      .catch(function(e){console.error('Passwort-Link anfordern fehlgeschlagen:',e);btn.disabled=false;btn.textContent='Link anfordern';errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   });
   document.getElementById('reset-confirm-submit').addEventListener('click',function(){
     var pw=document.getElementById('reset-new-pw').value;
@@ -3133,8 +3130,7 @@
     if(!token||!email){errEl.textContent='Ungültiger Reset-Link.';errEl.style.display='';return;}
     this.disabled=true;this.textContent='Wird gespeichert…';
     var btn=this;
-    fetch(API+'/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'confirm',token:token,email:email,passwort:pw})})
-      .then(function(r){return r.json();})
+    dlKontoAnfrage(API+'/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'confirm',token:token,email:email,passwort:pw})})
       .then(function(res){
         btn.disabled=false;btn.textContent='Passwort speichern';
         if(res.success){
@@ -3148,7 +3144,7 @@
           setTimeout(function(){showAuth('login');},3000);
         } else {errEl.textContent=res.error||'Fehler';errEl.style.display='';}
       })
-      .catch(function(){btn.disabled=false;btn.textContent='Passwort speichern';errEl.textContent='Netzwerkfehler';errEl.style.display='';});
+      .catch(function(e){console.error('Passwort speichern fehlgeschlagen:',e);btn.disabled=false;btn.textContent='Passwort speichern';errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
   });
   // Auto-open reset confirm form if URL has reset_token
   (function(){var p=new URLSearchParams(location.search);if(p.get('reset_token')&&p.get('email')){showAuth('reset-confirm');}})();

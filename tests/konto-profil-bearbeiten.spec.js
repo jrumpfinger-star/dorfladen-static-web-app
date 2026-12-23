@@ -70,6 +70,21 @@ test.use({ serviceWorkers: 'block' });
 
 test.describe('Profil bearbeiten', () => {
 
+  test('TC-AUTH-F5-03: Profil-Dienstausfall ist beim Laden und Speichern sichtbar',
+    async ({ page }) => {
+      await mockApi(page);
+      await page.route('**/api/auth-profile', (route) =>
+        route.fulfill({ status: 503, body: '' }));
+      await angemeldetOeffnen(page);
+      await page.click('#mk-zu-profil');
+      await expect(page.locator('#pf-fehler')).toContainText('Der Kontodienst ist gerade nicht verf\u00fcgbar.');
+      await page.fill('#pf-vorname', 'Anderer Name');
+      await page.click('#pf-speichern');
+      await expect(page.locator('#pf-fehler')).toContainText('Der Kontodienst ist gerade nicht verf\u00fcgbar.');
+      await expect(page.locator('#pf-speichern')).toBeEnabled();
+      await expect(page.locator('#pf-vorname')).toHaveValue('Anderer Name');
+    });
+
   test('TC-PB-01: „Profil" führt zum Bearbeiten-Formular, vorbelegt', async ({ page }) => {
     await mockApi(page);
     await angemeldetOeffnen(page);
