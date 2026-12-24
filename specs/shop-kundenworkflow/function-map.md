@@ -32,8 +32,10 @@ stehen in [spec.md](./spec.md).
 
 Konto schließen: Auf ausdrücklichen Wunsch ersetzt der Kopf-Textbutton
 „Schließen“ das schwebende X nur im eingebetteten Konto (TC-KM-07).
-Der bestehende Schließablauf, direkter Startseitenlink, History und die
-Schließknöpfe anderer Popups bleiben unverändert.
+Der Schließkanal und die Schließknöpfe anderer Popups bleiben erhalten.
+Auf ausdrücklichen Folgewunsch kehrt das Konto zum Aufrufer zurück statt
+pauschal zur Startseite. Untergeordnete Rückfragen erhalten einen eigenen
+Zurück-Schritt; weitere Details und Nachweise stehen in `konto-modal`.
 Auf TEST hält der gemeinsame Rahmen die gemessene Bannerfläche frei;
 Öffnen, Schließen und Inhalte der anderen Popups bleiben erhalten.
 
@@ -78,6 +80,7 @@ Alte Nummern werden ausdrücklich nicht zur Wiedervergabe freigegeben.
 | Gültigkeit und Verfügbarkeit | Aktiv, kurzfristig, Gültig-bis, Tage Mo-Sa und Artikelstammwerte | Beibehalten; Shop-Checkout prüft dieselben Freigaben serverseitig | TC-F2-02, TC-F8-02 |
 | Bildverwaltung | Upload, Vorschau, Löschen, Datei/Paste/Drop über Shopbilder | Beibehalten; kein Stammpreis-/Artikelstamm-Write durch Freigabe | TC-F8-02 |
 | CMS/Kiosk-Zugang | CMS kann Editor öffnen; Kiosk hat keinen gleichwertigen Einstieg | Dieselbe Artikelfreigabe aus beiden Umgebungen erreichbar, ohne zweite Editorimplementierung | TC-F5-06, TC-F8-01 |
+| Kundenshop aus dem CMS | Kein eigener Zugang in der Verkaufsnavigation | Zusätzlicher Reiter „Shop“ unter „Verkauf“, bestehender Kundenshop als erhaltenes iframe; keine Personalsitzung wird zur Kundenfreigabe | TC-F5-29 |
 | Freigabefilter (ausdrücklich vom Nutzer geändert) | Combobox „Alle / Freigegeben / Nicht freigegeben / Nur kurz“ | Reiter links: Alle · Nicht freigegeben · Nur kurz (je mit Anzahl). „Freigegeben“ ist die ständig sichtbare rechte Seite, auf schmalen Ansichten ein vierter Reiter | TC-F8-01 |
 | Freigabe-Checkbox „Im Shop freigeben“ | im Detailbereich je Artikel | Links „+“ (hinzufügen/sperren) und rechts „×“ (Freigabe entfernen); derselbe Entwurfs- und Speicherweg | TC-F8-01 |
 | Detailbereich Tage/Datum/kurz/Bild/Stammdaten | rechter Detailbereich eines gewählten Artikels | Aufklappbar je Artikel in der rechten Freigabeliste; gleiche Felder, Texte und Bildpflege | TC-F8-02..04 |
@@ -117,6 +120,13 @@ Alte Nummern werden ausdrücklich nicht zur Wiedervergabe freigegeben.
 | Verschlüsselung | Neue Anmeldung konnte auf Base64-Fallback zurückfallen; Leser akzeptierten Legacy-Base64 | Nur starke konfigurierte Verschlüsselung; sonst Antrag fail-closed | TC-F4-04 |
 
 ## Außerhalb dieser Zuordnung
+
+| Kunden-Shop | Vorher | Gewünschtes Verhalten | Prüfung |
+|---|---|---|---|
+| Abholzeiten | Dorfladen und Postfiliale vermischt; Serverabfrage pro Tag uneindeutig | Ausschließlich Dorfladen-Zeiten, weiterhin strenge Terminprüfung | TC-F2-05 |
+| Warenkorb-Eingänge | Sperre erst beim Bestell-POST | Sichtbarer Hinweis und gesperrtes Hinzufügen/Erhöhen/Wiederbestellen ohne aktuelle Freigabe; Entwürfe und Entfernen erhalten | TC-F3-07 |
+| Verwaltung | Personal-Link im Kundenmenü | Nur aus dem Kunden-Shop entfernt; CMS und Personal unverändert | TC-F3-08 |
+| Kontoaufruf | Vollseitenwechsel aus dem Shop | Zentriertes Modal mit unveränderter Kontoseite; Warenkorb, Termin und Notizen erhalten | TC-F3-09 |
 
 `static-site/kiosk.html` bestehende Stammkundenpflege, Mittagstisch,
 Gerätebestellungen, unabhängige Abholungen sowie sonstige CMS-/Kiosk-

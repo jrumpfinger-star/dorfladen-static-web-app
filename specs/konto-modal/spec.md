@@ -122,11 +122,53 @@ beim Öffnen und bei Größenänderungen. Die iframe-Unterkante bleibt im
 sichtbaren Fenster; der Button muss tatsächlich mit dem Zeiger erreichbar
 sein, nicht nur innerhalb seiner eigenen Kopfzeile liegen.
 
+### Nachtrag: Kontolöschung ohne Browser-Standarddialog
+
+Die bestehende Löschanfrage verwendet `dlConfirm` statt `window.confirm`
+und `window.alert`. Bestätigung und Erfolgsmeldung stehen zentriert im
+sichtbaren Kontofenster, folgen dessen gemeinsamen Farben, Systemschrift,
+Bedienmaßen und Dunkelmodus. Die kompakten Aktionen heißen „Abbrechen“
+und „Löschung beantragen“; anfänglich ist die ungefährliche Aktion fokussiert.
+Der Text unterscheidet die sofortige Zugangssperre von der nachgelagerten
+Prüfung offener Vorgänge und gesetzlicher Aufbewahrungspflichten.
+
+**TC-KM-08:** Auf allen vier Zielansichten in Hell/Dunkel liegt die Rückfrage
+tatsächlich horizontal und vertikal im sichtbaren iframe zentriert. Alle
+Inhalte und natürlich breiten Aktionen bleiben erreichbar. Abbrechen und
+Escape senden keine Anfrage und geben den Fokus zurück; Tab bleibt im
+Dialog. Erst Bestätigen sendet unverändert `delete_request` mit `confirm:true`.
+Bei Erfolg wird die lokale Sitzung entfernt. Eine ebenso zentrierte
+Erfolgsmeldung mit nur „Schließen“ ersetzt den Browser-Hinweis. Ihr Schließen
+per Taste oder Zeiger führt über den vorhandenen Rückweg aus dem Konto.
+Die gemeinsame Dialoghilfe unterstützt hierfür optional `cancel:false`;
+bestehende zweifache Bestätigungen behalten ihr Verhalten.
+
+**TC-KM-09:** Auch beim direkten Kontoseitenaufruf bleibt ein fehlgeschlagener
+Löschantrag als sichtbarer Fehler erhalten. Das Konto bleibt angemeldet und
+ein weiterer Versuch ist möglich; weder Abbrechen noch Escape lösen die
+Löschung aus. Keine echte Kundenänderung ist Teil der Tests.
+
+### Nachtrag: Rückkehr zum Aufrufkontext
+
+**TC-KM-10:** „Schließen“, Anmelden, Abmelden und abgeschlossene Löschanfrage
+kehren eingebettet zur weiterhin geöffneten aufrufenden Seite zurück.
+Beim direkten Seitenaufruf heißt der Link „Zurück“ und nutzt bei vorhandenem
+internen Aufrufkontext den Browserverlauf statt einer Startseitenumleitung.
+Auch nach einem Neuladen bleibt dieser Kontext erhalten. Nur ohne
+aufrufende Seite bleibt der bisherige Startseiten-Fallback bestehen.
+
+**TC-KM-11:** Android-/Browser-Zurück schließt zunächst eine offene
+Kontolöschungs- oder Widerrufsrückfrage ohne Anfrage. Erst der nächste
+Zurück-Schritt schließt das Konto. Per Button geschlossene Dialoge bauen
+ihren eigenen Verlaufseintrag ab; es bleiben keine leeren Zwischenschritte.
+Eine Erfolgsmeldung wird durch Zurück wie durch „Schließen“ quittiert.
+Warenkorb, Notiz, Abholung und Seitenzustand des Aufrufers bleiben erhalten.
+
 - `static-site/index.html`: `dlOeffneKontoModal(e, el)` fängt den Klick
   ab; `closeMittagPopup()` ruft `dlKontoStand()`; der `message`-Listener
   kennt jetzt `dlKontoGeaendert`; `openMittagPopup(url, keinAussenKlick)`
   trägt einen zweiten, optionalen Schalter, den nur „Mein Konto" setzt.
-- `static-site/mein-konto.html`: `zurueckZurStartseite()` ersetzt drei
+- `static-site/mein-konto.html`: `kontoSchliessen()` ersetzt drei
   Stellen, die zuvor `location.href='/'` setzten (Anmelden, Abmelden,
   „Zur Startseite"-Link im Kopf); dieser Link bleibt eingebettet
   verborgen.

@@ -44,6 +44,15 @@ der neuen Lastschriftpflicht.
   keine Übermittlung oder Protokollierung unverschlüsselter Bankdaten.
 - Erhalt aller bestehenden, nicht ausdrücklich geänderten Einkaufswege.
 
+## Ergänzung: Kundenshop aus der Verwaltung
+
+**TC-F5-29:** Unter „Verkauf“ öffnet „Shop“ den bestehenden Kundenshop
+innerhalb des CMS. Derselbe Lazy-Load- und Erhaltungsmechanismus wie bei
+Artikelfreigabe und Kundenbearbeitung bewahrt Warenkorb und Notiz beim
+Bereichswechsel. Auf allen vier Ansichten bleibt das CMS bedienbar.
+Bestellverwaltung, Artikelfreigabe und Kundenbearbeitung bleiben eigenständige
+Einträge; Personalzugang gewährt keine Einkaufsberechtigung als Kunde.
+
 ## Nicht-Ziele
 
 - Keine automatische Schapfl-Anlage, -Änderung oder -Sperre; Personal erledigt
@@ -149,6 +158,10 @@ gegen den aktuellen bestellbaren Katalog und die Freigabe.
   verifizierten Artikelstammdaten; Clientpreis erzeugt keinen Rabatt.
 - **TC-F2-04:** Checkout und Historienaktionen bleiben auf vier Ansichten
   erreichbar; Fehler lassen Warenkorb und Formulareingaben erhalten.
+- **TC-F2-05:** Shop und Bestell-API verwenden ausschließlich die
+  Öffnungszeiten des Dorfladens, nicht der Postfiliale. Weitere
+  Öffnungszeitgruppen führen weder zu falschen Abholzeiten noch zu einer
+  uneindeutigen Bestellprüfung. Echte Regelabruf-Fehler sperren weiterhin.
 
 ### F3: Durchgängige Lastschrift-Einkaufsberechtigung
 
@@ -172,6 +185,20 @@ IBAN-Prüfung frei.
   überstimmen.
 - **TC-F3-06:** Mittagessen-, Gerätebestellungs- und unabhängige
   Abhol-API-Tests zeigen unveränderte Berechtigung.
+- **TC-F3-07:** Ohne frisch bestätigte Einkaufsberechtigung sind Hinzufügen,
+  Mengen-/Gewichtserhöhungen und Wiederbestellung bereits im Shop gesperrt.
+  Ein dauerhafter kompakter Hinweis erklärt Anmeldung, fehlende
+  Lastschriftfreigabe bzw. Prüfungsfehler und bietet Konto oder erneute
+  Prüfung an. Beim Laden und bei Kontodienstausfall wird nicht freigegeben.
+  Bestehende Warenkorbdaten und Notizen bleiben erhalten; Entfernen und
+  Verringern bleiben möglich. Der Server prüft jede Bestellung weiterhin.
+- **TC-F3-08:** Im Kunden-Shop gibt es keinen Verwaltungseinstieg.
+  CMS und Personalzugänge bleiben unverändert.
+- **TC-F3-09:** „Mein Konto“ öffnet aus dem Shop als zentriertes Modal
+  mit derselben Kontoseite und deren eingebettetem Schließen-Button.
+  Kein Seitenwechsel und kein Verlust von Warenkorb, Abholtermin oder
+  Notiz. Tastatur, Browser-Zurück und Größenwechsel bleiben bedienbar;
+  Kontoänderungen werden danach frisch im Shop geprüft.
 
 ### F4: Antrag und sichere Speicherung
 

@@ -104,7 +104,7 @@ def _resolve_pickup_slot(slot, settings, base_url, headers):
         raise ValueError("Der gewählte Abholtag ist nicht mehr verfügbar. Bitte wählen Sie neu.")
     response = requests.get(
         f"{base_url}/api/data/v9.2/dl_oeffnungszeits",
-        params={"$filter": f"dl_wochentag eq {101000 + pickup_date.weekday()}"},
+        params={"$filter": f"dl_wochentag eq {101000 + pickup_date.weekday()} and dl_name eq 'Dorfladen'"},
         headers=headers, timeout=15,
     )
     if response.status_code != 200:

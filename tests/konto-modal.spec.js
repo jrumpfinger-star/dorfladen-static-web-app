@@ -53,6 +53,7 @@ async function mocks(page, { loginFehler = false } = {}) {
 async function startseite(page) {
   await page.goto(START, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2500);
+  if (await page.locator('#tp-overlay.open').isVisible()) await page.locator('#tp-close').click();
   if (LOKAL) await page.evaluate(() => {
     const banner = document.createElement('div');
     banner.id = 'env-banner';
@@ -162,7 +163,7 @@ test('TC-KM-07: Schließen sitzt kompakt im Kopf und funktioniert per Tastatur u
   await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
 });
 
-test('TC-KM-03: Der eigene "Zur Startseite"-Knopf bleibt eingebettet verborgen', async ({ page }) => {
+test('TC-KM-03: Der eigene Zurück-Link bleibt eingebettet verborgen', async ({ page }) => {
   /* Er würde sich sonst mit dem Schließen-Kreuz des Fensters
      überlappen - beide sitzen oben rechts an derselben Stelle.
      Genau das war gemeldet: "Überlappung schließen." Statt zwei
@@ -175,11 +176,11 @@ test('TC-KM-03: Der eigene "Zur Startseite"-Knopf bleibt eingebettet verborgen',
 
   const rahmen = page.frameLocator('#mt-popup-iframe');
   await expect(rahmen.locator('#mk-zurueck-link'),
-    'Der eingebettete "Zur Startseite"-Knopf überlappt das Schließen-Kreuz.')
+    'Der eingebettete Zurück-Link überlappt den Schließen-Button.')
     .toBeHidden();
 });
 
-test('TC-KM-03b: Direkt aufgerufen (kein Fenster) bleibt "Zur Startseite" sichtbar', async ({ page }) => {
+test('TC-KM-03b: Direkt aufgerufen (kein Fenster) bleibt Zurück sichtbar', async ({ page }) => {
   await mocks(page);
   await page.goto(LOKAL ? `${BASE}/mein-konto.html` : `${BASE}/mein-konto`,
     { waitUntil: 'domcontentloaded' });

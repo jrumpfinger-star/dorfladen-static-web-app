@@ -1,5 +1,6 @@
 /* dl-confirm.js – Global confirm dialog (standalone, no dependencies) */
 (function(){
+  var activeDialog=null,dialogSerial=0;
   function _esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML;}
   function _iconHtml(icon){
     var map={
@@ -22,6 +23,10 @@
     return _esc(icon);
   }
   window.dlConfirm=function(opts,onConfirm){
+    if(activeDialog){
+      activeDialog(function(){window.dlConfirm(opts,onConfirm);});
+      return;
+    }
     var existing=document.getElementById('dl-confirm-overlay');
     if(existing) existing.remove();
     opts=opts||{};
@@ -30,18 +35,22 @@
     var msg=opts.msg||'';
     var okText=opts.ok||'OK';
     var cancelText=opts.cancel||'Abbrechen';
+    var notice=opts.cancel===false;
+    var useHistory=opts.history===true;
+    var historyId=String(Date.now())+'-'+(++dialogSerial);
+    var closed=false,closing=false,accepted=false,replacement=null;
     var color=opts.color||'#dc2626';
     var prevFocus=document.activeElement;
     var prevOverflow=document.body.style.overflow;
     var ov=document.createElement('div');
     ov.id='dl-confirm-overlay';
-    ov.className='dlc-overlay';
+    ov.className='dlc-overlay'+(notice?' dlc-notice':'');
     ov.innerHTML='<div class="dlc-dialog" role="dialog" aria-modal="true" aria-labelledby="dl-confirm-title" aria-describedby="dl-confirm-msg" tabindex="-1">'
       +'<div class="dlc-icon">'+icon+'</div>'
       +'<div id="dl-confirm-title" class="dlc-title">'+_esc(title)+'</div>'
       +(msg?'<div id="dl-confirm-msg" class="dlc-msg">'+_esc(msg)+'</div>':'<div id="dl-confirm-msg" class="dlc-msg-empty"></div>')
       +'<div class="dlc-actions">'
-      +'<button id="dl-confirm-cancel" class="dlc-btn dlc-cancel">'+_esc(cancelText)+'</button>'
+      +(notice?'':'<button id="dl-confirm-cancel" class="dlc-btn dlc-cancel">'+_esc(cancelText)+'</button>')
       +'<button id="dl-confirm-ok" class="dlc-btn dlc-ok" style="background:'+color+'">'+_esc(okText)+'</button>'
       +'</div></div>';
     document.body.appendChild(ov);
@@ -49,24 +58,44 @@
     var cancelBtn=document.getElementById('dl-confirm-cancel');
     var okBtn=document.getElementById('dl-confirm-ok');
     document.body.style.overflow='hidden';
-    function close(){
+    function finish(confirmed){
+      if(closed) return;
+      closed=true;
+      activeDialog=null;
+      window.removeEventListener('popstate',onPop);
       document.body.style.overflow=prevOverflow;
       ov.remove();
       if(prevFocus&&prevFocus.focus) prevFocus.focus();
+      if(replacement) replacement();
+      else if(confirmed&&onConfirm) onConfirm();
     }
-
-    cancelBtn.addEventListener('click',close);
-    okBtn.addEventListener('click',function(){close();if(onConfirm)onConfirm();});
+    function close(confirmed){
+      if(closed||closing) return;
+      closing=true;accepted=confirmed;
+      if(useHistory&&history.state&&history.state.dlConfirm===historyId) history.back();
+      else finish(confirmed);
+    }
+    function onPop(){
+      if(history.state&&history.state.dlConfirm===historyId) return;
+      finish(closing?accepted:notice);
+    }
+    activeDialog=function(next){replacement=next;close(false);};
+    if(useHistory){
+      history.pushState(Object.assign({},history.state,{dlConfirm:historyId}),'');
+      window.addEventListener('popstate',onPop);
+    }
+    if(cancelBtn) cancelBtn.addEventListener('click',function(){close(false);});
+    okBtn.addEventListener('click',function(){close(true);});
     ov.addEventListener('keydown',function(e){
-      if(e.key==='Escape'){e.preventDefault();close();return;}
+      if(e.key==='Escape'){e.preventDefault();close(notice);return;}
       if(e.key==='Tab'){
-        var first=cancelBtn,last=okBtn;
+        var first=cancelBtn||okBtn,last=okBtn;
         if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
         else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
       }
     });
     if(window.lucide&&window.lucide.createIcons) window.lucide.createIcons({nameAttr:'data-lucide'});
-    setTimeout(function(){(opts.focusOk?okBtn:cancelBtn).focus();},0);
+    setTimeout(function(){if(!closed) (opts.focusOk||notice?okBtn:cancelBtn).focus();},0);
     if(dialog&&dialog.focus) dialog.focus();
   };
   if(!document.getElementById('dl-confirm-style')){

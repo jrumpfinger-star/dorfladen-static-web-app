@@ -20,6 +20,20 @@ Dataverse-Aufruf mit Schreibwirkung.
 
 ## Technischer Ansatz
 
+### CMS-Zugang zum Kundenshop (TC-F5-29)
+
+Die gemeinsame Quelle `cms-klassisch.html` erhält einen Reiter und ein
+erhaltenes Lazy-Load-iframe für `shop.html`. `cmsTab` verwendet denselben
+Mechanismus wie für Kundenbearbeitung und Artikelfreigabe.
+`build-cms-neu.js` ordnet den Reiter der Gruppe Verkauf zu und erzeugt die
+beiden CMS-Ausgaben. Keine neue Shopimplementierung und kein Auth-Bypass.
+Die bestehende Betriebsdatei enthält bereits eine vom Generator abweichende
+Einstellungsoberfläche. Deshalb werden aus der isolierten Generierung nur
+die neuen Shop-Anker übertragen; diese bestehenden Einstellungen bleiben
+unverändert. Der Funktionsabgleich meldet bereits am unveränderten
+Commitstand die fehlende alte Klasse `feat-slider`; das ist kein Verlust
+durch den Shopzugang.
+
 ### Gezielte Fehlerkorrektur: Reservierung und Scrollen
 
 `api/shop-account/__init__.py` prüft den aktiven eindeutigen Nummernschlüssel
@@ -228,6 +242,16 @@ Profilaktionen ohne Scrollen mit TEST-Banner (TC-F5-25).
    Abholtag und Mindestbestellwert werden aus aktueller Konfiguration geprüft;
    Slotbeschriftung und Zeiten stammen vom Server. Ein Konfigurationsausfall
    darf keine Bestellregel still absenken.
+   Frontend und API grenzen Öffnungszeiten ausdrücklich auf „Dorfladen“
+   ein. Der Shop lädt zusätzlich die bestehende kundeneigene
+   `shop-account`-Antwort ohne Cache; nur deren aktuelle Einkaufsfreigabe
+   entsperrt die Warenkorb-Eingänge. Gemeinsame Mutationswächter schützen
+   auch Wiederbestellung und Mengenänderungen. Ein Tokenwechsel verwirft
+   ausstehende Berechtigungsantworten. Lade-/Prüffehler werden sichtbar.
+   „Mein Konto“ verwendet im Shop ein natives zentriertes Dialogfenster
+   mit der bestehenden Kontoseite im iframe. Der bestehende Schließen-
+   Nachrichtenweg wird nur vom eigenen gleichursprünglichen iframe
+   akzeptiert. Nach dem Schließen werden Anmeldung und Freigabe erneuert.
 6. `shop-freigabe.html` bleibt die gemeinsame Artikelfreigabe-Komponente für
    CMS und Kiosk. Kiosk erhält einen direkten, sitzungswiederverwendenden
    Einstieg statt einer zweiten divergierenden Pflegeoberfläche.

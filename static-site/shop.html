@@ -730,7 +730,7 @@
     @media(min-width:601px){.shop-bottom-nav{display:none!important}.shop-cart-bar{display:none!important}}
     @media(max-width:600px){
       /* F2: Einzel-Icons + Cart-Icon + Login-Banner mobil raus, Menü zeigen */
-      #shop-admin-btn,#shop-history-btn,#shop-cart-btn{display:none!important}
+      #shop-history-btn,#shop-cart-btn{display:none!important}
       #shop-login-banner{display:none!important}
       .shop-menu-btn{display:flex}
       .shop-menu-btn{background:transparent;color:var(--shop-text);border:1px solid var(--shop-border);min-width:44px;min-height:44px;padding:7px}
@@ -798,7 +798,6 @@
     </button>
     <div class="shop-slot-dd-list" id="shop-slot-dd-list"></div>
   </div>
-  <a href="/shop-admin.html" class="shop-topbar-btn" id="shop-admin-btn" title="Shop Verwaltung" style="text-decoration:none"><i data-lucide="settings" style="width:20px;height:20px"></i></a>
   <button class="shop-topbar-btn" id="shop-user-btn" title="Anmelden / Konto"><i data-lucide="user" style="width:20px;height:20px"></i><span class="shop-login-dot" id="shop-login-dot"></span></button>
   <button class="shop-topbar-btn" id="shop-history-btn" title="Meine Bestellungen">Bestellungen</button>
   <button class="shop-topbar-btn" id="shop-favorites-btn" type="button" data-shop-nav="favorites">Favoriten</button>
@@ -815,7 +814,6 @@
     <button class="shop-menu-item" id="shop-menu-account"><i data-lucide="user"></i> <span id="shop-menu-account-label">Anmelden / Konto</span></button>
     <button class="shop-menu-item" id="shop-menu-history"><i data-lucide="clipboard-list"></i> Meine Bestellungen</button>
     <button class="shop-menu-item" id="shop-menu-logout" hidden><i data-lucide="log-out"></i> Abmelden</button>
-    <a href="/shop-admin.html" class="shop-menu-item"><i data-lucide="settings"></i> Verwaltung</a>
   </div>
 </div>
 
@@ -836,6 +834,11 @@
     <button class="shop-cat-dd-btn" id="shop-cat-dd-btn" type="button"><i data-lucide="layout-grid" style="width:14px;height:14px"></i> Alle Warengruppen</button>
     <div class="shop-cat-dd-list" id="shop-cat-dd-list"></div>
   </div>
+</div>
+<div class="shop-purchase-notice" id="shop-purchase-notice" role="status">
+  <span id="shop-purchase-message">Einkaufsberechtigung wird geprüft …</span>
+  <button type="button" id="shop-purchase-account">Zum Konto</button>
+  <button type="button" id="shop-purchase-retry" hidden>Erneut prüfen</button>
 </div>
 </div><!-- /shop-header -->
 <div class="shop-header-spacer" id="shop-header-spacer"></div>
@@ -1023,6 +1026,10 @@
   </div>
 </div>
 
+<dialog id="shop-account-dialog" class="shop-account-dialog" aria-label="Mein Konto">
+  <iframe id="shop-account-frame" title="Mein Konto"></iframe>
+</dialog>
+
 <!-- Push notification pre-prompt -->
 <div class="push-prompt-bg" id="push-prompt">
   <div class="push-prompt">
@@ -1047,6 +1054,7 @@
   'use strict';
 
   var API=window.location.hostname==='localhost'?'http://localhost:7071/api':'/api';
+  var shopAccessState='loading',shopAccessToken='',shopAccessRequest=0;
   // ── Öffnungszeiten: [vm_open, vm_close, nm_open, nm_close] oder null wenn geschlossen ──
   // Wochentag 0=So, 1=Mo, …, 6=Sa  (Defaults – werden aus /api/hours überschrieben)
   var SHOP_HOURS=[
@@ -1074,6 +1082,8 @@
       var dvToJs={101000:1, 101001:2, 101002:3, 101003:4, 101004:5, 101005:6, 101006:0};
       var newHours=[null,null,null,null,null,null,null];
       res.data.forEach(function(h){
+        var bereich=h.name||h.dl_name;
+        if(bereich&&bereich!=='Dorfladen') return;
         var jsDay=dvToJs[h.wochentag||h.dl_wochentag];
         if(jsDay===undefined) return;
         if(h.geschlossen||h.dl_geschlossen){newHours[jsDay]=null;return;}
@@ -1484,12 +1494,14 @@
   }
 
   function addToCart(article,menge){
+    if(!requireShopAccess()) return false;
     var existing=cart.find(function(c){return c.artikelnummer===article.artikelnummer;});
     if(existing){existing.menge+=menge;}
     else{var prices=cartPrices(article);cart.push({artikelnummer:article.artikelnummer,bezeichnung:article.bezeichnung,vk:prices.vk,vk_base:prices.vk_base,einheit:article.einheit,menge:menge,gewichtsware:article.gewichtsware,strichcode:article.strichcode||''});}
     saveCart();updateCartBadge();renderCart();refreshShopArticleView();
     // Toast
     showToast('✓ '+article.bezeichnung+' hinzugefügt');
+    return true;
   }
 
   function cartPrices(article){
@@ -1525,6 +1537,7 @@
   }
 
   function reorderFromHistory(positionen,bestellnummer){
+    if(!requireShopAccess()) return;
     var added=0,skipped=[];
     positionen.forEach(function(p){
       var artnr=p.artikelnummer||p.strichcode||'';
@@ -1555,6 +1568,7 @@
     var item=cart.find(function(c){return c.artikelnummer===artnr;});
     if(!item) return;
     menge=Number(menge)||0;
+    if(menge>item.menge&&!requireShopAccess()){renderCart();refreshShopArticleView();return;}
     if(menge<=0){removeFromCart(artnr);return;}
     item.menge=Math.round(menge*1000)/1000;
     saveCart();updateCartBadge();renderCart();refreshShopArticleView();
@@ -1642,7 +1656,11 @@
     // Mindestbestellwert (aus CMS-Config oder Default)
     var minEl=document.getElementById('shop-cart-minorder');
     var ckBtn=document.getElementById('shop-checkout-btn');
-    if(hasUnavail){
+    if(!canFillCart()){
+      minEl.classList.remove('show');
+      ckBtn.disabled=true;
+      ckBtn.textContent='Lastschriftfreigabe erforderlich';
+    } else if(hasUnavail){
       minEl.classList.remove('show');
       ckBtn.disabled=true;
       ckBtn.textContent='⚠️ '+unavailItems.length+' Artikel nicht verfügbar';
@@ -1665,6 +1683,7 @@
     body.querySelectorAll('[data-cart-qty]').forEach(function(inp){
       inp.addEventListener('change',function(){var artnr=inp.getAttribute('data-cart-qty');var ci=cart.find(function(c){return c.artikelnummer===artnr;});var val=parseFloat(inp.value)||0;if(ci&&ci.gewichtsware) val=val/1000;updateCartQty(artnr,val);});
     });
+    syncShopAccess();
   }
 
   // ── Confirm Dialog ──
@@ -1844,6 +1863,58 @@
     if(!isLoggedIn()&&existing) existing.remove();
   }
 
+  function canFillCart(){
+    return isLoggedIn()&&shopAccessState==='allowed'&&shopAccessToken===authToken;
+  }
+  function shopAccessMessage(){
+    if(!isLoggedIn()) return 'Bestellen ist nur mit gültiger Lastschriftfreigabe möglich. Bitte melden Sie sich an. Bis dahin bleibt das Hinzufügen gesperrt.';
+    if(shopAccessState==='loading') return 'Ihre Einkaufsberechtigung wird geprüft. Bis dahin bleibt das Hinzufügen gesperrt.';
+    if(shopAccessState==='error') return 'Ihre Einkaufsberechtigung konnte nicht geprüft werden. Der Warenkorb bleibt für Ergänzungen und Bestellungen gesperrt. Bitte erneut prüfen.';
+    return 'Ohne gültiges, vom Dorfladen freigegebenes Lastschriftmandat können Sie den Warenkorb nicht befüllen und nicht bestellen. Prüfen Sie den Antrag unter „Mein Konto“.';
+  }
+  function syncShopAccess(){
+    var allowed=canFillCart();
+    document.getElementById('shop-purchase-notice').hidden=allowed;
+    document.getElementById('shop-purchase-message').textContent=allowed?'':shopAccessMessage();
+    document.getElementById('shop-purchase-retry').hidden=shopAccessState!=='error';
+    document.querySelectorAll('[data-add],[data-weight-select],[data-card-qty-inc],[data-card-weight-inc],[data-reorder],[data-reorder-btn],[data-reorder-single],#shop-weight-confirm').forEach(function(button){
+      button.disabled=!allowed;
+      if(allowed) button.removeAttribute('aria-describedby');
+      else button.setAttribute('aria-describedby','shop-purchase-message');
+    });
+    document.querySelectorAll('[data-card-qty],[data-card-weight],[data-cart-qty]').forEach(function(input){input.readOnly=!allowed;});
+  }
+  function requireShopAccess(){
+    if(canFillCart()) return true;
+    syncShopAccess();
+    showToast(shopAccessMessage());
+    return false;
+  }
+  function loadShopAccess(){
+    var request=++shopAccessRequest;
+    var token=authToken;
+    shopAccessState=isLoggedIn()?'loading':'guest';
+    shopAccessToken='';
+    syncShopAccess();
+    renderCart();
+    if(!isLoggedIn()) return Promise.resolve(false);
+    return dlKontoAnfrage(API+'/shop-account',{cache:'no-store',headers:{'X-Shop-Token':token}})
+      .then(function(data){
+        if(request!==shopAccessRequest||token!==authToken) return false;
+        if(!data.success||!data.account||typeof data.account.einkaufsberechtigt!=='boolean') throw new Error('Einkaufsberechtigung fehlt in der Kontoantwort.');
+        shopAccessState=data.account.einkaufsberechtigt?'allowed':'blocked';
+        shopAccessToken=token;
+        syncShopAccess();renderCart();
+        return canFillCart();
+      })
+      .catch(function(error){
+        if(request!==shopAccessRequest||token!==authToken) return false;
+        console.error('[Shop] Einkaufsberechtigung konnte nicht geprüft werden',error);
+        shopAccessState='error';shopAccessToken='';
+        syncShopAccess();renderCart();
+        return false;
+      });
+  }
   function updateUserUI(){
     document.getElementById('shop-menu-logout').hidden=!isLoggedIn();
     clearSearchAutofill();
@@ -1862,6 +1933,7 @@
       if(banner) banner.style.display='block';
     }
     if(window.lucide) lucide.createIcons();
+    return loadShopAccess();
   }
 
   var _authSavedScrollY=0;
@@ -1902,10 +1974,10 @@
           authToken=res.token;authUser=res.kunde;
           localStorage.setItem('dl_shop_token',authToken);
           localStorage.setItem('dl_shop_user',JSON.stringify(authUser));
-          updateUserUI();hideAuth();showToast('Willkommen, '+authUser.vorname+'!');
+          var accessReady=updateUserUI();hideAuth();showToast('Willkommen, '+authUser.vorname+'!');
           loadFavsFromServer();
           registerShopPush();
-          if(_pendingCheckout){_pendingCheckout=false;doCheckout();}
+          if(_pendingCheckout){_pendingCheckout=false;accessReady.then(function(allowed){if(allowed) doCheckout();});}
           else{ensurePreviousPill();loadPreviousArticles().then(function(){if(viewMode==='categories')showCategoryOverview();});}
         } else if(res.email_not_verified){
           errEl.innerHTML=(res.error||'E-Mail nicht bestätigt.')+'<br><button onclick="resendVerifyEmail()" style="margin-top:8px;padding:6px 16px;background:#2e7d4f;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600">Bestätigungslink erneut senden</button>';
@@ -2008,6 +2080,7 @@
   // ── Checkout ──
   function doCheckout(){
     if(!isLoggedIn()){_pendingCheckout=true;showAuth('login');return;}
+    if(!requireShopAccess()) return;
     if(!cart.length){showToast('Warenkorb ist leer');return;}
     if(cartTotal()<MINDESTBESTELLWERT){showToast('⚠️ Mindestbestellwert: '+fmtP(MINDESTBESTELLWERT)+' €');return;}
     if(!selectedSlot){showToast('⚠️ Bitte Abholtermin wählen');return;}
@@ -2496,7 +2569,7 @@
         var menge=parseFloat(btn.getAttribute('data-reorder-single-qty'))||1;
         var article=allArticles.find(function(a){return a.artikelnummer===artnr||a.strichcode===artnr;});
         if(!article){showToast('Artikel nicht mehr verfügbar');return;}
-        addToCart(article,menge);
+        if(!addToCart(article,menge)) return;
         btn.style.background='#166534';btn.textContent='✓';
         setTimeout(function(){btn.style.background='#2e7d4f';btn.textContent='+';},1200);
       });
@@ -2723,11 +2796,13 @@
         toggleFav(btn.getAttribute('data-fav'));
       });
     });
+    syncShopAccess();
   }
 
   var _weightArticle=null;
   var _weightTrigger=null;
   function openWeightDialog(article,trigger){
+    if(!requireShopAccess()) return;
     _weightArticle=article;
     _weightTrigger=trigger;
     document.getElementById('shop-weight-name').textContent=article.bezeichnung;
@@ -3183,6 +3258,22 @@
 
   // ── Event Listeners ──
   document.getElementById('shop-cart-btn').addEventListener('click',function(){toggleCart(true);});
+  document.getElementById('shop-purchase-account').addEventListener('click',function(){document.getElementById('shop-user-btn').click();});
+  document.getElementById('shop-purchase-retry').addEventListener('click',loadShopAccess);
+  function refreshShopSession(){
+    var token=localStorage.getItem('dl_shop_token')||'';
+    if(token!==authToken){
+      authToken=token;
+      authUser=JSON.parse(localStorage.getItem('dl_shop_user')||'null');
+      updateUserUI();
+    } else loadShopAccess();
+  }
+  var shopFocusWindow=window;
+  if(window!==window.parent&&document.referrer&&new URL(document.referrer).origin===location.origin) shopFocusWindow=window.parent;
+  shopFocusWindow.addEventListener('focus',refreshShopSession);
+  window.addEventListener('pageshow',function(event){if(event.persisted) refreshShopSession();});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible') refreshShopSession();});
+  window.addEventListener('pagehide',function(event){if(!event.persisted) shopFocusWindow.removeEventListener('focus',refreshShopSession);});
   document.getElementById('shop-cart-close').addEventListener('click',function(){toggleCart(false);});
   document.getElementById('shop-cart-overlay').addEventListener('click',function(){toggleCart(false);});
   document.querySelectorAll('[data-shop-nav]:not(#shop-cart-bar)').forEach(function(btn){
@@ -3382,8 +3473,49 @@
 
   document.getElementById('shop-user-btn').addEventListener('click',function(){
     if(isLoggedIn()){
-      location.href='/mein-konto.html?von=shop';
+      openShopAccount();
     } else {showAuth('login');}
+  });
+  var accountDialog=document.getElementById('shop-account-dialog');
+  var accountAfterClose=null;
+  function setAccountFrame(url){
+    var old=document.getElementById('shop-account-frame');
+    var frame=old.cloneNode(false);
+    frame.removeAttribute('src');
+    old.replaceWith(frame);
+    if(url) frame.src=url;
+  }
+  function syncAccountDialog(){
+    var banner=document.getElementById('env-banner');
+    accountDialog.style.setProperty('--shop-account-banner',(banner?Math.max(0,banner.getBoundingClientRect().bottom):0)+'px');
+  }
+  function openShopAccount(){
+    if(accountDialog.open) return;
+    setAccountFrame('/mein-konto.html?von=shop');
+    syncAccountDialog();
+    accountDialog.showModal();
+    history.pushState({overlay:'account',shopAccount:true},'');
+  }
+  function closeShopAccount(){
+    if(history.state&&history.state.shopAccount) history.back();
+    else accountDialog.close();
+  }
+  accountDialog.addEventListener('cancel',function(event){event.preventDefault();closeShopAccount();});
+  window.addEventListener('resize',syncAccountDialog);
+  accountDialog.addEventListener('close',function(){
+    setAccountFrame('');
+    authToken=localStorage.getItem('dl_shop_token')||'';
+    authUser=JSON.parse(localStorage.getItem('dl_shop_user')||'null');
+    updateUserUI();
+    if(accountAfterClose){var next=accountAfterClose;accountAfterClose=null;next();}
+  });
+  window.addEventListener('message',function(event){
+    var frame=document.getElementById('shop-account-frame');
+    if(!accountDialog.open||event.origin!==location.origin||event.source!==frame.contentWindow) return;
+    if(event.data==='closeMittagPopup'||event.data==='dlShopBestellungen'){
+      if(event.data==='dlShopBestellungen') accountAfterClose=function(){_myOrdersCache=null;_myOrdersFilter='open';loadMyOrders();};
+      closeShopAccount();
+    }
   });
   document.getElementById('shop-menu-logout').addEventListener('click',function(){
     document.getElementById('shop-menu-overlay').classList.remove('open');
@@ -3904,6 +4036,7 @@
           .catch(function(e){console.error('Nachricht senden fehlgeschlagen:',e);btn.disabled=false;btn.innerHTML=lucideHtml('send',14)+' Senden';showToast('Nachricht konnte nicht gesendet werden. Bitte versuchen Sie es erneut.');});
       });
     });
+    syncShopAccess();
   }
 
   document.getElementById('shop-history-btn').addEventListener('click',function(){
@@ -3947,6 +4080,7 @@
 
   // ── Android Back-Button: close overlays instead of leaving page ──
   function getOpenOverlay(){
+    if(accountDialog.open) return 'account';
     if(document.querySelector('.shop-confirm-overlay.open')) return 'confirm';
     if(document.querySelector('.shop-cart-overlay.open')) return 'cart';
     if(document.querySelector('.shop-auth-overlay.open')) return 'auth';
@@ -3959,7 +4093,8 @@
   function closeTopOverlay(){
     var o=getOpenOverlay();
     if(!o) return false;
-    if(o==='confirm') hideConfirm();
+    if(o==='account') accountDialog.close();
+    else if(o==='confirm') hideConfirm();
     else if(o==='cart') toggleCart(false);
     else if(o==='auth') hideAuth();
     else if(o==='imgpopup'){var ip=document.querySelector('.img-popup-overlay.show');if(ip) ip.classList.remove('show');}

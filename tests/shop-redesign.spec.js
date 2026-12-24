@@ -11,6 +11,10 @@ const articles = [
 ];
 
 async function openShop(page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+    localStorage.setItem('dl_shop_user', JSON.stringify({ vorname: 'Anna', nachname: 'Beispiel' }));
+  });
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     let body = { success: true };
@@ -20,6 +24,8 @@ async function openShop(page) {
       body = { success: true, data: [] };
     } else if (path === '/api/cms-config') {
       body = { success: true, data: { feature_flags: { orders: true } } };
+    } else if (path === '/api/shop-account') {
+      body = { success: true, account: { einkaufsberechtigt: true } };
     } else if (path === '/api/werbebilder') {
       body = { success: true, images: {} };
     }

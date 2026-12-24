@@ -1115,13 +1115,13 @@
       openHilfePopup();return;
     }
     _cmsCurrentTab=name;
-    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','article-approval','customers','metzger','social','help'].forEach(function(t){
+    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','shop','article-approval','customers','metzger','social','help'].forEach(function(t){
       var panel=document.getElementById('cms-panel-'+t);
       if(panel) panel.style.display = t===name?'':'none';
       var tab=document.getElementById('cms-tab-'+t);
       if(tab) tab.className = 'cms-tab'+(t===name?' active':'');
     });
-    if(name==='article-approval'||name==='customers'){
+    if(name==='shop'||name==='article-approval'||name==='customers'){
       var editorFrame=document.querySelector('#cms-panel-'+name+' iframe');
       if(editorFrame&&!editorFrame.getAttribute('src')) editorFrame.src=editorFrame.dataset.editorSrc;
     }

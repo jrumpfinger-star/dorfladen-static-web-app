@@ -142,6 +142,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
         return json({ success: true, ...state.sepa });
       }
       if (req.method() === 'GET') {
+        if (state.accountGate) await state.accountGate;
         if (state.failAccount) return json({ success: false, error: 'Kontodienst nicht verfügbar.' }, 503);
         if (url.searchParams.get('scope') === 'staff') return json({ success: true, kunden: state.staffCustomers || [{
           ...account.profil, id: ID, etag: 'W/"1"', aktiv: true, kontoinhaber: 'Anna Beispiel', ...account,
@@ -1123,6 +1124,38 @@ test('CMS erhält die Kundenpflege und öffnet den gemeinsamen Löschprozess sow
   await expect(editor.locator('[data-action="detail"]')).toHaveCount(1);
 });
 
+test('CMS öffnet den Kundenshop ohne Verwaltungsfunktionen oder Warenkorbeingaben zu verlieren', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  state.account.einkaufsberechtigt = true;
+  await page.goto(`${BASE}/cms.html`);
+  const openMenu = async (id) => {
+    if (!await page.locator(`#cms-tab-${id}`).isVisible()) await page.getByRole('button', { name: 'CMS-Bereich wechseln' }).click();
+    await page.locator(`#cms-tab-${id}`).click();
+  };
+  await expect(page.locator('#cms-panel-shop iframe')).not.toHaveAttribute('src');
+  await openMenu('shop');
+  const shop = page.frameLocator('#cms-panel-shop iframe');
+  await expect(shop.locator('[data-add="80001"]')).toBeEnabled();
+  await shop.locator('[data-add="80001"]').click();
+  await expect(shop.locator('[data-card-qty="80001"]')).toHaveValue('1');
+  if (page.viewportSize().width < 1000) await shop.locator('#shop-cart-bar').click();
+  await shop.locator('#shop-cart-note').fill('CMS-Entwurf');
+  if (page.viewportSize().width < 1000) await shop.locator('#shop-cart-close').click();
+  await page.screenshot({ path: testInfo.outputPath('cms-kundenshop.png') });
+  const box = await page.locator('#cms-panel-shop iframe').boundingBox();
+  const content = await page.locator('.cmsneu-inhalt').boundingBox();
+  expect(Math.abs(box.width - content.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.height - content.height)).toBeLessThanOrEqual(2);
+  await openMenu('orders');
+  await expect(page.locator('#cms-panel-orders')).toBeVisible();
+  await openMenu('shop');
+  await expect(shop.locator('[data-card-qty="80001"]')).toHaveValue('1');
+  if (page.viewportSize().width < 1000) await shop.locator('#shop-cart-bar').click();
+  await expect(shop.locator('#shop-cart-note')).toHaveValue('CMS-Entwurf');
+  expect(context.pages()).toHaveLength(1);
+  expect(state.checkouts).toEqual([]);
+});
+
 test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerker und erhaltenen Entwürfen', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);
   Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
@@ -1207,20 +1240,226 @@ test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nac
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(0);
 });
 
-test('Angemeldeter Shop beginnt trotz Historie mit allen Artikeln und öffnet das echte Konto', async ({ context, page }) => {
+test('Shop verwendet Dorfladenzeiten statt Postfiliale und bietet Kunden keine Verwaltung an', async ({ context, page }) => {
   await fixtures(context);
+  await page.clock.install({ time: new Date('2026-01-05T04:00:00+01:00') });
+  const hours = ['Dorfladen', 'Postfiliale'].flatMap((name) => Array.from({ length: 7 }, (_, day) => ({
+    name, wochentag: 101000 + day, geschlossen: day === 6,
+    vormittag_von: name === 'Dorfladen' ? '06:30' : '09:00', vormittag_bis: '14:00',
+  })));
+  await page.route('**/api/hours', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, data: hours }),
+  }));
+  await page.goto(`${BASE}/shop.html`);
+  await expect(page.locator('#shop-slot-dd-label')).toContainText('07:30');
+  await expect(page.locator('a[href*="shop-admin"]')).toHaveCount(0);
+});
+
+test('Shop sperrt neue Warenkorbinhalte beim Laden, ohne Lastschrift und bei Prüffehlern', async ({ context, page }) => {
+  const state = await fixtures(context);
+  let release;
+  state.accountGate = new Promise((resolve) => { release = resolve; });
+  await page.goto(`${BASE}/shop.html`);
+  const add = page.locator('[data-add="80001"]');
+  await expect(add).toBeDisabled();
+  await expect(page.locator('#shop-purchase-message')).toContainText('wird geprüft');
+  release();
+  await expect(page.locator('#shop-purchase-message')).toContainText('Lastschriftmandat');
+  await expect(add).toBeDisabled();
+  state.failAccount = true;
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await expect(page.locator('#shop-purchase-message')).toContainText('konnte nicht geprüft');
+  await expect(add).toBeDisabled();
+  state.failAccount = false;
+  state.account.einkaufsberechtigt = true;
+  await page.locator('#shop-purchase-retry').click();
+  await expect(add).toBeEnabled();
+  await add.click();
+  await page.locator('[data-card-qty-inc="80001"]').click();
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
+  await page.locator('#shop-cart-note').fill('Entwurf bleibt erhalten.');
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-close').click();
+  state.account.einkaufsberechtigt = false;
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await expect(page.locator('[data-card-qty-inc="80001"]')).toBeDisabled();
+  await page.locator('[data-card-qty-dec="80001"]').click();
+  await expect(page.locator('[data-card-qty="80001"]')).toHaveValue('1');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart'))[0].menge)).toBe(1);
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Entwurf bleibt erhalten.');
+  await expect(page.locator('#shop-checkout-btn')).toBeDisabled();
+  expect(state.checkouts).toEqual([]);
+});
+
+test('Nicht angemeldete Kunden können das Sortiment ansehen, aber den Warenkorb nicht befüllen', async ({ context, page }) => {
+  await fixtures(context, { loggedIn: false });
   await page.goto(`${BASE}/shop.html`);
   await expect(page.locator('.shop-card')).toHaveCount(master.length);
+  await expect(page.locator('[data-add="80001"]')).toBeDisabled();
+  await expect(page.locator('#shop-purchase-message')).toContainText('melden Sie sich an');
+  await page.locator('#shop-purchase-account').click();
+  await expect(page.locator('#shop-auth-overlay')).toHaveClass(/open/);
+});
+
+test('TC-KM-08: Kontolöschung bestätigt zentriert ohne Browserdialog und kehrt zum Aufrufer zurück', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context, { loggedIn: false });
+  const nativeDialogs = [];
+  page.on('dialog', async (dialog) => { nativeDialogs.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto(`${BASE}/index.html`);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((customer) => {
+      localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+      localStorage.setItem('dl_shop_user', JSON.stringify(customer));
+      window.openMittagPopup('/mein-konto.html', true);
+    }, profile);
+    const account = page.frameLocator('#mt-popup-iframe');
+    await expect(account.locator('#mk-konto-loeschen')).toBeVisible();
+    await account.locator('html').evaluate((html, value) => html.dataset.theme = value, theme);
+    const before = state.applications.length;
+    await account.locator('#mk-konto-loeschen').click();
+    const dialog = account.getByRole('dialog', { name: 'Kontolöschung beantragen?' });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    const frameBox = await page.locator('#mt-popup-iframe').boundingBox();
+    expect(Math.abs(box.x + box.width / 2 - frameBox.x - frameBox.width / 2)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.y + box.height / 2 - frameBox.y - frameBox.height / 2)).toBeLessThanOrEqual(1);
+    expect(box.x).toBeGreaterThanOrEqual(frameBox.x);
+    expect(box.y).toBeGreaterThanOrEqual(frameBox.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(frameBox.x + frameBox.width + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(frameBox.y + frameBox.height + 1);
+    const cancel = dialog.getByRole('button', { name: 'Abbrechen' });
+    const confirm = dialog.getByRole('button', { name: 'Löschung beantragen', exact: true });
+    await expect(cancel).toBeFocused();
+    await cancel.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    await confirm.press('Tab');
+    await expect(cancel).toBeFocused();
+    for (const button of [cancel, confirm]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click({ trial: true });
+      const bounds = await button.boundingBox();
+      expect(bounds.height).toBeGreaterThanOrEqual(page.viewportSize().width < 600 || testInfo.project.use.hasTouch ? 44 : 32);
+      expect(bounds.width).toBeLessThan(box.width * .7);
+    }
+    expect(Math.abs((await cancel.boundingBox()).y - (await confirm.boundingBox()).y)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath(`konto-loeschung-${theme}.png`) });
+    await cancel.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(account.locator('#mk-konto-loeschen')).toBeFocused();
+    expect(state.applications).toHaveLength(before);
+    await account.locator('#mk-konto-loeschen').click();
+    await page.evaluate(() => history.back());
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
+    expect(state.applications).toHaveLength(before);
+    await account.locator('#mk-konto-loeschen').click();
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(state.applications).toHaveLength(before);
+    await account.locator('#mk-konto-loeschen').click();
+    await dialog.getByRole('button', { name: 'Löschung beantragen', exact: true }).click();
+    const result = account.getByRole('dialog', { name: 'Löschantrag eingegangen' });
+    await expect(result).toBeVisible();
+    expect(state.applications.slice(before)).toEqual([{ action: 'delete_request', confirm: true, key: undefined }]);
+    expect(await page.evaluate(() => localStorage.getItem('dl_shop_token'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('dl_shop_user'))).toBeNull();
+    await expect(result.getByRole('button')).toHaveCount(1);
+    if (theme === 'light') await result.getByRole('button', { name: 'Schließen' }).click();
+    else await page.evaluate(() => history.back());
+    await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+    await expect(page).toHaveURL(`${BASE}/index.html`);
+  }
+  expect(nativeDialogs).toEqual([]);
+});
+
+test('TC-KM-09: Fehlgeschlagene Löschanfrage erhält Konto und erneute Bestätigung', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.route('**/api/shop-account', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    state.applications.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ success: false, error: 'Der Löschantrag konnte nicht gespeichert werden.' }) });
+  });
+  await page.goto(`${BASE}/mein-konto.html`);
+  await page.locator('#mk-konto-loeschen').click();
+  await page.getByRole('button', { name: 'Löschung beantragen', exact: true }).click();
+  await expect(page.locator('#mk-konto-meldung')).toContainText('konnte nicht gespeichert');
+  await expect(page.locator('#mk-konto-loeschen')).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('dl_shop_token'))).toBeTruthy();
+  await page.locator('#mk-konto-loeschen').click();
+  await page.evaluate(() => history.back());
+  await expect(page.locator('#dl-confirm-overlay')).toHaveCount(0);
+  expect(state.applications).toEqual([{ action: 'delete_request', confirm: true }]);
+  await expect(page).toHaveURL(`${BASE}/mein-konto.html`);
+});
+
+test('TC-KM-10: Direktes Konto kehrt auch nach Neuladen per Zurück und Abmelden zum Aufrufer zurück', async ({ context, page }) => {
+  await fixtures(context, { loggedIn: false });
+  await page.goto(`${BASE}/shop.html?quelle=kontotest`);
+  await page.evaluate((customer) => {
+    localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+    localStorage.setItem('dl_shop_user', JSON.stringify(customer));
+  }, profile);
+  const source = page.url();
+  await page.evaluate(() => location.assign('/mein-konto.html'));
+  await expect(page).toHaveURL(`${BASE}/mein-konto.html`);
+  await page.reload();
+  await expect(page.locator('#mk-zurueck-link')).toHaveText('Zurück');
+  await page.locator('#mk-zurueck-link').click();
+  await expect(page).toHaveURL(source);
+  await page.evaluate(() => location.assign('/mein-konto.html'));
+  await expect(page.locator('#mk-abmelden')).toBeVisible();
+  await page.locator('#mk-abmelden').click();
+  await expect(page).toHaveURL(source);
+  expect(await page.evaluate(() => localStorage.getItem('dl_shop_token'))).toBeNull();
+});
+
+test('Angemeldeter Shop öffnet das zentrierte Konto ohne Warenkorb oder Notiz zu verlieren', async ({ context, page }, testInfo) => {
+  await fixtures(context);
+  await context.addInitScript(() => localStorage.setItem('dl_shop_cart', JSON.stringify([
+    { artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1, vk: 4.1 },
+  ])));
+  await page.goto(`${BASE}/shop.html`);
+  await expect(page.locator('.shop-card')).toHaveCount(master.length);
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
+  await page.locator('#shop-cart-note').fill('Nicht verlieren.');
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-close').click();
   if (await page.locator('#shop-menu-btn').isVisible()) {
     await page.locator('#shop-menu-btn').click();
     await page.locator('#shop-menu-account').click();
   } else await page.locator('#shop-user-btn').click();
-  await expect(page).toHaveURL(/mein-konto\.html/);
-  await page.locator('#mk-tab-orders').click();
-  await page.getByRole('link', { name: 'Shopbestellungen mit Wiederbestellung und Nachrichten öffnen' }).click();
-  await expect(page).toHaveURL(/shop\.html#bestellungen/);
+  const dialog = page.locator('#shop-account-dialog');
+  const account = page.frameLocator('#shop-account-frame');
+  await expect(dialog).toBeVisible();
+  await expect(account.getByRole('button', { name: 'Schließen', exact: true })).toBeVisible();
+  const box = await dialog.boundingBox();
+  const viewport = page.viewportSize();
+  const banner = await page.locator('#env-banner').count() ? await page.locator('#env-banner').boundingBox() : null;
+  const top = banner ? banner.y + banner.height : 0;
+  expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(box.y + box.height / 2 - (top + (viewport.height - top) / 2))).toBeLessThanOrEqual(1);
+  expect(box.y).toBeGreaterThanOrEqual(top);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  await page.screenshot({ path: testInfo.outputPath('shop-konto-zentriert.png') });
+  await account.getByRole('button', { name: 'Schließen', exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.shopAccount))).toBe(false);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart'))[0].menge)).toBe(1);
+  await page.locator('#shop-user-btn').click();
+  await account.locator('#mk-konto-loeschen').click();
+  await page.evaluate(() => history.back());
+  await expect(account.locator('#dl-confirm-overlay')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => history.back());
+  await expect(dialog).not.toBeVisible();
+  await page.locator('#shop-user-btn').click();
+  await account.locator('#mk-tab-orders').click();
+  await account.getByRole('link', { name: 'Shopbestellungen mit Wiederbestellung und Nachrichten öffnen' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page).toHaveURL(/shop\.html/);
   await page.locator('[data-order-filter="all"]').click();
   await expect(page.locator('#shop-content')).toContainText('ALT-01');
+  if (page.viewportSize().width < 1000) await page.locator('#shop-cart-bar').click();
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Nicht verlieren.');
 });
 
 test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeleditoren wie das CMS', async ({ context, page }) => {

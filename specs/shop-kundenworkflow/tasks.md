@@ -26,6 +26,13 @@
 
 ## Implementierungsnotizen
 
+### CMS-Zugang zum Kundenshop
+
+| ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
+|---|---|---|---|
+| CMS-SHOP-1 | Reiter und erhaltenes iframe in der Quelle ergänzen, gemeinsame Tablogik und Generatorzuordnung erweitern | T134 | TC-F5-29 |
+| CMS-SHOP-2 | Beide CMS-Ausgaben erzeugen; Menü, Arbeitsfläche und Entwurfserhalt auf vier Ansichten prüfen | CMS-SHOP-1 | TC-F5-29 |
+
 ### Reservierungs- und Scrollkorrektur
 
 | ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
@@ -255,6 +262,20 @@ Lokal: acht Layoutprüfungen einschließlich Trennlinien in Hell/Dunkel sowie
 Geprüft sind Gruppenfolge, vollbreite Editoren, unabhängiges Einklappen,
 neue/ungespeicherte Artikel, Filter, Splitter und begrenzte Bilder.
 Alle Schreibwege bleiben lokale Fixtures.
+
+### Shop-Abholzeiten, Einkaufsfreigabe und Kontoaufruf
+
+1. Öffnungszeitabfragen auf Dorfladen begrenzen und die öffentlich belegte
+   Dorfladen-/Postfilialen-Konstellation als Regression prüfen (TC-F2-05).
+2. Gemeinsamen Freigabestatus aus `shop-account` laden; alle Warenkorb-
+   Eingänge einschließlich Wiederbestellung sperren, Fehler und Konto-
+   Aktion sichtbar machen; keine Entwürfe löschen (TC-F3-07).
+3. Verwaltungslinks nur aus dem Kunden-Shop entfernen (TC-F3-08).
+4. Bestehende Kontoseite im zentrierten nativen Shop-Dialog öffnen;
+   Schließen, Fokus, History, Bannerfläche und frische Berechtigung danach
+   prüfen (TC-F3-09).
+5. API-Regression und gezielte Browserfälle an vier Ansichten ausführen;
+   nur gemockte Bestellungen verwenden.
 
 
 ### Unausgeführte Betriebsabnahme

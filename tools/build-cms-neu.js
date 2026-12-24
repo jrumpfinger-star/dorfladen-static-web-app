@@ -51,7 +51,7 @@ let vorschau = false;
 const GRUPPEN = [
   { name: 'Laden',   farbe: '#2e7d4f', ids: ['wp', 'hours', 'ang', 'sort'] },
   { name: 'Website', farbe: '#1d4ed8', ids: ['hp', 'news', 'gallery', 'cfg'] },
-  { name: 'Verkauf', farbe: '#b45309', ids: ['orders', 'article-approval', 'customers', 'metzger', 'stats'] },
+  { name: 'Verkauf', farbe: '#b45309', ids: ['shop', 'orders', 'article-approval', 'customers', 'metzger', 'stats'] },
   { name: 'Kanäle',  farbe: '#7c3aed', ids: ['social', 'push'] },
   { name: 'System',  farbe: '#688073', ids: ['settings', 'help'] },
 ];

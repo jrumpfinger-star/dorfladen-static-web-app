@@ -86,6 +86,7 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
     </div>
     <div class="cmsneu-gruppe" style="--gruppe:#b45309">
       <div class="cmsneu-gruppe-kopf">Verkauf</div>
+      <button class="cms-tab" data-action="tab" data-id="shop" id="cms-tab-shop"><i data-lucide="store"></i> Shop</button>
       <button class="cms-tab" data-action="tab" data-id="orders" id="cms-tab-orders"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" x2="21" y1="6" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg> Bestellungen</button>
       <button class="cms-tab" data-action="tab" data-id="article-approval" id="cms-tab-article-approval"><i data-lucide="package-check"></i> Artikel<wbr>freigabe</button>
       <button class="cms-tab" data-action="tab" data-id="customers" id="cms-tab-customers" data-shop-accounts data-shop-accounts-label="Kundenbearbeitung"><i data-lucide="users"></i> Kunden<wbr>bearbeitung</button>
@@ -2737,6 +2738,9 @@ window.addEventListener('DOMContentLoaded',function(){if(window.lucide)lucide.cr
   </div>
 
   <!-- Bestellungen-Bereich -->
+  <div id="cms-panel-shop" class="cms-shared-editor" style="display:none">
+    <iframe title="Kundenshop im CMS" data-editor-src="/shop.html?embed=cms" height="600" style="width:100%;border:0"></iframe>
+  </div>
   <div id="cms-panel-article-approval" class="cms-shared-editor" style="display:none">
     <iframe title="Artikelfreigabe im CMS" data-editor-src="/shop-freigabe.html?embed=cms" height="600" style="width:100%;border:0"></iframe>
   </div>

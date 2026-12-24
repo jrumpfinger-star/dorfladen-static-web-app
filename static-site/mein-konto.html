@@ -244,6 +244,22 @@
     .shop-workspace #pf-kundenkarte{margin:0 0 12px}
     .shop-workspace #pf-kundenbarcode{display:block;width:100%;height:auto;max-height:120px;object-fit:contain}
     .shop-workspace #pf-kundenkarte-info{margin:0 0 12px}
+    .shop-workspace .dlc-overlay{animation:none}
+    .shop-workspace .dlc-dialog{max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;padding:16px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--karte);color:var(--ink);font-size:16px;line-height:1.45;box-shadow:var(--schatten-2);animation:none}
+    .shop-workspace .dlc-icon{float:left;display:flex;margin:0 8px 10px 0;color:var(--red)}
+    .shop-workspace .dlc-icon [data-lucide]{width:24px!important;height:24px!important}
+    .shop-workspace .dlc-title{text-align:left;font-size:18px;color:inherit;margin-bottom:12px}
+    .shop-workspace .dlc-msg{clear:both;text-align:left;white-space:pre-line;font-size:inherit;color:inherit;line-height:inherit;margin-bottom:16px}
+    .shop-workspace .dlc-actions{justify-content:flex-end;flex-wrap:wrap;gap:8px}
+    .shop-workspace .dlc-btn{flex:0 1 auto;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-s);font:inherit;font-weight:600}
+    .shop-workspace .dlc-cancel{background:var(--karte);color:var(--ink)}
+    .shop-workspace .dlc-ok{border-color:var(--red);color:var(--red)}
+    .shop-workspace .dlc-notice .dlc-ok{border-color:var(--gr-d);color:var(--gr-d)}
+    .shop-workspace .dlc-notice .dlc-icon{color:var(--gr-d)}
+    @media(min-width:600px) and (pointer:fine){
+      .shop-workspace .dlc-dialog{font-size:15px}
+      .shop-workspace .dlc-btn{min-height:32px;padding:4px 12px}
+    }
     .shop-workspace .workspace-foot #mk-footer-auth{margin-left:auto}
     .shop-workspace .mk-kopf-akt{flex-wrap:wrap}
     .shop-workspace #mk-abmelden{min-height:44px}
@@ -281,7 +297,7 @@
     <h1>Mein Konto</h1>
     <p>Eigene Bestellungen auf allen Geräten</p>
   </div>
-  <a href="/" class="mk-zurueck" id="mk-zurueck-link" onclick="if(window!==window.parent){event.preventDefault();window.parent.postMessage('closeMittagPopup','*')}">Zur Startseite</a>
+  <a href="/" class="mk-zurueck" id="mk-zurueck-link">Zurück</a>
   <button type="button" id="mk-schliessen" hidden>Schließen</button>
 </div>
 <nav class="workspace-tools" aria-label="Kontobereich" id="mk-tabs">
@@ -371,7 +387,7 @@ if(window!==window.parent){
     </section>
     <section id="mk-bestellungen">
     <h2>Meine Bestellungen</h2>
-    <p class="mk-sub"><a href="/shop.html#bestellungen">Shopbestellungen mit Wiederbestellung und Nachrichten öffnen</a></p>
+    <p class="mk-sub"><a href="/shop.html#bestellungen" onclick="if(window!==window.parent&&new URLSearchParams(location.search).get('von')==='shop'){event.preventDefault();window.parent.postMessage('dlShopBestellungen',location.origin)}">Shopbestellungen mit Wiederbestellung und Nachrichten öffnen</a></p>
     <p class="mk-sub">Alles, was heute oder später ansteht — auf jedem Gerät,
        an dem Sie angemeldet sind.</p>
     <div id="mk-liste">
@@ -583,18 +599,22 @@ if(window!==window.parent){
   'use strict';
   var API='/api';
 
-  /* Diese Seite läuft heute meist eingebettet im modalen Fenster der
-     Startseite (Spec konto-modal). "Zur Startseite" hieße dort: die
-     ganze Homepage würde winzig INNERHALB des Bestell-Popups laden -
-     kein sinnvoller Zustand. Eingebettet wird stattdessen nur das
-     Fenster geschlossen, wie überall sonst im Kiosk/Popup-System.
-     Direkt aufgerufen (eigene Adresse, eigener Tab) bleibt es eine
-     normale Navigation. */
-  function zurueckZurStartseite(){
-    if(window!==window.parent){
-      try{ window.parent.postMessage('closeMittagPopup','*'); return; }catch(e){}
+  var ruecksprung=(history.state&&history.state.dlAccountReturn)||'';
+  if(window===window.parent){
+    var aufrufer=document.referrer?new URL(document.referrer):null;
+    if(!ruecksprung&&aufrufer&&aufrufer.origin===location.origin&&!/^\/mein-konto(?:\.html)?\/?$/.test(aufrufer.pathname)){
+      ruecksprung=aufrufer.href;
+      history.replaceState(Object.assign({},history.state,{dlAccountReturn:ruecksprung}),'');
     }
-    location.href='/';
+    if(ruecksprung) document.getElementById('mk-zurueck-link').href=ruecksprung;
+  }
+  function kontoSchliessen(){
+    if(window!==window.parent){
+      window.parent.postMessage('closeMittagPopup',location.origin);
+      return;
+    }
+    if(ruecksprung&&history.length>1) history.back();
+    else location.href=document.getElementById('mk-zurueck-link').href;
   }
 
   var STATUS={0:'Eingegangen',1:'Bestätigt',2:'Storniert',3:'Abgeholt'};
@@ -888,7 +908,7 @@ if(window!==window.parent){
   }
 
   function lastschriftWiderrufen(){
-    dlConfirm({title:'Lastschrift widerrufen?',msg:'Neue Shopkäufe werden sofort gesperrt. Ihr Basiskonto und unabhängige Bestellungen bleiben erhalten. Erneutes Einkaufen erfordert einen neuen Antrag und eine neue Personalprüfung.',ok:'Widerrufen'},function(){
+    dlConfirm({title:'Lastschrift widerrufen?',msg:'Neue Shopkäufe werden sofort gesperrt. Ihr Basiskonto und unabhängige Bestellungen bleiben erhalten. Erneutes Einkaufen erfordert einen neuen Antrag und eine neue Personalprüfung.',ok:'Widerrufen',color:'var(--red-l)',history:true},function(){
     kontoAnfrage('POST',{action:'withdraw',confirm:true}).then(function(){
       kontoMeldung('Der Widerruf ist eingegangen. Der Shopzugang wurde gesperrt.');
       return shopkontoLaden();
@@ -900,19 +920,29 @@ if(window!==window.parent){
   }
 
   function kontoLoeschenBeantragen(){
-    if(!window.confirm('Möchten Sie die Löschung Ihres Kontos beantragen? Der Zugang wird sofort gesperrt; der Dorfladen prüft zunächst offene Vorgänge und Aufbewahrungspflichten.')){
-      return;
-    }
-    kontoAnfrage('POST',{action:'delete_request',confirm:true}).then(function(){
-      try{
-        localStorage.removeItem('dl_shop_token');
-        localStorage.removeItem('dl_shop_user');
-      }catch(error){ console.error('[Konto] Lokale Sitzung konnte nicht entfernt werden',error); }
-      window.alert('Ihr Löschantrag ist eingegangen. Der Zugang wurde gesperrt; der Dorfladen prüft die weitere Löschung.');
-      zurueckZurStartseite();
-    }).catch(function(error){
-      console.error('[Konto] Löschantrag fehlgeschlagen',error);
-      kontoMeldung(esc(error.message||'Der Löschantrag konnte nicht gesendet werden.'),true);
+    var button=$('mk-konto-loeschen');
+    if(button.disabled) return;
+    dlConfirm({
+      title:'Kontolöschung beantragen?',
+      msg:'Wenn Sie den Antrag senden, wird Ihr Zugang sofort gesperrt.\n\nDer Dorfladen prüft anschließend offene Vorgänge und gesetzliche Aufbewahrungspflichten. Ihre Daten werden nicht sofort gelöscht.',
+      icon:'delete',ok:'Löschung beantragen',cancel:'Abbrechen',color:'var(--red-l)',history:true
+    },function(){
+      button.disabled=true;
+      kontoAnfrage('POST',{action:'delete_request',confirm:true}).then(function(){
+        try{
+          localStorage.removeItem('dl_shop_token');
+          localStorage.removeItem('dl_shop_user');
+        }catch(error){ console.error('[Konto] Lokale Sitzung konnte nicht entfernt werden',error); }
+        dlConfirm({
+          title:'Löschantrag eingegangen',
+          msg:'Ihr Zugang ist jetzt gesperrt. Der Dorfladen prüft offene Vorgänge und gesetzliche Aufbewahrungspflichten, bevor Ihre Daten gelöscht werden.',
+          icon:'success',ok:'Schließen',cancel:false,color:'var(--gr-l)',history:true
+        },kontoSchliessen);
+      }).catch(function(error){
+        console.error('[Konto] Löschantrag fehlgeschlagen',error);
+        kontoMeldung(esc(error.message||'Der Löschantrag konnte nicht gesendet werden.'),true);
+        button.disabled=false;
+      });
     });
   }
 
@@ -1078,7 +1108,7 @@ if(window!==window.parent){
              erst wieder heraussuchen. (Spec anmelden-vor-registrieren)
              Eingebettet: nur das Fenster schliessen, nicht die Homepage
              INNERHALB des Fensters laden. (Spec konto-modal) */
-          zurueckZurStartseite();
+          kontoSchliessen();
           return;
         }
         fehler('mk-anmelde-fehler',
@@ -1197,7 +1227,7 @@ if(window!==window.parent){
     /* Wie beim Anmelden zurueck zur Startseite. Die leere Anmeldemaske
        stehen zu lassen sah aus, als sei das Abmelden fehlgeschlagen.
        (Spec anmelden-vor-registrieren) */
-    zurueckZurStartseite();
+    kontoSchliessen();
   }
 
   /* ── Profil bearbeiten ──
@@ -1413,7 +1443,11 @@ if(window!==window.parent){
     if(zeichen()) abmelden();
     else zeigen('mk-anmelden');
   });
-  $('mk-schliessen').addEventListener('click',zurueckZurStartseite);
+  $('mk-schliessen').addEventListener('click',kontoSchliessen);
+  $('mk-zurueck-link').addEventListener('click',function(event){
+    if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0) return;
+    event.preventDefault();kontoSchliessen();
+  });
   window.addEventListener('focus',function(){if(zeichen()&&konto()) shopkontoLaden();});
   document.addEventListener('visibilitychange',function(){
     if(document.visibilityState==='visible'&&zeichen()&&konto()) shopkontoLaden();

@@ -162,6 +162,22 @@ class ShopOrderValidationTests(unittest.TestCase):
                 with self.subTest(date=date), self.assertRaises(ValueError):
                     shop_order._resolve_pickup_slot({"datum": date, "period": "vm"}, self.settings, "https://dataverse.invalid", {})
 
+    def test_pickup_uses_shop_hours_when_post_office_has_the_same_weekday(self):
+        shop = {"dl_name": "Dorfladen", "dl_vormittag_von": "06:30", "dl_vormittag_bis": "14:00"}
+        post = {"dl_name": "Postfiliale", "dl_vormittag_von": "09:00", "dl_vormittag_bis": "14:00"}
+
+        def get(url, **kwargs):
+            filtered = "dl_name eq 'Dorfladen'" in kwargs["params"]["$filter"]
+            return DataverseResponse([shop] if filtered else [shop, post])
+
+        with patch.object(shop_order, "jetzt_lokal", return_value=datetime(2026, 1, 5, 4, tzinfo=timezone.utc)), \
+                patch.object(shop_order.requests, "get", side_effect=get):
+            _, slot = shop_order._resolve_pickup_slot(
+                {"datum": "2026-01-05", "period": "vm"},
+                self.settings, "https://dataverse.invalid", {},
+            )
+        self.assertEqual((slot["abhol_von"], slot["abhol_bis"]), ("07:30", "14:00"))
+
     def test_failed_or_invalid_settings_never_silently_reduce_order_constraints(self):
         for response in (
             Mock(status_code=503),
