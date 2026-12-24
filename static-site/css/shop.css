@@ -28,7 +28,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .shop-cat-bar .cat-count{font-weight:400;opacity:.8;font-size:13px}
 html[data-theme="dark"] .shop-cat-bar .shop-cat-pill{background:var(--karte);border-color:var(--shop-control-border);color:var(--ink)}
 html[data-theme="dark"] .shop-cat-bar .shop-cat-pill.active{background:var(--gr);border-color:var(--gr);color:var(--shop-action-text)}
-@media(min-width:1000px){.shop-cat-bar{padding:0 20px}}
+@media(min-width:1000px){.shop-cat-bar{height:auto;min-height:44px;padding:5px 20px;flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none}}
+.shop-card-price .unit{white-space:nowrap}
 .shop-search-row{height:100%;gap:8px}
 .shop-search-input{height:44px;min-height:44px;padding:8px 10px;background:var(--karte);border-color:var(--shop-control-border);font-size:16px;border-radius:var(--r-s)}
 .shop-search-input::placeholder{color:var(--shop-muted);opacity:1}

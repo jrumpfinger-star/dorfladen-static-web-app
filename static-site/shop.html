@@ -3474,9 +3474,8 @@
   function buildCategoryBar(){
     var bar=document.getElementById('shop-cat-bar');
     if(!bar) return;
-    var entries=[['bestseller','flame','Beliebt'],['offers','tag','Angebote'],['favorites','heart','Favoriten'],['short','clock','Nur kurz']];
+    var entries=[['all','shopping-cart','Alle'],['bestseller','flame','Beliebt'],['offers','tag','Angebote'],['favorites','heart','Favoriten'],['short','clock','Nur kurz']];
     categories.forEach(function(cat){if(countByCat(cat)) entries.push([cat,getCatLucideName(cat),cat]);});
-    entries.push(['all','shopping-cart','Alle']);
     bar.innerHTML=entries.map(function(entry){
       var count=entry[0]==='favorites'?' <span class="cat-count">'+favorites.length+'</span>':'';
       var hidden=entry[0]==='favorites'&&!favorites.length?' style="display:none"':'';
