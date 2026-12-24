@@ -183,6 +183,16 @@
     .mk-konto-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;line-height:1.45}
     .mk-konto-badge{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;
       border-radius:999px;background:var(--c-bg);font-size:11px;font-weight:600}
+    .mk-schritte{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:8px 0;padding:0;counter-reset:schritt}
+    .mk-schritte li{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--c-rand);border-radius:var(--r-s,10px);font-size:13px;color:var(--c-muted);counter-increment:schritt}
+    .mk-schritte li::before{content:counter(schritt);display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;font-size:12px;font-weight:600}
+    .mk-schritte li.erledigt{color:var(--c-text);background:var(--c-bg)}
+    .mk-schritte li.erledigt::before{content:"\2713";background:var(--c-green);border-color:var(--c-green);color:#fff}
+    .mk-schritte li.aktuell{color:var(--c-text);border:2px solid var(--c-green);font-weight:600}
+    .mk-jetzt{margin:8px 0;padding:10px 12px;border:1px solid var(--c-rand);border-left:4px solid var(--c-green);border-radius:var(--r-s,10px)}
+    .mk-jetzt-titel{display:block;font-size:16px}
+    .mk-jetzt .mk-knopf{width:auto;margin-top:8px}
+    .mk-jetzt[hidden],.mk-jetzt [hidden]{display:none}
     .mk-konto-note{font-size:12px;color:var(--c-muted);line-height:1.45;margin:6px 0}
     .mk-konto-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
     .mk-konto-actions button,.mk-sepa summary{min-height:44px}
@@ -303,12 +313,21 @@ if(window!==window.parent){
       </div>
     </div>
     <section class="mk-konto" aria-labelledby="mk-shopkonto-titel">
-      <h3 id="mk-shopkonto-titel">Dorfladen-Shopkonto</h3>
-      <div class="mk-konto-status">
-        <span class="mk-konto-badge" id="mk-shopkonto-badge">Status wird geladen</span>
+      <h3 id="mk-shopkonto-titel">Online-Einkauf im Dorfladen-Shop</h3>
+      <p class="mk-konto-note">Bestellen im Online-Shop ist nur mit freigeschaltetem Lastschrift-Konto möglich. So läuft es ab:</p>
+      <ol class="mk-schritte" id="mk-schritte">
+        <li data-step="konto">Konto angelegt</li>
+        <li data-step="mail">E-Mail bestätigt</li>
+        <li data-step="antrag">Lastschrift beantragen</li>
+        <li data-step="pruefung">Dorfladen prüft und schaltet frei</li>
+        <li data-step="einkauf">Online einkaufen</li>
+      </ol>
+      <div class="mk-jetzt" id="mk-jetzt" role="status">
+        <b class="mk-jetzt-titel" id="mk-shopkonto-badge">Status wird geladen</b>
+        <p class="mk-konto-note" id="mk-shopkonto-hinweis">Der Shopkauf wird erst nach Prüfung des Lastschriftantrags freigeschaltet.</p>
         <span id="mk-shopkonto-detail"></span>
+        <button type="button" class="mk-knopf" id="mk-jetzt-aktion" hidden>Lastschrift beantragen</button>
       </div>
-      <p class="mk-konto-note" id="mk-shopkonto-hinweis">Der Shopkauf wird erst nach Prüfung des Lastschriftantrags freigeschaltet.</p>
       <div id="mk-email-status" class="notice warn" hidden><p>Bitte bestätigen Sie Ihre E-Mail-Adresse, bevor der Dorfladen den Einkauf freigeben kann.</p><button type="button" id="mk-verify-resend">Bestätigungslink erneut senden</button></div>
       <div class="mk-kundenkarte" id="mk-kundenkarte" hidden>
         <button type="button" class="primary" id="mk-karte-zeigen"><i data-lucide="scan-barcode" aria-hidden="true"></i>Kundenkarte anzeigen</button>
@@ -647,6 +666,53 @@ if(window!==window.parent){
     });
   }
 
+  /* Schrittfolge zum Online-Einkauf: zeigt, was erledigt ist, was jetzt dran ist
+     und was der Kunde konkret tun soll. Gibt den erklärenden Satz zurück. */
+  function schrittAnzeigen(a,status,mandate){
+    var verifiziert=!!a.email_verifiziert;
+    var offeneAufgabe=a.prozess&&a.prozess.manual_task;
+    var beantragt=mandate==='beantragt'||mandate==='aktiv'||status==='beantragt';
+    var erledigt={
+      konto:true,
+      mail:verifiziert,
+      antrag:beantragt||mandate==='aktiv'||status==='freigegeben'||!!a.einkaufsberechtigt,
+      pruefung:!!a.einkaufsberechtigt,
+      einkauf:!!a.einkaufsberechtigt
+    };
+    var aktuell='';
+    ['konto','mail','antrag','pruefung','einkauf'].some(function(s){if(!erledigt[s]){aktuell=s;return true;}return false;});
+    if(offeneAufgabe==='schapfl_sperren') aktuell='pruefung';
+    document.querySelectorAll('#mk-schritte li').forEach(function(li){
+      var s=li.getAttribute('data-step');
+      li.classList.toggle('erledigt',!!erledigt[s]&&s!==aktuell);
+      li.classList.toggle('aktuell',s===aktuell);
+    });
+    var aktion=$('mk-jetzt-aktion');
+    aktion.hidden=true;
+    var text;
+    if(a.konto_status==='loeschung_beantragt'){
+      text='Ihr Löschantrag ist eingegangen. Der Dorfladen prüft, was gesetzlich aufbewahrt werden muss, und löscht den Rest. Bestellen ist nicht mehr möglich.';
+    }else if(a.einkaufsberechtigt){
+      text='Sie können im Online-Shop bestellen. Ihre Kundennummer können Sie an der Kasse vorzeigen oder scannen lassen.';
+    }else if(status==='freigegeben'){
+      text='Der Dorfladen hat Ihr Konto freigegeben, aber eine Voraussetzung fehlt noch (zum Beispiel die bestätigte E-Mail-Adresse). Bitte fragen Sie im Dorfladen nach.';
+    }else if(!verifiziert){
+      text='Nächster Schritt: Bitte klicken Sie auf den Link in der E-Mail, die wir Ihnen geschickt haben. Keine E-Mail erhalten? Dann senden Sie den Link unten erneut.';
+    }else if(offeneAufgabe==='schapfl_sperren'){
+      text='Sie haben die Lastschrift widerrufen. Der Dorfladen schließt das noch ab. Danach können Sie einen neuen Antrag stellen. Sie müssen nichts tun.';
+    }else if(beantragt){
+      text='Ihr Antrag liegt beim Dorfladen zur Prüfung. Sobald der Einkauf freigeschaltet ist, bekommen Sie eine E-Mail. Sie müssen nichts tun.';
+    }else if(!a.sepa_antrag_verfuegbar){
+      text='Der Lastschriftantrag wird gerade vom Dorfladen vorbereitet. Sie müssen nichts tun; hier erscheint der Antrag, sobald er freigeschaltet ist.';
+    }else{
+      text=status==='abgelehnt'
+        ?'Der Dorfladen konnte Ihren Antrag nicht freigeben. Sie können einen neuen Antrag stellen oder im Dorfladen nachfragen.'
+        :'Nächster Schritt: Beantragen Sie den Lastschrifteinzug. Danach prüft der Dorfladen Ihren Antrag und schaltet den Einkauf frei.';
+      aktion.textContent=status==='abgelehnt'?'Neuen Antrag stellen':'Lastschrift beantragen';
+      aktion.hidden=false;
+    }
+    return text;
+  }
   function shopkontoLaden(){
     var editing=$('mk-sepa').open;
     if($('mk-karten-dialog').open) $('mk-karten-dialog').close();
@@ -671,13 +737,7 @@ if(window!==window.parent){
       badge.textContent=a.einkaufsberechtigt?'Einkauf freigegeben':status==='freigegeben'?'Einkauf gesperrt – Voraussetzungen prüfen':texte[status]||'Shopkauf noch nicht freigeschaltet';
       $('mk-email-status').hidden=!!a.email_verifiziert;
       detail.textContent=a.iban_maskiert?'IBAN '+a.iban_maskiert:'';
-      hint.textContent=status==='beantragt'
-        ?'Der Dorfladen prüft Ihren Antrag und ordnet die bestätigte Schapfl-Kundennummer zu.'
-        :a.prozess&&a.prozess.manual_task==='schapfl_sperren'
-        ?'Der Widerruf ist wirksam. Vor einem neuen Antrag muss der Dorfladen die manuelle Schapfl-Sperre abschließen.'
-        :a.einkaufsberechtigt
-          ?'Ihre Kundennummer können Sie an der Kasse vorzeigen oder scannen lassen.'
-          :'Der Einkauf im Online-Shop wird erst nach persönlicher Prüfung freigeschaltet.';
+      hint.textContent=schrittAnzeigen(a,status,mandate);
 
       $('mk-widerruf').hidden=mandate!=='aktiv'&&mandate!=='beantragt';
       $('mk-sepa').hidden=!a.sepa_antrag_verfuegbar || mandate==='beantragt' || mandate==='aktiv' || a.einkaufsberechtigt || !!(a.prozess&&a.prozess.manual_task);
@@ -695,13 +755,7 @@ if(window!==window.parent){
       if(!$('mk-kundenkarte').hidden){
         $('mk-kundennummer').textContent='Dorfladenkundennummer '+a.schapfl_kundennummer;
       }
-      if(a.prozess&&a.prozess.manual_task){
-        kontoMeldung('');
-      }else if(!a.sepa_antrag_verfuegbar && !a.einkaufsberechtigt){
-        kontoMeldung('Der Lastschriftantrag ist noch nicht freigeschaltet. Der Dorfladen bereitet ihn gerade vor; Sie müssen nichts tun.',false);
-      }else{
-        kontoMeldung('');
-      }
+      kontoMeldung('');
       return a;
     }).catch(function(error){
       console.error('[Konto] Shopkontostatus laden fehlgeschlagen',error);
@@ -1312,6 +1366,7 @@ if(window!==window.parent){
   $('mk-storno-nein').addEventListener('click', stornoSchliessen);
   $('mk-storno-ja').addEventListener('click', stornoSenden);
   $('mk-sepa-antrag').addEventListener('click',lastschriftBeantragen);
+  $('mk-jetzt-aktion').addEventListener('click',function(){var s=$('mk-sepa');s.hidden=false;s.open=true;s.scrollIntoView({block:'nearest'});var f=$('mk-sepa-telefon');if(f) f.focus();});
   $('mk-widerruf').addEventListener('click',lastschriftWiderrufen);
   $('mk-konto-loeschen').addEventListener('click',kontoLoeschenBeantragen);
   $('mk-karte-zeigen').addEventListener('click',kundenkarteOeffnen);

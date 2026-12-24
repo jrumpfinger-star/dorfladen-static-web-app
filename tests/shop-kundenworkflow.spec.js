@@ -396,6 +396,26 @@ test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeledit
   await expect(editor).toHaveURL(/shop-freigabe/);
 });
 
+test('Mein Konto erklärt den Weg zum Online-Einkauf Schritt für Schritt', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/mein-konto.html`);
+  await expect(page.locator('#mk-schritte li')).toHaveCount(5);
+  await expect(page.locator('#mk-schritte li.aktuell')).toHaveAttribute('data-step', 'antrag');
+  await expect(page.locator('#mk-jetzt-aktion')).toBeVisible();
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('Nächster Schritt');
+  await page.locator('#mk-jetzt-aktion').click();
+  await expect(page.locator('#mk-sepa')).toHaveAttribute('open', '');
+  Object.assign(state.account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt' });
+  await page.reload();
+  await expect(page.locator('#mk-schritte li.aktuell')).toHaveAttribute('data-step', 'pruefung');
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('Sie müssen nichts tun');
+  await expect(page.locator('#mk-jetzt-aktion')).toBeHidden();
+  Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true, schapfl_kundennummer: '00012345' });
+  await page.reload();
+  await expect(page.locator('#mk-schritte li.erledigt')).toHaveCount(5);
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('bestellen');
+});
+
 test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt keine Karte frei', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/mein-konto.html`);
