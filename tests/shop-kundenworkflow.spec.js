@@ -24,6 +24,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
       sepa_textversion: mandate.version, sepa_mandatstext: mandate.text,
       prozess: { status: '', mail_status: '', manual_task: '', ereignisse: [] },
     },
+    sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
     partial: false, urls: [], failAccount: false, failApply: false, failImage: false, failCheckout: false,
     approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
@@ -86,6 +87,12 @@ async function fixtures(context, { loggedIn = true } = {}) {
     if (path === '/api/auth-register') { state.registrations.push(body); return json({ success: true }); }
     if (path === '/api/shop-account') {
       if (url.searchParams.get('scope') === 'config') return json({ success: true, verfuegbar: true, mandat: mandate });
+      if (url.searchParams.get('scope') === 'sepa_config') return json({ success: true, ...state.sepa });
+      if (req.method() === 'PATCH' && body.action === 'save_sepa_config') {
+        state.sepaSaves.push(body);
+        state.sepa = { config: { ...body, version: 'v-test' }, verfuegbar: true, gespeichert: true };
+        return json({ success: true, ...state.sepa });
+      }
       if (req.method() === 'GET') {
         if (state.failAccount) return json({ success: false, error: 'Kontodienst nicht verfügbar.' }, 503);
         if (url.searchParams.get('scope') === 'staff') return json({ success: true, kunden: [{
@@ -394,6 +401,24 @@ test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeledit
   const editor = await articlePage;
   await expect(editor.locator('.article-row')).toHaveCount(master.length);
   await expect(editor).toHaveURL(/shop-freigabe/);
+});
+
+test('Personal trägt Gläubiger-ID, Anschrift und Mandatstext selbst im Onlinekonten-Bereich ein', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`/shop-konten.html`);
+  await expect(page.locator('#sepa-status')).toContainText('Fehlt noch');
+  await expect(page.locator('#sepa-config')).toHaveAttribute('open', '');
+  await page.fill('#sepa-creditor_id', 'DE98ZZZ09999999999');
+  await page.fill('#sepa-creditor_name', 'Dorfladen Oberornau UG (haftungsbeschränkt)');
+  await page.fill('#sepa-creditor_address', 'Hauptstraße 1, 12345 Oberornau');
+  await page.click('#sepa-standard');
+  await expect(page.locator('#sepa-text')).toHaveValue(/Dorfladen Oberornau UG .* SEPA-Basis-Lastschrift/);
+  await page.click('#sepa-save');
+  await expect(page.locator('#sepa-status')).toHaveText('Eingerichtet');
+  await expect(page.locator('#sepa-msg')).toContainText('Gespeichert');
+  expect(state.sepaSaves).toHaveLength(1);
+  expect(state.sepaSaves[0]).toMatchObject({ action: 'save_sepa_config', creditor_id: 'DE98ZZZ09999999999' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('Mein Konto erklärt den Weg zum Online-Einkauf Schritt für Schritt', async ({ context, page }) => {

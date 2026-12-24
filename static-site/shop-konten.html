@@ -32,6 +32,21 @@
     <div class="account-content stack">
       <div id="message" class="notice" role="status" hidden></div>
       <div class="row between"><span id="count" class="chip">Stand wird geladen …</span><small>Kundenfreigabe ≠ Artikelfreigabe</small></div>
+      <details class="group" id="sepa-config">
+        <summary>Lastschrift-Einstellungen <span id="sepa-status" class="chip">wird geladen …</span></summary>
+        <form id="sepa-form" class="stack">
+          <p class="notice info">Diese Angaben sieht der Kunde im Lastschriftantrag. Ohne sie gibt es keinen Antrag und keinen Online-Einkauf. Bitte den Mandatstext vor dem Speichern prüfen.</p>
+          <div class="two">
+            <label class="field" for="sepa-creditor_id">Gläubiger-Identifikationsnummer<input id="sepa-creditor_id" name="creditor_id" autocomplete="off" placeholder="DE98ZZZ09999999999" required></label>
+            <label class="field" for="sepa-creditor_name">Name des Zahlungsempfängers<input id="sepa-creditor_name" name="creditor_name" autocomplete="off" required></label>
+          </div>
+          <label class="field" for="sepa-creditor_address">Anschrift (Straße Hausnummer, PLZ Ort)<input id="sepa-creditor_address" name="creditor_address" autocomplete="off" required></label>
+          <label class="field" for="sepa-text">Mandatstext, wie ihn Kunden lesen und bestätigen<textarea id="sepa-text" name="text" rows="9" required></textarea></label>
+          <div class="row"><button type="button" id="sepa-standard">Standardtext einfügen</button><button type="submit" class="primary" id="sepa-save">Speichern</button></div>
+          <small id="sepa-version" class="muted"></small>
+          <p id="sepa-msg" class="notice" role="status" hidden></p>
+        </form>
+      </details>
       <details class="group" id="customer-list" open><summary id="list-title">Onlinekunden</summary><div id="customers" class="stack"></div></details>
       <section id="account" class="stack" aria-label="Ausgewähltes Kundenkonto"></section>
     </div>
@@ -171,8 +186,36 @@
     $('search').addEventListener('input',function(){if(!dirty) render();});
     $('search').addEventListener('change',function(){change(render);});
     $('reload').addEventListener('click',function(){change(load);});
-    icons();load();
+    function sepaMessage(text,error){$('sepa-msg').textContent=text;$('sepa-msg').className='notice'+(error?' error':'');$('sepa-msg').hidden=!text;}
+    function sepaFill(data){
+      var c=data.config||{};
+      ['creditor_id','creditor_name','creditor_address','text'].forEach(function(key){var el=$('sepa-'+key);if(document.activeElement!==el) el.value=c[key]||'';});
+      $('sepa-status').textContent=data.verfuegbar?'Eingerichtet':'Fehlt noch – Antrag gesperrt';
+      $('sepa-status').className='chip'+(data.verfuegbar?'':' warn');
+      $('sepa-version').textContent=c.version?'Aktuelle Textversion: '+c.version+'. Ein geänderter Text muss von Kunden bei einem neuen Antrag erneut bestätigt werden.':'Noch keine Version gespeichert.';
+      if(!data.verfuegbar) $('sepa-config').open=true;
+    }
+    function sepaLaden(){
+      return request('/api/shop-account?scope=sepa_config',{cache:'no-store'}).then(sepaFill).catch(function(error){
+        console.error('[Onlinekonten] Lastschrift-Einstellungen laden fehlgeschlagen',error);
+        $('sepa-status').textContent='Stand nicht aktuell';sepaMessage(error.message,true);
+      });
+    }
+    $('sepa-standard').addEventListener('click',function(){
+      var name=$('sepa-creditor_name').value.trim()||'den Zahlungsempfänger';
+      $('sepa-text').value='Ich ermächtige '+name+', Zahlungen von meinem Konto mittels SEPA-Basis-Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von '+name+' auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.\n\nDie Lastschriften betreffen meine Online-Bestellungen im Dorfladen. Die Vorabankündigung (Pre-Notification) erfolgt spätestens einen Tag vor dem Einzug; Gläubiger-Identifikationsnummer und Mandatsreferenz werden mir mitgeteilt.';
+    });
+    $('sepa-form').addEventListener('submit',function(e){
+      e.preventDefault();
+      var values=Object.fromEntries(new FormData(this));
+      $('sepa-save').disabled=true;sepaMessage('');
+      request('/api/shop-account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:'save_sepa_config'},values))}).then(function(data){
+        sepaFill(data);sepaMessage('Gespeichert. Kunden sehen den Lastschriftantrag jetzt.',false);
+      }).catch(function(error){console.error('[Onlinekonten] Lastschrift-Einstellungen speichern fehlgeschlagen',error);sepaMessage(error.message,true);}).then(function(){$('sepa-save').disabled=false;});
+    });
+    icons();load();sepaLaden();
   })();
+
   </script>
   <script src="/js/env-banner.js"></script>
 </body>

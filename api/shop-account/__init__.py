@@ -201,14 +201,112 @@ def _customer_context(req, base_url, headers):
     return claims, customer, None
 
 
+SEPA_CONFIG_KEY = "shop_sepa_config"
+SEPA_FIELDS = ("creditor_id", "creditor_name", "creditor_address", "text", "version")
+SEPA_ENV = {
+    "version": "SHOP_SEPA_MANDATE_VERSION", "creditor_id": "SHOP_SEPA_CREDITOR_ID",
+    "creditor_name": "SHOP_SEPA_CREDITOR_NAME", "creditor_address": "SHOP_SEPA_CREDITOR_ADDRESS",
+    "text": "SHOP_SEPA_MANDATE_TEXT",
+}
+_SEPA_STORED = {"loaded_at": 0.0, "values": {}}
+_CONTENT_ENTITY = {"name": ""}
+
+
 def _mandate_config():
+    """Im Personalbereich gespeicherte Werte gelten vor den App-Einstellungen."""
+    stored = _SEPA_STORED["values"]
     return {
-        "version": os.environ.get("SHOP_SEPA_MANDATE_VERSION", "").strip(),
-        "creditor_id": os.environ.get("SHOP_SEPA_CREDITOR_ID", "").strip(),
-        "creditor_name": os.environ.get("SHOP_SEPA_CREDITOR_NAME", "").strip(),
-        "creditor_address": os.environ.get("SHOP_SEPA_CREDITOR_ADDRESS", "").strip(),
-        "text": os.environ.get("SHOP_SEPA_MANDATE_TEXT", "").strip(),
+        key: str(stored.get(key) or os.environ.get(SEPA_ENV[key], "")).strip()
+        for key in SEPA_FIELDS
     }
+
+
+def _content_entity_set(base_url, headers):
+    if _CONTENT_ENTITY["name"]:
+        return _CONTENT_ENTITY["name"]
+    for name in ("dl_seiteninhalts", "dl_seiteninhalt"):
+        response = requests.get(f"{base_url}/api/data/v9.2/{name}?$top=1", headers=headers, timeout=30)
+        if response.status_code == 200:
+            _CONTENT_ENTITY["name"] = name
+            return name
+    raise RuntimeError("Inhaltstabelle nicht erreichbar")
+
+
+def _read_stored_sepa(base_url, headers):
+    """Gibt (Werte, Datensatz-ID, Entitätsname) zurück; wirft bei Lesefehlern."""
+    entity = _content_entity_set(base_url, headers)
+    response = requests.get(
+        f"{base_url}/api/data/v9.2/{entity}",
+        params={"$filter": f"dl_schluessel eq '{SEPA_CONFIG_KEY}'", "$select": "dl_seiteninhaltid,dl_wert", "$top": "1"},
+        headers=headers, timeout=30,
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"Einstellungen lesen: {response.status_code}")
+    items = response.json().get("value", [])
+    if not items:
+        return {}, "", entity
+    try:
+        raw = json.loads(items[0].get("dl_wert") or "{}")
+    except (TypeError, ValueError):
+        raw = {}
+    values = {key: str(raw.get(key) or "") for key in SEPA_FIELDS} if isinstance(raw, dict) else {}
+    return values, items[0].get("dl_seiteninhaltid", ""), entity
+
+
+def _refresh_stored_sepa(base_url, headers, force=False):
+    """Best effort mit 60 s Zwischenspeicher; bei Fehlern bleibt der letzte Stand."""
+    import time
+    if not force and time.time() - _SEPA_STORED["loaded_at"] < 60:
+        return
+    try:
+        values, _, _ = _read_stored_sepa(base_url, headers)
+        _SEPA_STORED.update({"loaded_at": time.time(), "values": values})
+    except (requests.RequestException, RuntimeError, ValueError):
+        logging.exception("[shop-account] SEPA settings could not be loaded")
+
+
+def _sepa_view():
+    config = _mandate_config()
+    return {"config": config, "verfuegbar": all(config.values()), "gespeichert": bool(_SEPA_STORED["values"])}
+
+
+def _save_sepa_config(body, base_url, headers):
+    import hashlib
+    import re
+    import time
+    creditor_id = re.sub(r"\s+", "", str(body.get("creditor_id") or "")).upper()
+    name = str(body.get("creditor_name") or "").strip()
+    address = str(body.get("creditor_address") or "").strip()
+    text = str(body.get("text") or "").strip()
+    errors = []
+    if not re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{3}[A-Z0-9]{1,28}", creditor_id):
+        errors.append("Die Gläubiger-ID hat ein ungültiges Format (zum Beispiel DE98ZZZ09999999999).")
+    if not 3 <= len(name) <= 70:
+        errors.append("Der Name des Zahlungsempfängers braucht 3 bis 70 Zeichen.")
+    if not 5 <= len(address) <= 200:
+        errors.append("Bitte die vollständige Anschrift angeben.")
+    if not 80 <= len(text) <= 4000:
+        errors.append("Der Mandatstext braucht 80 bis 4000 Zeichen.")
+    if errors:
+        return _error(" ".join(errors), 400)
+    version = "v" + time.strftime("%Y%m%d", time.gmtime()) + "-" + hashlib.sha256(
+        "\n".join((creditor_id, name, address, text)).encode("utf-8")).hexdigest()[:8]
+    values = {"creditor_id": creditor_id, "creditor_name": name, "creditor_address": address, "text": text, "version": version}
+    try:
+        _, record_id, entity = _read_stored_sepa(base_url, headers)
+        payload = {"dl_schluessel": SEPA_CONFIG_KEY, "dl_wert": json.dumps(values, ensure_ascii=False)}
+        if record_id:
+            response = requests.patch(f"{base_url}/api/data/v9.2/{entity}({record_id})", headers={**headers, "If-Match": "*"}, json=payload, timeout=30)
+        else:
+            response = requests.post(f"{base_url}/api/data/v9.2/{entity}", headers=headers, json=payload, timeout=30)
+    except (requests.RequestException, RuntimeError):
+        logging.exception("[shop-account] SEPA settings save failed")
+        return _error("Die Einstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.", 503)
+    if response.status_code not in (200, 201, 204):
+        logging.error("[shop-account] SEPA settings save returned %s", response.status_code)
+        return _error("Die Einstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.", 503)
+    _SEPA_STORED.update({"loaded_at": time.time(), "values": values})
+    return _response({"success": True, **_sepa_view()})
 
 
 def _masked_iban(customer):
@@ -819,12 +917,15 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     scope = (req.params.get("scope") or "").strip().lower()
     if req.method == "GET" and scope == "config":
+        public_token = get_token()
+        if public_token:
+            _refresh_stored_sepa(_base_url(), _headers(public_token))
         config = _mandate_config()
         return _response({
             "success": True, "verfuegbar": all(config.values()),
             "mandat": config if all(config.values()) else None,
         })
-    is_staff = (req.method == "GET" and scope == "staff") or req.method == "PATCH"
+    is_staff = (req.method == "GET" and scope in ("staff", "sepa_config")) or req.method == "PATCH"
     if is_staff:
         from shared.auth import admin_auth_required
 
@@ -839,7 +940,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         return _error("Kontodienst derzeit nicht verfügbar.", 503)
     base_url = _base_url()
     headers = _headers(token)
+    _refresh_stored_sepa(base_url, headers)
 
+    if req.method == "GET" and scope == "sepa_config":
+        _refresh_stored_sepa(base_url, headers, force=True)
+        return _response({"success": True, **_sepa_view()})
     if req.method == "GET" and scope == "staff":
         return _staff_queue(base_url, headers)
 
@@ -850,6 +955,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             return _error("Ungültiger JSON-Body.", 400)
         if not isinstance(body, dict):
             return _error("Ungültiger JSON-Body.", 400)
+        if body.get("action") == "save_sepa_config":
+            return _save_sepa_config(body, base_url, headers)
         return _staff_decision(body, base_url, headers)
 
     claims, customer, error = _customer_context(req, base_url, headers)

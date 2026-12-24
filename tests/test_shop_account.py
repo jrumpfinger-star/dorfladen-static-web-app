@@ -245,19 +245,51 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertFalse(shop_account._public_account(changed)["einkaufsberechtigt"])
         self.assertEqual(json.loads(changed["dl_shopkonto_prozess_json"])["manual_task"], "")
 
-    def test_public_mandate_config_never_uses_customer_or_dataverse_access(self):
+    def test_public_mandate_config_reads_only_the_settings_record_never_customer_data(self):
         with patch.object(shop_account, "_mandate_config", return_value={"version": ""}), \
-                patch.object(shop_account, "get_token") as token:
+                patch.object(shop_account, "get_token", return_value="dv"), \
+                patch.object(shop_account, "_refresh_stored_sepa") as refresh, \
+                patch.object(shop_account, "_load_customer") as customer:
             response = shop_account.main(func.HttpRequest(
                 method="GET", url="http://localhost/api/shop-account?scope=config",
                 params={"scope": "config"}, body=b"",
             ))
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(json.loads(response.get_body())["mandat"])
-        token.assert_not_called()
+        refresh.assert_called_once()
+        customer.assert_not_called()
+
+    def test_saved_sepa_settings_override_app_settings(self):
+        stored = {"creditor_id": "DE98ZZZ09999999999", "creditor_name": "Gespeichert", "creditor_address": "Weg 1, 12345 Ort", "text": "T" * 100, "version": "v1"}
+        with patch.dict(os.environ, {"SHOP_SEPA_CREDITOR_NAME": "Aus Umgebung", "SHOP_SEPA_CREDITOR_ID": "XX00ZZZ0"}), \
+                patch.dict(shop_account._SEPA_STORED, {"values": stored}):
+            config = shop_account._mandate_config()
+        self.assertEqual(config["creditor_name"], "Gespeichert")
+        self.assertEqual(config["creditor_id"], "DE98ZZZ09999999999")
+
+    def test_invalid_sepa_settings_are_rejected_without_any_write(self):
+        body = {"creditor_id": "falsch", "creditor_name": "A", "creditor_address": "x", "text": "kurz"}
+        with patch.object(shop_account.requests, "post") as post, patch.object(shop_account.requests, "patch") as patch_call:
+            response = shop_account._save_sepa_config(body, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 400)
+        post.assert_not_called()
+        patch_call.assert_not_called()
+
+    def test_valid_sepa_settings_are_saved_with_generated_version_and_normalized_id(self):
+        body = {"creditor_id": "de98 zzz 09999999999", "creditor_name": "Dorfladen Oberornau UG", "creditor_address": "Hauptstraße 1, 12345 Oberornau", "text": "Ich ermächtige den Dorfladen. " * 5}
+        saved = type("Saved", (), {"status_code": 201})()
+        with patch.object(shop_account, "_read_stored_sepa", return_value=({}, "", "dl_seiteninhalts")), \
+                patch.object(shop_account.requests, "post", return_value=saved) as post, \
+                patch.dict(shop_account._SEPA_STORED, {"values": {}, "loaded_at": 0.0}):
+            response = shop_account._save_sepa_config(body, "https://dataverse.invalid", {})
+            config = shop_account._mandate_config()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(config["creditor_id"], "DE98ZZZ09999999999")
+        self.assertTrue(config["version"].startswith("v"))
+        self.assertEqual(json.loads(post.call_args.kwargs["json"]["dl_wert"])["creditor_id"], "DE98ZZZ09999999999")
 
     def test_staff_auth_is_required_before_any_dataverse_access(self):
-        for method, params in (("GET", {"scope": "staff"}), ("PATCH", {})):
+        for method, params in (("GET", {"scope": "staff"}), ("GET", {"scope": "sepa_config"}), ("PATCH", {})):
             with self.subTest(method=method), patch.dict(os.environ, {"CMS_AUTH_TOKEN": "fixture-staff"}), \
                     patch.object(shop_account, "get_token") as token:
                 response = shop_account.main(func.HttpRequest(
