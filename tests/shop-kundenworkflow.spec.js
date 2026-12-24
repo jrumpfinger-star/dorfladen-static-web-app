@@ -45,7 +45,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     failSepaLoad: false, failSepaSave: false, sepaSaveGate: null,
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
-    staffCustomers: null, mandatePrintRequests: [],
+    staffCustomers: null, mandatePrintRequests: [], shopOrders: null,
     mandateProof: {
       glaeubiger_name: 'Testbetrieb', glaeubiger_adresse: 'Nur Fixture', glaeubiger_id: 'TEST',
       zahlungspflichtiger_name: 'Anna Beispiel', zahlungspflichtiger_strasse: 'Beispielweg 1',
@@ -114,7 +114,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
         ? json({ success: false, error: 'Der Abholslot wurde geändert. Bitte neu wählen.' }, 409)
         : json({ success: true, bestellnummer: 'FIXTURE-02', gesamtsumme: 12.3, abholdatum: body.abholslot.datum });
     }
-    if (path === '/api/shop-order') return json({ success: true, orders: [{
+    if (path === '/api/shop-order') return json({ success: true, orders: state.shopOrders || [{
       bestellnummer: 'ALT-01', status: 3, gesamtsumme: 4.1, createdon: '2025-01-01',
       positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
     }] });
@@ -193,6 +193,40 @@ async function fixtures(context, { loggedIn = true } = {}) {
   });
   return state;
 }
+
+test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortschritt', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.shopOrders = [5, 2, 3, 4].map((status) => ({
+    id: `order-${status}`, bestellnummer: `DL-STATUS-${status}`, status, gesamtsumme: 4.1,
+    bestelldatum: '2026-12-24T10:00:00Z', abholdatum: '2099-12-30',
+    positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
+  }));
+  await context.route('**/api/fleisch-order**', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, bestellungen: [] }),
+  }));
+  await page.goto(`${BASE}/shop.html#bestellungen`);
+  const cards = page.locator('.shop-order-card');
+  await expect(cards).toHaveCount(2);
+  const invoiced = page.locator('.shop-order-card.s5');
+  await expect(invoiced.locator('.soc-label.active')).toHaveText('Fakturiert');
+  await expect(invoiced.locator('.soc-label.done')).toHaveText(['Neu', 'Packen']);
+  await expect(invoiced.locator('[data-shop-comment]')).toBeVisible();
+  await expect(invoiced.locator('[data-cancel-order]')).toHaveCount(0);
+  await expect(page.locator('.shop-order-card.s2 .soc-label.active')).toHaveText('Bereit');
+  for (const theme of ['light', 'dark']) {
+    await page.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    const labels = await invoiced.locator('.soc-label').evaluateAll((nodes) => nodes.map((node) => {
+      const rect = node.getBoundingClientRect();
+      return { left: rect.left, right: rect.right };
+    }));
+    for (let i = 1; i < labels.length; i++) expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right);
+  }
+  await page.locator('[data-order-filter="all"]').click();
+  await expect(cards).toHaveCount(4);
+  await expect(page.locator('.shop-order-card.s3 .soc-label.active')).toHaveText('Abgeholt');
+  await expect(page.locator('.shop-order-card.s4 .soc-label.cancel')).toHaveText('Storniert');
+});
 
 test('Schapfl-Kundennummer lässt sich bestätigt ändern und behält bei Fehlern die Eingaben', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);

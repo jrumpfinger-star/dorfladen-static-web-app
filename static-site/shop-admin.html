@@ -307,7 +307,7 @@
         <div class="toolbar-body" id="toolbar-body">
           <input class="search" id="search" placeholder="Bestellnr., Name oder E-Mail suchen…">
           <select class="select" id="status-filter">
-            <option value="all">Alle Status</option><option value="0">Neu</option><option value="1">In Bearbeitung</option><option value="2">Abholbereit</option><option value="3">Abgeholt</option><option value="4">Storniert</option>
+            <option value="all">Alle Status</option><option value="0">Neu</option><option value="1">In Bearbeitung</option><option value="5">Fakturiert</option><option value="2">Abholbereit</option><option value="3">Abgeholt</option><option value="4">Storniert</option>
           </select>
           <button class="btn" id="load-orders">Suchen</button>
           <button class="btn" id="export-csv" title="CSV-Export"><i data-lucide="download" style="width:15px;height:15px;vertical-align:-2px"></i> CSV</button>
@@ -396,17 +396,21 @@
     if(isEan8(text)) return ean8Svg(text,h||30,w||1);
     return code128Svg(text,h,w);
   }
-  var orders=[];var selected=null;var activeStatFilter='all';var historyMode=false;var statusLabels={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert'};
+  var orders=[];var selected=null;var activeStatFilter='all';var historyMode=false;var statusLabels={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
   function luc(name,size){return '<i data-lucide="'+name+'" style="width:'+(size||14)+'px;height:'+(size||14)+'px"></i>';}
   function _buildTimeline(status, orderId){
-    var steps=[{s:0,icon:'circle-dot',label:'Neu'},{s:1,icon:'clipboard-list',label:'In Bearbeitung'},{s:2,icon:'check-circle',label:'Abholbereit'},{s:3,icon:'package-check',label:'Abgeholt'}];
+    var steps=[{s:0,icon:'circle-dot',label:'Neu'},{s:1,icon:'clipboard-list',label:'In Bearbeitung'},{s:5,icon:'file-check-2',label:'Fakturiert'},{s:2,icon:'check-circle',label:'Abholbereit'},{s:3,icon:'package-check',label:'Abgeholt'}];
+    var order=[0,1,5,2,3];
+    var position=order.indexOf(status);
+    var previous={1:0,2:5};
     var isCancelled=status===4;
-    var fillPct=isCancelled?0:(status>=3?100:Math.round((status/3)*100));
+    var fillPct=isCancelled?0:(position<0?0:Math.round((position/4)*100));
     var h='<div class="st-timeline"><div class="st-line"><div class="st-line-fill" style="width:'+fillPct+'%"></div></div>';
     steps.forEach(function(st){
       var cls='';
-      if(!isCancelled){if(st.s<status)cls='done';else if(st.s===status)cls='active';}
-      var clickable=orderId&&!isCancelled&&st.s<status;
+      var stepPosition=order.indexOf(st.s);
+      if(!isCancelled){if(stepPosition<position)cls='done';else if(st.s===status)cls='active';}
+      var clickable=orderId&&!isCancelled&&previous[status]===st.s;
       h+='<div class="st-step '+cls+(clickable?' st-clickable':'')+'"'+(clickable?' onclick="timelineSetStatus(\''+orderId+'\','+st.s+')" title="Zurück auf '+st.label+'"':'')+'><div class="st-dot">'+luc(st.icon,14)+'</div><div class="st-label">'+st.label+'</div></div>';
     });
     if(isCancelled) h+='<div class="st-step cancelled"><div class="st-dot">'+luc('x',14)+'</div><div class="st-label">Storniert</div></div>';
@@ -463,8 +467,7 @@
     try{var d=new Date(dateStr+'T12:00:00');var tage=['So','Mo','Di','Mi','Do','Fr','Sa'];return tage[d.getDay()]+', '+('0'+d.getDate()).slice(-2)+'.'+('0'+(d.getMonth()+1)).slice(-2)+'.';}catch(e){return dateStr;}
   }
   function isUrgent(o){
-    // An order is urgent if: status<2 AND pickup is today within current opening period
-    if(o.status>=2) return false;
+    if(o.status!==0&&o.status!==1) return false;
     var ad=String(o.abholdatum||'').substring(0,10);
     if(ad!==todayStr()) return false;
     var now=new Date();var nowH=now.getHours()+now.getMinutes()/60;
@@ -481,8 +484,8 @@
     document.querySelectorAll('.tab-content').forEach(function(c){c.classList.toggle('active',c.getAttribute('data-tab-content')===tabName);});
   }
   function loadDashboard(){document.getElementById('orders').innerHTML='<div class="loading">Lade Bestellungen…</div>';fetch(API+'?action=dashboard').then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats(res.summary);renderOrders();}).catch(function(e){document.getElementById('orders').innerHTML='<div class="loading">Fehler: '+esc(e.message)+'</div>';});}
-  function loadOrders(){activeStatFilter='all';var q=document.getElementById('search').value.trim();var s=document.getElementById('status-filter').value;var url=API+'?action=orders&limit=300&status='+encodeURIComponent(s);if(q)url+='&q='+encodeURIComponent(q);document.getElementById('orders').innerHTML='<div class="loading">Suche…</div>';fetch(url).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats({count:res.summary.count,open:(res.summary.status['0']||0)+(res.summary.status['1']||0),ready:res.summary.status['2']||0,summe:res.summary.summe});renderOrders();}).catch(function(e){document.getElementById('orders').innerHTML='<div class="loading">Fehler: '+esc(e.message)+'</div>';});}
-  function filteredOrders(){var today=todayStr();return orders.filter(function(o){if(!historyMode&&(o.status===3||o.status===4)){var od=String(o.bestelldatum||'').substring(0,10);var ad=String(o.abholdatum||'').substring(0,10);if(od<today&&ad<today) return false;}if(activeStatFilter==='all')return true;if(activeStatFilter==='open')return o.status===0||o.status===1;return String(o.status)===String(activeStatFilter);});}
+  function loadOrders(){activeStatFilter='all';var q=document.getElementById('search').value.trim();var s=document.getElementById('status-filter').value;var url=API+'?action=orders&limit=300&status='+encodeURIComponent(s);if(q)url+='&q='+encodeURIComponent(q);document.getElementById('orders').innerHTML='<div class="loading">Suche…</div>';fetch(url).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats({count:res.summary.count,open:(res.summary.status['0']||0)+(res.summary.status['1']||0)+(res.summary.status['5']||0),ready:res.summary.status['2']||0,summe:res.summary.summe});renderOrders();}).catch(function(e){document.getElementById('orders').innerHTML='<div class="loading">Fehler: '+esc(e.message)+'</div>';});}
+  function filteredOrders(){var today=todayStr();return orders.filter(function(o){if(!historyMode&&(o.status===3||o.status===4)){var od=String(o.bestelldatum||'').substring(0,10);var ad=String(o.abholdatum||'').substring(0,10);if(od<today&&ad<today) return false;}if(activeStatFilter==='all')return true;if(activeStatFilter==='open')return o.status===0||o.status===1||o.status===5;return String(o.status)===String(activeStatFilter);});}
   function updateStatActive(){document.querySelectorAll('[data-stat-filter]').forEach(function(el){el.classList.toggle('active',el.getAttribute('data-stat-filter')===activeStatFilter);});}
   function fmtDt(s){if(!s)return '-';try{var d=new Date(s);return d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});}catch(e){return s;}}
   function abholSlotBadge(o){
@@ -523,7 +526,7 @@
       var periodLabel=g.period==='nm'?'Nachmittag':'Vormittag';
       var zs=g.orders[0].abhol_zeitslot||{};
       var timeRange=zs.von&&zs.bis?' '+zs.von+'–'+zs.bis+' Uhr':'';
-      var openCount=g.orders.filter(function(o){return o.status<2;}).length;
+      var openCount=g.orders.filter(function(o){return o.status===0||o.status===1||o.status===5;}).length;
       var hasUrgent=g.orders.some(function(o){return isUrgent(o);});
       var hdrClass='order-group-hdr';
       if(hasUrgent) hdrClass+=' urgent';
@@ -582,7 +585,7 @@
     // Wire events on the inline expand copy
     var o=selected;
     var items=(o.positionen||[]);
-    var isEditable=o.status<3;
+    var isEditable=o.status===1;
     var pkItems=(o.pack_data&&o.pack_data.items)||[];
     var packedCount=items.reduce(function(sum,p){
       var key=String(p.artikelnummer||p.strichcode||p.bezeichnung||'');
@@ -697,28 +700,35 @@
     }
     var finishBtn=q('#finish-pack')||q('[id="finish-pack"]');
     if(finishBtn){finishBtn.addEventListener('click',function(){
+      if(_autoSaveTimer) clearTimeout(_autoSaveTimer);
       var r=scopedBuildPackJson();
-      if(r.packedCount<items.length){
-        var missing=[];
-        items.forEach(function(p,i){var cb=q('[data-pack-index="'+i+'"]');if(!cb||!cb.checked) missing.push(p.bezeichnung);});
-        var listHtml=missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('');
-        var bodyHtml='<div style="font-weight:600;margin-bottom:8px">Folgende Artikel sind nicht verfügbar:</div>'
-          +'<div style="background:#fef2f2;border-radius:8px;padding:8px 12px;margin-bottom:10px">'+listHtml+'</div>'
-          +'<div>Der Kunde <b>'+esc(o.kunde_email)+'</b> wird per E-Mail informiert.</div>';
-        showConfirm('Nicht alle Artikel gepackt',bodyHtml,'Trotzdem Abholbereit',function(){
-          fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'missing_items',missing_items:missing})}).catch(function(){});
-          var data2={status:2,pack_json:r.pack};
-          var noteEl2=q('#note')||q('[id="note"]');
-          if(noteEl2) data2.anmerkungen=noteEl2.value;
-          updateOrder(data2);
-        },'#f59e0b');
+      var missing=[];
+      r.pack.items.forEach(function(p){
+        if(!p.gepackt||p.teilmenge) missing.push(p.bezeichnung+(p.teilmenge?' (Teilmenge)':''));
+      });
+      if(r.packedCount===0){
+        var emptyBody='<p>Keine Position ist verfügbar. Die Bestellung wird ohne Lieferschein storniert und der Kunde wird nach dem Speichern informiert.</p>'
+          +'<div style="background:#fef2f2;border-radius:8px;padding:8px 12px">'+missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('')+'</div>';
+        showConfirm('Keine Ware verfügbar',emptyBody,'Bestellung stornieren',function(){
+          updateOrder({status:4,pack_json:r.pack},function(){
+            sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'cancelled',storno_grund:'Keine Positionen nach der Packprüfung verfügbar'});
+          });
+        },'#dc2626');
         return;
       }
-      fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'ready',positionen:items.map(function(p){return{bezeichnung:p.bezeichnung,menge:p.menge,einheit:p.einheit,einzelpreis:p.einzelpreis,positionspreis:p.positionspreis};}),gesamtsumme:o.gesamtsumme,anmerkungen:o.anmerkungen||''})}).catch(function(){});
-      var data={status:2,pack_json:r.pack};
-      var noteEl=q('#note')||q('[id="note"]');
-      if(noteEl) data.anmerkungen=noteEl.value;
-      updateOrder(data);
+      var bodyHtml=missing.length
+        ?'<div style="font-weight:600;margin-bottom:8px">Diese Positionen werden reduziert oder entfernt:</div><div style="background:#fef2f2;border-radius:8px;padding:8px 12px;margin-bottom:10px">'+missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('')+'</div>'
+        :'<p>Alle Positionen sind gepackt.</p>';
+      bodyHtml+='<p><b>Voraussetzung:</b> Der bereinigte Lieferschein wurde bereits in Schapfl erfasst. Erst danach wird die Bestellung als fakturiert gespeichert.</p>';
+      showConfirm('Packen abschließen',bodyHtml,'Ja, Lieferschein fakturiert',function(){
+        var data={status:5,pack_json:r.pack};
+        var noteEl=q('#note')||q('[id="note"]');
+        if(noteEl) data.anmerkungen=noteEl.value;
+        updateOrder(data,function(saved){
+          if(!missing.length) return;
+          sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'missing_items',missing_items:missing,positionen:saved.positionen,gesamtsumme:saved.gesamtsumme});
+        });
+      });
     });}
     var printBtn=q('#print-slip')||q('[id="print-slip"]');
     if(printBtn){printBtn.addEventListener('click',function(){printBeipackzettel(o,items);});}
@@ -764,23 +774,29 @@
           var grund=selectedReason+(comment?' – '+comment:'');
           document.body.removeChild(overlay);
           var data={status:4,storno_grund:grund};
+          var needsSchapflConfirmation=o.status===5||o.status===2;
+          if(needsSchapflConfirmation) data.schapfl_storno_bestaetigt=true;
           var noteEl=q('#note')||q('[id="note"]');
           if(noteEl) data.anmerkungen=noteEl.value;
-          fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-            bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,
-            abholdatum:o.abholdatum||'',type:'cancelled',storno_grund:grund
-          })}).catch(function(){});
-          updateOrder(data);
+          var saveCancellation=function(){
+            updateOrder(data,function(){
+              sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'cancelled',storno_grund:grund});
+            });
+          };
+          if(needsSchapflConfirmation){
+            showConfirm('Schapfl-Korrektur bestätigen','Bitte erst den Lieferschein in Schapfl stornieren oder korrigieren. Die Bestellung wird nur mit dieser bestätigten Korrektur storniert.','Korrektur ist erfolgt',saveCancellation,'#dc2626');
+          } else {
+            saveCancellation();
+          }
         });
         return;
       }
       if(newStatus===2){
-        fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-          bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,
-          abholdatum:o.abholdatum||'',type:'ready',
+        var readyNotification={bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',abhol_zeitslot:o.abhol_zeitslot||{},type:'ready',
           positionen:items.map(function(p){return{bezeichnung:p.bezeichnung,menge:p.menge,einheit:p.einheit,einzelpreis:p.einzelpreis,positionspreis:p.positionspreis};}),
-          gesamtsumme:o.gesamtsumme,anmerkungen:o.anmerkungen||''
-        })}).catch(function(){});
+          gesamtsumme:o.gesamtsumme,anmerkungen:o.anmerkungen||''};
+        updateOrder({status:newStatus},function(){sendShopNotification(readyNotification);});
+        return;
       }
       if(newStatus===3&&packedCount<items.length){
         showConfirm('Noch nicht alles gepackt',
@@ -930,7 +946,7 @@
       var key=String(p.artikelnummer||p.strichcode||p.bezeichnung||'');
       return packItems.find(function(x){return String(x.artikelnummer||x.strichcode||x.bezeichnung||'')===key;})||{};
     }
-    var isEditable=o.status<3;
+    var isEditable=o.status===1;
     var shortNr=o.bestellnummer?'#'+o.bestellnummer.split('-').pop():o.bestellnummer;
     var zsD=o.abhol_zeitslot||{};
     var abholDay=dayLabel(String(o.abholdatum||'').substring(0,10));
@@ -989,10 +1005,15 @@
     // ── Actions ──
     html+='<div class="pack-actions" style="margin-top:8px">';
     if(isEditable) html+='<span id="pack-autosave" style="font-size:11px;color:#6b7280;margin-right:auto"></span>';
-    if(isEditable) html+='<button class="btn primary" id="finish-pack">'+luc('check-circle',15)+' Fertig – Abholbereit</button>';
+    if(isEditable) html+='<button class="btn primary" id="finish-pack">'+luc('file-check-2',15)+' Packen abschließen – Fakturiert</button>';
+    if(o.status===0) html+='<button class="btn primary" data-status="1">'+luc('clipboard-list',15)+' Bearbeitung starten</button>';
+    if(o.status===5) html+='<button class="btn primary" data-status="2">'+luc('bell-ring',15)+' Abholbereit setzen</button>';
+    if(o.status===2) html+='<button class="btn primary" data-status="3">'+luc('package-check',15)+' Abgeholt</button>';
     html+='</div>';
+    if(o.status===0||isEditable||o.status===5||o.status===2){
+      html+='<div class="actions" style="margin-top:8px"><button class="btn small red" data-status="4">Stornieren</button><button class="btn small" id="print-slip-detail">'+luc('file-text',14)+' Beipackzettel</button></div>';
+    }
     if(isEditable){
-      html+='<div class="actions" style="margin-top:8px"><button class="btn small" data-status="3">Abgeholt</button><button class="btn small red" data-status="4">Stornieren</button><button class="btn small" id="print-slip-detail">'+luc('file-text',14)+' Beipackzettel</button></div>';
       html+='<div style="font-size:11px;color:var(--muted);margin-bottom:4px;margin-top:8px">Anmerkung:</div><textarea class="note" id="note">'+esc(o.anmerkungen||'')+'</textarea>';
     }
     document.getElementById('detail').innerHTML=html;
@@ -1001,7 +1022,8 @@
     wireDetailUI(document,items,o,isEditable,packedCount);
     if(window.lucide)lucide.createIcons({nameAttr:'data-lucide'});
   }
-  function updateOrder(data){var selId=selected.id;data.id=selId;fetch(API,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');toast('Gespeichert');return fetch(API+'?action=dashboard').then(function(r2){return r2.json();}).then(function(res2){if(!res2.success)throw new Error(res2.error||'Fehler');orders=res2.orders||[];statusLabels=res2.status_labels||statusLabels;setStats(res2.summary);renderOrders();selectOrder(selId);});}).catch(function(e){toast('Fehler: '+e.message);});}
+  function sendShopNotification(payload){fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json().then(function(data){var emailFailed=data.email_sent===false||(data.notifications||[]).some(function(n){return String(n).indexOf('email_failed:')===0||String(n).indexOf('email_error:')===0;});if(!r.ok||!data.success||emailFailed)throw new Error(data.email_error||data.error||'E-Mail-Versand fehlgeschlagen');return data;});}).catch(function(e){showConfirm('Kunden-E-Mail fehlgeschlagen','Die Bestellung ist gespeichert. Die Benachrichtigung konnte nicht zugestellt werden: '+esc(e.message),'Erneut senden',function(){sendShopNotification(payload);},'#d97706');});}
+  function updateOrder(data,afterSave){var selId=selected.id;data.id=selId;fetch(API,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');toast('Gespeichert');if(afterSave)afterSave(res);return fetch(API+'?action=dashboard').then(function(r2){return r2.json();}).then(function(res2){if(!res2.success)throw new Error(res2.error||'Fehler');orders=res2.orders||[];statusLabels=res2.status_labels||statusLabels;setStats(res2.summary);renderOrders();selectOrder(selId);});}).catch(function(e){toast('Fehler: '+e.message);});}
   // Tab switching
   document.querySelectorAll('.tab-btn').forEach(function(b){b.addEventListener('click',function(){switchTab(b.getAttribute('data-tab'));});});
   // Toolbar toggle (mobile)

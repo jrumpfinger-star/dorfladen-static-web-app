@@ -25,20 +25,22 @@ from datetime import datetime, timedelta
 
 from shared.shop_konto import account_can_shop, decode_customer_token, get_customer_records
 from shared.shop_pricing import calc_menge_vk, normalize_warengruppe
+from shared.shop_order_workflow import (
+    STATUS_ABGEHOLT,
+    STATUS_ABHOLBEREIT,
+    STATUS_FAKTURIERT,
+    STATUS_IN_BEARBEITUNG,
+    STATUS_NEU,
+    STATUS_STORNIERT,
+    STATUS_LABELS,
+    prepare_admin_order_patch,
+)
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopbestellungs"
 
-# Order statuses
-STATUS_NEU = 0
-STATUS_IN_BEARBEITUNG = 1
-STATUS_ABHOLBEREIT = 2
-STATUS_ABGEHOLT = 3
-STATUS_STORNIERT = 4
-
-STATUS_LABELS = {0: "Neu", 1: "In Bearbeitung", 2: "Abholbereit", 3: "Abgeholt", 4: "Storniert"}
 BESTELLSCHLUSS_HOUR = 16  # Fallback, nur verwendet wenn Frontend keinen Slot sendet
 MINDESTBESTELLWERT_DEFAULT = 10.0  # Fallback – wird aus CMS-Config überschrieben
 
@@ -942,6 +944,7 @@ def _handle_patch(req, dv_token, base_url, headers):
     personal_antwort = body.get("personal_antwort")
     kommentar_gelesen = body.get("kommentar_gelesen")
     storno_grund = body.get("storno_grund")
+    schapfl_storno_bestaetigt = body.get("schapfl_storno_bestaetigt") is True
 
     has_update = (new_status is not None or pack_json is not None or customer_action
                   or kunde_kommentar is not None or personal_antwort is not None
@@ -1053,12 +1056,40 @@ def _handle_patch(req, dv_token, base_url, headers):
             )
         new_status = STATUS_STORNIERT
 
-    patch_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
     patch_payload = {}
-    if new_status is not None:
-        patch_payload["dl_status"] = new_status
+    workflow_order = None
+    workflow_result = {}
     if pack_json is not None:
-        patch_payload["dl_pack_json"] = json.dumps(pack_json, ensure_ascii=False) if isinstance(pack_json, dict) else str(pack_json)
+        if not isinstance(pack_json, dict):
+            return _json_error("Packdaten müssen als Objekt übergeben werden.", 400)
+    if new_status is not None or pack_json is not None:
+        detail_url = (
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
+            "?$select=dl_shopbestellungid,dl_status,dl_positionen_json,"
+            "dl_gesamtsumme,dl_pack_json,dl_storno_grund"
+        )
+        try:
+            detail_response = requests.get(detail_url, headers=headers, timeout=30)
+        except requests.RequestException:
+            logging.exception("[shop-order] Order workflow lookup failed")
+            return _json_error("Bestellung kann gerade nicht geprüft werden. Bitte erneut versuchen.", 503)
+        if detail_response.status_code != 200:
+            return _json_error("Bestellung nicht gefunden oder nicht lesbar.", 404)
+        try:
+            workflow_order = detail_response.json()
+        except ValueError:
+            logging.error("[shop-order] Invalid order workflow lookup response")
+            return _json_error("Bestelldaten sind ungültig.", 502)
+        try:
+            patch_payload, workflow_result = prepare_admin_order_patch(
+                workflow_order,
+                new_status=new_status,
+                pack_data=pack_json,
+                storno_grund=storno_grund,
+                schapfl_storno_bestaetigt=schapfl_storno_bestaetigt,
+            )
+        except ValueError as exc:
+            return _json_error(str(exc), 400)
     if kunde_kommentar is not None:
         patch_payload["dl_kunde_kommentar"] = kunde_kommentar.strip()
         patch_payload["dl_kommentar_gelesen"] = False  # new comment → unread
@@ -1068,12 +1099,18 @@ def _handle_patch(req, dv_token, base_url, headers):
         patch_payload["dl_kommentar_gelesen"] = bool(kommentar_gelesen)
     if storno_grund is not None:
         patch_payload["dl_storno_grund"] = storno_grund.strip()
+    if workflow_result.get("automatic_empty_storno"):
+        patch_payload["dl_storno_grund"] = "Keine Positionen nach der Packprüfung verfügbar"
     if not patch_payload:
         return func.HttpResponse(
             json.dumps({"success": False, "error": "Nichts zu aktualisieren"}),
             status_code=400, headers=get_cors_headers()
         )
-    patch_headers = {**headers, "If-Match": "*"}
+    etag = workflow_order.get("@odata.etag") if workflow_order else None
+    if workflow_order and not etag:
+        return _json_error("Bestellversion fehlt; Änderung wurde nicht gespeichert.", 503)
+    patch_headers = {**headers, "If-Match": etag or "*"}
+    patch_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
 
     try:
         r = requests.patch(patch_url, headers=patch_headers, json=patch_payload, timeout=30)
@@ -1101,10 +1138,22 @@ def _handle_patch(req, dv_token, base_url, headers):
                             }, timeout=10)
                 except Exception as pe:
                     logging.warning(f"[shop-order] Push for reply failed: {pe}")
+            response_body = {
+                "success": True,
+                "status": patch_payload.get("dl_status"),
+                "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), ""),
+                "automatic_empty_storno": workflow_result.get("automatic_empty_storno", False),
+            }
+            if "dl_positionen_json" in patch_payload:
+                response_body["positionen"] = json.loads(patch_payload["dl_positionen_json"])
+            if "dl_gesamtsumme" in patch_payload:
+                response_body["gesamtsumme"] = patch_payload["dl_gesamtsumme"]
             return func.HttpResponse(
-                json.dumps({"success": True, "status": new_status, "status_text": STATUS_LABELS.get(new_status, "")}, ensure_ascii=False),
+                json.dumps(response_body, ensure_ascii=False),
                 status_code=200, headers=get_cors_headers()
             )
+        if r.status_code == 412:
+            return _json_error("Die Bestellung wurde parallel geändert. Bitte neu laden.", 409)
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}"}),
             status_code=r.status_code, headers=get_cors_headers()

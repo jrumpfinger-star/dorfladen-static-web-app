@@ -10786,8 +10786,8 @@
   // ═══════════════════════════════════════════
   var _ordersLoaded=false;
   var _ordersData=[];
-  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert'};
-  var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444'};
+  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
+  var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444',5:'#8b5cf6'};
 
   window.cmsLoadOrders=function(){
     _ordersLoaded=true;
@@ -10835,9 +10835,9 @@
       html+='<td style="padding:8px;text-align:center">';
       if(o.status<=1) html+='<a class="cms-btn cms-btn-sm" style="background:var(--amb-l);color:var(--amb);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'&tab=pack" target="_blank"><i data-lucide="package" style="width:12px;height:12px;vertical-align:-2px"></i> Packen</a> ';
       if(o.status===0) html+='<a class="cms-btn cms-btn-sm" style="background:var(--blu-l);color:var(--blu);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'" target="_blank"><i data-lucide="pencil" style="width:12px;height:12px;vertical-align:-2px"></i> Bearbeiten</a>';
-      if(o.status===1) html+='<button class="cms-btn cms-btn-sm" style="background:#d1fae5;color:#065f46" onclick="cmsOrderStatus(\''+o.id+'\',2,\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\',\''+esc(o.kunde_name)+'\',\''+esc(o.abholdatum)+'\')">✓ Abholbereit</button>';
+      if(o.status===5) html+='<button class="cms-btn cms-btn-sm" style="background:#d1fae5;color:#065f46" onclick="cmsOrderStatus(\''+o.id+'\',2,\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\',\''+esc(o.kunde_name)+'\',\''+esc(o.abholdatum)+'\')">✓ Abholbereit</button>';
       if(o.status===2) html+='<button class="cms-btn cms-btn-sm" style="background:var(--line);color:var(--ink)" onclick="cmsOrderStatus(\''+o.id+'\',3,\''+esc(o.bestellnummer)+'\')"><i data-lucide="package-check" style="width:12px;height:12px;vertical-align:-2px"></i> Abgeholt</button>';
-      if(o.status<3) html+=' <button class="cms-btn cms-btn-sm cms-btn-danger" onclick="cmsShowShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\')" title="Stornieren"><i data-lucide="x" style="width:12px;height:12px;vertical-align:-2px"></i></button>';
+      if(o.status===0||o.status===1||o.status===5||o.status===2) html+=' <button class="cms-btn cms-btn-sm cms-btn-danger" onclick="cmsShowShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\')" title="Stornieren"><i data-lucide="x" style="width:12px;height:12px;vertical-align:-2px"></i></button>';
       html+='</td></tr>';
       // Expandable positions row
       if(posCount){
@@ -10849,7 +10849,7 @@
       }
       // Messages row
       var hasMsg=o.kunde_kommentar||o.personal_antwort;
-      if(hasMsg||o.status<3){
+      if(hasMsg||o.status===0||o.status===1||o.status===5||o.status===2){
         html+='<tr style="background:'+(o.kunde_kommentar&&!o.kommentar_gelesen?'#eff6ff':'#f9fafb')+'"><td colspan="7" style="padding:6px 8px 8px 24px;font-size:var(--schrift-klein)">';
         if(o.kunde_kommentar){
           html+='<div style="padding:4px 8px;background:var(--blu-l);border-radius:var(--r-s);color:var(--blu);margin-bottom:4px"><strong>\u2709 Kunde:</strong> '+esc(o.kunde_kommentar);
@@ -10857,7 +10857,7 @@
           html+='</div>';
         }
         if(o.personal_antwort) html+='<div style="padding:4px 8px;background:var(--gr-l);border-radius:var(--r-s);color:var(--gr-d);margin-bottom:4px"><strong>\ud83d\udcac Antwort:</strong> '+esc(o.personal_antwort)+'</div>';
-        if(o.status<3) html+='<button class="cms-btn cms-btn-sm" style="background:var(--blu);color:var(--karte);font-size:var(--schrift-klein);padding:3px 10px" onclick="cmsShowShopReplyDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\')"><i data-lucide="reply" style="width:12px;height:12px;vertical-align:-2px"></i> Antworten</button>';
+        if(o.status===0||o.status===1||o.status===5||o.status===2) html+='<button class="cms-btn cms-btn-sm" style="background:var(--blu);color:var(--karte);font-size:var(--schrift-klein);padding:3px 10px" onclick="cmsShowShopReplyDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\')"><i data-lucide="reply" style="width:12px;height:12px;vertical-align:-2px"></i> Antworten</button>';
         html+='</td></tr>';
       }
     });
@@ -10868,6 +10868,12 @@
 
   // Filter change
   document.addEventListener('change',function(e){if(e.target&&e.target.id==='cms-orders-filter')cmsRenderOrders();});
+
+  function cmsSendShopNotification(payload){
+    fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){return r.json().then(function(n){if(!r.ok||!n.success||n.email_sent===false)throw new Error(n.email_error||n.error||'Versandfehler');});})
+      .catch(function(e){cmsConfirm('Status gespeichert, aber die Kunden-E-Mail wurde nicht zugestellt: '+_cmsErr(e),{ok:'Erneut senden',warn:true}).then(function(ok){if(ok)cmsSendShopNotification(payload);});});
+  }
 
   window.cmsOrderStatus=function(id,status,bestellnr,email,name,abholdatum,grund){
     var label=STATUS_LABELS[status]||'';
@@ -10885,9 +10891,9 @@
           cmsRenderOrders();
           // Send notification when order is ready for pickup
           if(status===2&&email){
-            var notifyPayload={bestellnummer:bestellnr,kunde_email:email,kunde_name:name||'',abholdatum:abholdatum||'',type:'ready'};
+            var notifyPayload={bestellnummer:bestellnr,kunde_email:email,kunde_name:name||'',abholdatum:abholdatum||'',abhol_zeitslot:o&&o.abhol_zeitslot||{},type:'ready'};
             if(o&&o.positionen){notifyPayload.positionen=o.positionen;notifyPayload.gesamtsumme=o.gesamtsumme;notifyPayload.anmerkungen=o.anmerkungen||'';}
-            fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(notifyPayload)}).catch(function(){});
+            cmsSendShopNotification(notifyPayload);
             cmsToast('✅ '+bestellnr+': Status → Abholbereit. Kunde wird benachrichtigt!');
           } else {
             cmsToast('✅ '+bestellnr+': Status → '+label);
@@ -10935,7 +10941,11 @@
       var grund='Storniert: '+selectedReason+(comment?' – '+comment:'');
       document.body.removeChild(overlay);
       var payload={id:id,status:4,storno_grund:grund};
-      fetch(API+'/shop-order',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      var selectedOrder=_ordersData.find(function(o){return o.id===id;});
+      var needsSchapflConfirmation=selectedOrder&&(selectedOrder.status===5||selectedOrder.status===2);
+      var saveStorno=function(){
+        if(needsSchapflConfirmation) payload.schapfl_storno_bestaetigt=true;
+        fetch(API+'/shop-order',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
         .then(function(r){return r.json();})
         .then(function(res){
           if(res.success){
@@ -10943,8 +10953,15 @@
             if(o){o.status=4;o.status_text=STATUS_LABELS[4];}
             cmsRenderOrders();
             cmsToast('✅ '+bestellnr+': Storniert');
+            if(o&&o.kunde_email) cmsSendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name||'',type:'cancelled',storno_grund:grund});
           } else {cmsToast('Fehler: '+(res.error||'Unbekannt'),'error');}
         }).catch(function(e){cmsToast(_cmsErr(e),'error');});
+      };
+      if(needsSchapflConfirmation){
+        cmsConfirm('Bitte erst den Lieferschein in Schapfl stornieren oder korrigieren. Ist die Korrektur erfolgt?',{ok:'Ja, Korrektur erfolgt',warn:true}).then(function(ok){if(ok)saveStorno();});
+      } else {
+        saveStorno();
+      }
     });
   };
 

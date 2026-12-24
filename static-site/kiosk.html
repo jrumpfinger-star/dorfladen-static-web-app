@@ -1076,7 +1076,8 @@ var K = (function(){
   var DAY_FULL = {101000:'Montag',101001:'Dienstag',101002:'Mittwoch',101003:'Donnerstag',101004:'Freitag',101005:'Samstag'};
 
   // Shop-Order statuses
-  var SHOP_STATUS = {0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert'};
+  var SHOP_STATUS = {0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
+  function _isShopActiveStatus(status){return status===0||status===1||status===2||status===5;}
   var SHOP_ICON_NAMES = {0:'circle-dot',1:'clipboard-list',2:'check-circle',3:'package-check',4:'x-circle'};
   var shopOrders = [];
 
@@ -3695,14 +3696,14 @@ var K = (function(){
       // Active filters: exclude old orders
       var base = _allShopOrders.filter(function(o){ return !_isOld(o); });
       if(_shopFilter==='today'){
-        shopOrders = base.filter(function(o){return (o.abholdatum||'').substring(0,10)===td && o.status<3;});
+        shopOrders = base.filter(function(o){return (o.abholdatum||'').substring(0,10)===td && _isShopActiveStatus(o.status);});
       } else if(_shopFilter==='overdue'){
         shopOrders = base.filter(function(o){
-          if(o.status>=3) return false;
+          if(!_isShopActiveStatus(o.status)) return false;
           return _isOverdue(o, now);
         });
       } else {
-        shopOrders = base.filter(function(o){return o.status<3;});
+        shopOrders = base.filter(function(o){return _isShopActiveStatus(o.status);});
         if(_shopSubFilter==='eingang') shopOrders = shopOrders.filter(function(o){return o.status===0;});
         else if(_shopSubFilter==='packen') shopOrders = shopOrders.filter(function(o){return o.status===1;});
       }
@@ -3744,16 +3745,16 @@ var K = (function(){
           var d=(o.abholdatum||'').substring(0,10); return !(d && d<td);
         });
         renderShopStats(active);
-        var openC = active.filter(function(o){return o.status<3;}).length;
-        var todayC = active.filter(function(o){return (o.abholdatum||'').substring(0,10)===td && o.status<3;}).length;
-        var overdueC = active.filter(function(o){return o.status<3 && _isOverdue(o, now);}).length;
-        var todoC = active.filter(function(o){return o.status<=1;}).length;
+        var openC = active.filter(function(o){return _isShopActiveStatus(o.status);}).length;
+        var todayC = active.filter(function(o){return (o.abholdatum||'').substring(0,10)===td && _isShopActiveStatus(o.status);}).length;
+        var overdueC = active.filter(function(o){return _isShopActiveStatus(o.status) && _isOverdue(o, now);}).length;
+        var todoC = active.filter(function(o){return o.status===0||o.status===1||o.status===5;}).length;
         document.getElementById('fc-open').textContent = openC;
         document.getElementById('fc-today').textContent = todayC;
         document.getElementById('fc-overdue').textContent = overdueC;
         var neuC = active.filter(function(o){return o.status===0;}).length;
         var packenC = active.filter(function(o){return o.status===1;}).length;
-        var shopMsgC = _allShopOrders.filter(function(o){return (o.kunde_kommentar || o.anmerkungen) && !o.kommentar_gelesen && o.status<3;}).length;
+        var shopMsgC = _allShopOrders.filter(function(o){return (o.kunde_kommentar || o.anmerkungen) && !o.kommentar_gelesen && _isShopActiveStatus(o.status);}).length;
         updateTabBadges('abhol', [
           {count: neuC, cls: 'badge-neu', title: neuC+' neue Bestellung'+(neuC!==1?'en':''), blink: false, action: 'abhol:eingang'},
           {count: packenC, cls: 'badge-packen', title: packenC+' zu packen', blink: false, action: 'abhol:packen'},
@@ -3769,8 +3770,8 @@ var K = (function(){
     var now = new Date();
     var eingang = all.filter(function(o){return o.status===0;}).length;
     var packen = all.filter(function(o){return o.status===1;}).length;
-    var warten = all.filter(function(o){return o.status===2;}).length;
-    var ueberfaellig = all.filter(function(o){return o.status<3 && _isOverdue(o, now);}).length;
+    var warten = all.filter(function(o){return o.status===2||o.status===5;}).length;
+    var ueberfaellig = all.filter(function(o){return _isShopActiveStatus(o.status) && _isOverdue(o, now);}).length;
     var parts = [];
     if(eingang>0) parts.push('<span class="k-stat orange"><span class="k-stat-val">'+eingang+'</span> <span class="k-stat-label">Eingang</span></span>');
     if(packen>0) parts.push('<span class="k-stat" style="color:#d97706"><span class="k-stat-val" style="color:#d97706">'+packen+'</span> <span class="k-stat-label">Packen</span></span>');
@@ -4018,13 +4019,13 @@ var K = (function(){
   function renderShopOrderCard(o){
     var stClass = 'shop-st-'+o.status;
     var statusLabel = SHOP_STATUS[o.status]||'?';
-    var overdue = o.status<3 && _isOverdue(o);
-    if(overdue) statusLabel = 'Überfällig';
+    var overdue = _isShopActiveStatus(o.status) && _isOverdue(o);
+    if(overdue) statusLabel = 'Überfällig · '+statusLabel;
     var posArr = o.positionen||[];
     var posCount = posArr.length;
 
     // Status badge colors
-    var SBADGE = {0:{bg:'#fef3c7',fg:'#92400e',icon:'circle-dot'},1:{bg:'#fef3c7',fg:'#d97706',icon:'clipboard-list'},2:{bg:'#dbeafe',fg:'#1d4ed8',icon:'bell'},3:{bg:'#f0fdf4',fg:'#16a34a',icon:'check-circle'},4:{bg:'#fef2f2',fg:'#991b1b',icon:'x-circle'}};
+    var SBADGE = {0:{bg:'#fef3c7',fg:'#92400e',icon:'circle-dot'},1:{bg:'#fef3c7',fg:'#d97706',icon:'clipboard-list'},2:{bg:'#dbeafe',fg:'#1d4ed8',icon:'bell'},3:{bg:'#f0fdf4',fg:'#16a34a',icon:'check-circle'},4:{bg:'#fef2f2',fg:'#991b1b',icon:'x-circle'},5:{bg:'#f3e8ff',fg:'#6b21a8',icon:'file-check-2'}};
     var sb = SBADGE[o.status]||SBADGE[0];
     if(overdue){ sb = {bg:'#fef2f2',fg:'#dc2626',icon:'alert-triangle'}; }
 
@@ -4040,15 +4041,16 @@ var K = (function(){
     html += '<span class="k-oc-meta">';
     html += _buildCountdownRing(o);
     html += _buildPackRing(o);
-    html += '<span style="font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;background:'+sb.bg+';color:'+sb.fg+';display:inline-flex;align-items:center;gap:3px;cursor:'+(o.status>0&&o.status<4?'pointer':'default')+'"'+(o.status>0&&o.status<4?' ondblclick="event.stopPropagation();K.revertShopStatus(\''+o.id+'\','+o.status+')" title="Doppelklick: Status zurücksetzen"':'')+'">'+luc(sb.icon,11)+' '+esc(statusLabel)+'</span>';
+    html += '<span style="font-size:11px;font-weight:600;padding:3px 8px;border-radius:6px;background:'+sb.bg+';color:'+sb.fg+';display:inline-flex;align-items:center;gap:3px;cursor:'+(o.status===1||o.status===2?'pointer':'default')+'"'+(o.status===1||o.status===2?' ondblclick="event.stopPropagation();K.revertShopStatus(\''+o.id+'\','+o.status+')" title="Doppelklick: Status zurücksetzen"':'')+'">'+luc(sb.icon,11)+' '+esc(statusLabel)+'</span>';
     html += '<span style="font-size:14px;font-weight:600;color:var(--c-green);min-width:55px;text-align:right">'+(o.gesamtsumme||0).toFixed(2).replace('.',',')+' €</span>';
     html += '</span>';
 
     // Primary action in header (quick access without expanding)
     html += '<span class="k-oc-actions" onclick="event.stopPropagation()">';
-    if(o.status>0&&o.status<=2) html += '<button class="k-btn k-btn-sm k-btn-outline" style="padding:4px 6px;color:#6b7280;border-color:#d1d5db" onclick="K.revertShopStatus(\''+o.id+'\','+o.status+')" title="Status zurück">'+luc('undo-2',13)+'</button>';
+    if(o.status===1||o.status===2) html += '<button class="k-btn k-btn-sm k-btn-outline" style="padding:4px 6px;color:#6b7280;border-color:#d1d5db" onclick="K.revertShopStatus(\''+o.id+'\','+o.status+')" title="Status zurück">'+luc('undo-2',13)+'</button>';
     if(o.status===0) html += '<button class="k-btn k-btn-confirm k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',1)" title="Annehmen">'+luc('clipboard-list',14)+' <span class="oc-btn-label">Annehmen</span></button>';
     else if(o.status===1) html += '<button class="k-btn k-btn-sm" style="background:#d97706;color:#fff" onclick="K.openPackModal(\''+o.id+'\')" title="Packen">'+luc('package',14)+' <span class="oc-btn-label">Packen</span></button>';
+    else if(o.status===5) html += '<button class="k-btn k-btn-confirm k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',2)" title="Abholbereit setzen">'+luc('bell-ring',14)+' <span class="oc-btn-label">Abholbereit</span></button>';
     else if(o.status===2) html += '<button class="k-btn k-btn-pickup k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',3)" title="Ausgeben">'+luc('hand',14)+' <span class="oc-btn-label">Ausgeben</span></button>';
     else if(o.status===3) html += '<span style="color:var(--c-green)">'+luc('check-circle',18)+'</span>';
     html += '</span>';
@@ -4100,14 +4102,14 @@ var K = (function(){
     // Compact action row – all buttons in one line
     html += '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;padding-top:4px;border-top:1px solid #f3f4f6">';
     html += '<button class="k-btn k-btn-sm k-btn-outline" onclick="K.showOrderDetail(\''+o.id+'\')">'+luc('file-text',13)+' <span class="oc-btn-label">Details</span></button>';
-    if(o.status===0){
+    if(_isShopActiveStatus(o.status)){
       html += '<button class="k-btn k-btn-sm" style="background:#dc2626;color:#fff" onclick="K.showShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer||'')+'\',\''+esc(o.kunde_name||o.kunde_email||'')+'\')">'+luc('x-circle',13)+' <span class="oc-btn-label">Stornieren</span></button>';
     }
-    if(o.status<4){
+    if(o.status===0||o.status===1||o.status===2||o.status===3||o.status===5){
       html += '<button class="k-btn k-btn-sm" style="background:#dc2626;color:#fff" onclick="event.stopPropagation();K.deleteShopOrder(\''+o.id+'\')" title="Löschen">'+luc('trash-2',13)+'</button>';
     }
     // Message button inline with actions
-    if(o.status<3) html += '<button class="k-btn k-btn-sm k-btn-outline" style="color:#2563eb;border-color:#93c5fd;margin-left:auto" onclick="event.stopPropagation();K.showShopReply(\''+o.id+'\')">'+luc('message-circle',13)+'</button>';
+    if(_isShopActiveStatus(o.status)) html += '<button class="k-btn k-btn-sm k-btn-outline" style="color:#2563eb;border-color:#93c5fd;margin-left:auto" onclick="event.stopPropagation();K.showShopReply(\''+o.id+'\')">'+luc('message-circle',13)+'</button>';
     html += '</div>';
     html += '</div>';
     html += '</div>';
@@ -4117,9 +4119,9 @@ var K = (function(){
   }
 
   function revertShopStatus(id, currentStatus){
-    if(currentStatus<=0 || currentStatus>=4) return;
-    var prev = currentStatus - 1;
-    var labels = {0:'Neu',1:'In Bearbeitung',2:'Abholbereit'};
+    if(currentStatus!==1&&currentStatus!==2) return;
+    var prev = currentStatus===2?5:0;
+    var labels = {0:'Neu',5:'Fakturiert'};
     dlConfirm({icon:'rotate-ccw',title:'Status zurücksetzen?',msg:'Status wird auf „'+labels[prev]+'" zurückgesetzt.',ok:'Zurücksetzen',color:'#d97706'},function(){
       setShopStatus(id, prev);
     });
@@ -4133,9 +4135,11 @@ var K = (function(){
     });
   }
 
-  function setShopStatus(id, status, grund){
+  function setShopStatus(id, status, grund, schapflConfirmed){
+    var order = _allShopOrders.find(function(o){return o.id===id;});
     var payload = {id:id, status:status};
     if(grund) payload.storno_grund = grund;
+    if(status===4&&schapflConfirmed) payload.schapfl_storno_bestaetigt = true;
     fetch(API+'/shop-order',{
       method:'PATCH',
       headers:{'Content-Type':'application/json'},
@@ -4144,14 +4148,25 @@ var K = (function(){
     .then(function(r){return r.json();})
     .then(function(res){
       if(res.success){
-        var labels = {0:'Status zurückgesetzt auf Neu',1:'Status: In Bearbeitung',2:'Status: Abholbereit',3:'Bestellung als abgeholt markiert',4:'Bestellung storniert'};
+        var labels = {0:'Status zurückgesetzt auf Neu',1:'Status: In Bearbeitung',2:'Status: Abholbereit',3:'Bestellung als abgeholt markiert',4:'Bestellung storniert',5:'Status: Fakturiert'};
         toast(labels[status]||'Status aktualisiert');
+        if(status===2&&order){
+          sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',abhol_zeitslot:order.abhol_zeitslot||{},type:'ready',positionen:order.positionen||[],gesamtsumme:order.gesamtsumme,anmerkungen:order.anmerkungen||''});
+        } else if(status===4&&order){
+          sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',type:'cancelled',storno_grund:grund||''});
+        }
         loadShopOrders();
       } else {
         toast('Statusänderung fehlgeschlagen: '+(res.error||'Unbekannter Fehler'));
       }
     })
     .catch(function(e){toast('Verbindungsfehler – bitte erneut versuchen');});
+  }
+
+  function sendShopOrderNotification(payload){
+    fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){return r.json().then(function(res){if(!r.ok||!res.success||res.email_sent===false)throw new Error(res.email_error||res.error||'Versandfehler');});})
+      .catch(function(e){dlConfirm({icon:'alert-triangle',title:'Kunden-E-Mail fehlgeschlagen',msg:'Der Status ist gespeichert, aber die Benachrichtigung wurde nicht zugestellt: '+e.message,ok:'Erneut senden',color:'#d97706'},function(){sendShopOrderNotification(payload);});});
   }
 
   // ── Shop-Storno-Dialog mit Begründung ──
@@ -4191,7 +4206,14 @@ var K = (function(){
       var comment=(modal.querySelector('#storno-shop-comment').value||'').trim();
       var grund='Storniert: '+selectedReason+(comment?' – '+comment:'');
       document.body.removeChild(overlay);
-      setShopStatus(id, 4, grund);
+      var order=_allShopOrders.find(function(o){return o.id===id;});
+      if(order&&(order.status===5||order.status===2)){
+        dlConfirm({icon:'alert-triangle',title:'Schapfl-Korrektur bestätigen',msg:'Bitte zuerst den Lieferschein in Schapfl stornieren oder korrigieren. Ist die Korrektur erfolgt?',ok:'Ja, Korrektur erfolgt',color:'#dc2626'},function(){
+          setShopStatus(id,4,grund,true);
+        });
+      } else {
+        setShopStatus(id,4,grund,false);
+      }
     });
     reinitIcons();
   }
@@ -4385,7 +4407,7 @@ var K = (function(){
     var o = _packOrder;
     var items = o.positionen||[];
     var packItems = (o.pack_data&&o.pack_data.items)||[];
-    var isEditable = o.status<3;
+    var isEditable = o.status===0||o.status===1;
 
     document.getElementById('pk-title').innerHTML = luc('package',20)+' '+esc(o.bestellnummer||'')+' · '+esc(o.kunde_name);
     document.getElementById('pk-info').innerHTML =
@@ -4598,25 +4620,27 @@ var K = (function(){
 
   function finishPack(){
     if(!_packOrder) return;
+    var order = _packOrder;
+    if(_packAutoTimer) clearTimeout(_packAutoTimer);
     var r = pkBuildJson();
-    var items = _packOrder.positionen||[];
+    var missing = [];
+    r.pack.items.forEach(function(p){
+      if(!p.gepackt||p.teilmenge) missing.push(p.bezeichnung+(p.teilmenge?' (Teilmenge)':''));
+    });
 
-    function doFinish(notifyType, notifyExtra){
-      fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({
-        bestellnummer:_packOrder.bestellnummer,kunde_email:_packOrder.kunde_email,kunde_name:_packOrder.kunde_name,
-        abholdatum:_packOrder.abholdatum||'',type:notifyType
-      },notifyExtra||{}))}).catch(function(){});
+    function saveStatus(data, afterSave){
       fetch(API+'/shop-order',{
         method:'PATCH',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({id:_packOrder.id, status:2, pack_json:r.pack})
+        body:JSON.stringify(Object.assign({id:order.id},data))
       })
       .then(function(res){return res.json();})
       .then(function(d){
         if(d.success){
-          toast('Bestellung ist abholbereit');
+          toast(data.status===4?'Bestellung wurde storniert':'Bestellung ist fakturiert');
           closeModal('modal-pack');
           loadShopOrders();
+          if(afterSave) afterSave(d);
         } else {
           toast('Fehler: '+(d.error||''));
         }
@@ -4624,18 +4648,22 @@ var K = (function(){
       .catch(function(e){toast('Fehler: '+e.message);});
     }
 
-    if(r.packedCount<items.length){
-      var missing = [];
-      items.forEach(function(p,i){
-        var cb = document.querySelector('[data-pk-idx="'+i+'"]');
-        if(!cb||!cb.checked) missing.push(p.bezeichnung);
+    if(r.packedCount===0){
+      dlConfirm({icon:'alert-triangle',title:'Keine Ware verfügbar',msg:'Keine Position ist lieferbar. Die Bestellung wird ohne Schapfl-Lieferschein storniert und der Kunde nach dem Speichern informiert.',ok:'Bestellung stornieren',color:'#dc2626'},function(){
+        saveStatus({status:4,pack_json:r.pack},function(){
+          sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',type:'cancelled',storno_grund:'Keine Positionen nach der Packprüfung verfügbar'});
+        });
       });
-      dlConfirm({icon:'warn',title:'Nicht alle Artikel verfügbar',msg:'Fehlend: '+missing.join(', ')+'. Trotzdem als Abholbereit markieren?',ok:'Trotzdem fertig',cancel:'Abbrechen',color:'#d97706'},function(){
-        doFinish('missing_items',{missing_items:missing});
-      });
-    } else {
-      doFinish('ready',{positionen:items.map(function(p){return{bezeichnung:p.bezeichnung,menge:p.menge,einheit:p.einheit,einzelpreis:p.einzelpreis,positionspreis:p.positionspreis};}),gesamtsumme:_packOrder.gesamtsumme,anmerkungen:_packOrder.anmerkungen||''});
+      return;
     }
+    var msg=missing.length?'Nicht vollständig verfügbar: '+missing.join(', ')+'. Diese Positionen werden reduziert oder entfernt. ':'Alle Positionen sind gepackt. ';
+    msg+='Voraussetzung: Der bereinigte Lieferschein wurde bereits in Schapfl erfasst. Erst danach wird die Bestellung als fakturiert gespeichert.';
+    dlConfirm({icon:'file-check-2',title:'Packen abschließen',msg:msg,ok:'Ja, Lieferschein fakturiert',cancel:'Abbrechen',color:'#2e7d4f'},function(){
+      saveStatus({status:5,pack_json:r.pack},function(saved){
+        if(!missing.length) return;
+        sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',type:'missing_items',missing_items:missing,positionen:saved.positionen,gesamtsumme:saved.gesamtsumme});
+      });
+    });
   }
 
   function printPackSlip(){

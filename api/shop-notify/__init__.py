@@ -1,9 +1,8 @@
-"""
-Shop Notify API – Send push/email notification when order is ready for pickup.
-Called from CMS when order status changes to "Abholbereit" (status 2).
+"""Send Shop order email/push notifications after the order change is saved.
 
-POST: {order_id, bestellnummer, kunde_email, kunde_name}
-Uses existing push-send infrastructure for web push.
+POST payloads are used for confirmation, missing items, cancellation, and
+pickup readiness. The response reports email delivery separately from request
+processing so staff surfaces can offer a deliberate retry.
 """
 import azure.functions as func
 import json
@@ -518,14 +517,15 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     abhol_zeitslot = body.get("abhol_zeitslot", {})
     zahlungsart = body.get("zahlungsart", "")
     iban_masked = body.get("iban_masked", "")
+    slot_label = (abhol_zeitslot.get("label") or (
+        "Nachmittag" if abhol_zeitslot.get("period") == "nm" else "Vormittag"
+    )) if abhol_zeitslot else "Vormittag"
+    slot_von = abhol_zeitslot.get("von", "") if abhol_zeitslot else ""
+    slot_bis = abhol_zeitslot.get("bis", "") if abhol_zeitslot else ""
+    slot_display = f"{slot_label} ({slot_von}–{slot_bis} Uhr)" if slot_von and slot_bis else slot_label
 
     if notify_type == "confirmation":
         # ── Bestellbestätigung nach Aufgabe ──
-        slot_label = abhol_zeitslot.get("label", "Vormittag") if abhol_zeitslot else "Vormittag"
-        slot_von = abhol_zeitslot.get("von", "") if abhol_zeitslot else ""
-        slot_bis = abhol_zeitslot.get("bis", "") if abhol_zeitslot else ""
-        slot_display = f"{slot_label} ({slot_von}–{slot_bis} Uhr)" if slot_von else slot_label
-
         email_subject = f"{laden_name} – Bestellbestätigung {bestellnummer}"
         email_body = (
             f"{anrede},\n\n"
@@ -576,10 +576,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             f"vielen Dank für Ihre Bestellung {bestellnummer}!\n\n"
             f"Leider sind folgende Artikel momentan nicht verfügbar:\n\n"
             f"{items_list}\n\n"
-            f"Diese Artikel werden Ihnen selbstverständlich nicht berechnet. "
-            f"Alle anderen Artikel Ihrer Bestellung liegen für Sie zur Abholung bereit.\n\n"
-            f"[info:calendar] Abholung: {abholdatum} vormittags im {laden_name}\n\n"
-            f"Wir bitten um Ihr Verständnis und freuen uns auf Ihren Besuch!\n\n"
+            f"Nicht lieferbare Mengen werden aus Ihrer Bestellung herausgenommen und nicht berechnet. "
+            f"Die übrigen Artikel werden für Sie vorbereitet. Sie erhalten eine weitere Nachricht, "
+            f"sobald Ihre Bestellung vollständig zur Abholung bereitsteht.\n\n"
             f"Herzliche Grüße\n"
             f"Ihr {laden_name}-Team"
         )
@@ -591,9 +590,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             f"{anrede},\n\n"
             f"gute Nachrichten! Ihre Bestellung {bestellnummer} wurde sorgfältig "
             f"zusammengestellt und liegt für Sie zur Abholung bereit.\n\n"
-            f"[info:calendar] Abholung: {abholdatum} vormittags\n"
+            f"[info:calendar] Abholung: {abholdatum}, {slot_display}\n"
             f"[info:map-pin] Ort: {laden_name}, {ci['adresse']}\n\n"
-            f"Bitte holen Sie Ihre Bestellung bis 12:00 Uhr mittags ab."
+            f"Bitte holen Sie Ihre Bestellung im gewählten Abholzeitraum ab."
         )
         if anmerkungen:
             email_body += f"\n\n[info:message-square] Ihre Anmerkung: {anmerkungen}"
@@ -627,7 +626,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         },
         "ready": {
             "title": "🏪 Bestellung abholbereit!",
-            "body": f"Ihre Bestellung {bestellnummer} liegt für Sie bereit. Abholung: {abholdatum} vormittags.",
+            "body": f"Ihre Bestellung {bestellnummer} liegt für Sie bereit. Abholung: {abholdatum}, {slot_display}.",
         },
         "cancelled": {
             "title": "❌ Bestellung storniert",
@@ -659,7 +658,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     # ── Build positions table HTML for confirmation and ready emails ──
     positions_html = ""
-    if notify_type in ("confirmation", "ready") and positionen:
+    if notify_type in ("confirmation", "ready", "missing_items") and positionen:
         def _fmt_price(v):
             try:
                 return f"{float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
@@ -683,7 +682,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         positions_html = (
             f'<div style="margin-top:16px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden">'
             f'<div style="background:#f0fdf4;padding:10px 14px;font-size:12px;font-weight:700;color:#166534;border-bottom:1px solid #e5e7eb">'
-            f'{_icon("clipboard-list", "#166534", 14)} Ihre Bestellung im Überblick</div>'
+            f'{_icon("clipboard-list", "#166534", 14)} {"Aktualisierte Bestellung" if notify_type == "missing_items" else "Ihre Bestellung im Überblick"}</div>'
             f'<table style="width:100%;border-collapse:collapse;font-size:13px">'
             f'<thead><tr style="background:#f9fafb">'
             f'<th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#6b7280">Artikel</th>'
@@ -692,7 +691,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             f'</tr></thead>'
             f'<tbody>{rows}</tbody>'
             f'<tfoot><tr style="background:#f0fdf4">'
-            f'<td colspan="2" style="padding:10px;font-weight:700;color:#166534;font-size:14px">Gesamt (ca.)</td>'
+            f'<td colspan="2" style="padding:10px;font-weight:700;color:#166534;font-size:14px">{"Aktualisierte Summe" if notify_type == "missing_items" else "Gesamt (ca.)"}</td>'
             f'<td style="padding:10px;text-align:right;font-weight:700;color:#166534;font-size:14px">{total_str}</td>'
             f'</tr></tfoot>'
             f'</table></div>'
@@ -719,6 +718,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     return func.HttpResponse(
         json.dumps({
             "success": True,
+            "email_sent": email_sent,
+            "email_error": email_error,
             "notifications": notifications_sent,
             "email_subject": email_subject,
             "email_body": email_body,

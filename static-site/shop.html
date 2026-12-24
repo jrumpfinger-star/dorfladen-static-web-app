@@ -495,7 +495,7 @@
     .shop-order-card{background:#fff;border-radius:14px;margin-bottom:14px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.07);border:none;position:relative}
     .shop-order-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
     .shop-order-card.s0::before{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
-    .shop-order-card.s1::before{background:linear-gradient(90deg,#3b82f6,#60a5fa)}
+    .shop-order-card.s1::before,.shop-order-card.s5::before{background:linear-gradient(90deg,#3b82f6,#60a5fa)}
     .shop-order-card.s2::before{background:linear-gradient(90deg,#10b981,#34d399)}
     .shop-order-card.s3::before{background:linear-gradient(90deg,#9ca3af,#d1d5db)}
     .shop-order-card.s4::before{background:linear-gradient(90deg,#ef4444,#f87171)}
@@ -1516,6 +1516,17 @@
     return{vk:displayPrice,vk_base:weightPrice};
   }
 
+  var SHOP_ORDER_STEPS=[
+    {status:0,icon:'inbox',label:'Neu'},
+    {status:1,icon:'package',label:'Packen'},
+    {status:5,icon:'file-check-2',label:'Fakturiert'},
+    {status:2,icon:'bell',label:'Bereit'},
+    {status:3,icon:'check-circle',label:'Abgeholt'}
+  ];
+  function shopOrderIsOpen(status){
+    return status===0||status===1||status===5||status===2;
+  }
+
   // Kann eine Shop-Bestellung vom Kunden noch storniert werden?
   // (Status < 2 = Neu/Packen, und Stornofrist vor Abholung nicht abgelaufen)
   function shopCanCancelOrder(o){
@@ -2414,20 +2425,20 @@
         try{var poParts=(po.bestellnummer||'').split('-');poShortNr='#'+(poParts.length>=3?poParts[poParts.length-1]:po.bestellnummer);}catch(e){poShortNr=po.bestellnummer||'';}
         // Mini status timeline with dots + icons + labels
         var poSt=po.status||0;
-        var poTlSteps=[{ic:'\u23f3',l:'Neu'},{ic:'\u2699\ufe0f',l:'Packen'},{ic:'\u2705',l:'Bereit'},{ic:'\ud83d\udce6',l:'Abgeholt'}];
+        var poStepIndex=SHOP_ORDER_STEPS.findIndex(function(step){return step.status===poSt;});
         var poProg='<div style="display:flex;align-items:flex-start;margin-top:8px;position:relative">';
         if(poSt===4){
           poProg+='<div style="flex:1;text-align:center"><div style="width:20px;height:20px;border-radius:50%;background:#fee2e2;border:2px solid #ef4444;display:inline-flex;align-items:center;justify-content:center;font-size:10px">\u274c</div><div style="font-size:8px;color:#ef4444;font-weight:700;margin-top:2px">Storniert</div></div>';
         } else {
-          poTlSteps.forEach(function(ts,ti){
-            var done=ti<poSt,active=ti===poSt;
+          SHOP_ORDER_STEPS.forEach(function(ts,ti){
+            var done=ti<poStepIndex,active=ti===poStepIndex;
             var bg=done?'#d1fae5':active?'#dbeafe':'#f3f4f6';
             var bdr=done?'#22c55e':active?'#3b82f6':'#d1d5db';
             var lc=done?'#22c55e':active?'#3b82f6':'#9ca3af';
             poProg+='<div style="flex:1;text-align:center;position:relative;z-index:1">';
-            if(ti<poTlSteps.length-1) poProg+='<div style="position:absolute;top:9px;left:calc(50% + 12px);right:calc(-50% + 12px);height:2px;background:'+(done?'#22c55e':'#e5e7eb')+';z-index:0"></div>';
-            poProg+='<div style="width:20px;height:20px;border-radius:50%;background:'+bg+';border:2px solid '+bdr+';display:inline-flex;align-items:center;justify-content:center;font-size:9px;position:relative;z-index:1">'+ts.ic+'</div>';
-            poProg+='<div style="font-size:8px;color:'+lc+';font-weight:'+(active?'700':'600')+';margin-top:2px">'+ts.l+'</div>';
+            if(ti<SHOP_ORDER_STEPS.length-1) poProg+='<div style="position:absolute;top:9px;left:calc(50% + 12px);right:calc(-50% + 12px);height:2px;background:'+(done?'#22c55e':'#e5e7eb')+';z-index:0"></div>';
+            poProg+='<div style="width:20px;height:20px;border-radius:50%;background:'+bg+';border:2px solid '+bdr+';display:inline-flex;align-items:center;justify-content:center;position:relative;z-index:1">'+lucideHtml(ts.icon,12)+'</div>';
+            poProg+='<div style="font-size:8px;color:'+lc+';font-weight:'+(active?'700':'600')+';margin-top:2px">'+ts.label+'</div>';
             poProg+='</div>';
           });
         }
@@ -2461,12 +2472,12 @@
         if(po.kunde_kommentar) reorderBanner+='<div class="shop-preorder-mymsg" style="margin-top:10px"><strong>'+lucideHtml('message-circle',13)+' Ihre Nachricht</strong>'+esc(po.kunde_kommentar)+'</div>';
         var rbOid=esc(po.id||'');
         var rbCanCancel=shopCanCancelOrder(po);
-        if(rbOid&&(po.status<3||rbCanCancel)){
+        if(rbOid&&(shopOrderIsOpen(po.status)||rbCanCancel)){
           reorderBanner+='<div class="shop-preorder-actions">';
-          if(po.status<3) reorderBanner+='<button class="spo-actbtn msg" data-rb-act="toggle-msg">'+lucideHtml('message-circle',14)+' Nachricht</button>';
+          if(shopOrderIsOpen(po.status)) reorderBanner+='<button class="spo-actbtn msg" data-rb-act="toggle-msg">'+lucideHtml('message-circle',14)+' Nachricht</button>';
           if(rbCanCancel) reorderBanner+='<button class="spo-actbtn cancel" data-rb-act="toggle-storno">'+lucideHtml('x-circle',14)+' Stornieren</button>';
           reorderBanner+='</div>';
-          if(po.status<3){
+          if(shopOrderIsOpen(po.status)){
             reorderBanner+='<div class="spo-panel" data-rb-panel="msg" style="display:none">'
               +'<textarea data-rb-msg-text placeholder="Ihre Nachricht an den Dorfladen\u2026" maxlength="500"></textarea>'
               +'<div class="spo-panel-ft"><button class="spo-mini" data-rb-act="msg-cancel">Abbrechen</button>'
@@ -3679,7 +3690,7 @@
         shopRes.orders.forEach(function(o){
           o._type='shop';
           // Shop: status 3=Abgeholt, 4=Storniert → isTerminal
-          o._isOpen=o.status<3;
+          o._isOpen=shopOrderIsOpen(o.status);
           o._sortDate=o.bestelldatum||'';
           allOrders.push(o);
         });
@@ -3837,15 +3848,15 @@
           });
         }
       } else {
-        var SHOP_STEPS=[{icon:'inbox',label:'Neu'},{icon:'package',label:'Packen'},{icon:'bell',label:'Bereit'},{icon:'check-circle',label:'Abgeholt'}];
+        var shopStepIndex=SHOP_ORDER_STEPS.findIndex(function(step){return step.status===o.status;});
         if(o.status===4){
           progHtml+='<div class="soc-step"><div class="soc-dot cancel">'+lucideHtml('x',14)+'</div><div class="soc-label cancel">Storniert</div></div>';
         } else {
-          SHOP_STEPS.forEach(function(st,si){
-            var dotCls=si<o.status?'done':si===o.status?'active':'';
-            var lineCls=si<o.status?'done':'';
+          SHOP_ORDER_STEPS.forEach(function(st,si){
+            var dotCls=si<shopStepIndex?'done':si===shopStepIndex?'active':'';
+            var lineCls=si<shopStepIndex?'done':'';
             progHtml+='<div class="soc-step">';
-            if(si<SHOP_STEPS.length-1) progHtml+='<div class="soc-line '+lineCls+'"></div>';
+            if(si<SHOP_ORDER_STEPS.length-1) progHtml+='<div class="soc-line '+lineCls+'"></div>';
             progHtml+='<div class="soc-dot '+dotCls+'">'+lucideHtml(st.icon,12)+'</div>';
             progHtml+='<div class="soc-label '+dotCls+'">'+st.label+'</div>';
             progHtml+='</div>';
@@ -3910,11 +3921,11 @@
       // Messages (shop orders only)
       if(!isFm){
         var hasMsg=o.personal_antwort||o.kunde_kommentar;
-        if(hasMsg||o.status<3){
+        if(hasMsg||shopOrderIsOpen(o.status)){
           html+='<div style="margin-top:12px">';
           if(o.personal_antwort) html+='<div style="background:#f0fdf4;border-left:4px solid var(--shop-green);border-radius:12px;padding:12px 14px;margin-bottom:8px"><div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">\ud83d\udcac Antwort vom Dorfladen</div><div style="font-size:14px;line-height:1.5;color:#1f2937">'+esc(o.personal_antwort)+'</div></div>';
           if(o.kunde_kommentar) html+='<div style="background:#eff6ff;border-left:4px solid #3b82f6;border-radius:12px;padding:12px 14px;margin-bottom:8px"><div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px">Ihre Nachricht</div><div style="font-size:14px;line-height:1.5;color:#1f2937">'+esc(o.kunde_kommentar)+'</div></div>';
-          if(o.status<3){
+          if(shopOrderIsOpen(o.status)){
             html+='<div data-shop-comment-box="'+idx+'" style="margin-top:8px">';
             html+='<label style="font-size:13px;font-weight:700;color:#6b7280;display:block;margin-bottom:6px">'+lucideHtml('message-circle',14)+' Nachricht an den Dorfladen</label>';
             html+='<div style="display:flex;gap:6px;align-items:flex-end">';
@@ -3937,7 +3948,7 @@
       }
       if(canCancel&&!isFm){
         html+='<button data-cancel-order="'+esc(o.id)+'" data-cancel-nr="'+esc(shortNr(o.bestellnummer))+'" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:none;border-radius:8px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:700;cursor:pointer">'+lucideHtml('x',14)+' Stornieren</button>';
-      } else if(!isFm&&o.status<4&&!canCancel){
+      } else if(!isFm&&(shopOrderIsOpen(o.status)||o.status===3)&&!canCancel){
         html+='<span style="font-size:11px;color:#9ca3af;align-self:center">Stornierung nicht mehr m\u00f6glich</span>';
       }
       html+='</div>';

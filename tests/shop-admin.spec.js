@@ -170,6 +170,97 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
     await page.goto(ADMIN_URL);
     await expect(page.locator('#show-history')).toBeAttached();
   });
+
+  test('OS-07: Fakturiert hat eigenen Statusfilter und Abholbereit-Folgeaktion', async ({ page }) => {
+    await page.route('**/api/cms-config', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: { feature_flags: { orders: true } } }),
+      });
+    });
+    await page.route('**/api/shop-admin*', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          orders: [{
+            id: 'order-invoiced',
+            status: 5,
+            status_text: 'Fakturiert',
+            bestellnummer: 'DL-TEST-1',
+            kunde_name: 'Testkunde',
+            kunde_email: 'test@example.invalid',
+            bestelldatum: '2025-01-01T10:00:00Z',
+            abholdatum: '2025-01-02',
+            positionen: [],
+            gesamtsumme: 0,
+          }],
+          summary: { count: 1, open: 1, ready: 0, summe: 0 },
+          status_labels: { 0: 'Neu', 1: 'In Bearbeitung', 2: 'Abholbereit', 3: 'Abgeholt', 4: 'Storniert', 5: 'Fakturiert' },
+        }),
+      });
+    });
+    await page.goto(ADMIN_URL);
+    await expect(page.locator('#status-filter option[value="5"]')).toHaveText('Fakturiert');
+    await page.locator('.order[data-id="order-invoiced"]').click();
+    await expect(page.locator('#detail')).toContainText('Fakturiert');
+    await expect(page.locator('#detail button[data-status="2"]')).toContainText('Abholbereit setzen');
+  });
+
+  for (const saveFails of [false, true]) {
+    test(`Packabschluss mit Teilmenge: ${saveFails ? 'Speicherfehler sendet keine Nachricht' : 'Serverwerte und bewusster Versand-Retry'}`, async ({ page }) => {
+      const events = [];
+      const notifications = [];
+      const savedPositions = [{ artikelnummer: 'A-1', bezeichnung: 'Testbrot', menge: 1, einzelpreis: 3.15, positionspreis: 3.15 }];
+      const order = {
+        id: 'order-partial', status: 1, bestellnummer: 'DL-PARTIAL-1', kunde_name: 'Testkunde',
+        kunde_email: 'test@example.invalid', abholdatum: '2099-12-30', bestelldatum: '2026-12-24T10:00:00Z',
+        gesamtsumme: 6, positionen: [{ artikelnummer: 'A-1', strichcode: '1001', bezeichnung: 'Testbrot', menge: 2, einzelpreis: 3, einheit: 'Stk' }],
+        pack_data: { items: [{ artikelnummer: 'A-1', gepackt: true, gepackt_menge: 1 }] },
+      };
+      await page.route('**/api/**', async (route) => {
+        const request = route.request(), url = request.url();
+        let body = { success: true, data: [], orders: [] }, status = 200;
+        if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { orders: true } } };
+        if (url.includes('/api/shop-admin')) {
+          if (request.method() === 'PATCH') {
+            events.push('save');
+            expect(request.postDataJSON()).toMatchObject({ status: 5, pack_json: { items: [{ teilmenge: true }] } });
+            status = saveFails ? 409 : 200;
+            body = saveFails ? { success: false, error: 'Parallel geändert' } : { success: true, positionen: savedPositions, gesamtsumme: 3.15 };
+            if (!saveFails) Object.assign(order, { status: 5, positionen: savedPositions, gesamtsumme: 3.15 });
+          } else body = { success: true, orders: [order], summary: { count: 1, open: 1 } };
+        }
+        if (url.includes('/api/shop-notify')) {
+          events.push('notify');
+          notifications.push(request.postDataJSON());
+          body = { success: true, email_sent: notifications.length > 1, email_error: 'Test-Zustellfehler' };
+        }
+        await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      });
+      await page.goto(ADMIN_URL);
+      await page.locator('.order[data-id="order-partial"]').click();
+      const detail = page.viewportSize().width <= 900 ? page.locator('.order-expand') : page.locator('#detail');
+      await detail.locator('#finish-pack').click();
+      await expect(page.locator('.cd-ok')).toHaveText('Ja, Lieferschein fakturiert');
+      await page.locator('.cd-ok').click();
+      if (saveFails) {
+        await expect(page.locator('#toast')).toContainText('Parallel geändert');
+        expect(events).toEqual(['save']);
+        await expect(detail.locator('#finish-pack')).toBeVisible();
+      } else {
+        await expect(page.locator('.cd-ok')).toHaveText('Erneut senden');
+        expect(events).toEqual(['save', 'notify']);
+        expect(notifications[0]).toMatchObject({ type: 'missing_items', missing_items: ['Testbrot (Teilmenge)'], positionen: savedPositions, gesamtsumme: 3.15 });
+        await page.locator('.cd-ok').click();
+        await expect.poll(() => notifications.length).toBe(2);
+        expect(events).toEqual(['save', 'notify', 'notify']);
+        expect(notifications[1]).toEqual(notifications[0]);
+      }
+    });
+  }
 });
 
 // ════════════════════════════════════════════════════

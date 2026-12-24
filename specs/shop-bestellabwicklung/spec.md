@@ -1,0 +1,295 @@
+# Shop und Bestellabwicklung — Spezifikation
+
+> **Feature-ID:** SHOP-BESTELLABWICKLUNG
+> **Status:** Anforderungen abgestimmt; der Ist-Abgleich hat zusätzliche
+> Prozesslücken dokumentiert. Die technische Verifikation der
+> Fleischwaagen-Barcodeeinstellung und Betriebs-/Rechts-Gates bleiben
+> zusätzliche Implementierungs- und Rollout-Voraussetzungen.
+> **Freigaben:** Mockup-Layout freigegeben; Fehlmengen automatisch aus der
+> Bestellung streichen und den Kunden informieren; eine gemeinsame interne
+> Bestellansicht für CMS und Kiosk.
+
+## Ziel
+
+Die Shop-Bedienung für Warenkorb, Bestellhistorie und Wiederbestellung wird
+übersichtlich und responsiv. Die interne Abwicklung erhält eine gemeinsame
+Ansicht in CMS und Kiosk, damit Bestellungen über denselben Prozess bearbeitet
+werden. Kundenkommunikation und SEPA-Nachweise müssen den tatsächlichen,
+freigegebenen Bestell- und Zahlungsstand wiedergeben.
+
+Die UI folgt verbindlich [`docs/ui-designstandard.md`](../../docs/ui-designstandard.md)
+und nutzt die bestehenden Dorfladen-Komponenten und Tokens. Das freigegebene
+Mockup ist ein Strukturvorschlag, keine Implementierungserlaubnis für
+Funktionsentfernung. Das Vorher-/Nachher-Mapping in
+[`function-map.md`](./function-map.md) bindet alle betroffenen Funktionen.
+
+## Umfang
+
+- Warenkorb im Shop als anpassbarer Split-Bereich auf breiten Ansichten und
+  zusätzlich über eine Aktion als breiter Dialog; auf schmalen Ansichten über
+  eine zugängliche Warenkorb-Aktion erreichbar.
+- „Meine Bestellungen“ kompakt und responsiv gestalten. Bestehende Status-,
+  Detail-, Nachrichten-, Storno- und Historienfunktionen bleiben erhalten.
+- Wiederbestellung gegen den tatsächlichen Katalog und die Verfügbarkeit des
+  neu ausgewählten Abholtags prüfen, bevor Mengen in den Warenkorb gelangen.
+  Nicht verfügbare Mengen klar ausweisen; der Kunde bestätigt die angepasste
+  Übernahme. Eine Wiederbestellung löst niemals automatisch einen Checkout aus.
+- Interne Bestellbearbeitung in CMS und Kiosk auf eine gemeinsame Komponente
+  und denselben Status-/Datenvertrag bringen. Der Kunden-Shop bleibt eine
+  eigene, entsprechend der Berechtigung geschützte Oberfläche.
+- Fehlmengen bei der internen Zusammenstellung automatisch aus den
+  Bestellpositionen entfernen bzw. bei Teilverfügbarkeit die Menge reduzieren,
+  Gesamtsumme neu berechnen und den Kunden über die Änderung informieren.
+- Gepackte Positionen mit Schapfl-lesbaren Artikel-/Mengenbarcodes und die
+  Schapfl-Kundennummer als Barcode auf dem Lieferschein/Beipackzettel drucken.
+  Nach manueller Erfassung des Lieferscheins in Schapfl den Auftrag als
+  „Fakturiert“ bestätigen; danach folgen „Abholbereit“ und „Abgeholt“.
+- SEPA-Antragsnachweis, Mandatskopie und Vorabinformation über Betrag und
+  Fälligkeit als eigene Anforderungen spezifizieren.
+
+## Nicht-Ziele und Grenzen
+
+- Keine automatische SEPA-Dateierstellung, Banküberweisung oder Abbuchung.
+- Keine Behauptung rechtlicher Konformität und keine selbständige Änderung
+  freigegebener Mandatstexte, AGB oder Datenschutztexte.
+- Keine automatische Ersetzung eines nicht verfügbaren Artikels durch einen
+  anderen Artikel.
+- Keine Änderung von Mittagstisch-, Geräte- oder sonstigen unabhängigen
+  Bestellabläufen.
+- Keine Live-Dataverse-, Mail-, Push- oder Zahlungsaufrufe in Tests.
+- Kein Push, Merge, Deployment, produktiver Rollout oder Dataverse-
+  Schemamigration ohne eigene ausdrückliche Freigabe.
+
+## Abgestimmte Regeln
+
+1. **Funktionserhalt:** Jede bestehende Shop-, Warenkorb-, Bestell-, Pack-,
+   Scan-, Status-, Nachrichten-, Storno-, Druck- und Historienfunktion erhält
+   eine Zielstelle und Regression im Funktionsmapping. Nur explizit bestätigte
+   Änderungen werden umgesetzt.
+2. **Verfügbarkeit:** Für Wiederbestellung zählt der gewählte neue Abholtag.
+   Die Prüfung erfolgt vor dem Einfügen und erneut serverseitig beim Checkout.
+   Für nicht verfügbare Mengen zeigt die Vorschau Artikel, angeforderte und
+   verfügbare Menge sowie den geänderten Betrag. Es wird nichts still
+   übernommen.
+3. **Fehlmengen beim Packen:** Nicht verfügbare Mengen werden automatisch
+   gestrichen, keine Ersatzware wird ohne Zustimmung eingesetzt. Der
+   gespeicherte Auftrag und die daraus berechnete Summe werden konsistent
+   aktualisiert. Der Kunde erhält die neue Positionen-/Betragsübersicht und
+   eine Nachricht über den Abzug. Fehler bei Speichern oder Zustellung bleiben
+   für Personal sichtbar; kein Erfolgsschein und kein stiller Retry.
+4. **Gemeinsame interne Arbeitsfläche:** CMS und Kiosk verwenden dieselbe
+   Bestellkomponente, Statusbezeichnungen, Aktionen und Serverregeln. Bestehende
+   Einstiegspunkte, Filter, Pack-/Scanwege, Historien und Berechtigungen bleiben
+   erhalten. Shop-Bestellungen werden dadurch nicht mit Mittagstisch- oder
+   sonstigen Aufträgen vermischt.
+5. **Schapfl-Lieferschein:** Für die Positionsbarcodes wird die bestehende
+   Fleischwaagen-Ausgabe als verbindliche technische Referenz verwendet.
+   Stueckbasierte Artikel müssen in Schapfl per Barcode auf den Artikel
+   auflösen und die gebuchte Stückmenge/den Preis gemäß der dortigen
+   Artikelzuordnung erfassen. Bei Gewichtsartikeln müssen Barcode und
+   Code-Struktur die tatsächlich gepackte Menge bzw. den von Schapfl erwarteten
+   Preiswert abbilden. Die Fleischwaage verwendet konfigurierbare
+   Instore-Code-/Code-Strukturen; die konkret installierte Konfiguration ist
+   vor Implementierung auszulesen und mit echten Testscans zu verifizieren.
+   Keine Werte oder Payloads werden aus einem generischen EAN-/Code-128-
+   Fallback abgeleitet. Die Kundennummer erscheint zusätzlich als Code 128
+   mit unverändertem Wert einschließlich führender Nullen. Sie wird nur
+   aufgedruckt, wenn die serverseitig zugeordnete Schapfl-Nummer vorhanden ist.
+6. **Status:** Bestehende Zahlenwerte (Neu=0, In Bearbeitung=1,
+   Abholbereit=2, Abgeholt=3, Storniert=4) werden nicht umnummeriert.
+   Ergänzt wird ein eigener Status „Fakturiert“ zwischen der Packbearbeitung
+   und „Abholbereit“, mit expliziter Statusreihenfolge statt numerischer
+   Größenvergleiche. Er darf erst nach ausdrücklicher Personalbestätigung
+   gesetzt werden, dass die tatsächlichen Positionen im Schapfl-Lieferschein
+   erfasst sind. Anschließend wird „Abholbereit“ separat gesetzt und wie
+   bisher kommuniziert; „Abgeholt“ folgt beim tatsächlichen Abholen/Scan.
+7. **SEPA-Änderungen:** Vor der Fakturierung müssen die tatsächlich
+   gepackten Positionen und der Endbetrag feststehen. Die Rechnung weist exakt
+   den zu belastenden Betrag und das konkrete Fälligkeitsdatum aus und wird vor
+   Einzug dauerhaft zugestellt. Fachliche Vorgabe des Nutzers: Vorlauf ein
+   Tag; Aktivierung erst nach Rechts-/Geschäftsfreigabe und Anpassung der
+   entgegenstehenden AGB-Angabe. Die Webanwendung erstellt keine Bankeinzüge
+   und benötigt daher keinen eigenen Frist-Ausnahme-/Verschiebungsablauf.
+8. **Alle Positionen entfallen:** Wenn nach der automatischen
+   Fehlmengenreduzierung keine Position übrig ist, wird die Bestellung
+   automatisch storniert und der Kunde informiert. Es wird kein
+   Schapfl-Lieferschein erzeugt; „Fakturiert“ und „Abholbereit“ sind gesperrt.
+9. **Storno nach Fakturierung:** Nach dem Status „Fakturiert“ darf die App
+   eine Stornierung nur setzen, wenn Personal bestätigt, dass der Lieferschein
+   in Schapfl storniert oder korrigiert wurde. Bestätigung, Zeitpunkt und
+   Stornogrund werden mit dem Statuswechsel gespeichert. Die App führt die
+   Schapfl-Korrektur nicht selbst aus.
+
+## Ist-Abgleich des bestehenden Ablaufs
+
+Der Vergleich umfasst die Kunden-Wiederbestellung, Shop-Admin, CMS,
+Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
+
+| Prozessschritt | Vorhanden | Fehlend bzw. abweichend vom Ziel |
+|---|---|---|
+| Wiederbestellung | `reorderFromHistory` übernimmt frühere Mengen in den Warenkorb und überspringt Artikel, die nicht mehr im geladenen Katalog gefunden werden. Der Checkout validiert den aktuellen Katalog erneut. | Beim Übernehmen gibt es keine Verfügbarkeitsvorschau für den neu gewählten Abholtag. Die konkrete Regel „verfügbare Menge an diesem Datum“ muss vor der Warenkorbänderung geprüft und bestätigt werden. |
+| Bestellung/Bestätigung | Bestellung und Ausgangssumme werden beim Checkout gespeichert; die Bestellbestätigung bezeichnet die Summe als ungefähr. | Die spätere tatsächlich gepackte Summe wird nicht als finale Auftragssumme gespeichert. |
+| Packen/Gewichtsware | CMS/Kiosk und Shop-Admin speichern Packdaten in `pack_json`; Oberflächen können Packmengen und eine daraus berechnete Summe anzeigen bzw. drucken. | Die Packabschluss-PATCHes aktualisieren nicht nachweislich Bestellpositionen und `gesamtsumme` zusammen mit den Packdaten. Browserberechnung und persistierter Auftrag können deshalb auseinanderlaufen. |
+| Fehlmengen/Nachricht | Es gibt eine Bestätigung „trotzdem Abholbereit“ und einen Benachrichtigungstyp für fehlende Artikelnamen. | Das ist nicht die abgestimmte automatische Streichung/Teilmengenreduzierung. Die Fehlmengenmail enthält keine verlässliche aktualisierte Positionen-/Betragsübersicht. CMS/Kiosk lösen die Nachricht nicht-blockierend vor dem Speichern aus; Ergebnisfehler werden in der Arbeitsoberfläche nicht ausgewertet. |
+| Schapfl-Beleg | Der Beipackzettel zeigt Artikelcodes und berechnet eine Pack-Summe im Browser. Die Schapfl-Kundennummer wird an anderer Stelle als Kundenkartenbarcode verwendet. | Der Lieferschein enthält keinen belegten Schapfl-Kundenbarcode. Artikelcodes sind statisch; für Gewichtsware ist keine Fleischwaagen-Code-Struktur nachgewiesen. Das Kiosk-Packfenster lädt Barcodebilder von einem externen Dienst und blendet Ladefehler aus. Die aktuelle Waagen-/Schapfl-Konfiguration ist nicht verifiziert. |
+| Fakturierung/Abholung | Vorhandene Stati sind Neu=0, In Bearbeitung=1, Abholbereit=2, Abgeholt=3, Storniert=4. Ein Scan-Endpunkt setzt Abgeholt; eine Fakturierung ist nicht abgebildet. | Der Status „Fakturiert“ fehlt. CMS kann aus In Bearbeitung direkt Abholbereit setzen; der Abholscan akzeptiert derzeit In Bearbeitung oder Abholbereit. Beide Status-PATCH-APIs prüfen keine vollständige erlaubte Übergangsfolge. Das Umgehen der Schapfl-Fakturierung ist daher nicht nur ein UI-Problem. |
+| Arbeitsoberflächen | CMS, Kiosk und eigenständiges Shop-Admin enthalten jeweils Shop-Bestelllisten bzw. Aktionen. | Es bestehen getrennte Oberflächen und Statuspfade. Die neue gemeinsame Komponente muss auch die separaten CMS-Aktionen und beide Status-APIs erfassen; nur Shop-Admin einzubetten reicht nicht. |
+| Tests | Es gibt Checkout-/Katalogtests und Oberflächen-Smoke-Tests. | Tests für finale Packmengen, Statusgates über alle APIs/Einstiege, Schapfl-Belegdaten und Benachrichtigungsreihenfolge fehlen. |
+| SEPA-Rechnung/Frist | AGB §3(2) nennt den Bestellpreis eine Schätzung und den Endpreis bei Abholung; §8(2) nennt Einzug nach Abholung und mindestens fünf Tage Vorabinformation. | Ein exaktes Fälligkeitsdatum und eine Rechnung aus den final gepackten Positionen sind im Shopablauf nicht nachgewiesen. Die abgestimmte Ein-Tages-Vorgabe widerspricht der aktuellen Fünf-Tages-Angabe und darf erst nach fachlicher/rechtlicher Freigabe und Textanpassung aktiviert werden. |
+
+## Anforderungen und Testfälle
+
+### F1: Warenkorb, Historie und Wiederbestellung
+
+- **TC-BF-01:** Auf breiten Ansichten kann die Kundin/der Kunde Sortiment und
+  Warenkorb in einem Split-Layout bedienen. Splitteränderungen erhalten
+  Warenkorb, Mengen, Notiz, Abholtermin und Scroll-/Auswahlzustand. Die
+  Warenkorb-Aktion öffnet zusätzlich eine breitere, zugängliche Dialogansicht.
+  Auf schmalen Ansichten ist der Warenkorb ohne horizontales Scrollen
+  erreichbar. Escape/Schließen gibt Fokus zurück.
+- **TC-BF-02:** Bestellhistorie zeigt offene und abgeschlossene Bestellungen
+  kompakt. Vorhandene Details, Status, Kundennachrichten, Antwort,
+  Stornierungsregeln und historische Daten bleiben vollständig verfügbar.
+- **TC-BF-03:** Beim Wiederbestellen wird vor Übernahme die Verfügbarkeit für
+  den neuen Abholtag geprüft. Voll verfügbare Mengen bleiben unverändert;
+  teilweise/komplett nicht verfügbare Mengen und der geänderte Betrag werden
+  klar benannt. Erst nach Bestätigung gelangen verfügbare Mengen in den
+  Warenkorb. Es wird keine Bestellung ausgelöst.
+- **TC-BF-04:** API-/Netzwerkfehler bei der Verfügbarkeitsprüfung verhindern
+  die Übernahme und zeigen einen verständlichen Fehler; die alte Bestellung
+  und der Warenkorb bleiben unverändert.
+
+### F2: Gemeinsame interne Abwicklung und Fehlmengen
+
+- **TC-BF-05:** CMS und Kiosk zeigen dieselbe Shop-Bestellkomponente mit
+  gleichen Statuswerten und Aktionen. Statusänderungen, Kommentare und
+  Aktualisierungen sind nach Reload in beiden Einstiegspunkten konsistent.
+  Bestehende Personal-Authentisierung und Rollengrenzen gelten weiter.
+- **TC-BF-06:** Pack-/Scanvorgänge, Filter, Druck, Historie und vorhandene
+  Shop-Bestellaktionen bleiben erhalten; andere Bestellarten bleiben getrennt.
+- **TC-BF-07:** Der Beipackzettel/Lieferschein druckt für jede abrechenbare
+  Position einen Barcode im exakt von der Fleischwaage verwendeten und in
+  Schapfl bestätigten Format; Artikel, tatsächliche Stück-/Gewichtsmenge und
+  Preis werden korrekt erfasst. Der Kundenbarcode enthält exakt die
+  zugeordnete Schapfl-Kundennummer einschließlich führender Nullen. Stück-
+  und Gewichtsartikel sowie ein berechtigter Testkunde werden vor Freigabe in
+  einer nicht-produktiven Schapfl-Umgebung echt gescannt. Es werden keine
+  Schapfl-Buchungen durch die Webanwendung ausgeführt.
+- **TC-BF-08:** Ein Auftrag kann erst dann als „Fakturiert“ markiert werden,
+  wenn Packstatus und tatsächliche Mengen gespeichert sind und Personal
+  ausdrücklich bestätigt, dass der Lieferschein in Schapfl mit diesen
+  Positionen erfasst wurde. Vorher ist „Abholbereit“ gesperrt. Danach kann er
+  auf „Abholbereit“ und beim tatsächlichen Abholen auf „Abgeholt“ gesetzt
+  werden; alle bisherigen Storno-/Abholregeln bleiben erhalten. Vorhandene
+  Statusnummern bleiben unverändert und Vergleiche behandeln neue/terminale
+  Stati ausdrücklich.
+- **TC-BF-09:** Beim Packen reduziert eine bestätigte Fehlmengenbearbeitung
+  nur die nicht verfügbare Menge, aktualisiert Bestellpositionen und Summe
+  atomar mit den Packdaten und speichert die Änderung nachvollziehbar. Kein
+  negativer oder veralteter Betrag bleibt im Auftrag.
+- **TC-BF-10:** Nach erfolgreicher Fehlmengenänderung erhält der Kunde die
+  aktualisierte Liste und den korrigierten Betrag. E-Mail-/Push-Ergebnisse
+  werden erst nach erfolgreichem Speichern ausgelöst und ausgewiesen;
+  Zustellfehler sind für Personal sichtbar und können bewusst erneut
+  ausgelöst werden, ohne den Auftrag erneut zu ändern.
+- **TC-BF-11:** Fehler beim Speichern der Fehlmenge bewahren den vorherigen
+  Auftrag. Es wird keine Nachricht versendet, die eine nicht gespeicherte
+  Änderung als abgeschlossen darstellt.
+- **TC-BF-12:** Beide Bestell-Status-APIs erzwingen serverseitig dieselbe
+  explizite Transitionstabelle. Abholbereit ist erst nach Fakturiert zulässig;
+  Abgeholt ist erst nach Abholbereit zulässig. Der Abholscan, CMS-Aktionen,
+  Kiosk-Aktionen und Shop-Admin-Aktionen können diese Reihenfolge nicht
+  umgehen. Ungültige Übergänge liefern einen sichtbaren Fehler und ändern
+  weder Bestellung noch Benachrichtigungsstatus.
+- **TC-BF-13:** Stati, Zähler, Filter, Listen und Historien behandeln Fakturiert
+  ausdrücklich; kein numerischer Vergleich lässt den neuen Status unbemerkt
+  in einer falschen offenen/abgeschlossenen Gruppe verschwinden.
+- **TC-BF-14:** Die Erzeugung eines erforderlichen Barcodes verwendet keine
+  nicht freigegebene externe Bild-API. Nicht erzeugbare oder nicht ladbare
+  Barcodes werden sichtbar als Fehler behandelt; der Beleg gilt nicht als
+  druckfertig.
+- **TC-BF-15:** Wenn nach der automatischen Fehlmengenreduzierung keine
+  Position übrig ist, wird die Bestellung storniert und der Kunde über die
+  vollständige Nichtlieferung informiert. Es wird kein Schapfl-Lieferschein
+  erzeugt; Fakturiert/Abholbereit werden sowohl in UI als auch API abgelehnt.
+  Ein Zustellfehler wird sichtbar und ändert den Stornostatus nicht zurück.
+- **TC-BF-16:** Nach „Fakturiert“ weist die UI beim Stornieren ausdrücklich
+  auf die notwendige Schapfl-Korrektur hin. Die API lehnt den Statuswechsel
+  ohne Personalbestätigung, Zeitpunkt und Stornogrund ab und speichert
+  Bestätigung und Statusänderung gemeinsam. Die App nimmt keine Schapfl-
+  Buchung vor.
+
+### F3: SEPA-Nachweis und Vorabinformation
+
+Die folgenden Anforderungen sind Soll-Anforderungen, keine Aussage über
+bestehende Erfüllung oder rechtliche Wirksamkeit.
+
+- **TC-SEPA-01:** Ein Mandatsantrag erzeugt einen vollständigen, gegen
+  nachträgliche Änderung/Entfernung geschützten Nachweis mit genauem
+  Erteilungszeitpunkt, verlässlicher Quell-IP, eingegebenem Namen,
+  vollständiger IBAN, Gläubiger-ID, Mandatsreferenz und unveränderter exakter
+  Textversion. Die vollständige IBAN und IP werden verschlüsselt bzw.
+  zugriffsbeschränkt aufbewahrt und erscheinen nie in normalen Listen, URLs,
+  technischen Logs oder Push-Nachrichten.
+- **TC-SEPA-02:** Nach erfolgreicher Mandatserteilung erhält der Kunde
+  unverzüglich eine dauerhaft speicherbare Mandatskopie (PDF oder gleichwertig)
+  mit Mandatsreferenz, Gläubiger-ID, Textversion und den freigegebenen
+  Nachweisdaten. Versand-/Fehlerzustand wird nachvollziehbar; unklarer
+  Provider-Ausgang löst keinen stillen automatischen Neuversand aus.
+- **TC-SEPA-03:** Erst nach finaler Packmengen-/Fehlmengenverarbeitung wird
+  der Lieferschein in Schapfl fakturiert. Die Rechnung enthält den exakten
+  Endbetrag und das konkrete Fälligkeitsdatum; der vereinbarte Vorlauf ist
+  ein Tag und wird erst nach expliziter Rechts-/Geschäftsfreigabe sowie
+  Anpassung/Freigabe der aktuellen AGB-Angabe von mindestens fünf Tagen
+  aktiviert. Zustellnachweis und verwendete Text-/Vereinbarungsversion sind
+  nachvollziehbar.
+- **TC-SEPA-04:** Es ist unmöglich, die Bestellung als fakturiert oder
+  abholbereit zu markieren, bevor die finale Liste und Summe gespeichert und
+  der Schapfl-Lieferschein erfasst wurde. Eine Fehlmenge vor der Fakturierung
+  aktualisiert zuerst die Positionen und den Endbetrag.
+- **TC-SEPA-05:** Fehlende Textversion, Gläubigerdaten, Mandatsreferenz,
+  Fälligkeitsregel, sichere Speicherung oder Zustellkonfiguration wird
+  sichtbar als Fehler behandelt. Keine Standardwerte oder angenommene
+  Zustellung erzeugen einen Erfolg.
+- **TC-SEPA-06:** Tests belegen, dass Nachweise append-only sind und normale
+  Kunden-/Personal-Endpunkte vorhandene Einträge weder ändern noch löschen
+  können. Aufbewahrung, Zugriff, Auskunft und Löschung werden nur entsprechend
+  einer freigegebenen Rechts-/Datenschutzregel eingerichtet.
+
+## Technischer Verifikationspunkt
+
+Die vorhandene Fleischwaagen-Programmierunterlage beschreibt Waagen-Barcodes
+als konfigurierbaren Instore-Code mit Code-Struktur. Das ist die verbindliche
+Quelle des Nutzers für die Umsetzung, aber nicht der Beweis, welche Struktur
+in der aktuell installierten Waage und Schapfl-Umgebung eingerichtet ist.
+Die erste Implementierungsaufgabe liest die freigegebene Einstellung bzw.
+reale Testetiketten aus und gleicht Stück- und Gewichtsartikel mit Schapfl ab.
+Ist das Format nicht verfügbar oder scheitert ein Scan, bleibt der
+Barcode-Teil gesperrt und es wird kein Ersatzformat geraten.
+
+## Sicherheits-, Rechts- und Betriebs-Gates
+
+- Datenschutz-/Rechtsfreigabe für Erfassung und Aufbewahrung der IP-Adresse,
+  vollständigen IBAN, unveränderlichen Mandatsnachweises sowie definierte
+  Aufbewahrungs-, Auskunfts- und Löschregeln.
+- Nachweis, dass die gewählte Ablage die geforderte Unveränderbarkeit
+  tatsächlich durchsetzt. Eine veränderbare JSON-Ereignisliste gilt nicht als
+  revisionssicher.
+- Freigabe von Gläubiger-ID, Mandatstext, Referenzbildung, PDF-/E-Mail-Inhalt
+  und der vom Nutzer gewünschten Ein-Tages-Frist durch zuständige
+  Fach-/Rechtsverantwortliche; AGB §8(2) ist derzeit mit mindestens fünf
+  Tagen formuliert und muss vor einer Aktivierung abgestimmt werden.
+- Verifikation, dass Rechnung mit Betrag und Fälligkeitsdatum vor jeder
+  tatsächlichen Belastung auf einem dauerhaften Datenträger beim Kunden
+  ankam. Kein Bankeinzug wird in dieser Funktion ausgeführt.
+- Offline-/Mock-Tests vor TEST-Deployment; niemals echte Kundendaten,
+  Bankdaten, E-Mails, Pushs, Abbuchungen oder Dataverse-Schreibproben in Tests.
+
+## UI-Abnahme
+
+Jede betroffene Ansicht wird bei 375×667, 768×1024, 1280×800 und 686×1095
+Pixeln geprüft, zusätzlich in heller und dunkler Darstellung. Die Prüfung
+umfasst reale nutzbare Arbeitsfläche, Bedienelemente, Dialoghöhe, Splitter-
+Reflow, Scrollen, Tastatur/Fokus, Android-Zurück und Funktionserhalt gemäß
+Designstandard. Kein geprüfter Zustand darf bloß aus einer leeren großen
+Hülle oder einem wirkungslosen Steuerelement bestehen.

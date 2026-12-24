@@ -12,21 +12,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_lokal  # noqa: E402
+from shared.shop_order_workflow import (  # noqa: E402
+    STATUS_ABGEHOLT,
+    STATUS_ABHOLBEREIT,
+    STATUS_LABELS,
+    prepare_admin_order_patch,
+    validate_status_transition,
+)
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopbestellungs"
 KUNDEN_ENTITY_SET = "dl_shopkundes"
-
-STATUS_LABELS = {
-    0: "Neu",
-    1: "In Bearbeitung",
-    2: "Abholbereit",
-    3: "Abgeholt",
-    4: "Storniert",
-}
-
 
 def get_token():
     from shared.dataverse import get_tenant_id, get_client_id
@@ -173,7 +171,7 @@ def _dashboard(req, base_url, headers):
     today = heute_lokal().isoformat()
     future = (heute_lokal() + timedelta(days=14)).isoformat()
     # Include: all open/in-progress orders (any date) + future orders (any status)
-    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
+    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3 or dl_status eq 5) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
     r = requests.get(url, headers=headers, timeout=60)
     if r.status_code != 200:
         return func.HttpResponse(
@@ -194,7 +192,7 @@ def _dashboard(req, base_url, headers):
         status_key = str(order.get("status", 0))
         by_date[date_key]["status"][status_key] = by_date[date_key]["status"].get(status_key, 0) + 1
         revenue += float(order.get("gesamtsumme") or 0)
-        if order.get("status") in (0, 1):
+        if order.get("status") in (0, 1, 5):
             open_count += 1
         if order.get("status") == 2:
             ready_count += 1
@@ -228,30 +226,89 @@ def _patch_order(req, base_url, headers):
             status_code=400,
             headers=get_cors_headers(),
         )
+    has_status = "status" in body
+    has_pack = "pack_json" in body
     patch_payload = {}
-    if "status" in body:
-        patch_payload["dl_status"] = int(body.get("status"))
-    if "pack_json" in body:
-        pack_json = body.get("pack_json")
-        patch_payload["dl_pack_json"] = json.dumps(pack_json, ensure_ascii=False) if isinstance(pack_json, (dict, list)) else str(pack_json)
+    workflow_result = {}
+    workflow_order = None
+    if has_status or has_pack:
+        detail_url = (
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
+            "?$select=dl_shopbestellungid,dl_status,dl_positionen_json,"
+            "dl_gesamtsumme,dl_pack_json,dl_storno_grund"
+        )
+        r = requests.get(detail_url, headers=headers, timeout=30)
+        if r.status_code != 200:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bestellung nicht gefunden oder nicht lesbar"}, ensure_ascii=False),
+                status_code=404,
+                headers=get_cors_headers(),
+            )
+        try:
+            workflow_order = r.json()
+        except ValueError:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bestelldaten sind ungültig"}, ensure_ascii=False),
+                status_code=502,
+                headers=get_cors_headers(),
+            )
+        try:
+            patch_payload, workflow_result = prepare_admin_order_patch(
+                workflow_order,
+                new_status=body.get("status") if has_status else None,
+                pack_data=body.get("pack_json") if has_pack else None,
+                storno_grund=body.get("storno_grund", ""),
+                schapfl_storno_bestaetigt=body.get("schapfl_storno_bestaetigt") is True,
+            )
+        except ValueError as exc:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+                status_code=400,
+                headers=get_cors_headers(),
+            )
     if "anmerkungen" in body:
         patch_payload["dl_anmerkungen"] = str(body.get("anmerkungen") or "")
+    if "storno_grund" in body and not workflow_result.get("automatic_empty_storno"):
+        patch_payload["dl_storno_grund"] = str(body.get("storno_grund") or "").strip()
     if not patch_payload:
         return func.HttpResponse(
             json.dumps({"success": False, "error": "Keine Änderung übergeben"}, ensure_ascii=False),
             status_code=400,
             headers=get_cors_headers(),
         )
-    patch_headers = {**headers, "If-Match": "*"}
+    etag = workflow_order.get("@odata.etag") if workflow_order else None
+    if workflow_order and not etag:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Bestellversion fehlt; Änderung wurde nicht gespeichert"}, ensure_ascii=False),
+            status_code=503,
+            headers=get_cors_headers(),
+        )
+    patch_headers = {**headers, "If-Match": etag or "*"}
     r = requests.patch(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=patch_headers, json=patch_payload, timeout=30)
+    if r.status_code == 412:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Bestellung wurde parallel geändert. Bitte neu laden."}, ensure_ascii=False),
+            status_code=409,
+            headers=get_cors_headers(),
+        )
     if r.status_code not in (200, 204):
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
             status_code=r.status_code,
             headers=get_cors_headers(),
         )
+    response_body = {
+        "success": True,
+        "updated": patch_payload,
+        "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), ""),
+        "automatic_empty_storno": workflow_result.get("automatic_empty_storno", False),
+    }
+    if "dl_positionen_json" in patch_payload:
+        response_body["positionen"] = json.loads(patch_payload["dl_positionen_json"])
+    if "dl_gesamtsumme" in patch_payload:
+        response_body["gesamtsumme"] = patch_payload["dl_gesamtsumme"]
     return func.HttpResponse(
-        json.dumps({"success": True, "updated": patch_payload, "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), "")}, ensure_ascii=False),
+        json.dumps(response_body, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
@@ -286,25 +343,45 @@ def _scan_pickup(req, base_url, headers):
     order = items[0]
     order_id = order.get("dl_shopbestellungid", "")
     current_status = order.get("dl_status", 0)
-    if current_status == 3:
+    if current_status == STATUS_ABGEHOLT:
         return func.HttpResponse(
             json.dumps({"success": True, "already": True, "message": f"Bestellung {nr} war bereits als Abgeholt markiert",
-                        "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": 3,
-                        "status_text": STATUS_LABELS.get(3, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
+                        "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": STATUS_ABGEHOLT,
+                        "status_text": STATUS_LABELS.get(STATUS_ABGEHOLT, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
             status_code=200,
             headers=get_cors_headers(),
         )
-    if current_status not in (1, 2):  # only allow from In Bearbeitung or Abholbereit
+    if current_status != STATUS_ABHOLBEREIT:
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Bestellung {nr} hat Status '{STATUS_LABELS.get(current_status, 'Unbekannt')}' – kann nicht als Abgeholt markiert werden",
                         "bestellnummer": nr, "status": current_status, "status_text": STATUS_LABELS.get(current_status, "")}, ensure_ascii=False),
             status_code=400,
             headers=get_cors_headers(),
         )
-    # Update status to Abgeholt
-    patch_headers = {**headers, "If-Match": "*"}
+    try:
+        validate_status_transition(current_status, STATUS_ABGEHOLT)
+    except ValueError as exc:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+            status_code=400,
+            headers=get_cors_headers(),
+        )
+    etag = order.get("@odata.etag")
+    if not etag:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Bestellversion fehlt; Abholstatus wurde nicht geändert"}, ensure_ascii=False),
+            status_code=503,
+            headers=get_cors_headers(),
+        )
+    patch_headers = {**headers, "If-Match": etag}
     rp = requests.patch(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=patch_headers,
-                        json={"dl_status": 3}, timeout=30)
+                        json={"dl_status": STATUS_ABGEHOLT}, timeout=30)
+    if rp.status_code == 412:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Bestellung wurde parallel geändert. Bitte neu laden."}, ensure_ascii=False),
+            status_code=409,
+            headers=get_cors_headers(),
+        )
     if rp.status_code not in (200, 204):
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse Update fehlgeschlagen ({rp.status_code})"}, ensure_ascii=False),
@@ -313,8 +390,8 @@ def _scan_pickup(req, base_url, headers):
         )
     return func.HttpResponse(
         json.dumps({"success": True, "message": f"Bestellung {nr} als Abgeholt markiert",
-                    "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": 3,
-                    "status_text": STATUS_LABELS.get(3, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
+                    "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": STATUS_ABGEHOLT,
+                    "status_text": STATUS_LABELS.get(STATUS_ABGEHOLT, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
