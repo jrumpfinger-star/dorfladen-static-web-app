@@ -497,12 +497,11 @@ Stammpreise/Artikelstamm werden nicht durch Freigabeänderungen verändert.
   Eingaben, Auswahl, Artikel-Detailzustand und ungespeicherte Entwürfe gehen
   beim Einklappen nicht verloren. Tastatur und Touch bedienen dieselben
   nativen Details-Gruppen wie in der linken Liste.
-- **TC-F8-12:** Einzelartikelgruppen einschließlich „Neu hinzugefügt“
-  teilen sich ab 528 px tatsächlich nutzbarer Gruppenfläche eine Zeile,
-  statt jeweils die gesamte Breite zu belegen. Auf schmaleren Flächen
-  stehen sie untereinander. Mehrartikelgruppen und geöffnete Artikel-
-  Editoren nutzen die volle Gruppenfläche; geschlossene Gruppen bleiben
-  kompakt. Artikelname, Preis, ursprüngliche Warengruppe, Sonderregeln,
+- **TC-F8-12:** Alle Warengruppen einschließlich „Neu hinzugefügt“
+  stehen unabhängig von Artikelzahl und verfügbarer Breite untereinander
+  und nutzen die volle Gruppenfläche. Nur Artikel innerhalb einer Gruppe
+  dürfen mehrspaltig stehen. Geschlossene Gruppen bleiben kompakt.
+  Artikelname, Preis, ursprüngliche Warengruppe, Sonderregeln,
   Produktbild und beide Aktionen bleiben sichtbar und bedienbar.
   Name und Zusatzinformationen nutzen gemeinsame Zeilen, wenn sie passen;
   gemeinsame Schriftrollen und unverkleinerte Touch-Trefferflächen.
@@ -513,6 +512,9 @@ Stammpreise/Artikelstamm werden nicht durch Freigabeänderungen verändert.
 - **TC-F8-06:** Freigegebene Artikel stehen innerhalb einer geöffneten
   Warengruppe bei mindestens 608 px nutzbarer Kartenfläche in mindestens
   zwei Spalten (300 px Mindestbreite und 8 px Abstand), darunter einspaltig.
+  Zwischen den Artikelspalten stehen sichtbare Trennlinien mit gemeinsamen
+  Farb-Tokens in Hell und Dunkel. Einspaltige Zeilen und vollbreite Editoren
+  erhalten keine zusätzliche Spaltentrennung.
   Ein geöffneter Artikel-Editor nutzt die volle Gruppenbreite; sämtliche
   bisherigen Felder, Bildwege, Markier-/Sammelaktionen und Speichergrenzen
   bleiben erhalten. Keine verkleinerte Schrift oder Dokumentüberläufe.

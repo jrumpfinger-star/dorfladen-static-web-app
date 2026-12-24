@@ -34,6 +34,8 @@ Konto schließen: Auf ausdrücklichen Wunsch ersetzt der Kopf-Textbutton
 „Schließen“ das schwebende X nur im eingebetteten Konto (TC-KM-07).
 Der bestehende Schließablauf, direkter Startseitenlink, History und die
 Schließknöpfe anderer Popups bleiben unverändert.
+Auf TEST hält der gemeinsame Rahmen die gemessene Bannerfläche frei;
+Öffnen, Schließen und Inhalte der anderen Popups bleiben erhalten.
 
 Auf ausdrücklichen Wunsch ersetzt die direkte Übersichtskarte den bisherigen
 „Kundenkarte anzeigen“-Button und den zusätzlichen Kartendialog (TC-F6-05).
@@ -102,7 +104,7 @@ Alte Nummern werden ausdrücklich nicht zur Wiedervergabe freigegeben.
 | Kontotyp-/Statusfilter | Nur Suche und offene/alle Vorgänge | Zusätzlicher nativer Filter über der Liste nach bestehenden Statusbeschriftungen; konkrete Auswahl öffnet alle Kunden, „Neue Anträge“ setzt ihn zurück; Suche, Dirty-Guard und Rücknavigation erhalten | TC-F5-23 |
 | Status freigegebener Konten | Personalliste lässt die für die vorhandene Statusbeschriftung erforderliche Einkaufsberechtigung aus | Dieselbe serverseitige `account_can_shop`-Prüfung wie im Kundenkonto wird als boolesches Feld geliefert; keine neue Berechtigungsregel | TC-F5-23 |
 | CMS-Menüzugang | Artikel-/Kundeneditoren nur als zusätzliche Links unter Bestellungen bzw. Kopf | Eigene Menüpunkte unter Verkauf mit denselben erhaltenen Editoren im CMS-Arbeitsbereich; eigenständige Seiten, bisherige Pflege, Auth und alle Funktionen bleiben erhalten | TC-F5-24 |
-| Kompakte Freigabegruppen | Jede Einzelartikelgruppe belegt eine volle Zeile, Artikeltexte stehen zwingend untereinander | Einzelgruppen teilen breite Zeilen; Texte umbrechen nach Platz; Mehrartikelgruppen und geöffnete Editoren bleiben vollbreit; Bilder, Regeln, Aktionen und Zustände unverändert | TC-F8-12 |
+| Kompakte Freigabegruppen | Kleine Warengruppen nebeneinander; mehrspaltige Artikel ohne sichtbare Spaltentrennung | Alle Gruppen vollbreit untereinander; Artikel innerhalb der Gruppe weiterhin responsiv mehrspaltig mit sichtbaren Trennlinien; geöffnete Editoren vollbreit; Bilder, Regeln, Aktionen und Zustände unverändert | TC-F8-06, TC-F8-12 |
 | Kompakte mobile Kundenpflege | Doppelte E-Mail-Zeile, hohe Feldblöcke, Dauerfußleiste und doppelte Detailzählung | Abgenommene 46-px-Felder, kurze Daten mehrspaltig; separat genehmigt: E-Mail/Bestätigung am Feld zusammengeführt, vollständige Dauerhinweise im Info-Dialog, Zählung nur mobil im Detail entdoppelt; alle Felder, Aktionen, Sperren und Entwürfe erhalten | TC-F5-25 |
 
 | Verhalten | Vorher | Freigegebene Änderung | Gültigkeit |

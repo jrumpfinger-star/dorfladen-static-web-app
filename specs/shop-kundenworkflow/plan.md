@@ -113,6 +113,11 @@ Textbutton „Schließen“ statt des schwebenden X (TC-KM-07 in konto-modal).
 Der Button nutzt `zurueckZurStartseite`, der äußere Rahmen erweitert nur
 seine bestehende Ausblendungsregel um Konto-URLs. Andere Popup-Ziele und
 der direkte Kontolink bleiben unverändert; gemeinsame Button-Tokens gelten.
+Der gemeinsame Rahmen berücksichtigt die tatsächlich gemessene Unterkante
+des TEST-Banners beim Öffnen, Laden und Größenwechsel. Seine Höhe richtet
+sich nach dem verbleibenden Overlay-Inhalt, damit weder Kopfaktionen
+verdeckt noch die iframe-Unterkante aus dem sichtbaren Fenster geschoben
+werden. Ohne Banner bleibt die bisherige Geometrie erhalten.
 
 Feldwerte in `.field` bekommen explizit normale Größe/Gewicht aus den
 gemeinsamen Tokens; Labelvererbung darf Textareas nicht verkleinern.
@@ -148,15 +153,19 @@ Die gemeinsame Thumbnail-Komponente erhält feste begrenzte Boxen mit
 verwenden echte hoch-/querformatige Bild-Fixtures nach asynchronem Laden,
 bei geschlossenem Editor und nach Spaltenänderung (TC-F8-11).
 
-Nach Nutzerkorrektur werden Einzelartikelgruppen in einer umbrechenden,
-flexiblen Gruppenzeile mit 260 px Basisbreite und 8 px Abstand verteilt.
-Geöffnete Mehrartikelgruppen und Gruppen mit geöffnetem Editor erhalten
-weiterhin die ganze Breite. Die bestehende Kartenraster-Logik bleibt darin
-erhalten. Geschlossene Artikel verwenden dieselben Informationen in
+Nach erneuter Nutzerkorrektur stehen alle Warengruppen einschließlich
+„Neu hinzugefügt“ in einem einspaltigen Gruppenraster untereinander.
+Die bestehende mehrspaltige Kartenraster-Logik bleibt innerhalb der Gruppen
+erhalten. Jede Artikelzelle zeichnet links im Spaltenabstand eine Trennlinie;
+das Kartenraster schneidet die äußeren Linien der ersten Spalte ab.
+Damit passen sich die Linien ohne feste Spaltennummern an Splitterbreite,
+Zeilenumbrüche und vollbreite Editoren an. Gemeinsame Randfarben gelten
+in Hell und Dunkel. Geschlossene Artikel verwenden dieselben Informationen in
 umbrochener Inline-Anordnung statt zwingend drei Textzeilen; die doppelte
 Kartenumrandung entfällt nur im geschlossenen Zustand. Neue Geometrietests
-bilden die konkret beanstandeten zwei Einzelartikelgruppen ab und
-berücksichtigen 20-px-SVG-Symbole (TC-F8-12).
+bilden die konkret beanstandeten Einzelartikelgruppen, Spaltentrennungen
+und einspaltige Zustände ab und berücksichtigen 20-px-SVG-Symbole
+(TC-F8-06, TC-F8-12).
 
 ### Eigene CMS-Menüpunkte ohne zweite Implementierung
 

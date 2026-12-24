@@ -775,17 +775,48 @@ test('Freigabekarten nutzen mehrere Spalten und geöffnete Editoren die ganze Gr
   await expect(page.locator('#article-detail [data-item]')).toHaveCount(8);
   await page.evaluate(() => { document.body.style.paddingTop = '28px'; });
   const cards = page.locator('.release-cards');
-  const geometry = await cards.evaluate((element) => {
-    const items = Array.from(element.children).map((child) => child.getBoundingClientRect());
-    return {
-      width: element.clientWidth,
-      sameRow: items.filter((item) => Math.abs(item.y - items[0].y) < 1).length,
-      smallestCard: Math.min(...items.map((item) => item.width)),
-    };
-  });
-  expect(geometry.sameRow).toBe(Math.min(8, Math.max(1, Math.floor((geometry.width + 8) / 308))));
-  expect(geometry.smallestCard).toBeGreaterThanOrEqual(Math.min(300, geometry.width) - 1);
-  await page.screenshot({ path: testInfo.outputPath('freigabekarten-mehrspaltig.png'), fullPage: true });
+  for (const theme of ['light', 'dark']) {
+    await page.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+    const geometry = await cards.evaluate((element) => {
+      const children = Array.from(element.children);
+      const items = children.map((child) => child.getBoundingClientRect());
+      const row = children.filter((_, index) => Math.abs(items[index].y - items[0].y) < 1);
+      return {
+        width: element.clientWidth,
+        sameRow: row.length,
+        smallestCard: Math.min(...items.map((item) => item.width)),
+        separators: row.map((child) => {
+          const box = child.getBoundingClientRect();
+          const style = getComputedStyle(child);
+          const line = getComputedStyle(child, '::before');
+          return {
+            x: box.x + parseFloat(style.borderLeftWidth) + parseFloat(line.left),
+            width: parseFloat(line.borderLeftWidth),
+            height: parseFloat(line.height),
+            content: line.content,
+            color: line.borderLeftColor,
+            background: style.backgroundColor,
+            previousRight: child.previousElementSibling?.getBoundingClientRect().right ?? element.getBoundingClientRect().x,
+            itemHeight: box.height,
+            itemLeft: box.x,
+          };
+        }),
+      };
+    });
+    expect(geometry.sameRow).toBe(Math.min(8, Math.max(1, Math.floor((geometry.width + 8) / 308))));
+    expect(geometry.smallestCard).toBeGreaterThanOrEqual(Math.min(300, geometry.width) - 1);
+    expect(geometry.separators[0].x + geometry.separators[0].width).toBeLessThanOrEqual(geometry.separators[0].itemLeft);
+    for (const line of geometry.separators.slice(1)) {
+      expect(line.content).not.toBe('none');
+      expect(line.width).toBeGreaterThanOrEqual(1);
+      expect(line.height).toBeGreaterThanOrEqual(line.itemHeight - 3);
+      expect(line.x).toBeGreaterThan(line.previousRight);
+      expect(line.x + line.width).toBeLessThan(line.itemLeft);
+      expect(line.color).not.toBe(line.background);
+      expect(line.color).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await page.screenshot({ path: testInfo.outputPath(`freigabekarten-mehrspaltig-${theme}.png`), fullPage: true });
+  }
   await page.locator('[data-action="detail"][data-code="90000"]').click();
   const editor = await page.locator('[data-item="90000"]').boundingBox();
   const group = await cards.boundingBox();
@@ -801,7 +832,7 @@ test('Freigabekarten nutzen mehrere Spalten und geöffnete Editoren die ganze Gr
   expect(state.approvalWrites).toEqual([]);
 });
 
-test('Einzelartikelgruppen teilen breite Zeilen und bleiben mit Symbolen und geöffnetem Editor kompakt', async ({ context, page }, testInfo) => {
+test('Einzelartikelgruppen stehen untereinander und bleiben mit Symbolen und geöffnetem Editor kompakt', async ({ context, page }, testInfo) => {
   await fixtures(context);
   await page.goto(`${BASE}/shop-freigabe.html`);
   await page.getByRole('button', { name: 'Freigeben: Vollmilch', exact: true }).click();
@@ -811,13 +842,9 @@ test('Einzelartikelgruppen teilen breite Zeilen und bleiben mit Symbolen und ge�
   const area = await page.locator('.release-groups').boundingBox();
   const first = await added.boundingBox(), second = await bread.boundingBox();
   const minTarget = await page.evaluate(() => matchMedia('(min-width:600px) and (pointer:fine)').matches ? 32 : 44);
-  if (area.width >= 528) {
-    expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
-    expect(first.width).toBeLessThanOrEqual((area.width - 8) / 2 + 1);
-  } else {
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
-    expect(Math.abs(first.width - area.width)).toBeLessThanOrEqual(1);
-  }
+  expect(second.y).toBeGreaterThanOrEqual(first.y + first.height + 7);
+  expect(Math.abs(first.width - area.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(second.width - area.width)).toBeLessThanOrEqual(1);
   for (const group of [added, bread]) {
     const header = await group.locator('.release-head').boundingBox();
     expect(header.height).toBeLessThanOrEqual((await group.boundingBox()).width >= 340 ? 64 : 80);
@@ -832,7 +859,8 @@ test('Einzelartikelgruppen teilen breite Zeilen und bleiben mit Symbolen und ge�
   expect(Math.abs(expanded.width - area.width)).toBeLessThanOrEqual(1);
   await page.locator('#field-gueltig_bis').fill('2099-12-31');
   await added.locator('[data-action="detail"]').click();
-  if (area.width >= 528) expect(Math.abs((await added.boundingBox()).y - (await bread.boundingBox()).y)).toBeLessThanOrEqual(1);
+  const collapsed = await added.boundingBox();
+  expect((await bread.boundingBox()).y).toBeGreaterThanOrEqual(collapsed.y + collapsed.height + 7);
   await added.locator('[data-action="detail"]').click();
   await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
   await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');

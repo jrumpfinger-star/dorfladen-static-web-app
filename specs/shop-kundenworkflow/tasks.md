@@ -232,6 +232,30 @@ auch mit unverändertem HEAD. Kein neuer Fehler des Schließen-Buttons;
 dieses fremde Popup-Verhalten bleibt unverändert. Mobile überspringt
 TC-KM-03d wie bisher wegen fehlender Außenfläche.
 
+Die erste TEST-Abnahme zeigte eine Überlagerung durch das übergeordnete
+TEST-Banner. Der Rahmen berücksichtigt nun dessen gemessene Unterkante
+und die verbleibende Höhe. 16 gezielte lokale Prüfungen an vier Ansichten
+bestanden, einschließlich Zeiger-Erreichbarkeit, Größenwechsel ohne Banner
+und Anmeldung. Vor Freigabe ist zusätzlich dieselbe Live-Abnahme auf TEST
+erforderlich.
+
+### Vertikale Warengruppen und sichtbare Artikelspalten
+
+1. TC-F8-06/12 und Funktionserhalt auf die ausdrücklich gewünschte vertikale
+   Gruppenfolge nachführen; „Neu hinzugefügt“ ebenso vollbreit erhalten.
+2. Gruppenraster einspaltig setzen; innerhalb der Gruppen responsive
+   Artikelspalten und vollbreite Editoren unverändert erhalten. Sichtbare
+   Trennlinien im Spaltenabstand verwenden, nicht zusätzliche Kartenrahmen.
+3. Bestehende Geometrieprüfungen für Gruppenfolge und sichtbare Linien in
+   Hell/Dunkel ergänzen; vier Zielansichten sowie Aufklappen, Entwürfe,
+   Speichergrenzen, Bilder und Splitter prüfen.
+
+Lokal: acht Layoutprüfungen einschließlich Trennlinien in Hell/Dunkel sowie
+20 abhängige Regressionen bestanden, jeweils über alle vier Zielansichten.
+Geprüft sind Gruppenfolge, vollbreite Editoren, unabhängiges Einklappen,
+neue/ungespeicherte Artikel, Filter, Splitter und begrenzte Bilder.
+Alle Schreibwege bleiben lokale Fixtures.
+
 
 ### Unausgeführte Betriebsabnahme
 

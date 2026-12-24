@@ -53,6 +53,14 @@ async function mocks(page, { loginFehler = false } = {}) {
 async function startseite(page) {
   await page.goto(START, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2500);
+  if (LOKAL) await page.evaluate(() => {
+    const banner = document.createElement('div');
+    banner.id = 'env-banner';
+    banner.textContent = 'TEST-UMGEBUNG';
+    banner.style.cssText = 'position:fixed;inset:0 0 auto;height:28px;z-index:99999;background:#e53e3e;color:white';
+    document.body.appendChild(banner);
+    document.body.style.paddingTop = '28px';
+  });
 }
 
 /* Auf schmalen Breiten ist #tb-konto unsichtbar (die Kopfleiste .tb
@@ -118,6 +126,11 @@ test('TC-KM-07: Schließen sitzt kompakt im Kopf und funktioniert per Tastatur u
     const title = await frame.getByRole('heading', { name: 'Mein Konto', exact: true }).boundingBox();
     const header = await frame.locator('.mk-header').boundingBox();
     const tabs = await frame.locator('#mk-tabs').boundingBox();
+    const banner = await page.locator('#env-banner').boundingBox();
+    const iframe = await page.locator('#mt-popup-iframe').boundingBox();
+    expect(iframe.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+    expect(iframe.y + iframe.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+    await close.click({ trial: true, timeout: 5000 });
     expect(button.height).toBeGreaterThanOrEqual(44);
     expect(button.width).toBeLessThan(header.width / 2);
     expect(button.x).toBeGreaterThanOrEqual(title.x + title.width);
@@ -134,6 +147,13 @@ test('TC-KM-07: Schließen sitzt kompakt im Kopf und funktioniert per Tastatur u
   }
   await kontoKnopf(page).click();
   await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
+  const viewport = page.viewportSize();
+  await page.locator('#env-banner').evaluate((banner) => { banner.style.display = 'none'; });
+  await page.setViewportSize({ width: viewport.width, height: viewport.height - 120 });
+  const iframe = page.locator('#mt-popup-iframe');
+  await expect.poll(async () => (await iframe.boundingBox()).y).toBe(viewport.width <= 600 ? 0 : 16);
+  const resized = await iframe.boundingBox();
+  expect(resized.y + resized.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
   await page.goBack();
   await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
   await page.evaluate(() => window.openMittagPopup('/bestellstatus.html'));

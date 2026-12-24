@@ -116,6 +116,11 @@ sichtbarer Schließen-Button, ohne Überlappung mit Titel oder Navigation.
 Klick und Tastatur schließen über den bestehenden Ablauf; Browser-Zurück,
 Klick-außerhalb-Sperre, An-/Abmeldung und direkter Seitenaufruf bleiben
 erhalten. Keine fachlichen Funktionen oder Daten werden entfernt.
+Das TEST-Banner darf weder den Button noch den Rahmen verdecken:
+Die verfügbare Popup-Höhe berücksichtigt dessen gemessene Unterkante
+beim Öffnen und bei Größenänderungen. Die iframe-Unterkante bleibt im
+sichtbaren Fenster; der Button muss tatsächlich mit dem Zeiger erreichbar
+sein, nicht nur innerhalb seiner eigenen Kopfzeile liegen.
 
 - `static-site/index.html`: `dlOeffneKontoModal(e, el)` fängt den Klick
   ab; `closeMittagPopup()` ruft `dlKontoStand()`; der `message`-Listener
