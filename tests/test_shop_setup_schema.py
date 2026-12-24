@@ -57,6 +57,14 @@ class ShopSetupSchemaTests(unittest.TestCase):
             self.assertFalse(shop_setup._ensure_unique_number_key("https://dataverse.invalid", {}))
         post.assert_not_called()
 
+    def test_new_alternate_key_is_created_but_not_reported_ready_until_active(self):
+        class Created:
+            status_code = 204
+
+        with patch.object(shop_setup.requests, "get", return_value=MetadataResponse(Keys=[])), \
+                patch.object(shop_setup.requests, "post", return_value=Created()) as post:
+            self.assertFalse(shop_setup._ensure_unique_number_key("https://dataverse.invalid", {}))
+        post.assert_called_once()
     def test_setup_fails_closed_before_dataverse_without_staff_auth(self):
         with patch.dict(os.environ, {"CMS_AUTH_TOKEN": ""}), patch.object(shop_setup, "get_token") as get_token:
             response = shop_setup.main(func.HttpRequest(

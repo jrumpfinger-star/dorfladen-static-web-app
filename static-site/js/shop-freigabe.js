@@ -78,25 +78,44 @@
     $('bulk-open').textContent='Sammelaktion ('+selected.size+')';
     $('stats').textContent=articles.filter(function(a){return current(a.strichcode).aktiv;}).length+' freigegeben / '+articles.length+' Stammartikel';
   }
-  function renderList(){
-    var list=matches(), groups={};
-    page=Math.min(page,Math.max(0,Math.ceil(list.length/50)-1));
-    var visible=list.slice(page*50,page*50+50);
-    visible.forEach(function(a){var group=a.warengruppe||'Sonstige';(groups[group]||(groups[group]=[])).push(a);});
-    $('article-list').innerHTML='<div class="row between"><small>'+list.length+' Treffer</small><button data-action="select-matches">Treffer markieren</button></div>'+
-      Object.keys(groups).map(function(name){
-        return '<details class="group" open><summary>'+esc(name)+'</summary><div><div class="group-tools"><small>Auswahl ≠ Freigabestatus</small><button data-action="select-group" data-group="'+esc(name)+'">Gruppe markieren</button></div>'+
-          groups[name].map(function(a){
-            var code=a.strichcode,f=current(code);
-            return '<div class="article-row'+(selected.has(code)?' selected':'')+(f.aktiv?' released':'')+'"><label class="select-check"><input type="checkbox" data-select="'+esc(code)+'" aria-label="Markieren: '+esc(a.bezeichnung)+'" '+(selected.has(code)?'checked':'')+'></label>'+
-              '<button class="item-summary" data-action="'+(f.aktiv?'reveal':'toggle')+'" data-code="'+esc(code)+'">'+photo(a,false)+'<span class="copy"><b>'+esc(a.bezeichnung)+'</b><small>'+euro(a.preis)+' · '+(f.aktiv?'Freigegeben':'Gesperrt')+(drafts[code]?' · Entwurf':'')+'</small></span></button>'+
-              '<button class="icon" data-action="toggle" data-code="'+esc(code)+'" aria-pressed="'+!!f.aktiv+'" aria-label="'+(f.aktiv?'Sperren: ':'Freigeben: ')+esc(a.bezeichnung)+'">'+icon(f.aktiv?'check':'plus')+'</button></div>';
-          }).join('')+'</div></details>';
-      }).join('')+(!list.length?'<div class="empty"><h2>Keine passenden Artikel</h2><p>Ändern Sie Reiter oder Suche.</p></div>':'')+
-      '<div class="pagination"><button class="icon" data-action="prev" aria-label="Vorherige Seite" '+(!page?'disabled':'')+'>'+icon('chevron-left')+'</button><span>Seite '+(page+1)+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button class="icon" data-action="next" aria-label="Nächste Seite" '+((page+1)*50>=list.length?'disabled':'')+'>'+icon('chevron-right')+'</button></div>';
-    loadImages(visible);
+  /* Alle Warengruppen stehen auf einen Blick untereinander, zugeklappt mit Trefferzahl.
+     Artikelzeilen entstehen erst beim Öffnen; geöffnete Gruppen bleiben beim Wechsel
+     von Reiter oder Suche geöffnet. Kleine Trefferlisten sind von Anfang an offen. */
+  var groupState={};
+  function groupOpen(name,total){return Object.prototype.hasOwnProperty.call(groupState,name)?groupState[name]:total<=60;}
+  function groupOf(a){return a.warengruppe||'Sonstige';}
+  function articleRow(a){
+    var code=a.strichcode,f=current(code);
+    return '<div class="article-row'+(selected.has(code)?' selected':'')+(f.aktiv?' released':'')+'"><label class="select-check"><input type="checkbox" data-select="'+esc(code)+'" aria-label="Markieren: '+esc(a.bezeichnung)+'" '+(selected.has(code)?'checked':'')+'></label>'+
+      '<button class="item-summary" data-action="'+(f.aktiv?'reveal':'toggle')+'" data-code="'+esc(code)+'">'+photo(a,false)+'<span class="copy"><b>'+esc(a.bezeichnung)+'</b><small>'+euro(a.preis)+' · '+(f.aktiv?'Freigegeben':'Gesperrt')+(drafts[code]?' · Entwurf':'')+'</small></span></button>'+
+      '<button class="icon" data-action="toggle" data-code="'+esc(code)+'" aria-pressed="'+!!f.aktiv+'" aria-label="'+(f.aktiv?'Sperren: ':'Freigeben: ')+esc(a.bezeichnung)+'">'+icon(f.aktiv?'check':'plus')+'</button></div>';
   }
-  function panel(a){
+  function groupBody(name,items){
+    return '<div class="group-tools"><small>Auswahl ≠ Freigabestatus</small><button data-action="select-group" data-group="'+esc(name)+'">Gruppe markieren</button></div>'+items.map(articleRow).join('');
+  }
+  function renderList(){
+    var list=matches(), groups={}, order=[], opened=[];
+    list.forEach(function(a){var g=groupOf(a);if(!groups[g]){groups[g]=[];order.push(g);}groups[g].push(a);});
+    $('article-list').innerHTML='<div class="row between"><small>'+list.length+' Treffer in '+order.length+' Warengruppen</small><button data-action="select-matches">Treffer markieren</button></div>'+
+      order.map(function(name){
+        var items=groups[name],open=groupOpen(name,list.length);
+        if(open) opened=opened.concat(items);
+        return '<details class="group" data-group="'+esc(name)+'"'+(open?' open':'')+'><summary>'+esc(name)+' <span class="count">'+items.length+'</span></summary><div data-group-body>'+(open?groupBody(name,items):'')+'</div></details>';
+      }).join('')+(!list.length?'<div class="empty"><h2>Keine passenden Artikel</h2><p>Ändern Sie Reiter oder Suche.</p></div>':'');
+    loadImages(opened);
+  }
+  $('article-list').addEventListener('click',function(event){
+    var summary=event.target.closest('details[data-group]>summary');
+    if(!summary) return;
+    event.preventDefault();
+    var details=summary.parentElement,name=details.dataset.group,open=!details.open;
+    groupState[name]=open;details.open=open;
+    var body=details.querySelector('[data-group-body]');
+    if(open&&!body.children.length){
+      var items=matches().filter(function(a){return groupOf(a)===name;});
+      body.innerHTML=groupBody(name,items);loadImages(items);icons();
+    }
+  });  function panel(a){
     var f=current(a.strichcode),days=f.verfuegbare_tage?f.verfuegbare_tage.split(','):['1','2','3','4','5','6'];
     return '<fieldset class="release-panel release-grid" id="release-panel-'+esc(a.strichcode)+'" '+(saving?'disabled':'')+'>'+
       '<label class="check"><input id="field-kurzfristig" type="checkbox" data-release="kurzfristig" '+(f.kurzfristig?'checked':'')+'>Nur kurz verfügbar</label>'+
@@ -190,7 +209,6 @@
     }
     if(action==='toggle'){draft(code,{aktiv:!current(code).aktiv});if(detail===code&&!current(code).aktiv) detail='';render();}
     if(action==='image') openImage();
-    if(action==='next'||action==='prev'){page+=action==='next'?1:-1;renderList();icons();$('article-list').scrollTop=0;}
     if(action==='select-matches'||action==='select-group'){
       matches().filter(function(a){return action!=='select-group'||(a.warengruppe||'Sonstige')===button.dataset.group;}).forEach(function(a){selected.add(a.strichcode);});render();
     }

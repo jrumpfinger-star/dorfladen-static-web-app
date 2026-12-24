@@ -5,6 +5,7 @@ Run ONCE to initialize the schema. Idempotent (checks before creating).
 """
 import azure.functions as func
 import json
+import logging
 import os
 import msal
 import requests

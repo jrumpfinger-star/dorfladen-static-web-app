@@ -241,6 +241,27 @@ test('Artikelfreigabe erhält alle Eigenschaften, trennt Auswahl von Freigabe un
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('Artikelfreigabe zeigt alle Warengruppen ohne Blättern und merkt geöffnete Gruppen', async ({ context, page }) => {
+  await fixtures(context);
+  const many = Array.from({ length: 150 }, (_, i) => ({
+    strichcode: String(70000 + i), bezeichnung: `Artikel ${i}`, warengruppe: ['Backwaren', 'Molkerei', 'Obst'][i % 3], preis: 1 + i / 100, edeka_nr: String(i),
+  }));
+  await page.route('**/api/shop-freigabe**', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify(new URL(route.request().url()).searchParams.has('articles') ? { success: true, articles: many } : { success: true, freigaben: [] }),
+  }));
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await expect(page.locator('details[data-group]')).toHaveCount(3);
+  await expect(page.locator('.article-row')).toHaveCount(0);
+  await expect(page.locator('[data-action="next"], .pagination')).toHaveCount(0);
+  await expect(page.locator('details[data-group] summary .count')).toHaveText(['50', '50', '50']);
+  await page.locator('details[data-group="Molkerei"] summary').click();
+  await expect(page.locator('.article-row')).toHaveCount(50);
+  await page.locator('#tab-disabled').click();
+  await expect(page.locator('details[data-group="Molkerei"]')).toHaveAttribute('open', '');
+  await expect(page.locator('.article-row')).toHaveCount(50);
+});
+
 test('Bildpflege unterstützt Datei und Löschen getrennt von Freigabeentwürfen', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/shop-freigabe.html`);

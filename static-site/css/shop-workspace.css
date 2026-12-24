@@ -42,6 +42,7 @@ html[data-theme="dark"] .shop-workspace{--ui-border:#728779;--ui-muted:#bac9c0;-
 .shop-workspace .group{background:var(--karte);border:1px solid var(--line);border-radius:var(--r-s);padding:0 10px;min-width:0}
 .shop-workspace .group>summary{min-height:44px;cursor:pointer;padding:10px 0;font-weight:600;overflow-wrap:anywhere}
 .shop-workspace .group>div,.shop-workspace .group>form{padding-bottom:10px}
+.shop-workspace .group>summary .count{font-weight:400;color:var(--ui-muted);font-size:13px;margin-left:4px}
 .shop-workspace .group-tools{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0 8px;min-width:0}
 .shop-workspace .article-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
 .shop-workspace .article-row.selected{background:var(--gr-l)}
