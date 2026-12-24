@@ -220,8 +220,9 @@ class ShopOrderValidationTests(unittest.TestCase):
                 return DataverseResponse([])
             self.fail("Unexpected endpoint: " + url)
         notify = Mock()
-        notify.get_contact_info.return_value = {"name": "Testladen", "adresse": "Testadresse", "telefon": "", "email": "laden@example.invalid"}
-        notify._icon.return_value = ""
+        notify.dispatch_saved_order.return_value = {
+            "notification": {"status": "accepted", "persisted": True, "error": ""},
+        }
         request = func.HttpRequest(
             method="POST", url="https://local.invalid/api/shop-order",
             body=json.dumps({
@@ -241,7 +242,11 @@ class ShopOrderValidationTests(unittest.TestCase):
         self.assertIn('If-Match: W/"42"', batch)
         self.assertIn('07:30', batch)
         self.assertNotIn('00:00', batch)
-        notify.send_email.assert_called_once()
+        notify.dispatch_saved_order.assert_called_once()
+        self.assertEqual(notify.dispatch_saved_order.call_args.args[3], "confirmation")
+        self.assertEqual(json.loads(response.get_body())["notification"]["status"], "accepted")
+        notify.send_email.assert_not_called()
+        post.assert_called_once()
 
     def test_catalog_price_and_identity_replace_client_values(self):
         barcode = "4001234567890"

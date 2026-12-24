@@ -26,7 +26,9 @@
     if(!result.success||!result.data)throw new Error('Shop feature configuration unavailable');
     var flags=result.data.feature_flags;
     if(typeof flags==='string')flags=JSON.parse(flags);
-    return window.dlFlagOn(flags,'orders',false);
+    var params=new URLSearchParams(location.search);
+    var embeddedKiosk=/\/shop-admin(?:\.html)?$/.test(location.pathname)&&window.parent!==window&&params.get('embed')==='orders'&&params.get('context')==='kiosk'&&window.parent.location.origin===location.origin;
+    return window.dlFlagOn(flags,embeddedKiosk?'kiosk_shop':'orders',false);
   }).catch(function(error){
     console.error('Shop-Freigabe konnte nicht geladen werden',error);
     return null;

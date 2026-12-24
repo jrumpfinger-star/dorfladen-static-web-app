@@ -507,7 +507,7 @@ def _handle_reorder_preview(req, base_url, headers):
                 "strichcode": barcode,
                 "angeforderte_menge": pos["menge"],
                 "katalog_bestellbar": barcode in catalog,
-                "verfuegbare_menge": None if barcode in catalog else 0,
+                "freigeschaltet_am_abholtag": barcode in catalog,
                 "grund": unavailable.get(barcode),
             }
             if barcode in catalog:
@@ -529,8 +529,7 @@ def _handle_reorder_preview(req, base_url, headers):
         json.dumps({
             "success": True,
             "pruefumfang": "katalog_und_abholtag",
-            "mengenverfuegbarkeit_geprueft": False,
-            "hinweis": "Geprüft sind Katalog und Abholtag. Verfügbare Mengen können noch nicht geprüft werden; es wurden keine Artikel übernommen.",
+            "hinweis": "Geprüft sind Katalog und Freischaltung am gewählten Abholtag; es wurden keine Artikel übernommen.",
             "abholslot": slot,
             "positionen": positions,
             "angefragter_katalogwert": float(total),
@@ -760,104 +759,31 @@ def _handle_post(req, dv_token, base_url, headers):
         if transaction_error:
             return transaction_error
         if r.status_code in (200, 202):
-            # Send confirmation email (best-effort, direct import)
+            # The order is committed. Notification failures must not invite a
+            # duplicate checkout; their durable delivery state is separate.
+            notification = {
+                "status": "unavailable", "persisted": None,
+                "error": "Bestellung gespeichert. Der Versandstatus der Bestätigung ist nicht bestätigt; bitte vom Personal prüfen lassen.",
+            }
             try:
                 api_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
                 if api_dir not in sys.path:
                     sys.path.insert(0, api_dir)
                 from importlib import import_module
-                notify_mod = import_module("shop-notify")
-                ci = notify_mod.get_contact_info()
-                laden_name = ci["name"]
-                kunde_name = user.get("name", "")
-                anrede = f"Liebe/r {kunde_name}" if kunde_name else "Liebe Kundin, lieber Kunde"
-                slot_display = f"{abhol_label} ({abhol_von}–{abhol_bis} Uhr)" if abhol_von else abhol_label
-                # Format date to German dd.mm.yyyy
-                abholdatum_de = abholdatum
-                try:
-                    dp = abholdatum[:10].split("-")
-                    if len(dp) == 3:
-                        abholdatum_de = f"{dp[2]}.{dp[1]}.{dp[0]}"
-                except Exception:
-                    pass
-                zahlungsart = "Lastschrift"
-                email_subject = f"{laden_name} – Bestellbestätigung {bestellnummer}"
-                zahlung_text = zahlungsart
-                email_body = (
-                    f"{anrede},\n\n"
-                    f"vielen Dank für Ihre Bestellung! Wir haben folgende Bestellung erhalten "
-                    f"und beginnen in Kürze mit der Zusammenstellung.\n\n"
-                    f"[info:clipboard-list] Bestellnummer: {bestellnummer}\n"
-                    f"[info:calendar] Abholung: {abholdatum_de}, {slot_display}\n"
-                    f"[info:map-pin] Ort: {laden_name}, {ci['adresse']}\n"
-                    f"[info:credit-card] Zahlung: {zahlung_text}\n"
-                )
-                if anmerkungen:
-                    email_body += f"\n[info:message-square] Ihre Anmerkung: {anmerkungen}\n"
-                email_body += (
-                    f"\nSie erhalten eine weitere E-Mail, sobald Ihre Bestellung zur "
-                    f"Abholung bereitsteht.\n\n"
-                    f"[warn] Bitte holen Sie Ihre Bestellung zum gewählten Abholtermin ab. "
-                    f"Verderbliche Ware, die nicht abgeholt wird und nicht mehr verkaufbar ist, "
-                    f"wird in Rechnung gestellt.\n\n"
-                    f"Bei Fragen erreichen Sie uns unter {ci['telefon']} oder "
-                    f"per E-Mail an {ci['email']}.\n\n"
-                    f"Herzliche Grüße\n"
-                    f"Ihr {laden_name}-Team"
-                )
-                # Build positions table
-                def _fmt_price(v):
-                    try:
-                        return f"{float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " €"
-                    except (ValueError, TypeError):
-                        return ""
-                rows = ""
-                for p in clean_positionen:
-                    rows += (
-                        f'<tr>'
-                        f'<td style="padding:8px 10px;border-bottom:1px solid #f3f4f6;color:#1f2937">{p.get("bezeichnung","")}</td>'
-                        f'<td style="padding:8px 6px;border-bottom:1px solid #f3f4f6;text-align:center;color:#6b7280">{p.get("menge","")} {p.get("einheit","")}</td>'
-                        f'<td style="padding:8px 10px;border-bottom:1px solid #f3f4f6;text-align:right;color:#1f2937;white-space:nowrap">{_fmt_price(p.get("positionspreis",0))}</td>'
-                        f'</tr>'
-                    )
-                positions_html = (
-                    f'<div style="margin-top:16px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden">'
-                    f'<div style="background:#f0fdf4;padding:10px 14px;font-size:12px;font-weight:700;color:#166534;border-bottom:1px solid #e5e7eb">'
-                    f'{notify_mod._icon("clipboard-list", "#166534", 14)} Ihre Bestellung im Überblick</div>'
-                    f'<table style="width:100%;border-collapse:collapse;font-size:13px">'
-                    f'<thead><tr style="background:#f9fafb">'
-                    f'<th style="padding:8px 10px;text-align:left;font-size:11px;font-weight:600;color:#6b7280">Artikel</th>'
-                    f'<th style="padding:8px 6px;text-align:center;font-size:11px;font-weight:600;color:#6b7280">Menge</th>'
-                    f'<th style="padding:8px 10px;text-align:right;font-size:11px;font-weight:600;color:#6b7280">Preis</th>'
-                    f'</tr></thead>'
-                    f'<tbody>{rows}</tbody>'
-                    f'<tfoot><tr style="background:#f0fdf4">'
-                    f'<td colspan="2" style="padding:10px;font-weight:700;color:#166534;font-size:14px">Gesamt (ca.)</td>'
-                    f'<td style="padding:10px;text-align:right;font-weight:700;color:#166534;font-size:14px">{_fmt_price(gesamtsumme)}</td>'
-                    f'</tr></tfoot>'
-                    f'</table></div>'
-                )
-                notify_mod.send_email(user["email"], kunde_name, email_subject, email_body, positions_html)
-                logging.info("[shop-order] Confirmation email requested")
-            except Exception as ne:
-                logging.warning(f"[shop-order] Confirmation email failed (non-blocking): {ne}")
-
-            # Send push notification to customer (best-effort)
-            try:
                 from shared.urls import get_public_origin
-                _origin = get_public_origin(req)
-                push_payload = {
-                    "title": "✅ Bestellung bestätigt",
-                    "message": f"Ihre Bestellung {bestellnummer} wurde aufgenommen. Abholung: {abhol_display}.",
-                    "url": "/shop.html",
-                    "origin": _origin,
-                    "target_email": user["email"],
-                    "tag": f"order-{bestellnummer}",
-                }
-                internal_url = f"{_origin}/api/push-send"
-                requests.post(internal_url, json=push_payload, timeout=10)
+                notify_mod = import_module("shop-notify")
+                outcome = notify_mod.dispatch_saved_order(
+                    base_url, headers, bestellnummer, "confirmation",
+                    origin=get_public_origin(req),
+                )
+                notification = outcome["notification"]
+                logging.log(
+                    logging.INFO if notification["status"] in ("accepted", "skipped") else logging.WARNING,
+                    "[shop-order] Saved order confirmation notification status=%s",
+                    notification["status"],
+                )
             except Exception:
-                pass
+                logging.warning("[shop-order] Order saved; confirmation notification outcome unavailable")
 
             return func.HttpResponse(
                 json.dumps({
@@ -867,6 +793,7 @@ def _handle_post(req, dv_token, base_url, headers):
                     "gesamtsumme": float(gesamtsumme),
                     "positionen": len(clean_positionen),
                     "abhol_display": abhol_display,
+                    "notification": notification,
                     "message": f"Bestellung {bestellnummer} aufgegeben! {abhol_display}"
                 }, ensure_ascii=False),
                 status_code=201, headers=get_cors_headers()
@@ -1167,6 +1094,7 @@ def _handle_patch(req, dv_token, base_url, headers):
                 new_status=new_status,
                 pack_data=pack_json,
                 storno_grund=storno_grund,
+                schapfl_erfasst_bestaetigt=body.get("schapfl_erfasst_bestaetigt") is True,
                 schapfl_storno_bestaetigt=schapfl_storno_bestaetigt,
             )
         except ValueError as exc:
@@ -1196,6 +1124,11 @@ def _handle_patch(req, dv_token, base_url, headers):
     try:
         r = requests.patch(patch_url, headers=patch_headers, json=patch_payload, timeout=30)
         if r.status_code in (200, 204):
+            from shared.shop_outbox import dispatch_status_notification
+            notification = (
+                dispatch_status_notification(req, base_url, headers, order_id, workflow_order, patch_payload)
+                if customer_action != "cancel" else None
+            )
             # Send push to customer when staff replies
             if personal_antwort:
                 try:
@@ -1225,6 +1158,8 @@ def _handle_patch(req, dv_token, base_url, headers):
                 "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), ""),
                 "automatic_empty_storno": workflow_result.get("automatic_empty_storno", False),
             }
+            if notification is not None:
+                response_body["notification"] = notification
             if "dl_positionen_json" in patch_payload:
                 response_body["positionen"] = json.loads(patch_payload["dl_positionen_json"])
             if "dl_gesamtsumme" in patch_payload:

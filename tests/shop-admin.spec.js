@@ -15,6 +15,7 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const cmsAngemeldet = require('./_cms-angemeldet');
 
 const BASE = process.env.TEST_URL || 'https://witty-island-064f9d903.7.azurestaticapps.net';
 const ADMIN_URL = `${BASE}/shop-admin.html`;
@@ -172,6 +173,7 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
   });
 
   test('OS-07: Fakturiert hat eigenen Statusfilter und Abholbereit-Folgeaktion', async ({ page }) => {
+    await cmsAngemeldet(page);
     await page.route('**/api/cms-config', async route => {
       await route.fulfill({
         status: 200,
@@ -183,7 +185,7 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({
+        body: JSON.stringify((() => { const result = {
           success: true,
           orders: [{
             id: 'order-invoiced',
@@ -199,7 +201,7 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
           }],
           summary: { count: 1, open: 1, ready: 0, summe: 0 },
           status_labels: { 0: 'Neu', 1: 'In Bearbeitung', 2: 'Abholbereit', 3: 'Abgeholt', 4: 'Storniert', 5: 'Fakturiert' },
-        }),
+        }; if(route.request().url().includes('action=order&')) return {success:true,order:result.orders[0]}; return result; })()),
       });
     });
     await page.goto(ADMIN_URL);
@@ -207,10 +209,12 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
     await page.locator('.order[data-id="order-invoiced"]').click();
     await expect(page.locator('#detail')).toContainText('Fakturiert');
     await expect(page.locator('#detail button[data-status="2"]')).toContainText('Abholbereit setzen');
+    await expect(page.locator('.schapfl-entry-proof')).toHaveCount(0);
   });
 
   for (const saveFails of [false, true]) {
     test(`Packabschluss mit Teilmenge: ${saveFails ? 'Speicherfehler sendet keine Nachricht' : 'Serverwerte und bewusster Versand-Retry'}`, async ({ page }) => {
+      await cmsAngemeldet(page);
       const events = [];
       const notifications = [];
       const savedPositions = [{ artikelnummer: 'A-1', bezeichnung: 'Testbrot', menge: 1, einzelpreis: 3.15, positionspreis: 3.15 }];
@@ -223,41 +227,49 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
       await page.route('**/api/**', async (route) => {
         const request = route.request(), url = request.url();
         let body = { success: true, data: [], orders: [] }, status = 200;
+        if (url.includes('/api/cms-auth')) body = { authenticated: request.headers()['x-cms-auth'] === 'test-cms-session' };
         if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { orders: true } } };
         if (url.includes('/api/shop-admin')) {
           if (request.method() === 'PATCH') {
             events.push('save');
-            expect(request.postDataJSON()).toMatchObject({ status: 5, pack_json: { items: [{ teilmenge: true }] } });
+            expect(request.postDataJSON()).toMatchObject({ status: 5, schapfl_erfasst_bestaetigt: true, pack_json: { items: [{ teilmenge: true }] } });
             status = saveFails ? 409 : 200;
             body = saveFails ? { success: false, error: 'Parallel geändert' } : { success: true, positionen: savedPositions, gesamtsumme: 3.15 };
             if (!saveFails) Object.assign(order, { status: 5, positionen: savedPositions, gesamtsumme: 3.15 });
-          } else body = { success: true, orders: [order], summary: { count: 1, open: 1 } };
+          } else body = url.includes('action=order&') ? {success:true,order} : { success: true, orders: [order], summary: { count: 1, open: 1 } };
         }
         if (url.includes('/api/shop-notify')) {
-          events.push('notify');
-          notifications.push(request.postDataJSON());
-          body = { success: true, email_sent: notifications.length > 1, email_error: 'Test-Zustellfehler' };
+          if(request.method()==='POST'){
+            events.push('notify');
+            notifications.push(request.postDataJSON());
+            body = { success: true, notification: {status: notifications.length > 1 ? 'accepted' : 'partial_failure'} };
+          } else body = {success:true,outbox:notifications.length ? [{
+            id:'outbox-fixture',type:'missing_items',version:'W/"7"',
+            channels:{email:{status:notifications.length>1?'accepted':'failed',attempts:notifications.length},push:{status:'accepted',attempts:1}},
+            retryable:notifications.length===1,requires_unknown_confirmation:false,
+          }] : []};
         }
         await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
       });
       await page.goto(ADMIN_URL);
       await page.locator('.order[data-id="order-partial"]').click();
-      const detail = page.viewportSize().width <= 900 ? page.locator('.order-expand') : page.locator('#detail');
+      const detail = page.locator('.order-expand:visible, #detail:visible');
       await detail.locator('#finish-pack').click();
       await expect(page.locator('.cd-ok')).toHaveText('Ja, Lieferschein fakturiert');
       await page.locator('.cd-ok').click();
       if (saveFails) {
-        await expect(page.locator('#toast')).toContainText('Parallel geändert');
+        await expect(page.locator('#toast')).toContainText('Die Änderung konnte nicht vollständig abgeschlossen werden');
         expect(events).toEqual(['save']);
         await expect(detail.locator('#finish-pack')).toBeVisible();
       } else {
-        await expect(page.locator('.cd-ok')).toHaveText('Erneut senden');
+        await detail.getByRole('button',{name:'Fehlgeschlagenen Versand erneut versuchen'}).click();
+        await expect(page.locator('#dl-confirm-ok')).toHaveText('Erneut senden');
         expect(events).toEqual(['save', 'notify']);
-        expect(notifications[0]).toMatchObject({ type: 'missing_items', missing_items: ['Testbrot (Teilmenge)'], positionen: savedPositions, gesamtsumme: 3.15 });
-        await page.locator('.cd-ok').click();
+        expect(notifications[0]).toEqual({bestellnummer:'DL-PARTIAL-1',type:'missing_items'});
+        await page.locator('#dl-confirm-ok').click();
         await expect.poll(() => notifications.length).toBe(2);
         expect(events).toEqual(['save', 'notify', 'notify']);
-        expect(notifications[1]).toEqual(notifications[0]);
+        expect(notifications[1]).toEqual({action:'retry',id:'outbox-fixture',version:'W/"7"',confirm_unknown:false});
       }
     });
   }

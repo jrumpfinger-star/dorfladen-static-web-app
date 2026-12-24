@@ -10786,6 +10786,7 @@
   // ═══════════════════════════════════════════
   var _ordersLoaded=false;
   var _ordersData=[];
+  var _cmsSharedOrders=null;
   var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
   var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444',5:'#8b5cf6'};
 
@@ -10793,15 +10794,15 @@
     _ordersLoaded=true;
     var list=document.getElementById('cms-orders-list');
     if(!list) return;
-    list.innerHTML='<p style="text-align:center;padding:20px;color:var(--mut)">⏳ Bestellungen werden geladen…</p>';
+    if(!_cmsSharedOrders) list.innerHTML='<p style="text-align:center;padding:20px;color:var(--mut)">Bestellungen werden geladen…</p>';
     fetch(API+'/shop-order?mode=cms')
       .then(function(r){return r.json();})
       .then(function(res){
-        if(!res.success||!res.orders){list.innerHTML='<p style="color:var(--red)">Fehler beim Laden</p>';return;}
+        if(!res.success||!res.orders) throw new Error('Bestellabruf nicht erfolgreich');
         _ordersData=res.orders;
         cmsRenderOrders();
       })
-      .catch(function(e){list.innerHTML='<p style="color:var(--red)">Fehler: '+esc(e.message)+'</p>';});
+      .catch(function(e){console.error('Bestellabruf fehlgeschlagen',e);cmsToast('Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.','error');});
   };
 
   function cmsRenderOrders(){
@@ -10809,61 +10810,8 @@
     var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
     if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
-    if(!orders.length){list.innerHTML='<p style="text-align:center;color:var(--mut);padding:20px">Keine Bestellungen '+(filterVal!=='all'?'mit Status "'+STATUS_LABELS[+filterVal]+'"':'')+'</p>';return;}
-
-    var html='<table style="width:100%;border-collapse:collapse;font-size:var(--schrift-klein)">';
-    html+='<thead><tr style="background:var(--gr-t);border-bottom:2px solid var(--line)">';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">NR.</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">KUNDE</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">BESTELLT</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">ABHOLUNG</th>';
-    html+='<th style="text-align:right;padding:8px;font-weight:600;color:var(--mut)">SUMME</th>';
-    html+='<th style="text-align:center;padding:8px;font-weight:600;color:var(--mut)">STATUS</th>';
-    html+='<th style="text-align:center;padding:8px;font-weight:600;color:var(--mut)">AKTION</th>';
-    html+='</tr></thead><tbody>';
-    orders.forEach(function(o,i){
-      var bg=i%2===0?'#fff':'#fafbfc';
-      var col=STATUS_COLORS[o.status]||'#6b7280';
-      var posCount=o.positionen?o.positionen.length:0;
-      html+='<tr style="background:'+bg+';border-bottom:1px solid #f3f4f6">';
-      html+='<td style="padding:8px;font-weight:600">'+esc(o.bestellnummer)+'</td>';
-      html+='<td style="padding:8px">'+esc(o.kunde_name)+'<br><span style="font-size:10px;color:var(--mut)">'+esc(o.kunde_email)+'</span></td>';
-      html+='<td style="padding:8px">'+fmtDe(o.bestelldatum)+'</td>';
-      html+='<td style="padding:8px;font-weight:600">'+fmtDe(o.abholdatum)+'</td>';
-      html+='<td style="padding:8px;text-align:right;font-weight:600">'+((+o.gesamtsumme).toFixed(2).replace('.',','))+' €</td>';
-      html+='<td style="padding:8px;text-align:center"><span style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:10px;font-weight:600;color:#fff;background:'+col+'">'+esc(o.status_text)+'</span></td>';
-      html+='<td style="padding:8px;text-align:center">';
-      if(o.status<=1) html+='<a class="cms-btn cms-btn-sm" style="background:var(--amb-l);color:var(--amb);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'&tab=pack" target="_blank"><i data-lucide="package" style="width:12px;height:12px;vertical-align:-2px"></i> Packen</a> ';
-      if(o.status===0) html+='<a class="cms-btn cms-btn-sm" style="background:var(--blu-l);color:var(--blu);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'" target="_blank"><i data-lucide="pencil" style="width:12px;height:12px;vertical-align:-2px"></i> Bearbeiten</a>';
-      if(o.status===5) html+='<button class="cms-btn cms-btn-sm" style="background:#d1fae5;color:#065f46" onclick="cmsOrderStatus(\''+o.id+'\',2,\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\',\''+esc(o.kunde_name)+'\',\''+esc(o.abholdatum)+'\')">✓ Abholbereit</button>';
-      if(o.status===2) html+='<button class="cms-btn cms-btn-sm" style="background:var(--line);color:var(--ink)" onclick="cmsOrderStatus(\''+o.id+'\',3,\''+esc(o.bestellnummer)+'\')"><i data-lucide="package-check" style="width:12px;height:12px;vertical-align:-2px"></i> Abgeholt</button>';
-      if(o.status===0||o.status===1||o.status===5||o.status===2) html+=' <button class="cms-btn cms-btn-sm cms-btn-danger" onclick="cmsShowShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\')" title="Stornieren"><i data-lucide="x" style="width:12px;height:12px;vertical-align:-2px"></i></button>';
-      html+='</td></tr>';
-      // Expandable positions row
-      if(posCount){
-        html+='<tr style="background:#fefce8"><td colspan="7" style="padding:4px 8px 8px 24px;font-size:var(--schrift-klein)">';
-        html+='<strong>'+posCount+' Position(en):</strong> ';
-        o.positionen.forEach(function(p){html+=esc(p.bezeichnung)+' ('+p.menge+' '+esc(p.einheit)+') '+((+p.positionspreis).toFixed(2).replace('.',','))+'€, ';});
-        if(o.anmerkungen) html+='<br><em style="color:var(--amb)">📝 '+esc(o.anmerkungen)+'</em>';
-        html+='</td></tr>';
-      }
-      // Messages row
-      var hasMsg=o.kunde_kommentar||o.personal_antwort;
-      if(hasMsg||o.status===0||o.status===1||o.status===5||o.status===2){
-        html+='<tr style="background:'+(o.kunde_kommentar&&!o.kommentar_gelesen?'#eff6ff':'#f9fafb')+'"><td colspan="7" style="padding:6px 8px 8px 24px;font-size:var(--schrift-klein)">';
-        if(o.kunde_kommentar){
-          html+='<div style="padding:4px 8px;background:var(--blu-l);border-radius:var(--r-s);color:var(--blu);margin-bottom:4px"><strong>\u2709 Kunde:</strong> '+esc(o.kunde_kommentar);
-          if(!o.kommentar_gelesen) html+=' <button class="cms-btn cms-btn-sm" style="font-size:10px;padding:1px 6px;margin-left:4px" onclick="cmsMarkShopMsgRead(\''+o.id+'\')">Gelesen</button>';
-          html+='</div>';
-        }
-        if(o.personal_antwort) html+='<div style="padding:4px 8px;background:var(--gr-l);border-radius:var(--r-s);color:var(--gr-d);margin-bottom:4px"><strong>\ud83d\udcac Antwort:</strong> '+esc(o.personal_antwort)+'</div>';
-        if(o.status===0||o.status===1||o.status===5||o.status===2) html+='<button class="cms-btn cms-btn-sm" style="background:var(--blu);color:var(--karte);font-size:var(--schrift-klein);padding:3px 10px" onclick="cmsShowShopReplyDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\')"><i data-lucide="reply" style="width:12px;height:12px;vertical-align:-2px"></i> Antworten</button>';
-        html+='</td></tr>';
-      }
-    });
-    html+='</tbody></table>';
-    list.innerHTML=html;
-    if(window.lucide)lucide.createIcons();
+    if(!_cmsSharedOrders) _cmsSharedOrders=window.dlMountShopOrders(list,window.cmsLoadOrders);
+    _cmsSharedOrders.update(orders);
   }
 
   // Filter change
@@ -11031,7 +10979,7 @@
     var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
     if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
-    var open=orders.filter(function(o){return o.status<=2;});
+    var open=orders.filter(function(o){return o.status<=2||o.status===5;});
     if(!open.length){cmsToast('Keine offenen Bestellungen zum Drucken','error');return;}
 
     var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Kommissionierliste</title>';

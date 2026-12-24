@@ -57,3 +57,22 @@ enthält aber keine Transitionstests für die Shop-Status-APIs oder finale
 Packdaten. `tests/shop-admin.spec.js` prüft Shop-Admin-Grundlagen und
 Oberflächenbestandteile, nicht den Packen→Fakturiert→Abholbereit→Abgeholt-
 Prozess. Entsprechende Mock-/E2E-Tests sind Teil der neuen Abnahme.
+
+## Nachweise und Grenzen des lokalen Arbeitsstands
+
+| Bestehende Funktion | Tatsächliche Zuordnung nach Änderung | Nachweis/Grenze |
+|---|---|---|
+| Historie mit Nachrichten, Status und Storno | Geschlossene Zusammenfassung; dieselben Detailaktionen nach Aufklappen | Kundenworkflow: Fakturiert bleibt offen, Wiederbestellung mit kanonischen Preisen/Abbruch/Ausschlüssen; geprüft wird nur die Freischaltung am neuen Abholtag, keine Bestandsmenge |
+| Sofortige Wiederbestellung | Servervorschau und ausdrückliche Bestätigung; vorhandene Menge wird ersetzt, andere Artikel bleiben erhalten | `tests/shop-kundenworkflow.spec.js`, `tests/test_shop_reorder_preview.py`; keine echte Bestellung |
+| CMS-Einzelaktionen und Kiosk-Packdialog | Gemeinsame gleichursprüngliche Shop-Admin-Einbettung; alter sichtbarer Tabellenrenderer entfernt, Packeinstieg weitergeleitet | CMS-/Kiosk-Statustests, serverseitige Transitionstests; kein neuer öffentlicher Adminzugang |
+| Kiosk-Filter, Sammel-Auf-/Zuklappen, Tagesgruppen | Elternfilter bleiben erhalten; Sammelaktionen und Tastatur-Tagesgruppen steuern dieselbe gemeinsame Liste | Packentwurf/Fokus nach Elternreload und Sammelaktionen auf allen vier Ansichten geprüft |
+| Kommissionierliste | Bestehender CMS-Sammeldruck bleibt separat erhalten und berücksichtigt Fakturiert | Keine Entfernung des Sammeldrucks zugunsten der Einzelansicht |
+| Packen, Fakturiert, Abholbereit, Abgeholt und Storno | Bestehende explizite Serverregeln in beiden APIs; dieselben sichtbaren Bearbeitungsaktionen | Offline-Reihenfolge/Fehlmengen/ETags/Stornogate geprüft; manuelle Schapfl-Buchung/Korrektur nicht echt abgenommen |
+| Bestätigung der Schapfl-Erfassung | Gemeinsamer Dialog plus ausdrücklicher API-Vertrag; Personalbestätigung/Serverzeit gemeinsam mit Fakturierung in `dl_pack_json`; sichtbar nach Neuladen in CMS/Kiosk/Standalone | Fehlende/falsche Bestätigung erzeugt weder Schreibzugriff noch Nachricht. Auch beim Storno bleiben finale Packdaten/Erfassungsnachweis erhalten. Altaufträge ohne gespeicherten Nachweis erhalten keinen erfundenen Nachweis und bleiben bearbeitbar. |
+| Bestell-/Status-/Fehlmengenhinweis | Serverseitiger Post-Save-Versanddienst; persistente kanalweise Outbox, bewusster Neuversand und Wiederherstellung fehlender Vorgänge | 208 gemeinsame Backendtests; Schema eingerichtet/veröffentlicht und echter lesender Outboxzugriff geprüft. Kein echter Versand-/Zustellnachweis; post-commit Crash-Lücke bleibt ausdrücklich dokumentiert |
+| Einzel-Beipackzettel | Lokale echte Kundennummer/Code128; aktuelle sichtbare Packmenge auch bei mobiler Inline-Bearbeitung; Artikelnummer und vollständiger Artikelcode als Text | Kundenbarcode mit führenden Nullen, 750-g-Entwurf und korrekter Summe getestet; Positions-Scanbarcodes wegen fehlender aktiver Code-Struktur ausdrücklich nicht freigegeben |
+| Dezenter Artikelrahmen | Gemeinsame Hell-/Dunkel-Tokens und letztgeladene Shop-CSS; kein zusätzlicher Kartenschatten | Vier Ansichten, beide Themes; gemessener Kontrast mindestens 1,5:1 zum Kartenhintergrund |
+| Mandatsantrag/-aktivierung | Verschlüsselte ETag-Reservierung, eingefrorener Snapshot, WORM-Abgleich und bestätigter Kontocommit; identischer Wiederanlauf nach Fehler/Reload. Aktivierung prüft bestehenden Blob ohne Upload und angenommene Mandatskopie; Profil-/unabhängige Kontofunktionen bleiben erhalten | Offline geprüft; ohne freigegebene Konfiguration keine neue Erteilung/Aktivierung und kein realer Betriebsnachweis |
+| Mandatskopie | Vollständiger UTF-8-Anhang nach Kontocommit, persistenter Versandclaim, sichere Providerstatus und bewusste Personalwiederholung. Kundenwarnung bleibt nach Reload sichtbar | Providerannahme ist keine bestätigte Zustellung; realer Mailbetrieb nicht ausgeführt |
+| Rechnung/Vorabinformation | Datenvorbereitung unter expliziten Gates | Keine Rechnungsausstellung, tatsächliche Zustellung, rechtliche Freigabe oder Abbuchung behaupten |
+| Zahlungshinweis im Beipackzettel | Packbetrag, maskierte Bankverbindung, Kontoinhaber und monatlicher Abrechnungshinweis bleiben erhalten; keine konkrete Einzugsankündigung aus einem Packentwurf | Druckregression prüft 750-g-Entwurf, Betrag, Artikel-/Kundenkarte und ausdrückliche Abgrenzung von Rechnung/Vorabinformation |

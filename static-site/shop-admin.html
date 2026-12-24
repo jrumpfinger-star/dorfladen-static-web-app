@@ -7,9 +7,18 @@
   <link rel="icon" href="/favicon.ico">
   <script src="/js/theme.js"></script>
   <script src="/js/nur-test.js"></script>
+  <script src="/js/admin-auth.js"></script>
+  <script src="/js/dl-confirm.js"></script>
+  <script src="/js/vendor/JsBarcode.all.min.js"></script>
   <link rel="stylesheet" href="/css/admin-dark.css">
   <style>
     :root{--green:var(--dl-green-action,#2e7d4f);--green2:#1f5c39;--bg:#f4f7f5;--card:#fff;--border:#dfe7e2;--text:#24352b;--muted:#6b7f72;--warn:#f59e0b;--red:#dc2626;--blue:#2563eb;--urgent:#ef4444;--surf2:#f9fafb;--tint:#e9f5ee;--active:#eaf6ef}
+    .notification-outbox{border-top:1px solid var(--border);padding-top:12px;margin-top:16px;overflow-wrap:anywhere}
+    .notification-outbox h3{font-size:14px;margin:0 0 8px}
+    .outbox-entry{border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px}
+    .outbox-entry p{font-size:12px;margin:6px 0}
+    .notification-outbox .btn{min-height:44px;white-space:normal}
+    html[data-theme="dark"] .order-group-hdr.today{color:#fff!important}
     html[data-theme="dark"]{color-scheme:dark;--bg:#12171a;--card:#1b2228;--border:#2a333a;--text:#e6eae8;--muted:#9aa6a0;--green:#5cb85f;--surf2:#161c20;--tint:#1e2a20;--active:#1e2a20}
     .mt-sk-opt{padding:8px 12px;cursor:pointer;border-bottom:1px solid #f3f4f6;display:flex;justify-content:space-between;align-items:center;transition:background .12s}
     .mt-sk-opt:hover{background:#f0fdf4}
@@ -186,6 +195,9 @@
     .st-clickable{cursor:pointer}
     .st-clickable:hover .st-dot{transform:scale(1.2);box-shadow:0 0 0 3px rgba(22,163,74,.25)}
     .st-clickable:hover .st-label{text-decoration:underline}
+    .shop-admin-embedded .admin-tabs,.shop-admin-embedded .top>a,.shop-admin-embedded .brand,.shop-admin-embedded #dl-theme-toggle{display:none}
+    .shop-admin-embedded .top{padding:4px 8px;min-height:40px}
+    .shop-admin-embedded .wrap{padding:4px;max-width:none}
   </style>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
 </head>
@@ -329,6 +341,32 @@
 <script>
 (function(){
   var API='/api/shop-admin';
+  var embeddedOrders=new URLSearchParams(location.search).get('embed')==='orders'&&window.parent!==window;
+  var embeddedSource=[];
+  var bulkExpanded=false;
+  var selectedCollapsed=false;
+  var closedOrderGroups={};
+  if(embeddedOrders){
+    document.documentElement.classList.add('shop-admin-embedded');
+    window.addEventListener('message',function(event){
+      if(event.origin!==location.origin||event.source!==window.parent||!event.data) return;
+      if(event.data.type==='dl-shop-orders-expand'&&typeof event.data.expanded==='boolean'){
+        bulkExpanded=event.data.expanded;selectedCollapsed=!bulkExpanded;
+        if(bulkExpanded)closedOrderGroups={};
+        renderOrders();
+      }
+      if(event.data.type==='dl-shop-orders-data'&&Array.isArray(event.data.orders)){
+        embeddedSource=event.data.orders;
+        orders=embeddedSource;
+        historyMode=true;
+        if(typeof event.data.expanded==='boolean') bulkExpanded=event.data.expanded;
+        if(event.data.theme==='dark'||event.data.theme==='light') document.documentElement.dataset.theme=event.data.theme;
+        setStats({count:orders.length,open:orders.filter(function(o){return o.status===0||o.status===1||o.status===5;}).length,ready:orders.filter(function(o){return o.status===2;}).length});
+        loadOrders();
+      }
+      if(event.data.type==='dl-shop-orders-open'&&typeof event.data.id==='string') selectOrder(event.data.id,true);
+    });
+  }
   // EAN-13 barcode SVG generator (with Code128B fallback for non-EAN codes)
   var EAN_L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
   var EAN_G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
@@ -483,8 +521,8 @@
     document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.toggle('active',b.getAttribute('data-tab')===tabName);});
     document.querySelectorAll('.tab-content').forEach(function(c){c.classList.toggle('active',c.getAttribute('data-tab-content')===tabName);});
   }
-  function loadDashboard(){document.getElementById('orders').innerHTML='<div class="loading">Lade Bestellungen…</div>';fetch(API+'?action=dashboard').then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats(res.summary);renderOrders();}).catch(function(e){document.getElementById('orders').innerHTML='<div class="loading">Fehler: '+esc(e.message)+'</div>';});}
-  function loadOrders(){activeStatFilter='all';var q=document.getElementById('search').value.trim();var s=document.getElementById('status-filter').value;var url=API+'?action=orders&limit=300&status='+encodeURIComponent(s);if(q)url+='&q='+encodeURIComponent(q);document.getElementById('orders').innerHTML='<div class="loading">Suche…</div>';fetch(url).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats({count:res.summary.count,open:(res.summary.status['0']||0)+(res.summary.status['1']||0)+(res.summary.status['5']||0),ready:res.summary.status['2']||0,summe:res.summary.summe});renderOrders();}).catch(function(e){document.getElementById('orders').innerHTML='<div class="loading">Fehler: '+esc(e.message)+'</div>';});}
+  function loadDashboard(){if(embeddedOrders){window.parent.postMessage({type:'dl-shop-orders-changed'},location.origin);return;}document.getElementById('orders').innerHTML='<div class="loading">Lade Bestellungen…</div>';fetch(API+'?action=dashboard').then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats(res.summary);renderOrders();}).catch(function(e){console.error('Bestellabruf fehlgeschlagen',e);document.getElementById('orders').innerHTML='<div class="loading">Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.</div>';});}
+  function loadOrders(){if(embeddedOrders){activeStatFilter='all';var term=document.getElementById('search').value.trim().toLowerCase();var status=document.getElementById('status-filter').value;orders=embeddedSource.filter(function(o){return(status==='all'||String(o.status)===status)&&(!term||[o.bestellnummer,o.kunde_name,o.kunde_email].join(' ').toLowerCase().indexOf(term)!==-1);});renderOrders();return;}activeStatFilter='all';var q=document.getElementById('search').value.trim();var s=document.getElementById('status-filter').value;var url=API+'?action=orders&limit=300&status='+encodeURIComponent(s);if(q)url+='&q='+encodeURIComponent(q);document.getElementById('orders').innerHTML='<div class="loading">Suche…</div>';fetch(url).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');orders=res.orders||[];statusLabels=res.status_labels||statusLabels;setStats({count:res.summary.count,open:(res.summary.status['0']||0)+(res.summary.status['1']||0)+(res.summary.status['5']||0),ready:res.summary.status['2']||0,summe:res.summary.summe});renderOrders();}).catch(function(e){console.error('Bestellsuche fehlgeschlagen',e);document.getElementById('orders').innerHTML='<div class="loading">Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.</div>';});}
   function filteredOrders(){var today=todayStr();return orders.filter(function(o){if(!historyMode&&(o.status===3||o.status===4)){var od=String(o.bestelldatum||'').substring(0,10);var ad=String(o.abholdatum||'').substring(0,10);if(od<today&&ad<today) return false;}if(activeStatFilter==='all')return true;if(activeStatFilter==='open')return o.status===0||o.status===1||o.status===5;return String(o.status)===String(activeStatFilter);});}
   function updateStatActive(){document.querySelectorAll('[data-stat-filter]').forEach(function(el){el.classList.toggle('active',el.getAttribute('data-stat-filter')===activeStatFilter);});}
   function fmtDt(s){if(!s)return '-';try{var d=new Date(s);return d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});}catch(e){return s;}}
@@ -501,6 +539,9 @@
   }
   function renderOrders(){
     var el=document.getElementById('orders');var list=filteredOrders();
+    var editing=selected&&el.querySelector('[data-expand="'+CSS.escape(selected.id)+'"]');
+    var focused=editing&&editing.contains(document.activeElement)?document.activeElement:null;
+    var selection=focused&&typeof focused.selectionStart==='number'?{start:focused.selectionStart,end:focused.selectionEnd}:null;
     list.sort(function(a,b){
       var ad=String(a.abholdatum||'').substring(0,10);var bd=String(b.abholdatum||'').substring(0,10);
       if(ad!==bd)return ad.localeCompare(bd);
@@ -531,13 +572,14 @@
       var hdrClass='order-group-hdr';
       if(hasUrgent) hdrClass+=' urgent';
       else if(g.dateStr===today) hdrClass+=' today';
-      html+='<div class="'+hdrClass+'">';
+      var groupKey=g.dateStr+'_'+g.period;
+      html+='<section><button type="button" class="'+hdrClass+'" data-order-group="'+esc(groupKey)+'" aria-expanded="'+String(!closedOrderGroups[groupKey])+'" style="width:100%;min-height:44px;text-align:left;border:0;cursor:pointer">';
       html+=esc(dl)+' · '+esc(periodLabel)+timeRange;
       if(openCount>0) html+=' — '+openCount+' offen';
-      html+='</div>';
+      html+='</button><div'+(closedOrderGroups[groupKey]?' hidden':'')+'>';
       g.orders.forEach(function(o){
         var urg=isUrgent(o);
-        var posCount=o.positionen_count||0;
+        var posCount=o.positionen_count||(o.positionen||[]).length;
         var shortNr=o.bestellnummer?'#'+o.bestellnummer.split('-').pop():o.bestellnummer;
         var isActive=selected&&selected.id===o.id;
         html+='<div class="order '+(isActive?'active':'')+(urg?' urgent-row':'')+'" data-id="'+esc(o.id)+'">';
@@ -546,24 +588,49 @@
         html+='</div>';
         html+='<div style="text-align:right"><div class="amount">'+money(o.gesamtsumme)+'</div>'+statusBadge(o.status)+'</div>';
         html+='</div>';
-        html+='<div class="order-expand'+(isActive?' open':'')+'" data-expand="'+esc(o.id)+'"></div>';
+        var summary='';
+        if(bulkExpanded&&!isActive){
+          summary='<div class="expand-body">';
+          (o.positionen||[]).forEach(function(p){summary+='<p>'+esc(p.bezeichnung)+' · '+esc(p.menge)+' '+esc(p.einheit||'')+'</p>';});
+          if(o.anmerkungen) summary+='<p>'+esc(o.anmerkungen)+'</p>';
+          if(o.kunde_kommentar) summary+='<p>Nachricht: '+esc(o.kunde_kommentar)+'</p>';
+          if(o.personal_antwort) summary+='<p>Antwort: '+esc(o.personal_antwort)+'</p>';
+          summary+='</div>';
+        }
+        html+='<div class="order-expand'+((isActive&&!selectedCollapsed)||(!isActive&&bulkExpanded)?' open':'')+'" data-expand="'+esc(o.id)+'">'+summary+'</div>';
       });
+      html+='</div></section>';
     });
     el.innerHTML=html;
+    if(editing&&editing.childNodes.length){
+      var replacement=el.querySelector('[data-expand="'+CSS.escape(selected.id)+'"]');
+      if(replacement){editing.classList.toggle('open',!selectedCollapsed);replacement.replaceWith(editing);}
+      if(focused&&focused.isConnected){focused.focus({preventScroll:true});if(selection)focused.setSelectionRange(selection.start,selection.end);}
+    }
     el.querySelectorAll('.order-expand').forEach(function(exp){exp.addEventListener('click',function(ev){ev.stopPropagation();});});
+    el.querySelectorAll('[data-order-group]').forEach(function(button){
+      button.addEventListener('click',function(){
+        var key=button.dataset.orderGroup;
+        closedOrderGroups[key]=!closedOrderGroups[key];
+        button.setAttribute('aria-expanded',String(!closedOrderGroups[key]));
+        button.nextElementSibling.hidden=closedOrderGroups[key];
+      });
+    });
     el.querySelectorAll('.order').forEach(function(row){
       row.addEventListener('click',function(ev){
         if(ev.target.closest('.order-expand')) return;
         var rid=row.getAttribute('data-id');
+        if(selected&&selected.id===rid&&selectedCollapsed){selectedCollapsed=false;renderOrders();return;}
         if(selected&&selected.id===rid){if(history.state&&history.state.order){history.back();}else{selected=null;renderOrders();if(isMobile()){document.querySelectorAll('.order-expand.open').forEach(function(x){x.classList.remove('open');x.innerHTML='';});}else{document.getElementById('detail').innerHTML='<div class="empty">Bestellung auswählen</div>';document.getElementById('pack').innerHTML='';}updateTabCtx();}return;}
         selectOrder(rid);
       });
     });
   }
   function isMobile(){return window.innerWidth<=1100;}
-  function selectOrder(id,skipPush){var o=orders.find(function(x){return x.id===id;});if(!o)return;fetch(API+'?action=order&id='+encodeURIComponent(id)).then(function(r){return r.json();}).then(function(res){selected=res.order||o;renderOrders();renderDetail();updateTabCtx();renderInlineExpand();
-    if(!skipPush) history.pushState({order:id},'','?order='+encodeURIComponent(id));
-  });}
+  function selectOrder(id,skipPush){var o=orders.find(function(x){return x.id===id;});if(!o)return;return fetch(API+'?action=order&id='+encodeURIComponent(id)).then(function(r){return r.json().then(function(res){if(!r.ok||!res.success||!res.order)throw new Error('Bestelldetail nicht verfügbar');return res;});}).then(function(res){selected=res.order;renderOrders();renderDetail();updateTabCtx();renderInlineExpand();
+    if(!skipPush){var url=new URL(location.href);url.searchParams.set('order',id);history.pushState({order:id},'',url);}
+    loadNotificationStatus(selected);
+  }).catch(function(e){console.error('Bestelldetail fehlgeschlagen',e);toast('Die Bestellung konnte nicht geladen werden. Bitte erneut versuchen.');});}
   window.addEventListener('popstate',function(e){
     if(selected){selected=null;renderOrders();if(isMobile()){document.querySelectorAll('.order-expand.open').forEach(function(x){x.classList.remove('open');x.innerHTML='';});}else{document.getElementById('detail').innerHTML='<div class="empty">Bestellung auswählen</div>';document.getElementById('pack').innerHTML='';}updateTabCtx();}
   });
@@ -576,9 +643,11 @@
     ctx.style.display='block';
   }
   function renderInlineExpand(){
+    selectedCollapsed=false;
     if(!isMobile()||!selected) return;
     var exp=document.querySelector('[data-expand="'+selected.id+'"]');
     if(!exp) return;
+    exp.classList.add('open');
     // Copy combined detail content into expand area (no tabs needed)
     var detailEl=document.getElementById('detail');
     exp.innerHTML='<div class="expand-body">'+detailEl.innerHTML+'</div>';
@@ -721,7 +790,7 @@
         :'<p>Alle Positionen sind gepackt.</p>';
       bodyHtml+='<p><b>Voraussetzung:</b> Der bereinigte Lieferschein wurde bereits in Schapfl erfasst. Erst danach wird die Bestellung als fakturiert gespeichert.</p>';
       showConfirm('Packen abschließen',bodyHtml,'Ja, Lieferschein fakturiert',function(){
-        var data={status:5,pack_json:r.pack};
+        var data={status:5,pack_json:r.pack,schapfl_erfasst_bestaetigt:true};
         var noteEl=q('#note')||q('[id="note"]');
         if(noteEl) data.anmerkungen=noteEl.value;
         updateOrder(data,function(saved){
@@ -835,6 +904,7 @@
   function printBeipackzettel(o,items){
     var fmtP=function(v){return(+v).toFixed(2).replace('.',',');};
     var now=new Date();
+    var inputScope=isMobile()?document.querySelector('[data-expand="'+CSS.escape(o.id)+'"]'):document.getElementById('detail');
     var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Beipackzettel '+esc(o.bestellnummer)+'</title>';
     html+='<style>';
     html+='body{font-family:"Segoe UI",system-ui,sans-serif;font-size:13px;margin:0;padding:20px 28px;color:#1f2937}';
@@ -865,6 +935,16 @@
     html+='<div><b>Bestellt am:</b> '+fmtDateTimeFull(o.bestelldatum)+'</div>';
     html+='<div><b>Abholung:</b> '+fmtDateFull(o.abholdatum)+'</div>';
     html+='</div>';
+    if(typeof o.schapfl_kundennummer==='string'&&/^[\x20-\x7e]{1,64}$/.test(o.schapfl_kundennummer)){
+      var customerBarcode=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      try{
+        JsBarcode(customerBarcode,o.schapfl_kundennummer,{format:'CODE128',height:45,width:2,margin:12,displayValue:true});
+      }catch(e){console.error('Kundenbarcode konnte nicht erstellt werden',e);toast('Der Kundenbarcode konnte nicht erstellt werden. Der Beleg wurde nicht geöffnet.');return;}
+      html+='<div class="barcode-box"><b>Schapfl-Kundenkarte</b><br>'+customerBarcode.outerHTML+'</div>';
+    }else{
+      html+='<p style="color:#991b1b"><b>Kundenbarcode fehlt:</b> Im Kundenkonto ist keine druckbare Schapfl-Kundennummer zugeordnet. Dieser Beleg ist nicht zur Schapfl-Erfassung freigegeben.</p>';
+    }
+    html+='<p style="color:#991b1b"><b>Schapfl-Positionscodes nicht verifiziert:</b> Die installierte Fleischwaagen-Code-Struktur und die echten Testscans fehlen. Diese Packübersicht ist keine freigegebene Schapfl-Scanvorlage und keine Rechnung.</p>';
     if(o.anmerkungen){html+='<div class="note"><b>Anmerkung:</b> '+esc(o.anmerkungen)+'</div>';}
     html+='<table><thead><tr><th class="check"></th><th>Pos</th><th>Artikel</th><th>Art.-Nr.</th><th>Barcode</th><th class="r">Bestellt</th><th class="r">Geliefert</th><th class="r">Einzelpreis</th><th class="r">Gesamt</th></tr></thead><tbody>';
     var total=0;
@@ -872,13 +952,13 @@
     items.forEach(function(p,i){
       var pk=packItems.find(function(x){return String(x.artikelnummer||x.strichcode||x.bezeichnung||'')===String(p.artikelnummer||p.strichcode||p.bezeichnung||'');})||{};
       var checked=pk.gepackt;
-      var cb=document.querySelector('[data-pack-index="'+i+'"]');
+      var cb=inputScope&&inputScope.querySelector('[data-pack-index="'+i+'"]');
       if(cb) checked=cb.checked;
       var ep=p.einzelpreis||0;
       var isKg=p.einheit==='kg'||p.gewichtsware;
       var bestellMenge=p.menge||0;
       // Get actual packed qty from input or pack data
-      var qtyInp=document.querySelector('[data-qty-index="'+i+'"]');
+      var qtyInp=inputScope&&inputScope.querySelector('[data-qty-index="'+i+'"]');
       var packGramm,packStueck;
       if(isKg){
         if(qtyInp){packGramm=parseFloat(qtyInp.value)||0;}
@@ -900,15 +980,15 @@
       if(checked){
         total+=gp;
         html+='<td><b>'+esc(p.bezeichnung)+'</b>'+(abweichung?'<br><span style="color:#b45309;font-size:10px;font-weight:700">Menge abweichend</span>':'')+'</td>';
-        html+='<td>'+esc(bc)+'</td>';
-        html+='<td>'+barcodeSvg(bc,28,1)+'</td>';
+        html+='<td>'+esc(p.artikelnummer||'')+'</td>';
+        html+='<td>'+esc(bc)+'<br><span style="color:#991b1b">Code-Struktur nicht verifiziert</span></td>';
         html+='<td class="r">'+bestellStr+'</td>';
         html+='<td class="r"'+(abweichung?' style="color:#b45309;font-weight:700"':'')+'>'+ geliefertStr+'</td>';
-        html+='<td class="r">'+fmtP(ep)+' €'+(isKg?'/100g':'')+'</td>';
+        html+='<td class="r">'+fmtP(ep)+' €'+(isKg?'/kg':'')+'</td>';
         html+='<td class="r"><b>'+fmtP(gp)+' €</b></td>';
       } else {
         html+='<td><b style="text-decoration:line-through;color:#991b1b">'+esc(p.bezeichnung)+'</b><br><span style="color:#dc2626;font-size:10px;font-weight:700">Nicht verfügbar</span></td>';
-        html+='<td style="color:#9ca3af">'+esc(bc)+'</td>';
+        html+='<td style="color:#9ca3af">'+esc(p.artikelnummer||'')+'</td>';
         html+='<td></td>';
         html+='<td class="r" style="color:#9ca3af">'+bestellStr+'</td>';
         html+='<td class="r" style="color:#9ca3af">–</td>';
@@ -922,8 +1002,8 @@
     html+='<div style="background:#fef3c7;border:1px solid #fbbf24;border-radius:6px;padding:8px 10px;font-size:10px;color:#92400e;margin:10px 0"><b>Hinweis:</b> Bei Gewichtsware (z.B. Fleisch, Käse, Obst) kann die tatsächlich gelieferte Menge geringfügig von der bestellten Menge abweichen. Es wird stets die tatsächlich gelieferte Menge berechnet. Nicht verfügbare Artikel werden nicht berechnet.</div>';
     html+='<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;font-size:10px;color:#991b1b;margin:0 0 10px"><b>Verbindliche Bestellung:</b> Bitte holen Sie Ihre Bestellung bis <b>12:00 Uhr mittags</b> ab. Verderbliche Ware, die nicht rechtzeitig abgeholt wird und nicht mehr verkaufbar ist, wird in Rechnung gestellt. Eine kostenlose Stornierung ist bis 06:30 Uhr am Abholtag möglich.</div>';
     html+='<div class="footer">';
-    html+='<b>Abbuchung / Zahlung per SEPA-Lastschrift:</b><br>';
-    html+='Der Betrag von <b>'+fmtP(total)+' &euro;</b> wird per SEPA-Lastschrift eingezogen.<br>';
+    html+='<b>Abrechnung / Zahlung:</b><br>';
+    html+='Diese Pack&uuml;bersicht ist keine Rechnung oder SEPA-Vorabinformation. Den endg&uuml;ltigen Rechnungsbetrag und das konkrete F&auml;lligkeitsdatum erhalten Sie mit der gesonderten Abrechnung.<br>';
     if(o.iban_masked) html+='IBAN: <b>'+esc(o.iban_masked)+'</b>';
     if(o.kontoinhaber) html+=' &middot; Kontoinhaber: <b>'+esc(o.kontoinhaber)+'</b>';
     if(o.iban_masked||o.kontoinhaber) html+='<br>';
@@ -936,6 +1016,7 @@
     html+='<style>@media print{.noprint{display:none!important}}</style>';
     html+='</body></html>';
     var w=window.open('','_blank','width=700,height=900');
+    if(!w){toast('Der Beleg konnte nicht geöffnet werden. Bitte Pop-ups für diese Seite zulassen.');return;}
     w.document.write(html);w.document.close();
   }
   function renderDetail(){
@@ -978,6 +1059,9 @@
       html+=_buildTimeline(o.status, o.id);
     }
     html+='<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Bestellt: '+fmtDateTimeFull(o.bestelldatum)+' · '+items.length+' Positionen · <b style="color:var(--green)">'+money(o.gesamtsumme)+'</b></div>';
+    if(o.pack_data&&o.pack_data.schapfl_erfasst_bestaetigt===true&&o.pack_data.schapfl_erfasst_bestaetigt_um){
+      html+='<p class="schapfl-entry-proof" style="font-size:12px;color:var(--muted)">Schapfl-Erfassung vom Personal bestätigt: '+esc(fmtDateTimeFull(o.pack_data.schapfl_erfasst_bestaetigt_um))+'</p>';
+    }
     if(o.anmerkungen) html+='<div style="background:#fef3c7;border:1px solid #fbbf24;border-radius:8px;padding:8px 10px;font-size:12px;color:#92400e;margin-bottom:10px"><b>'+luc('message-square',13)+' Anmerkung:</b> '+esc(o.anmerkungen)+'</div>';
     // ── Pack progress bar ──
     html+='<div style="display:flex;align-items:center;gap:10px;margin-bottom:4px"><div style="font-size:13px;font-weight:700">Packliste</div><div style="font-size:12px;color:var(--muted)">'+packedCount+'/'+items.length+' gepackt</div></div>';
@@ -1016,14 +1100,96 @@
     if(isEditable){
       html+='<div style="font-size:11px;color:var(--muted);margin-bottom:4px;margin-top:8px">Anmerkung:</div><textarea class="note" id="note">'+esc(o.anmerkungen||'')+'</textarea>';
     }
+    html+='<section class="notification-outbox" data-outbox-order="'+esc(o.bestellnummer)+'" aria-label="Versandstatus"><h3>Benachrichtigungen</h3><p>Versandstatus wird geladen…</p></section>';
     document.getElementById('detail').innerHTML=html;
     document.getElementById('pack').innerHTML='';
     wirePackUI(document,items,o,isEditable,packedCount);
     wireDetailUI(document,items,o,isEditable,packedCount);
     if(window.lucide)lucide.createIcons({nameAttr:'data-lucide'});
   }
-  function sendShopNotification(payload){fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(function(r){return r.json().then(function(data){var emailFailed=data.email_sent===false||(data.notifications||[]).some(function(n){return String(n).indexOf('email_failed:')===0||String(n).indexOf('email_error:')===0;});if(!r.ok||!data.success||emailFailed)throw new Error(data.email_error||data.error||'E-Mail-Versand fehlgeschlagen');return data;});}).catch(function(e){showConfirm('Kunden-E-Mail fehlgeschlagen','Die Bestellung ist gespeichert. Die Benachrichtigung konnte nicht zugestellt werden: '+esc(e.message),'Erneut senden',function(){sendShopNotification(payload);},'#d97706');});}
-  function updateOrder(data,afterSave){var selId=selected.id;data.id=selId;fetch(API,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}).then(function(r){return r.json();}).then(function(res){if(!res.success)throw new Error(res.error||'Fehler');toast('Gespeichert');if(afterSave)afterSave(res);return fetch(API+'?action=dashboard').then(function(r2){return r2.json();}).then(function(res2){if(!res2.success)throw new Error(res2.error||'Fehler');orders=res2.orders||[];statusLabels=res2.status_labels||statusLabels;setStats(res2.summary);renderOrders();selectOrder(selId);});}).catch(function(e){toast('Fehler: '+e.message);});}
+  function sendShopNotification(payload){
+    fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bestellnummer:payload.bestellnummer,type:payload.type})})
+      .then(function(r){return r.json().then(function(data){if(!r.ok||!data.success)throw new Error(data.error||'Versand konnte nicht bestätigt werden');return data;});})
+      .then(function(){loadNotificationStatus(payload);})
+      .catch(function(e){console.error('Benachrichtigung nicht bestätigt',e);toast('Die Bestellung ist gespeichert. Der Versand konnte nicht bestätigt werden. Bitte den Versandstatus prüfen.');loadNotificationStatus(payload);});
+  }
+  var outboxSending=new Set();
+  function loadNotificationStatus(order){
+    fetch('/api/shop-notify?bestellnummer='+encodeURIComponent(order.bestellnummer),{cache:'no-store'})
+      .then(function(r){return r.json().then(function(data){if(!r.ok||!data.success||!Array.isArray(data.outbox))throw new Error('Versandstatus nicht verfügbar');return data.outbox;});})
+      .then(function(records){
+        document.querySelectorAll('.notification-outbox').forEach(function(host){
+          if(host.dataset.outboxOrder!==order.bestellnummer) return;
+          host.replaceChildren();
+          var title=document.createElement('h3');title.textContent='Benachrichtigungen';host.appendChild(title);
+          if(!records.length){var empty=document.createElement('p');empty.textContent='Keine gespeicherten Versandvorgänge.';host.appendChild(empty);}
+          var current=selected&&selected.bestellnummer===order.bestellnummer?selected:order;
+          var expectedType=current.status===0||current.status===1?'confirmation':current.status===2?'ready':current.status===4?'cancelled':null;
+          if(current.status===5&&current.pack_data&&Array.isArray(current.pack_data.items)&&current.pack_data.items.some(function(item){
+            var ordered=Number(item.bestellt_menge==null?item.menge:item.bestellt_menge),actual=item.gepackt_menge==null?NaN:Number(item.gepackt_menge);
+            if(String(item.gepackt_menge_einheit).toLowerCase()==='g')actual/=1000;
+            return item.nicht_lieferbar||item.teilmenge||(Number.isFinite(ordered)&&ordered>0&&Number.isFinite(actual)&&actual>=0&&actual<ordered);
+          }))expectedType='missing_items';
+          if(expectedType&&!records.some(function(record){return record.type===expectedType;})){
+            var recovery=document.createElement('button');recovery.type='button';recovery.className='btn small';
+            recovery.textContent='Fehlenden Versandvorgang prüfen und anlegen';
+            recovery.addEventListener('click',function(){
+              window.dlConfirm({title:'Fehlenden Versandvorgang anlegen',msg:'Es gibt keinen gespeicherten Nachweis für diese Nachricht. Sie könnte trotzdem bereits angekommen sein. Das Prüfen und Anlegen kann eine doppelte Nachricht auslösen. Trotzdem fortfahren?',ok:'Bewusst anlegen und senden',color:'var(--green)'},function(){
+                recovery.disabled=true;
+                sendShopNotification({bestellnummer:order.bestellnummer,type:expectedType});
+              });
+            });
+            host.appendChild(recovery);
+          }
+          records.forEach(function(record){
+            var line=document.createElement('div');line.className='outbox-entry';
+            var label=document.createElement('strong');label.textContent=({ready:'Abholbereit',cancelled:'Stornierung',missing_items:'Geänderte Lieferung',confirmation:'Bestellbestätigung'})[record.type]||'Kundeninformation';line.appendChild(label);
+            Object.keys(record.channels).forEach(function(name){
+              var channel=record.channels[name],text=document.createElement('p');
+              var status={pending:'Vorgemerkt',sending:'Versand läuft',accepted:'Vom Versanddienst angenommen',skipped:'Nicht erforderlich / nicht eingerichtet',failed:'Fehlgeschlagen',unknown:'Ausgang unbekannt'}[channel.status]||'Unbekannter Zustand';
+              text.textContent=(name==='email'?'E-Mail':'Push')+': '+status+' · Versuche: '+channel.attempts+(channel.error?' · '+channel.error:'');line.appendChild(text);
+            });
+            if(record.retryable){
+              var retry=document.createElement('button');retry.type='button';retry.className='btn small';
+              retry.textContent='Fehlgeschlagenen Versand erneut versuchen';retry.disabled=outboxSending.has(record.id);
+              retry.addEventListener('click',function(){
+                function send(){
+                  if(outboxSending.has(record.id))return;
+                  outboxSending.add(record.id);retry.disabled=true;
+                  fetch('/api/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'retry',id:record.id,version:record.version,confirm_unknown:record.requires_unknown_confirmation===true})})
+                    .then(function(r){return r.json().then(function(data){if(!r.ok||!data.success)throw new Error('Versuch nicht bestätigt');});})
+                    .catch(function(e){console.error('Erneuter Versand nicht bestätigt',e);toast('Der erneute Versand konnte nicht bestätigt werden. Bitte den aktuellen Versandstatus prüfen.');})
+                    .finally(function(){outboxSending.delete(record.id);loadNotificationStatus(order);});
+                }
+                window.dlConfirm({title:'Versand erneut versuchen',msg:record.requires_unknown_confirmation?'Der vorherige Versand könnte bereits angekommen sein. Ein weiterer Versuch kann eine doppelte Nachricht auslösen. Trotzdem erneut senden?':'Nur noch nicht erfolgreich angenommene Kanäle werden erneut versucht. Die Bestellung wird nicht verändert.',ok:'Erneut senden',color:'var(--green)'},send);
+              });line.appendChild(retry);
+            }
+            host.appendChild(line);
+          });
+        });
+      })
+      .catch(function(e){
+        console.error('Versandstatus nicht verfügbar',e);
+        document.querySelectorAll('.notification-outbox').forEach(function(host){if(host.dataset.outboxOrder===order.bestellnummer){host.innerHTML='<h3>Benachrichtigungen</h3><p role="alert">Der gespeicherte Versandstatus ist nicht verfügbar. Bitte erneut laden oder die Einrichtung prüfen lassen.</p>';}});
+      });
+  }
+  function updateOrder(data,afterSave){
+    var selId=selected.id;data.id=selId;
+    fetch(API,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+      .then(function(r){return r.json().then(function(res){if(!r.ok||!res.success)throw new Error(res.error||'Speichern fehlgeschlagen');return res;});})
+      .then(function(res){
+        toast('Gespeichert');
+        if(res.notification){
+          if(res.notification.status!=='accepted'&&res.notification.status!=='skipped')toast('Die Bestellung ist gespeichert. Bitte den nicht vollständig bestätigten Versandstatus prüfen.');
+        }else if(afterSave)afterSave(res);
+        if(embeddedOrders){window.parent.postMessage({type:'dl-shop-orders-changed'},location.origin);return selectOrder(selId,true);}
+        return fetch(API+'?action=dashboard').then(function(r2){return r2.json();}).then(function(res2){
+          if(!res2.success)throw new Error(res2.error||'Fehler');
+          orders=res2.orders||[];statusLabels=res2.status_labels||statusLabels;setStats(res2.summary);renderOrders();selectOrder(selId);
+        });
+      })
+      .catch(function(e){console.error('Bestellung konnte nicht gespeichert werden',e);toast('Die Änderung konnte nicht vollständig abgeschlossen werden. Bitte den aktuellen Bestellstand prüfen.');});
+  }
   // Tab switching
   document.querySelectorAll('.tab-btn').forEach(function(b){b.addEventListener('click',function(){switchTab(b.getAttribute('data-tab'));});});
   // Toolbar toggle (mobile)
@@ -1051,7 +1217,8 @@
     var a=document.createElement('a');a.href=url;a.download='bestellungen_'+todayStr()+'.csv';a.click();
     URL.revokeObjectURL(url);
   });
-  loadDashboard();
+  if(embeddedOrders) window.parent.postMessage({type:'dl-shop-orders-ready'},location.origin);
+  else loadDashboard();
   if(window.lucide)lucide.createIcons();
   // Auto-select order from URL ?order=ID
   (function(){var p=new URLSearchParams(location.search);var oid=p.get('order');if(oid){var wait=setInterval(function(){if(!orders.length)return;clearInterval(wait);selectOrder(oid,true);var tab=p.get('tab');if(tab)switchTab(tab);},200);setTimeout(function(){clearInterval(wait);},10000);}})();
@@ -1659,7 +1826,6 @@ function mtSubmitNewOrder(){
 })();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2/dist/quagga.min.js"></script>
-<script src="/js/admin-auth.js"></script>
 <script src="/js/env-banner.js"></script>
 </body>
 </html>

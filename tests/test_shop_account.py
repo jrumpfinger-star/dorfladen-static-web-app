@@ -142,28 +142,23 @@ class ShopAccountWorkflowTests(unittest.TestCase):
             **overrides,
         )
 
-    def test_approval_reserves_exact_number_and_saves_conditionally_before_email(self):
+    def test_approval_is_blocked_before_reservation_save_or_email_without_verified_evidence(self):
         customer = self.pending_customer()
+        original = dict(customer)
         with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
-                patch.object(shop_account.requests, "get", return_value=self.number_metadata()), \
-                patch.object(shop_account.requests, "post", return_value=type("Created", (), {"status_code": 204})()) as create, \
-                patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": 204})()) as save, \
-                patch.object(shop_account, "_send_decision_email", return_value="gesendet") as send, \
-                patch.object(shop_account, "_save_mail_status", return_value=None):
+                patch.object(shop_account, "_reserve_number") as reserve, \
+                patch.object(shop_account, "_save_customer") as save, \
+                patch.object(shop_account, "_send_decision_email") as send:
             response = shop_account._staff_decision({
                 "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
                 "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
             }, "https://dataverse.invalid", {})
-        self.assertEqual(response.status_code, 200)
-        create.assert_called_once()
-        self.assertTrue(create.call_args.args[0].endswith("/dl_shopkundennummers"))
-        self.assertEqual(create.call_args.kwargs["json"]["dl_nummer"], "00012345")
-        save.assert_called_once()
-        payload = save.call_args.kwargs["json"]
-        self.assertEqual(save.call_args.kwargs["headers"]["If-Match"], 'W/"1"')
-        self.assertEqual(payload["dl_schapfl_kundennummer"], "00012345")
-        self.assertEqual(payload["dl_mandatsstatus"], "aktiv")
-        send.assert_called_once()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(json.loads(response.get_body())["code"], "mandate_evidence_blocked")
+        self.assertEqual(customer, original)
+        reserve.assert_not_called()
+        save.assert_not_called()
+        send.assert_not_called()
 
     def test_incomplete_or_corrupt_application_never_reserves_a_number(self):
         for mandate in ('{}', '{"zustimmung_erfasst":true}', '{', '[]'):
@@ -405,13 +400,16 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         with patch.object(shop_account, "_mandate_config", return_value={
             "version": "v1", "text": "Test", "creditor_id": "Test",
             "creditor_name": "Test", "creditor_address": "Test",
-        }), patch.object(shop_account, "encrypt_iban") as encrypt, \
+        }), patch("shared.shop_konto.encrypt_iban") as encrypt, \
                 patch.object(shop_account, "_save_customer") as save:
             response = shop_account._apply_mandate(request, {
                 "sepa_textversion": "v1", "sepa_zustimmung": True,
             }, customer, "https://dataverse.invalid", {})
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(json.loads(response.get_body())["idempotent"])
+        data = json.loads(response.get_body())
+        self.assertTrue(data["idempotent"])
+        self.assertEqual(data["nachweis"]["status"], "blocked")
+        self.assertEqual(data["nachweis"]["copy_delivery"]["status"], "not_documented")
         encrypt.assert_not_called()
         save.assert_not_called()
 
@@ -443,42 +441,65 @@ class ShopAccountWorkflowTests(unittest.TestCase):
             self.assertNotIn("DE89370400440532013000", response.get_body().decode())
             save.assert_not_called()
 
-    def test_apply_with_configured_encryption_saves_only_pending_encrypted_mandate(self):
-        from cryptography.fernet import Fernet
-        from shared.shop_konto import decrypt_iban
-
+    def test_encryption_alone_cannot_bypass_evidence_gate_or_overwrite_existing_draft(self):
         customer = self.customer(
             dl_mandatsstatus="widerrufen",
             dl_vorname="Anna", dl_nachname="Beispiel", dl_email="anna@example.invalid",
             dl_telefon="000", dl_strasse="Fixture 1", dl_plz="00000", dl_ort="Fixture",
+            dl_sepa_mandat_json='{"historischer_antrag":"unverändert"}',
+            dl_iban_encrypted="ENC2:existing",
         )
+        original = dict(customer)
         request = func.HttpRequest(
             method="POST", url="http://localhost/api/shop-account",
-            headers={"Idempotency-Key": "fixture-key"}, body=b"",
+            headers={"Idempotency-Key": "fixture-key", "X-Forwarded-For": "192.0.2.17"}, body=b"",
         )
-        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii")}), \
+        with patch("shared.shop_konto.encrypt_iban", return_value="ENC2:new") as encrypt, \
                 patch.object(shop_account, "_mandate_config", return_value={
                     "version": "v1", "text": "Test", "creditor_id": "Test",
                     "creditor_name": "Test", "creditor_address": "Test",
-                }), patch.object(shop_account, "_save_customer", return_value=None) as save:
-            response = shop_account._apply_mandate(request, {
+                }), patch.object(shop_account, "_save_customer") as save, \
+                patch.object(shop_account.logging, "log") as log, \
+                patch.object(shop_account.logging, "exception") as log_exception:
+            body = {
                 "sepa_textversion": "v1", "sepa_zustimmung": True,
                 "iban": "DE89370400440532013000", "kontoinhaber": "Fixture",
-            }, customer, "https://dataverse.invalid", {})
-            payload = save.call_args.args[1]
-            self.assertEqual(decrypt_iban(payload["dl_iban_encrypted"]), "DE89370400440532013000")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(json.loads(response.get_body())["status"], "beantragt")
-        self.assertEqual(payload["dl_mandatsstatus"], "beantragt")
-        self.assertEqual(payload["dl_shopkonto_status"], "beantragt")
-        self.assertNotIn("DE89370400440532013000", json.dumps(payload))
-        mandate = json.loads(payload["dl_sepa_mandat_json"])
-        self.assertEqual(mandate["zahlungspflichtiger_name"], "Anna Beispiel")
-        self.assertEqual(mandate["zahlungspflichtiger_strasse"], "Fixture 1")
-        self.assertEqual(mandate["zahlungspflichtiger_plz"], "00000")
-        self.assertEqual(mandate["zahlungspflichtiger_ort"], "Fixture")
-        self.assertEqual(mandate["zahlungspflichtiger_email"], "anna@example.invalid")
-        self.assertEqual(mandate["zustimmungsart"], "online")
+            }
+            response = shop_account._apply_mandate(request, body, customer, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 503)
+        data = json.loads(response.get_body())
+        self.assertFalse(data["success"])
+        self.assertEqual(data["nachweis"]["copy_delivery"]["status"], "not_queued")
+        self.assertTrue(data["nachweis"]["blockers"])
+        self.assertNotIn("DE89370400440532013000", response.get_body().decode())
+        self.assertNotIn("192.0.2.17", response.get_body().decode())
+        self.assertEqual(customer, original)
+        self.assertEqual(body["iban"], "DE89370400440532013000")
+        encrypt.assert_not_called()
+        save.assert_not_called()
+        log.assert_not_called()
+        log_exception.assert_not_called()
+
+    def test_complete_text_configuration_does_not_claim_available_storage_or_delivery(self):
+        config = {
+            "version": "v1", "text": "Fixture exact text", "creditor_id": "Fixture",
+            "creditor_name": "Fixture", "creditor_address": "Fixture",
+        }
+        with patch.object(shop_account, "_mandate_config", return_value=config), \
+                patch.object(shop_account, "get_token", return_value=None):
+            public = shop_account._public_account(self.customer())
+            staff_config = shop_account._sepa_view()
+            response = shop_account.main(func.HttpRequest(
+                method="GET", url="http://localhost/api/shop-account",
+                params={"scope": "config"}, body=b"",
+            ))
+        self.assertFalse(public["sepa_antrag_verfuegbar"])
+        self.assertTrue(public["einkaufsberechtigt"])
+        self.assertFalse(staff_config["verfuegbar"])
+        data = json.loads(response.get_body())
+        self.assertFalse(data["verfuegbar"])
+        self.assertEqual(data["mandat"], config)
+        self.assertEqual(data["nachweis"]["status"], "blocked")
 
     def test_staff_mandate_detail_is_snapshot_only_and_masks_iban(self):
         customer = self.customer(
@@ -506,6 +527,9 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertEqual(payload["mandat"]["zahlungspflichtiger_strasse"], "Damals 1")
         self.assertEqual(payload["mandat"]["status_beim_antrag"], "beantragt")
         self.assertEqual(payload["mandat"]["iban_maskiert"], "DE89 **** **** 3000")
+        self.assertEqual(payload["nachweis"]["status"], "legacy_unverified")
+        self.assertFalse(payload["nachweis"]["immutable_storage_verified"])
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertNotIn("ENC2:", serialized)
         self.assertNotIn('"iban":', serialized)
         self.assertNotIn("Aktueller Name", serialized)
@@ -595,7 +619,7 @@ class ShopAccountWorkflowTests(unittest.TestCase):
             else:
                 save.assert_not_called()
 
-    def test_failed_approval_save_never_sends_email(self):
+    def test_failed_rejection_save_never_sends_email(self):
         customer = self.pending_customer()
         with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
                 patch.object(shop_account, "_reserve_number", return_value=None), \
@@ -603,7 +627,7 @@ class ShopAccountWorkflowTests(unittest.TestCase):
                 patch.object(shop_account, "_send_decision_email") as send:
             response = shop_account._staff_decision({
                 "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
-                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+                "decision": "reject", "grund": "Fixture Ablehnung",
             }, "https://dataverse.invalid", {})
         self.assertEqual(response.status_code, 409)
         send.assert_not_called()
@@ -663,12 +687,12 @@ class ShopAccountWorkflowTests(unittest.TestCase):
             self.assertEqual(result.status_code, 503)
             create.assert_not_called()
 
-    def test_failed_uniqueness_check_never_creates_approves_or_sends_mail(self):
+    def test_evidence_gate_prevents_uniqueness_queries_creation_and_approval(self):
         customer = self.pending_customer()
         unavailable = Response({})
         unavailable.status_code = 503
         with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
-                patch.object(shop_account.requests, "get", return_value=unavailable), \
+                patch.object(shop_account.requests, "get", return_value=unavailable) as get, \
                 patch.object(shop_account.requests, "post") as create, \
                 patch.object(shop_account, "_save_customer") as save, \
                 patch.object(shop_account, "_send_decision_email") as send:
@@ -677,6 +701,7 @@ class ShopAccountWorkflowTests(unittest.TestCase):
                 "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
             }, "https://dataverse.invalid", {})
         self.assertEqual(response.status_code, 503)
+        get.assert_not_called()
         create.assert_not_called()
         save.assert_not_called()
         send.assert_not_called()

@@ -971,6 +971,7 @@
 <div class="k-toast" id="k-toast"></div>
 
 <script src="/js/dl-confirm.js"></script>
+<script src="/js/shop-order-embed.js"></script>
 <script>
 var K = (function(){
   var API = '/api';
@@ -3643,6 +3644,7 @@ var K = (function(){
   var _histRange = '7';
   var _histStatus = 'all';
   var _shopSubFilter = null; // 'eingang'|'packen'|null
+  var _sharedShopOrders=null;
 
   function setShopFilter(f, sub){
     _shopSubFilter = sub || null;
@@ -3731,7 +3733,7 @@ var K = (function(){
     fetch(API+'/shop-order?mode=cms')
       .then(function(r){return r.json();})
       .then(function(res){
-        if(!res.success) return;
+        if(!res.success) throw new Error('Bestellabruf nicht erfolgreich');
         _allShopOrders = res.orders || [];
         // K-02: Check for new shop orders
         var shopNewCount = _allShopOrders.filter(function(o){return o.status===0;}).length;
@@ -3762,7 +3764,7 @@ var K = (function(){
           {count: shopMsgC, cls: 'badge-msg', title: shopMsgC+' ungelesene Nachricht'+(shopMsgC!==1?'en':''), blink: true, action: 'abhol:open'}
         ]);
       })
-      .catch(function(e){ document.getElementById('abhol-orders').innerHTML = '<div class="k-empty"><div class="k-empty-icon">'+luc('alert-triangle',24)+'</div>Fehler beim Laden: '+esc(e.message)+'</div>'; reinitIcons(); });
+      .catch(function(e){console.error('Shopbestellungen konnten nicht geladen werden',e);toast('Shopbestellungen konnten nicht geladen werden. Bitte erneut versuchen.');});
   }
 
   function renderShopStats(all){
@@ -3794,79 +3796,8 @@ var K = (function(){
   }
 
   function renderShopOrders(){
-    if(shopOrders.length===0){
-      document.getElementById('abhol-orders').innerHTML = '<div class="k-empty"><div class="k-empty-icon">'+luc('mail-open',24)+'</div>Keine Bestellungen gefunden</div>';reinitIcons();
-      return;
-    }
-    // Sort by abholdatum ascending, then by status priority within each date
-    var sorted = shopOrders.slice().sort(function(a,b){
-      var dCmp = (a.abholdatum||'').localeCompare(b.abholdatum||'');
-      if(dCmp!==0) return dCmp;
-      var prio = {0:0,1:1,2:2,3:3,4:4};
-      return (prio[a.status]||9) - (prio[b.status]||9);
-    });
-
-    // Group by abholdatum + zeitslot
-    var groups = [];
-    var groupMap = {};
-    var td = today();
-    var nowH = new Date().getHours();
-    var nowM = new Date().getMinutes();
-    var nowTime = (nowH<10?'0':'')+nowH+':'+(nowM<10?'0':'')+nowM;
-    sorted.forEach(function(o){
-      var zeitslot = o.abhol_zeitslot||{};
-      var slotLabel = zeitslot.label||'';
-      if(zeitslot.von && zeitslot.bis) slotLabel += ' ('+zeitslot.von+'–'+zeitslot.bis+')';
-      var dateLabel = fmtDateRelative(o.abholdatum);
-      var groupKey = (o.abholdatum||'')+'|'+(zeitslot.label||'_none');
-      if(!groupMap[groupKey]){
-        var gDate = (o.abholdatum||'').substring(0,10);
-        var isCurrent = gDate===td && zeitslot.von && zeitslot.bis && nowTime>=zeitslot.von && nowTime<=zeitslot.bis;
-        groupMap[groupKey] = {label:dateLabel+' · '+slotLabel, orders:[], isCurrent:isCurrent};
-        groups.push(groupMap[groupKey]);
-      }
-      groupMap[groupKey].orders.push(o);
-    });
-
-    // Remember which slot groups were manually opened/collapsed
-    var prevOpen = {};
-    document.querySelectorAll('.k-slot-group').forEach(function(el){
-      if(el.id) prevOpen[el.id] = !el.classList.contains('collapsed');
-    });
-
-    var html = '';
-
-    groups.forEach(function(g,gi){
-      var gid = 'slotg-'+gi;
-      // Status counts for header
-      var sc = {0:0,1:0,2:0,3:0,4:0};
-      g.orders.forEach(function(o){ if(o.status>=0&&o.status<=4) sc[o.status]=(sc[o.status]||0)+1; });
-      var badges = [];
-      if(sc[0]) badges.push('<span class="k-slot-badge sb-pack">'+luc('inbox',12)+' '+sc[0]+' Neu</span>');
-      if(sc[1]) badges.push('<span class="k-slot-badge sb-pack">'+luc('package',12)+' '+sc[1]+' Packen</span>');
-      if(sc[2]) badges.push('<span class="k-slot-badge sb-wait">'+luc('bell',12)+' '+sc[2]+' Warten</span>');
-      if(sc[3]) badges.push('<span class="k-slot-badge" style="color:#16a34a">'+luc('check-circle',12)+' '+sc[3]+' Abgeholt</span>');
-      if(sc[4]) badges.push('<span class="k-slot-badge sb-overdue">'+luc('x-circle',12)+' '+sc[4]+' Storniert</span>');
-      var countLabel = badges.length ? badges.join(' ') : '<span class="k-slot-badge" style="color:#666">'+g.orders.length+' Bestellung'+(g.orders.length!==1?'en':'')+'</span>';
-      // Restore previous state if available, else default: current=open, others=collapsed
-      var isOpen = gid in prevOpen ? prevOpen[gid] : g.isCurrent;
-      var cls = 'k-slot-group'+(g.isCurrent?' k-slot-current':'')+(isOpen?'':' collapsed');
-      html += '<div class="'+cls+'" id="'+gid+'">';
-      html += '<div class="k-slot-header" onclick="K.toggleSlotGroup(\''+gid+'\')">';
-      html += '<span class="k-slot-arrow">▼</span> '+esc(g.label);
-      if(g.isCurrent) html += ' <span class="k-slot-now">'+luc('clock',12)+' Jetzt</span>';
-      html += '<span class="k-slot-count">'+countLabel+'</span>';
-      html += '</div>';
-      g.orders.forEach(function(o){
-        html += renderShopOrderCard(o);
-      });
-      html += '</div>';
-    });
-    var _shHost = document.getElementById('abhol-orders');
-    var _shSnap = _preserveInputs(_shHost);
-    _shHost.innerHTML = html;
-    reinitIcons();
-    _restoreInputs(_shSnap, _shHost);
+    if(!_sharedShopOrders) _sharedShopOrders=window.dlMountShopOrders(document.getElementById('abhol-orders'),loadShopOrders,'kiosk');
+    _sharedShopOrders.update(shopOrders);
     _renderSparkline();
   }
 
@@ -4008,11 +3939,13 @@ var K = (function(){
 
   function collapseAllShopCards(){
     _shopCardOpen = {};
+    if(_sharedShopOrders) _sharedShopOrders.expand(false);
     renderShopOrders();
   }
 
   function expandAllShopCards(){
     shopOrders.forEach(function(o){ _shopCardOpen[o.id] = true; });
+    if(_sharedShopOrders) _sharedShopOrders.expand(true);
     renderShopOrders();
   }
 
@@ -4377,29 +4310,9 @@ var K = (function(){
   function money(v){return (+v||0).toFixed(2).replace('.',',')+' €';}
 
   function openPackModal(orderId){
-    _packOrder = null;
-    document.getElementById('pk-items').innerHTML = '<div style="text-align:center;padding:20px;color:var(--c-muted)">'+luc('loader',20)+' Laden…</div>';
-    document.getElementById('pk-info').innerHTML = '';
-    document.getElementById('pk-note').style.display = 'none';
-    document.getElementById('pk-progress-bar').style.width = '0%';
-    document.getElementById('pk-progress-text').textContent = '';
-    document.getElementById('pk-summe').textContent = '';
-    document.getElementById('pk-autosave').textContent = '';
-    openModal('modal-pack');
-
-    fetch(API+'/shop-order?mode=pack&id='+encodeURIComponent(orderId))
-      .then(function(r){return r.json();})
-      .then(function(res){
-        if(!res.success||!res.order){
-          document.getElementById('pk-items').innerHTML = '<div style="text-align:center;padding:20px;color:#dc2626">'+luc('alert-triangle',20)+' Bestellung nicht gefunden</div>';
-          return;
-        }
-        _packOrder = res.order;
-        renderPackModal();
-      })
-      .catch(function(e){
-        document.getElementById('pk-items').innerHTML = '<div style="text-align:center;padding:20px;color:#dc2626">'+luc('alert-triangle',20)+' '+esc(e.message)+'</div>';
-      });
+    switchTab('abhol');
+    if(!_sharedShopOrders) renderShopOrders();
+    _sharedShopOrders.open(orderId,'pack');
   }
 
   function renderPackModal(){
@@ -4452,7 +4365,7 @@ var K = (function(){
       html += '<div class="pk-code">'+esc(bc)+'</div>';
       var bcColHtml = '<div class="pk-barcode">';
       if(bc && bc.length >= 3){
-        bcColHtml += '<img src="https://bwipjs-api.metafloor.com/?bcid=code128&text='+encodeURIComponent(bc)+'&scale=2&height=10&includetext" onerror="this.style.display=\'none\'" title="'+esc(bc)+' – direkt vom Bildschirm scannen">';
+        bcColHtml += '<span role="alert">Schapfl-Code-Struktur nicht verifiziert. Kein Scanbarcode verfügbar.</span>';
       }
       bcColHtml += '</div>';
       html += '<div data-pk-tag="'+i+'"></div>';
@@ -4659,7 +4572,7 @@ var K = (function(){
     var msg=missing.length?'Nicht vollständig verfügbar: '+missing.join(', ')+'. Diese Positionen werden reduziert oder entfernt. ':'Alle Positionen sind gepackt. ';
     msg+='Voraussetzung: Der bereinigte Lieferschein wurde bereits in Schapfl erfasst. Erst danach wird die Bestellung als fakturiert gespeichert.';
     dlConfirm({icon:'file-check-2',title:'Packen abschließen',msg:msg,ok:'Ja, Lieferschein fakturiert',cancel:'Abbrechen',color:'#2e7d4f'},function(){
-      saveStatus({status:5,pack_json:r.pack},function(saved){
+      saveStatus({status:5,pack_json:r.pack,schapfl_erfasst_bestaetigt:true},function(saved){
         if(!missing.length) return;
         sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',type:'missing_items',missing_items:missing,positionen:saved.positionen,gesamtsumme:saved.gesamtsumme});
       });
@@ -4727,7 +4640,7 @@ var K = (function(){
       var bcHtml = esc(bc);
       if(bc && bc.length >= 3){
         bcHtml = '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:2px">'
-          +'<img src="https://bwipjs-api.metafloor.com/?bcid=code128&text='+encodeURIComponent(bc)+'&scale=1.2&height=7&includetext=false" style="height:22px;max-width:130px;filter:contrast(1.5)" onerror="this.style.display=\'none\'">'
+          +'<span>Schapfl-Code-Struktur nicht verifiziert. Kein Scanbarcode verfügbar.</span>'
           +'<span style="font-family:monospace;font-size:10px;color:#4b5563">'+esc(bc)+'</span>'
           +'</div>';
       }

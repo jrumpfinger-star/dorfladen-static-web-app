@@ -1,13 +1,17 @@
 """Self-service and staff workflow for online shop accounts."""
 
 import importlib
+import base64
+import hashlib
+import inspect
 import json
 import logging
 import os
 import re
 import sys
 import uuid
-from datetime import datetime
+from dataclasses import asdict
+from datetime import datetime, timezone
 
 import azure.functions as func
 import msal
@@ -20,10 +24,14 @@ from shared.shop_konto import (  # noqa: E402
     account_can_login,
     account_can_shop,
     decode_customer_token,
-    encrypt_iban,
     get_customer_records,
-    mask_iban,
 )
+from shared.shop_mandate_evidence import (  # noqa: E402
+    MandateConfigurationError, PreparedMandateDocuments,
+    load_mandate_runtime_config, mandate_evidence_status,
+    prepare_mandate_documents, validate_prepared_mandate_documents, verified_ingress_ip,
+)
+from shared.shop_mandate_blob import BlobMandateEvidenceStore, EvidenceStoreError  # noqa: E402
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -89,7 +97,7 @@ def _response(payload, status_code=200):
     return func.HttpResponse(
         json.dumps(payload, ensure_ascii=False),
         status_code=status_code,
-        headers=get_cors_headers(),
+        headers={**get_cors_headers(), "Cache-Control": "no-store"},
     )
 
 
@@ -126,7 +134,7 @@ def _load_customer(customer_id, base_url, headers):
             params={"$select": CUSTOMER_FIELDS},
         )
     except requests.RequestException:
-        logging.exception("[shop-account] Customer lookup failed")
+        logging.error("[shop-account] Customer lookup failed")
         return None, _error("Kontodaten können gerade nicht geladen werden.", 503)
     if response.status_code == 404:
         return None, _error("Kundenkonto nicht gefunden.", 404)
@@ -145,6 +153,17 @@ def _process_state(customer):
     except (TypeError, ValueError) as exc:
         raise ValueError("Shopkonto-Prozessdaten sind ungültig.") from exc
     if not isinstance(value, dict) or not isinstance(value.get("ereignisse", []), list):
+        raise ValueError("Shopkonto-Prozessdaten sind ungültig.")
+    operation = value.get("mandate_operation")
+    if "mandate_operation" in value and (
+        not isinstance(operation, dict)
+        or ("copy" in operation and not isinstance(operation["copy"], dict))
+    ):
+        raise ValueError("Shopkonto-Prozessdaten sind ungültig.")
+    retired = value.get("mandate_retired_keys", [])
+    if not isinstance(retired, list) or any(
+        not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key) for key in retired
+    ):
         raise ValueError("Shopkonto-Prozessdaten sind ungültig.")
     value.setdefault("version", 1)
     value.setdefault("ereignisse", [])
@@ -177,7 +196,7 @@ def _save_customer(customer, payload, base_url, headers):
             timeout=30,
         )
     except requests.RequestException:
-        logging.exception("[shop-account] Customer update failed")
+        logging.error("[shop-account] Customer update failed")
         return _error("Änderung konnte nicht sicher gespeichert werden.", 503)
     if response.status_code == 412:
         return _error("Das Konto wurde parallel geändert. Bitte laden Sie den aktuellen Stand neu.", 409)
@@ -267,7 +286,26 @@ def _refresh_stored_sepa(base_url, headers, force=False):
 
 def _sepa_view():
     config = _mandate_config()
-    return {"config": config, "verfuegbar": all(config.values()), "gespeichert": bool(_SEPA_STORED["values"])}
+    evidence = mandate_evidence_status(config)
+    return {
+        "config": config, "verfuegbar": all(config.values()) and evidence["available"],
+        "gespeichert": bool(_SEPA_STORED["values"]), "nachweis": evidence,
+    }
+
+
+def _blocked_mandate_response():
+    return _response({
+        "success": False,
+        "code": "mandate_evidence_blocked",
+        "error": (
+            "Für den Online-Antrag sind die sichere Speicherung, die "
+            "wiederaufnehmbare Kontozuordnung und der geschützte Mandatskopienversand "
+            "noch nicht vollständig eingerichtet und freigegeben. "
+            "Bitte informieren Sie den Dorfladen. "
+            "Ihre Eingaben und bestehende Anträge bleiben erhalten."
+        ),
+        "nachweis": mandate_evidence_status(),
+    }, 503)
 
 
 def _save_sepa_config(body, base_url, headers):
@@ -320,6 +358,12 @@ def _masked_iban(customer):
 def _public_account(customer):
     process = _process_state(customer)
     config = _mandate_config()
+    evidence = mandate_evidence_status(config)
+    if process.get("mandate_operation", {}).get("phase") == "committed":
+        evidence["copy_delivery"] = {
+            "status": process["mandate_operation"].get("copy", {}).get("status", "unknown"),
+            "warning": _copy_warning(process),
+        }
     return {
         "profil": {
             "vorname": customer.get("dl_vorname", ""),
@@ -346,8 +390,12 @@ def _public_account(customer):
             "mail_status": process.get("mail_status", ""),
             "manual_task": process.get("manual_task", ""),
             "ereignisse": process.get("ereignisse", []),
+            "mandate_copy_status": process.get("mandate_operation", {}).get("copy", {}).get("status", "not_documented"),
+            "warning": _copy_warning(process),
+            "wiederholungsschluessel": _reserved_retry_key(customer, process),
         },
-        "sepa_antrag_verfuegbar": all(config.values()),
+        "sepa_antrag_verfuegbar": all(config.values()) and evidence["available"],
+        "sepa_nachweis": evidence,
         "sepa_textversion": config["version"],
         "sepa_mandatstext": config["text"] if all(config.values()) else "",
         "sepa_glaeubiger": {
@@ -356,102 +404,403 @@ def _public_account(customer):
     }
 
 
-def _apply_mandate(req, body, customer, base_url, headers):
-    config = _mandate_config()
-    if not all(config.values()):
-        return _error("Der Lastschriftantrag ist derzeit nicht verfügbar.", 503)
-    if body.get("sepa_textversion") != config["version"] or body.get("sepa_zustimmung") is not True:
-        return _error("Bitte bestätigen Sie den aktuellen Mandatstext.", 400)
-    if not all((customer.get(field) or "").strip() for field in ("dl_telefon", "dl_strasse", "dl_plz", "dl_ort")):
-        return _error("Bitte vervollständigen Sie zuerst Telefon und Adresse in Ihrem Profil.", 400)
+def _mandate_request(body):
+    from shared.shop_konto import validate_iban
 
+    iban = "".join(str(body.get("iban") or "").split()).upper()
+    holder = str(body.get("kontoinhaber") or "").strip()
+    version = body.get("sepa_textversion")
+    if not validate_iban(iban) or not holder or not isinstance(version, str) or body.get("sepa_zustimmung") is not True:
+        raise ValueError("Bitte bestätigen Sie den Mandatstext und prüfen Sie die Bankverbindung.")
+    return {"iban": iban, "holder": holder, "version": version, "consent": True}
+
+
+def _opaque_mandate_key(value):
+    from shared.shop_konto import validate_iban
+
+    if not isinstance(value, str) or validate_iban(value):
+        return False
+    if re.fullmatch(r"[a-f0-9]{32}", value):
+        return True
+    try:
+        parsed = uuid.UUID(value)
+        return str(parsed) == value and parsed.version == 4
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def _reserved_retry_key(customer, process):
+    operation = process.get("mandate_operation", {})
+    if operation.get("phase") != "reserved" or process.get("status") != "mandat_reserviert":
+        return ""
+    try:
+        frozen, _, evidence = _frozen_mandate(operation, load_mandate_runtime_config())
+        if evidence["customer_id"] == customer["dl_shopkundeid"] and _opaque_mandate_key(frozen["key"]):
+            return frozen["key"]
+    except (MandateConfigurationError, ConfigurationError, ValueError, KeyError, TypeError, AttributeError):
+        logging.error("[shop-account] Reserved mandate recovery unavailable")
+    return ""
+
+
+def _mandate_sender():
+    sender = importlib.import_module("shop-notify").send_email
+    if not {"sensitive", "attachments"}.issubset(inspect.signature(sender).parameters):
+        raise MandateConfigurationError("Der geschützte Kopienversand ist nicht eingerichtet.")
+    return sender
+
+
+def _frozen_mandate(operation, runtime):
+    from shared.shop_konto import decrypt_account_document
+
+    if not isinstance(operation, dict) or operation.get("phase") not in ("reserved", "committed"):
+        raise ValueError("Der Mandatsvorgang ist unvollständig.")
+    operation_id = str(uuid.UUID(operation["id"]))
+    if operation_id != operation["id"] or uuid.UUID(operation_id).version != 4:
+        raise ValueError("Der Mandatsvorgang ist ungültig.")
+    if not str(operation.get("snapshot") or "").startswith("ENCDOC1:"):
+        raise ValueError("Der geschützte Mandatsvorgang fehlt.")
+    frozen = decrypt_account_document(operation["snapshot"])
+    if frozen.get("runtime") != asdict(runtime):
+        raise MandateConfigurationError("Die Vorgangsfreigabe hat sich geändert. Bitte den Dorfladen kontaktieren.")
+    documents = PreparedMandateDocuments(
+        evidence_json=frozen["evidence_json"], copy_utf8=base64.b64decode(frozen["copy_base64"], validate=True),
+    )
+    evidence = validate_prepared_mandate_documents(documents)
+    if evidence["mandate_reference"] != runtime.reference_prefix + uuid.UUID(operation_id).hex.upper():
+        raise ValueError("Die Mandatsreferenz passt nicht zum Vorgang.")
+    if evidence["creditor"]["version"] != runtime.approved_text_version or evidence["creditor"]["creditor_id"] != runtime.approved_creditor_id:
+        raise MandateConfigurationError("Die Textfreigabe passt nicht zum Vorgang.")
+    if (
+        frozen["request"] != {
+            "iban": evidence["iban"], "holder": evidence["account_holder"],
+            "version": evidence["creditor"]["version"], "consent": True,
+        }
+        or not isinstance(frozen["key"], str) or not frozen["key"]
+        or not str(frozen["iban_ciphertext"]).startswith("ENC2:")
+    ):
+        raise ValueError("Die Antragsdaten passen nicht zum geschützten Vorgang.")
+    return frozen, documents, evidence
+
+
+def _same_operation(customer, operation):
+    current = _process_state(customer).get("mandate_operation")
+    return (
+        isinstance(current, dict) and current.get("id") == operation.get("id")
+        and current.get("snapshot") == operation.get("snapshot")
+    )
+
+
+def _confirmed_mandate_save(customer, process, fields, base_url, headers):
+    """A positive PATCH and a matching fresh read are both mandatory."""
+    operation = process["mandate_operation"]
+    payload = {**fields, "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False)}
+    error = _save_customer(customer, payload, base_url, headers)
+    if error:
+        return None, error
+    current, error = _load_customer(customer["dl_shopkundeid"], base_url, headers)
+    if error:
+        return None, error
+    actual = _process_state(current).get("mandate_operation")
+    if (
+        not current.get("@odata.etag") or not _same_operation(current, operation)
+        or actual != operation or any(current.get(key) != value for key, value in fields.items())
+    ):
+        return None, _error("Der Vorgang konnte nicht eindeutig bestätigt werden. Bitte den aktuellen Stand neu laden.", 409)
+    return current, None
+
+
+def _mandate_recipient_valid(customer, evidence):
+    return (
+        customer.get("dl_email_verifiziert") is True
+        and (customer.get("dl_email") or "").strip().lower() == evidence["debtor"]["email"].strip().lower()
+        and account_can_login(customer)
+    )
+
+
+def _mandate_account_current(customer):
+    process = _process_state(customer)
+    return (
+        (customer.get("dl_mandatsstatus"), customer.get("dl_shopkonto_status"), process.get("status"))
+        in (("beantragt", "beantragt", "beantragt"), ("aktiv", "freigegeben", "freigegeben"))
+        and not process.get("manual_task") and account_can_login(customer)
+    )
+
+
+def _reserved_mandate_valid(customer, frozen, evidence):
+    process = _process_state(customer)
+    return (
+        bool(customer.get("@odata.etag")) and evidence["customer_id"] == customer["dl_shopkundeid"]
+        and process.get("status") == "mandat_reserviert" and not process.get("manual_task")
+        and customer.get("dl_mandatsstatus", "") == frozen["initial_mandate_status"]
+        and customer.get("dl_shopkonto_status", "") == frozen["initial_shop_status"]
+        and _mandate_recipient_valid(customer, evidence)
+        and all((customer.get("dl_" + key) or "").strip() == evidence["debtor"][target].strip()
+                for key, target in (("vorname", "first_name"), ("nachname", "last_name"),
+                                    ("strasse", "street"), ("plz", "postal_code"), ("ort", "city")))
+    )
+
+
+def _receipt_data(receipt, operation_id, previous=None):
+    """Accept only a matching, unexpired store receipt; never an arbitrary flag."""
+    from shared.shop_mandate_blob import BlobEvidenceReceipt
+
+    if not isinstance(receipt, BlobEvidenceReceipt) or receipt.evidence_id != operation_id:
+        raise ValueError("Der Speichernachweis passt nicht zum Vorgang.")
+    value = asdict(receipt)
+    created = datetime.fromisoformat(value["created_at"].replace("Z", "+00:00"))
+    until = datetime.fromisoformat(value["retention_until"].replace("Z", "+00:00"))
+    if created.utcoffset() is None or until.utcoffset() is None or until <= datetime.now(timezone.utc):
+        raise ValueError("Der Speichernachweis ist nicht mehr geschützt.")
+    if not value["etag"] or not value["policy_etag"]:
+        raise ValueError("Der Speichernachweis ist unvollständig.")
+    if previous is not None and (
+        not isinstance(previous, dict) or any(value[key] != previous.get(key) for key in ("evidence_id", "etag", "created_at"))
+        or until < datetime.fromisoformat(previous["retention_until"].replace("Z", "+00:00"))
+    ):
+        raise ValueError("Der Speichernachweis wurde verändert.")
+    return value
+
+
+def _verify_committed_mandate(customer, runtime):
+    operation = _process_state(customer).get("mandate_operation")
+    frozen, documents, evidence = _frozen_mandate(operation, runtime)
+    if operation["phase"] != "committed" or evidence["customer_id"] != customer["dl_shopkundeid"]:
+        raise ValueError("Es fehlt ein bestätigter Mandatsantrag.")
+    if not _mandate_account_current(customer):
+        raise ValueError("Der Kontovorgang erlaubt keine weitere Mandatsbearbeitung.")
+    if not _mandate_recipient_valid(customer, evidence):
+        raise ValueError("Die bestätigte E-Mail-Adresse passt nicht zum Mandatsantrag.")
+    receipt = BlobMandateEvidenceStore(runtime.blob).verify_existing(operation["id"], documents)
+    _receipt_data(receipt, operation["id"], operation.get("receipt"))
+    if not operation.get("receipt"):
+        raise ValueError("Es fehlt der gespeicherte Mandatsnachweis.")
+    if (
+        customer.get("dl_mandatsreferenz") != evidence["mandate_reference"]
+        or customer.get("dl_sepa_textversion") != evidence["creditor"]["version"]
+        or customer.get("dl_iban_encrypted") != frozen["iban_ciphertext"]
+        or customer.get("dl_kontoinhaber") != evidence["account_holder"]
+        or customer.get("dl_mandatsdatum") != evidence["consent"]["granted_at"][:10]
+        or customer.get("dl_mandatstyp") != "RCUR"
+    ):
+        raise ValueError("Kontozuordnung und Mandatsnachweis stimmen nicht überein.")
+    proof = json.loads(customer.get("dl_sepa_mandat_json") or "{}")
+    if not isinstance(proof, dict) or any(
+        proof.get(key) != value for key, value in _pending_mandate_proof(evidence).items() if key != "mandatsstatus"
+    ):
+        raise ValueError("Die Kontoübersicht stimmt nicht mit dem Mandatsnachweis überein.")
+    return operation, documents, evidence
+
+
+def _mandate_result(customer, *, warning="", idempotent=False):
+    process = _process_state(customer)
+    copy = process.get("mandate_operation", {}).get("copy", {})
+    return _response({
+        "success": True, "status": customer.get("dl_shopkonto_status", ""),
+        "idempotent": idempotent, "mail_status": process.get("mail_status", ""),
+        "mandate_copy": {"status": copy.get("status", "unknown"), "provider_accepted": copy.get("status") == "accepted"},
+        "warning": warning or _copy_warning(process),
+    })
+
+
+def _copy_warning(process):
+    operation = process.get("mandate_operation", {})
+    if operation.get("phase") == "committed" and operation.get("copy", {}).get("status") != "accepted":
+        return "Ihr Antrag ist gespeichert. Die Annahme der Mandatskopie durch den Mailanbieter ist noch nicht bestätigt. Bei unklarem Versand bitte den Dorfladen kontaktieren; es erfolgt kein automatischer Neuversand."
+    return ""
+
+
+def _deliver_mandate_copy(customer, runtime, base_url, headers, *, manual=False, checked=False):
+    _, documents, evidence = _verify_committed_mandate(customer, runtime)
+    process = _process_state(customer)
+    operation = process["mandate_operation"]
+    status = operation.get("copy", {}).get("status")
+    if status == "accepted" or (not manual and status in ("sending", "unknown", "failed")):
+        return _mandate_result(customer, idempotent=True)
+    if status not in ("pending", "failed", "sending", "unknown"):
+        return _error("Der Mandatskopienversand kann nicht sicher aufgenommen werden.", 409)
+    if status in ("sending", "unknown") and (not manual or checked is not True):
+        return _error("Bei unklarem Versand zuerst die bisherige Zustellung prüfen und bestätigen.", 409)
+    sender = _mandate_sender()
+    attempt = str(uuid.uuid4())
+    operation["copy"] = {
+        "status": "sending", "attempt_id": attempt,
+        "attempts": int(operation.get("copy", {}).get("attempts", 0)) + 1,
+        "claimed_at": datetime.now(timezone.utc).isoformat(),
+    }
+    process.update({"mail_status": "ausstehend", "mail_kind": "mandate_copy"})
+    _add_event(process, "mandatskopie_versand_reserviert")
+    claimed, error = _confirmed_mandate_save(customer, process, {}, base_url, headers)
+    if error:
+        return error
+    if not _mandate_recipient_valid(claimed, evidence) or not _mandate_account_current(claimed):
+        return _error("Das Konto wurde parallel geändert. Es wurde keine Kopie versandt.", 409)
+    try:
+        sent, provider_state = sender(
+            evidence["debtor"]["email"],
+            evidence["debtor"]["first_name"] + " " + evidence["debtor"]["last_name"],
+            "Ihre SEPA-Mandatskopie – Dorfladen",
+            "Im Anhang erhalten Sie Ihre dauerhaft speicherbare SEPA-Mandatskopie.",
+            attachments=[{"name": "SEPA-Mandatskopie.txt", "content": documents.copy_utf8, "type": documents.copy_content_type}],
+            mit_shop_link=False, kopie_an_laden=False, sensitive=True,
+        )
+        rejected = isinstance(provider_state, str) and (
+            provider_state == "No Graph token available" or re.fullmatch(r"Graph API error 4[0-9]{2}", provider_state)
+        )
+        result = "accepted" if sent is True and provider_state == "accepted" else "failed" if sent is False and rejected else "unknown"
+    except (requests.RequestException, RuntimeError, ValueError, KeyError, TypeError, AttributeError) as error:
+        logging.error("[shop-account] Mandate copy outcome unknown (%s)", type(error).__name__)
+        result = "unknown"
+    current, error = _load_customer(customer["dl_shopkundeid"], base_url, headers)
+    if error:
+        return _mandate_result(claimed, warning="Der Versandstatus ist unklar. Vor erneutem Versand persönlich prüfen.")
+    latest = _process_state(current)
+    current_op = latest.get("mandate_operation", {})
+    if not _same_operation(current, operation) or current_op.get("copy", {}).get("attempt_id") != attempt:
+        return _mandate_result(current, warning="Der Versandstatus wurde parallel geändert. Vor erneutem Versand prüfen.")
+    current_op["copy"]["status"] = result
+    current_op["copy"]["finished_at"] = datetime.now(timezone.utc).isoformat()
+    if latest.get("mail_kind") == "mandate_copy":
+        latest["mail_status"] = {"accepted": "angenommen", "failed": "fehlgeschlagen", "unknown": "unklar"}[result]
+    _add_event(latest, "mandatskopie_" + result)
+    error = _save_customer(current, {"dl_shopkonto_prozess_json": json.dumps(latest, ensure_ascii=False)}, base_url, headers)
+    if error:
+        return _mandate_result(claimed, warning="Der Versandstatus konnte nicht bestätigt werden. Vor erneutem Versand prüfen.")
+    return _mandate_result({**current, "dl_shopkonto_prozess_json": json.dumps(latest, ensure_ascii=False)})
+
+
+def _pending_mandate_proof(evidence):
+    creditor, debtor = evidence["creditor"], evidence["debtor"]
+    from shared.shop_konto import mask_iban
+
+    return {
+        "glaeubiger_id": creditor["creditor_id"], "glaeubiger_name": creditor["creditor_name"],
+        "glaeubiger_adresse": creditor["creditor_address"],
+        "zahlungspflichtiger_name": debtor["first_name"] + " " + debtor["last_name"],
+        **{"zahlungspflichtiger_" + key: debtor[source] for key, source in (
+            ("strasse", "street"), ("plz", "postal_code"), ("ort", "city"), ("email", "email"))},
+        "mandatsreferenz": evidence["mandate_reference"], "mandatsdatum": evidence["consent"]["granted_at"][:10],
+        "mandatstyp": "RCUR", "mandatsstatus": "beantragt", "text_version": creditor["version"],
+        "mandatstext": creditor["text"], "kontoinhaber": evidence["account_holder"],
+        "iban_masked": mask_iban(evidence["iban"]), "zustimmung_erfasst": True,
+        "zustimmungsart": "online", "zustimmung_zeitpunkt": evidence["consent"]["granted_at"],
+    }
+
+
+def _apply_mandate(req, body, customer, base_url, headers):
     idempotency_key = (req.headers.get("Idempotency-Key") or "").strip()
     if not idempotency_key or len(idempotency_key) > 120 or not idempotency_key.isprintable():
         return _error("Für den Antrag fehlt ein gültiger Wiederholungsschlüssel.", 400)
     try:
         process = _process_state(customer)
-    except ValueError as exc:
-        return _error(str(exc), 503)
+        operation = process.get("mandate_operation")
+        if not operation and customer.get("dl_mandatsstatus") == "beantragt":
+            if process.get("idempotency_key") == idempotency_key:
+                status = mandate_evidence_status()
+                status["copy_delivery"] = {"status": "not_documented", "reason": "existing_application_unverified"}
+                return _response({"success": True, "status": "beantragt", "idempotent": True, "nachweis": status,
+                                  "warning": "Der bestehende Antrag bleibt erhalten. Ein unveränderlicher Nachweis ist nicht verifiziert."})
+            return _error("Für dieses Konto liegt bereits ein offener Lastschriftantrag vor.", 409)
+        try:
+            request = _mandate_request(body)
+        except ValueError as exc:
+            return _error(str(exc), 400)
+        runtime = load_mandate_runtime_config()
+        _mandate_sender()
+        from shared.shop_konto import decrypt_account_document, encrypt_account_document, encrypt_iban
 
-    current_status = (customer.get("dl_mandatsstatus") or "").strip().lower()
-    if current_status == "beantragt":
-        if process.get("idempotency_key") == idempotency_key:
-            return _response({"success": True, "status": "beantragt", "idempotent": True})
-        return _error("Für dieses Konto liegt bereits ein offener Lastschriftantrag vor.", 409)
-    if current_status not in ("", "kein_mandat", "abgelehnt", "widerrufen"):
-        return _error("Der aktuelle Mandatsstatus erlaubt keinen neuen Antrag.", 409)
-    if process.get("manual_task"):
-        return _error("Der Dorfladen muss zuerst den offenen Vorgang abschließen.", 409)
+        if not _opaque_mandate_key(idempotency_key):
+            return _error("Bitte laden Sie für den Antrag einen neuen gültigen Wiederholungsschlüssel.", 400)
+        key_digest = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        if key_digest in process.get("mandate_retired_keys", []):
+            return _error("Ein abgeschlossener Antrag benötigt einen neuen Wiederholungsschlüssel.", 409)
+        if operation and operation.get("phase") in ("committed", "cancelled") and customer.get("dl_mandatsstatus") in ("widerrufen", "abgelehnt"):
+            previous = decrypt_account_document(operation["snapshot"])
+            if previous.get("key") == idempotency_key:
+                return _error("Ein abgeschlossener Antrag darf nicht mit demselben Wiederholungsschlüssel neu erteilt werden.", 409)
+            if process.get("manual_task"):
+                return _error("Der Dorfladen muss zuerst den offenen Vorgang abschließen.", 409)
+            retired = process.setdefault("mandate_retired_keys", [])
+            previous_digest = hashlib.sha256(previous["key"].encode("utf-8")).hexdigest()
+            if previous_digest not in retired:
+                retired.append(previous_digest)
+            process.pop("mandate_operation")
+            operation = None
 
-    iban = str(body.get("iban") or "").strip()
-    kontoinhaber = str(body.get("kontoinhaber") or "").strip()
-    from shared.shop_konto import validate_iban
-    if not validate_iban(iban):
-        return _error("Bitte geben Sie eine gültige IBAN ein.", 400)
-    if not kontoinhaber:
-        return _error("Bitte geben Sie den Kontoinhaber an.", 400)
-    try:
-        encrypted_iban = encrypt_iban(iban)
+        if operation:
+            frozen, documents, evidence = _frozen_mandate(operation, runtime)
+            if frozen["key"] != idempotency_key or frozen["request"] != request:
+                return _error("Der Wiederholungsschlüssel oder die Antragsdaten passen nicht zum bestehenden Vorgang.", 409)
+            if operation["phase"] == "committed":
+                return _deliver_mandate_copy(customer, runtime, base_url, headers)
+        else:
+            config = _mandate_config()
+            if not all(config.values()) or config["version"] != request["version"] or config["version"] != runtime.approved_text_version or config["creditor_id"] != runtime.approved_creditor_id:
+                return _error("Bitte bestätigen Sie den aktuell freigegebenen Mandatstext.", 409)
+            if customer.get("dl_mandatsstatus", "") not in ("", "kein_mandat", "abgelehnt", "widerrufen") or process.get("manual_task"):
+                return _error("Der aktuelle Kontovorgang erlaubt keinen neuen Antrag.", 409)
+            if not all((customer.get(field) or "").strip() for field in ("dl_telefon", "dl_strasse", "dl_plz", "dl_ort")):
+                return _error("Bitte vervollständigen Sie zuerst Telefon und Adresse.", 400)
+            if customer.get("dl_email_verifiziert") is not True or not account_can_login(customer):
+                return _error("Bitte bestätigen Sie zuerst die E-Mail-Adresse des aktiven Kontos.", 409)
+            operation_id = str(uuid.uuid4())
+            documents = prepare_mandate_documents(
+                config=config, customer=customer, account_holder=request["holder"], iban=request["iban"],
+                source_ip=verified_ingress_ip(req.headers, runtime),
+                mandate_reference=runtime.reference_prefix + uuid.UUID(operation_id).hex.upper(),
+                granted_at=datetime.now(timezone.utc),
+            )
+            evidence = validate_prepared_mandate_documents(documents)
+            frozen = {
+                "key": idempotency_key, "request": request, "runtime": asdict(runtime),
+                "evidence_json": documents.evidence_json, "copy_base64": base64.b64encode(documents.copy_utf8).decode("ascii"),
+                "iban_ciphertext": encrypt_iban(request["iban"]),
+                "initial_mandate_status": customer.get("dl_mandatsstatus", ""),
+                "initial_shop_status": customer.get("dl_shopkonto_status", ""),
+            }
+            operation = {"id": operation_id, "phase": "reserved", "snapshot": encrypt_account_document(frozen)}
+            process.update({"status": "mandat_reserviert", "mandate_operation": operation})
+            process.pop("idempotency_key", None)
+            _add_event(process, "mandatsvorgang_reserviert")
+            customer, error = _confirmed_mandate_save(customer, process, {}, base_url, headers)
+            if error:
+                return error
+        if not _reserved_mandate_valid(customer, frozen, evidence):
+            return _error("Kontodaten oder Vorgang wurden parallel geändert. Der Antrag wurde nicht aktiviert.", 409)
+        receipt = BlobMandateEvidenceStore(runtime.blob).create_once(operation["id"], documents)
+        receipt_data = _receipt_data(receipt, operation["id"])
+        current, error = _load_customer(customer["dl_shopkundeid"], base_url, headers)
+        if error:
+            return error
+        if not _same_operation(current, operation):
+            return _error("Der Mandatsvorgang wurde parallel geändert.", 409)
+        process = _process_state(current)
+        if process["mandate_operation"].get("phase") == "committed":
+            return _deliver_mandate_copy(current, runtime, base_url, headers)
+        if not _reserved_mandate_valid(current, frozen, evidence):
+            return _error("Der Kontovorgang wurde parallel gesperrt. Es wurde keine Nachricht versandt.", 409)
+        operation = process["mandate_operation"]
+        operation.update({"phase": "committed", "receipt": receipt_data, "copy": {"status": "pending", "attempts": 0}})
+        process.update({"status": "beantragt", "manual_task": "", "mail_status": "ausstehend", "mail_kind": "mandate_copy"})
+        _add_event(process, "lastschrift_beantragt")
+        proof = _pending_mandate_proof(evidence)
+        fields = {
+            "dl_iban_encrypted": frozen["iban_ciphertext"], "dl_kontoinhaber": evidence["account_holder"],
+            "dl_mandatsreferenz": evidence["mandate_reference"], "dl_mandatsdatum": proof["mandatsdatum"],
+            "dl_mandatstyp": "RCUR", "dl_mandatsstatus": "beantragt", "dl_shopkonto_status": "beantragt",
+            "dl_sepa_textversion": evidence["creditor"]["version"], "dl_sepa_mandat_json": json.dumps(proof, ensure_ascii=False),
+        }
+        current, error = _confirmed_mandate_save(current, process, fields, base_url, headers)
+        if error:
+            return error
+        return _deliver_mandate_copy(current, runtime, base_url, headers)
+    except MandateConfigurationError:
+        return _blocked_mandate_response()
+    except EvidenceStoreError:
+        return _error("Der unveränderliche Nachweis ist noch nicht sicher bestätigt. Bitte denselben Antrag erneut laden; es wurde keine Freigabe erteilt.", 503)
     except ConfigurationError:
-        logging.exception("[shop-account] IBAN encryption is not configured")
-        return _error(
-            "Der Antrag konnte nicht übermittelt werden, weil die sichere Speicherung "
-            "der Bankverbindung noch nicht eingerichtet ist. Bitte informieren Sie "
-            "den Dorfladen. Ihre Eingaben bleiben erhalten.",
-            503,
-        )
-
-    now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-    reference = f"DL-{datetime.utcnow().year}-{uuid.uuid4().hex.upper()}"
-    mandate = {
-        "glaeubiger_id": config["creditor_id"],
-        "glaeubiger_name": config["creditor_name"],
-        "glaeubiger_adresse": config["creditor_address"],
-        "zahlungspflichtiger_name": " ".join(
-            part for part in (
-                str(customer.get("dl_vorname") or "").strip(),
-                str(customer.get("dl_nachname") or "").strip(),
-            ) if part
-        ),
-        "zahlungspflichtiger_strasse": str(customer.get("dl_strasse") or "").strip(),
-        "zahlungspflichtiger_plz": str(customer.get("dl_plz") or "").strip(),
-        "zahlungspflichtiger_ort": str(customer.get("dl_ort") or "").strip(),
-        "zahlungspflichtiger_email": str(customer.get("dl_email") or "").strip(),
-        "mandatsreferenz": reference,
-        "mandatsdatum": now[:10],
-        "mandatstyp": "RCUR",
-        "mandatsstatus": "beantragt",
-        "text_version": config["version"],
-        "mandatstext": config["text"],
-        "kontoinhaber": kontoinhaber,
-        "iban_masked": mask_iban(iban),
-        "zustimmung_erfasst": True,
-        "zustimmungsart": "online",
-        "zustimmung_zeitpunkt": now,
-    }
-    process.update({
-        "status": "beantragt",
-        "mail_status": "nicht_gesendet",
-        "idempotency_key": idempotency_key,
-        "manual_task": "",
-    })
-    _add_event(process, "lastschrift_beantragt")
-    payload = {
-        "dl_iban_encrypted": encrypted_iban,
-        "dl_kontoinhaber": kontoinhaber,
-        "dl_mandatsreferenz": reference,
-        "dl_mandatsdatum": now[:10],
-        "dl_mandatstyp": "RCUR",
-        "dl_mandatsstatus": "beantragt",
-        "dl_shopkonto_status": "beantragt",
-        "dl_sepa_mandat_json": json.dumps(mandate, ensure_ascii=False),
-        "dl_sepa_textversion": config["version"],
-        "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False),
-    }
-    error = _save_customer(customer, payload, base_url, headers)
-    if error:
-        return error
-    return _response({"success": True, "status": "beantragt"})
+        return _blocked_mandate_response()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return _error("Der geschützte Mandatsvorgang kann nicht sicher verarbeitet werden. Bitte die Eingaben prüfen oder den Dorfladen kontaktieren.", 503)
 
 
 def _staff_mandate_record(customer, include_iban=False):
@@ -465,6 +814,10 @@ def _staff_mandate_record(customer, include_iban=False):
 
     record = {
         "status": customer.get("dl_mandatsstatus") or "",
+        "nachweis": {
+            "status": "legacy_unverified", "immutable_storage_verified": False,
+            "copy_delivery": {"status": "not_documented"},
+        },
         "mandat": {
             "glaeubiger_name": mandate.get("glaeubiger_name"),
             "glaeubiger_adresse": mandate.get("glaeubiger_adresse"),
@@ -487,6 +840,12 @@ def _staff_mandate_record(customer, include_iban=False):
             "zustimmung_zeitpunkt": mandate.get("zustimmung_zeitpunkt"),
         },
     }
+    operation = _process_state(customer).get("mandate_operation", {})
+    if operation.get("phase") == "committed":
+        record["nachweis"].update({
+            "status": "stored_runtime_verification_required",
+            "copy_delivery": {"status": operation.get("copy", {}).get("status", "unknown")},
+        })
     if include_iban:
         encrypted_iban = customer.get("dl_iban_encrypted") or ""
         if not encrypted_iban:
@@ -506,13 +865,16 @@ def _staff_mandate_record(customer, include_iban=False):
 def _withdraw_mandate(body, customer, base_url, headers):
     if body.get("confirm") is not True:
         return _error("Bitte bestätigen Sie den Widerruf.", 400)
-    if (customer.get("dl_mandatsstatus") or "").strip().lower() == "widerrufen":
+    if ((customer.get("dl_mandatsstatus") or "").strip().lower() == "widerrufen"
+            and _process_state(customer).get("mandate_operation", {}).get("phase") != "reserved"):
         return _response({"success": True, "status": "widerrufen", "idempotent": True})
     try:
         process = _process_state(customer)
     except ValueError as exc:
         return _error(str(exc), 503)
     process.update({"status": "widerrufen", "manual_task": "schapfl_sperren"})
+    if process.get("mandate_operation", {}).get("phase") == "reserved":
+        process["mandate_operation"]["phase"] = "cancelled"
     _add_event(process, "lastschrift_widerrufen", {"manual_task": "schapfl_sperren"})
     payload = {
         "dl_mandatsstatus": "widerrufen",
@@ -616,6 +978,8 @@ def _staff_queue(base_url, headers):
                 "manual_task": process.get("manual_task", ""),
                 "fehler": process.get("fehler", ""),
                 "ereignisse": process.get("ereignisse", []),
+                "mandate_copy_status": process.get("mandate_operation", {}).get("copy", {}).get("status", "not_documented"),
+                "warning": _copy_warning(process),
             },
         })
     return _response({"success": True, "kunden": entries})
@@ -858,6 +1222,9 @@ def _staff_task(body, customer, base_url, headers):
         if any(body.get(check) is not True for check in checks):
             return _error("Forderungen, Aufbewahrung, zulässige Datenbereinigung und Schapfl müssen geklärt und bestätigt sein.", 409)
         process.update({"status": "geloescht", "manual_task": "", "mail_status": "nicht_gesendet"})
+        process.pop("mandate_operation", None)
+        process.pop("idempotency_key", None)
+        process.pop("mandate_retired_keys", None)
         _add_event(process, "konto_anonymisierung_bestaetigt", {"pruefung": reason})
         payload = {
             "dl_aktiv": False,
@@ -883,6 +1250,16 @@ def _staff_task(body, customer, base_url, headers):
             "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False),
         }
     elif decision == "retry_mail":
+        if process.get("mandate_operation") and (
+            body.get("mail_kind") == "mandate_copy" or customer.get("dl_shopkonto_status") == "beantragt"
+        ):
+            try:
+                return _deliver_mandate_copy(
+                    customer, load_mandate_runtime_config(), base_url, headers,
+                    manual=True, checked=body.get("zustellung_geprueft") is True,
+                )
+            except (MandateConfigurationError, ConfigurationError, EvidenceStoreError, ValueError, KeyError, TypeError, AttributeError):
+                return _error("Der geschützte Mandatskopienversand ist derzeit nicht sicher möglich.", 503)
         status = process.get("mail_status")
         if status not in ("fehlgeschlagen", "unklar", "ausstehend"):
             return _error("Für diese Nachricht ist kein erneuter Versand offen.", 409)
@@ -956,29 +1333,26 @@ def _staff_decision(body, base_url, headers):
             or not customer.get("dl_iban_encrypted")
         ):
             return _error("Es fehlt ein vollständig dokumentierter Lastschriftantrag.", 409)
-        reservation_error = _reserve_number(
-            number, customer.get("dl_shopkundeid", ""), base_url, headers
-        )
+        try:
+            runtime = load_mandate_runtime_config()
+            operation, _, _ = _verify_committed_mandate(customer, runtime)
+            if operation.get("copy", {}).get("status") != "accepted":
+                return _error("Vor der Freigabe muss die Mandatskopie vom Mailanbieter angenommen worden sein.", 409)
+        except (MandateConfigurationError, ConfigurationError, EvidenceStoreError, ValueError, KeyError, TypeError, AttributeError):
+            return _blocked_mandate_response()
+        reservation_error = _reserve_number(number, customer["dl_shopkundeid"], base_url, headers)
         if reservation_error:
             return reservation_error
         mandate["mandatsstatus"] = "aktiv"
-        process.update({
-            "status": "freigegeben",
-            "mail_status": "ausstehend",
-            "manual_task": "",
-        })
+        process.update({"status": "freigegeben", "mail_status": "ausstehend", "mail_kind": "account_decision", "manual_task": ""})
         _add_event(process, "lastschrift_personal_freigegeben")
-        payload = {
-            "dl_mandatsstatus": "aktiv",
-            "dl_shopkonto_status": "freigegeben",
-            "dl_schapfl_kundennummer": number,
-            "dl_sepa_mandat_json": json.dumps(mandate, ensure_ascii=False),
-            "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False),
-        }
-        error = _save_customer(customer, payload, base_url, headers)
+        approved, error = _confirmed_mandate_save(customer, process, {
+            "dl_mandatsstatus": "aktiv", "dl_shopkonto_status": "freigegeben",
+            "dl_schapfl_kundennummer": number, "dl_sepa_mandat_json": json.dumps(mandate, ensure_ascii=False),
+        }, base_url, headers)
         if error:
             return error
-        mail_status = _send_decision_email(customer, "freigegeben", number)
+        mail_status = _send_decision_email(approved, "freigegeben", number)
     else:
         reason = str(body.get("grund") or "").strip()
         if not reason or len(reason) > 500:
@@ -998,6 +1372,7 @@ def _staff_decision(body, base_url, headers):
         process.update({
             "status": "abgelehnt",
             "mail_status": "ausstehend",
+            "mail_kind": "account_decision",
             "manual_task": "",
         })
         _add_event(process, "lastschrift_personal_abgelehnt", {"grund": reason})
@@ -1034,9 +1409,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         if public_token:
             _refresh_stored_sepa(_base_url(), _headers(public_token))
         config = _mandate_config()
+        evidence = mandate_evidence_status(config)
         return _response({
-            "success": True, "verfuegbar": all(config.values()),
+            "success": True, "verfuegbar": all(config.values()) and evidence["available"],
             "mandat": config if all(config.values()) else None,
+            "nachweis": evidence,
         })
     is_staff = (
         req.method == "GET" and scope in ("staff", "sepa_config", "mandate", "mandate_print")

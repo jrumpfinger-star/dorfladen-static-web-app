@@ -1,8 +1,8 @@
-"""Send Shop order email/push notifications after the order change is saved.
+"""Persist and send staff-triggered notifications from saved order snapshots.
 
-POST payloads are used for confirmation, missing items, cancellation, and
-pickup readiness. The response reports email delivery separately from request
-processing so staff surfaces can offer a deliberate retry.
+GET ?bestellnummer=... (or POST action=status) retrieves durable status.
+POST action=retry requires id, current version, and explicit confirmation for
+unknown provider outcomes. "accepted" means provider acceptance, not delivery.
 """
 import azure.functions as func
 import json
@@ -360,11 +360,13 @@ def build_email_html(body_text, subject="", extra_html="", mit_shop_link=True):
 
 def send_email(to_email, to_name, subject, body_text, extra_html="", reply_to=None,
                attachments=None, html_override=None, mit_shop_link=True,
-               kopie_an_laden=False):
+               kopie_an_laden=False, sensitive=False):
     """Send email via Microsoft Graph API. Contact info from Dataverse.
     reply_to: optionale Reply-To-Adresse (z.B. no-reply); Standard = Kontakt-Reply-To.
     attachments: optionale Liste von Dateianhaengen, je
         {"name": "datei.docx", "content": <bytes>, "type": "<MIME-Typ>"}.
+    sensitive: keine Empfaenger-/Betreff-/Providerinhalte protokollieren;
+        nur fuer separat freigegebene vertrauliche Zustellablaeufe.
     html_override: fertiges HTML statt des Standard-Layouts (z.B. schlichte
         Geschaeftsmail an einen Lieferanten).
     mit_shop_link: Shop-Knopf im Layout. Bei Mails an Lieferanten abschalten.
@@ -381,6 +383,8 @@ def send_email(to_email, to_name, subject, body_text, extra_html="", reply_to=No
         Kontaktkonfiguration (`kopie_an`, sonst `email`)."""
     import base64
     import logging
+    if sensitive and kopie_an_laden:
+        raise ValueError("Sensitive messages cannot be copied to another mailbox")
     token = get_graph_token()
     if not token:
         logging.warning("[shop-notify] No Graph token – cannot send email")
@@ -452,9 +456,15 @@ def send_email(to_email, to_name, subject, body_text, extra_html="", reply_to=No
     )
 
     if r.status_code in (200, 202):
+        if sensitive:
+            logging.info("[shop-notify] Sensitive email accepted by provider")
+            return True, "accepted"
         logging.info(f"[shop-notify] Email sent to {to_email}: {subject}")
         return True, "sent"
     else:
+        if sensitive:
+            logging.error("[shop-notify] Sensitive email provider returned %s", r.status_code)
+            return False, f"Graph API error {r.status_code}"
         err = r.text[:200] if r.text else str(r.status_code)
         logging.error(f"[shop-notify] Email failed ({r.status_code}): {err}")
         return False, f"Graph API error {r.status_code}: {err}"
@@ -463,24 +473,14 @@ def send_email(to_email, to_name, subject, body_text, extra_html="", reply_to=No
 def get_cors_headers():
     return {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "*",
-        "Content-Type": "application/json; charset=utf-8"
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
     }
 
 
-def main(req: func.HttpRequest) -> func.HttpResponse:
-    if req.method == "OPTIONS":
-        return func.HttpResponse(status_code=200, headers=get_cors_headers())
-
-    try:
-        body = req.get_json()
-    except:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Invalid JSON"}),
-            status_code=400, headers=get_cors_headers()
-        )
-
+def _render_notification(body):
     bestellnummer = body.get("bestellnummer", "")
     kunde_email = body.get("kunde_email", "")
     kunde_name = body.get("kunde_name", "")
@@ -496,9 +496,6 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             pass
     notify_type = body.get("type", "ready")
     missing_items = body.get("missing_items", [])
-
-    notifications_sent = []
-    import logging
 
     storno_grund = body.get("storno_grund", "")
     anrede = f"Liebe/r {kunde_name}" if kunde_name else "Liebe Kundin, lieber Kunde"
@@ -613,12 +610,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             f"Ihr {laden_name}-Team"
         )
 
-    logging.info(
-        f"[shop-notify] type={notify_type} order={bestellnummer} "
-        f"customer={kunde_email} subject={email_subject}"
-    )
-
-    # ── Send push notification to specific customer ──
+    # ── Compose push; dispatch happens only after the durable claim ──
     push_messages = {
         "confirmation": {
             "title": "✅ Bestellung bestätigt",
@@ -638,23 +630,6 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         },
     }
     push_msg = push_messages.get(notify_type)
-    if push_msg and kunde_email:
-        try:
-            from shared.urls import get_public_origin
-            from shared.push import send_push_notification
-            _origin = get_public_origin(req)
-            _pres = send_push_notification(
-                title=push_msg["title"],
-                message=push_msg["body"],
-                url="/shop.html",
-                origin=_origin,
-                target_email=kunde_email,
-                tag=f"order-{bestellnummer}",
-            )
-            if _pres.get("sent", 0) > 0:
-                notifications_sent.append("push")
-        except Exception:
-            pass  # Push is best-effort
 
     # ── Build positions table HTML for confirmation and ready emails ──
     positions_html = ""
@@ -678,7 +653,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 f'<td style="padding:8px 10px;border-bottom:1px solid #f3f4f6;text-align:right;color:#1f2937;white-space:nowrap">{_fmt_price(pp)}</td>'
                 f'</tr>'
             )
-        total_str = _fmt_price(gesamtsumme) if gesamtsumme else ""
+        total_str = _fmt_price(gesamtsumme) if gesamtsumme not in ("", None) else ""
         positions_html = (
             f'<div style="margin-top:16px;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden">'
             f'<div style="background:#f0fdf4;padding:10px 14px;font-size:12px;font-weight:700;color:#166534;border-bottom:1px solid #e5e7eb">'
@@ -697,33 +672,250 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             f'</table></div>'
         )
 
-    # ── Send email via Microsoft Graph ──
-    email_sent = False
-    email_error = ""
-    if kunde_email and email_subject:
-        try:
-            email_sent, email_error = send_email(
-                kunde_email, kunde_name, email_subject, email_body, positions_html
-            )
-            if email_sent:
-                notifications_sent.append(f"email_sent:{kunde_email}")
-            else:
-                notifications_sent.append(f"email_failed:{email_error}")
-                logging.warning(f"[shop-notify] Email to {kunde_email} failed: {email_error}")
-        except Exception as e:
-            email_error = str(e)
-            notifications_sent.append(f"email_error:{email_error}")
-            logging.error(f"[shop-notify] Email exception: {e}")
+    return {
+        "subject": email_subject, "body": email_body,
+        "positions_html": positions_html, "push": push_msg,
+    }
 
+
+def _response(data, status=200):
     return func.HttpResponse(
-        json.dumps({
-            "success": True,
-            "email_sent": email_sent,
-            "email_error": email_error,
-            "notifications": notifications_sent,
-            "email_subject": email_subject,
-            "email_body": email_body,
-            "message": f"Benachrichtigung ({notify_type}) für {bestellnummer} gesendet"
-        }, ensure_ascii=False),
-        status_code=200, headers=get_cors_headers()
+        json.dumps(data, ensure_ascii=False), status_code=status, headers=get_cors_headers()
     )
+
+
+def _load_saved_order(bestellnummer, base_url, headers):
+    from shared.shop_outbox import OutboxError
+    if not isinstance(bestellnummer, str) or not bestellnummer.strip() or len(bestellnummer) > 200:
+        raise OutboxError("Bestellnummer erforderlich.", 400, "invalid_order")
+    response = requests.get(
+        base_url.rstrip("/") + "/api/data/v9.2/dl_shopbestellungs",
+        headers=headers, timeout=30,
+        params={
+            "$filter": "dl_bestellnummer eq '" + bestellnummer.replace("'", "''") + "'",
+            "$select": "dl_shopbestellungid,dl_bestellnummer,dl_kunde_email,dl_kunde_name,"
+                       "dl_abholdatum,dl_abhol_zeitslot,dl_status,dl_gesamtsumme,"
+                       "dl_positionen_json,dl_pack_json,dl_storno_grund,dl_anmerkungen",
+            "$top": 2,
+        },
+    )
+    if response.status_code != 200:
+        raise OutboxError("Gespeicherte Bestellung konnte nicht geprüft werden; kein Versand.")
+    rows = response.json().get("value")
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise OutboxError("Gespeicherte Bestellung fehlt oder ist nicht eindeutig.", 409, "order_not_saved")
+    return rows[0]
+
+
+def _saved_snapshot(order, notify_type, previous_positions=None):
+    from shared.shop_outbox import OutboxError
+    if notify_type not in ("confirmation", "ready", "cancelled", "missing_items"):
+        raise OutboxError("Ungültiger Benachrichtigungstyp.", 400, "invalid_type")
+    try:
+        positions = json.loads(order["dl_positionen_json"])
+        pack = json.loads(order.get("dl_pack_json") or "{}")
+        slot = json.loads(order.get("dl_abhol_zeitslot") or "{}")
+        total = order["dl_gesamtsumme"]
+        if (
+            not isinstance(positions, list)
+            or any(not isinstance(position, dict) for position in positions)
+            or not isinstance(pack, dict)
+            or not isinstance(pack.get("items", []), list)
+            or any(not isinstance(item, dict) for item in pack.get("items", []))
+            or not isinstance(slot, dict)
+        ):
+            raise ValueError()
+        from decimal import Decimal
+        amount = Decimal(str(total))
+        if not amount.is_finite() or amount < 0:
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+        raise OutboxError("Gespeicherte Bestelldaten sind ungültig; kein Versand.", 409, "invalid_snapshot") from exc
+    status = order.get("dl_status")
+    if notify_type == "ready" and status != 2:
+        raise OutboxError("Bestellung ist nicht gespeichert abholbereit.", 409, "order_not_saved")
+    if notify_type == "cancelled" and status != 4:
+        raise OutboxError("Stornierung ist nicht gespeichert.", 409, "order_not_saved")
+    missing = []
+    if notify_type == "missing_items":
+        if not pack.get("finalisiert") or status not in (1, 2, 5):
+            raise OutboxError("Fehlmengenänderung ist nicht final gespeichert.", 409, "order_not_saved")
+        for item in pack.get("items", []):
+            partial = item.get("teilmenge") is True
+            ordered_quantity = item.get("bestellt_menge", item.get("menge"))
+            packed_quantity = item.get("gepackt_menge")
+            if ordered_quantity is not None and packed_quantity is not None:
+                try:
+                    ordered = Decimal(str(ordered_quantity))
+                    actual = Decimal(str(packed_quantity))
+                    if not ordered.is_finite() or not actual.is_finite() or ordered <= 0 or actual < 0:
+                        raise ValueError()
+                    if str(item.get("gepackt_menge_einheit") or "").lower() == "g":
+                        actual /= 1000
+                    partial = actual < ordered
+                except (ValueError, ArithmeticError) as exc:
+                    raise OutboxError(
+                        "Gespeicherte Packmengen sind ungültig.", 409, "invalid_snapshot"
+                    ) from exc
+            if item.get("nicht_lieferbar") or partial:
+                name = str(item.get("bezeichnung") or item.get("artikelnummer") or "Artikel")
+                missing.append(name + (" (Teilmenge)" if partial and not item.get("nicht_lieferbar") else ""))
+        if previous_positions is not None:
+            from shared.shop_outbox import reduced_position_names
+            missing = reduced_position_names(previous_positions, positions)
+        if not missing:
+            raise OutboxError("Keine gespeicherten Fehlmengen.", 409, "order_not_saved")
+    email = order.get("dl_kunde_email")
+    if not email:
+        raise OutboxError("Gespeicherte Kunden-E-Mail fehlt.", 409, "invalid_snapshot")
+    snapshot = {
+        "type": notify_type, "bestellnummer": order["dl_bestellnummer"],
+        "kunde_email": email, "kunde_name": order.get("dl_kunde_name") or "",
+        "abholdatum": order.get("dl_abholdatum") or "", "abhol_zeitslot": slot,
+        "positionen": positions, "gesamtsumme": float(amount), "missing_items": missing,
+        "storno_grund": order.get("dl_storno_grund") or "",
+        "anmerkungen": order.get("dl_anmerkungen") or "",
+    }
+    if notify_type == "confirmation":
+        snapshot["zahlungsart"] = "Lastschrift"
+    return snapshot
+
+
+def _email_provider(snapshot):
+    message = _render_notification(snapshot)
+    sent, error = send_email(
+        snapshot["kunde_email"], snapshot["kunde_name"],
+        message["subject"], message["body"], message["positions_html"],
+    )
+    if sent:
+        return {"status": "accepted", "error": ""}
+    # Graph 4xx rejects the request. Server errors and transport exceptions may
+    # occur after acceptance, so they must not be labelled safely retryable.
+    rejected = str(error).startswith("No Graph token") or bool(re.search(r"Graph API error 4\d\d", str(error)))
+    return {
+        "status": "failed" if rejected else "unknown",
+        "error": "E-Mail-Anfrage abgelehnt." if rejected else "E-Mail-Provider-Ausgang unbekannt.",
+    }
+
+
+def _push_provider(snapshot, origin):
+    from shared.push import send_push_notification
+    message = _render_notification(snapshot)["push"]
+    result = send_push_notification(
+        title=message["title"], message=message["body"], url="/shop.html",
+        origin=origin, target_email=snapshot["kunde_email"],
+        tag="order-" + snapshot["bestellnummer"],
+    )
+    counts = {key: result.get(key, 0) for key in ("sent", "failed", "removed", "total")}
+    if result.get("error") or counts["failed"]:
+        # The existing push adapter aggregates recipients. Partial delivery or
+        # opaque failures cannot safely be replayed as if nothing was accepted.
+        return {"status": "unknown", "error": "Push-Ausgang ganz oder teilweise unbekannt.", "counts": counts}
+    if result.get("success") is not True:
+        return {"status": "unknown", "error": "Push-Ergebnis unvollständig.", "counts": counts}
+    return {"status": "accepted" if counts["sent"] else "skipped", "error": "", "counts": counts}
+
+
+def _delivery_result(outbox, record):
+    public = outbox.public(record)
+    channels = public["channels"]
+    statuses = [channel["status"] for channel in channels.values()]
+    if "unknown" in statuses:
+        status = "unknown"
+    elif "failed" in statuses:
+        status = "partial_failure" if "accepted" in statuses else "failed"
+    elif any(value in ("pending", "sending") for value in statuses):
+        status = "pending"
+    else:
+        status = "accepted" if "accepted" in statuses else "skipped"
+    email = channels["email"]
+    return {
+        "success": True, "outbox": public,
+        "notification": {
+            "status": status, "persisted": True, "outbox_id": public["id"],
+            "error": " ".join(dict.fromkeys(channel["error"] for channel in channels.values() if channel["error"])),
+            "channels": {name: channel["status"] for name, channel in channels.items()},
+        },
+        "email_sent": email["status"] == "accepted", "email_error": email["error"],
+        "notifications": [f"{name}:{channel['status']}" for name, channel in channels.items()],
+        "message": "Versandstatus gespeichert; Provider-Annahme ist kein Zustellnachweis.",
+    }
+
+
+def dispatch_saved_order(base_url, headers, bestellnummer, notify_type, origin="", previous_positions=None):
+    """Trusted internal service; caller must have confirmed the order save.
+
+    Reloads the saved order and uses the same durable, idempotent dispatch as
+    the staff endpoint. Raises on unavailable/unconfirmed storage; never
+    authenticates by constructing a staff request or by calling a public URL.
+    previous_positions is trusted pre-commit server context for reductions;
+    it is never accepted from the public notification request body.
+    """
+    from shared.shop_outbox import DataverseOutbox
+    order = _load_saved_order(bestellnummer, base_url, headers)
+    snapshot = _saved_snapshot(order, notify_type, previous_positions=previous_positions)
+    outbox = DataverseOutbox(base_url, headers)
+    record = outbox.ensure(order["dl_shopbestellungid"], notify_type, snapshot)
+    record = outbox.dispatch(record, {
+        "email": _email_provider, "push": lambda saved: _push_provider(saved, origin),
+    })
+    return _delivery_result(outbox, record)
+
+
+def main(req: func.HttpRequest) -> func.HttpResponse:
+    if req.method == "OPTIONS":
+        return func.HttpResponse(status_code=200, headers=get_cors_headers())
+    from shared.auth import admin_auth_required
+    from shared.shop_outbox import DataverseOutbox, OutboxError
+    auth = admin_auth_required(req)
+    if auth is not None:
+        return auth
+    if req.method not in ("GET", "POST"):
+        return _response({"success": False, "error": "Method not allowed"}, 405)
+    if req.method == "GET":
+        body = {"action": "status", "bestellnummer": req.params.get("bestellnummer")}
+    else:
+        try:
+            body = req.get_json()
+            if not isinstance(body, dict):
+                return _response({"success": False, "error": "Invalid JSON"}, 400)
+        except ValueError:
+            return _response({"success": False, "error": "Invalid JSON"}, 400)
+    try:
+        action = body.get("action", "send")
+        if action not in ("send", "status", "retry"):
+            raise OutboxError("Ungültige Outbox-Aktion.", 400, "invalid_action")
+        token = get_token()
+        if not token:
+            raise OutboxError("Dataverse-Anmeldung nicht verfügbar.")
+        base_url = os.environ.get(DEFAULT_URL_SETTING, DEFAULT_URL_FALLBACK)
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json",
+                   "Content-Type": "application/json", "OData-Version": "4.0", "OData-MaxVersion": "4.0"}
+        from shared.urls import get_public_origin
+        origin = get_public_origin(req)
+        if action == "send":
+            return _response(dispatch_saved_order(
+                base_url, headers, body.get("bestellnummer"), body.get("type", "ready"), origin=origin,
+            ))
+        outbox = DataverseOutbox(base_url, headers)
+        if action == "retry":
+            record = outbox.get(body.get("outbox_id") or body.get("id"))
+        else:
+            order = _load_saved_order(body.get("bestellnummer"), base_url, headers)
+            if action == "status":
+                return _response({"success": True, "outbox": [
+                    outbox.public(record) for record in outbox.list_for_order(order["dl_shopbestellungid"])
+                ]})
+        record = outbox.dispatch(
+            record, {"email": _email_provider, "push": lambda snapshot: _push_provider(snapshot, origin)},
+            retry=action == "retry", version=body.get("version"),
+            confirm_unknown=body.get("confirm_unknown", False),
+        )
+        return _response(_delivery_result(outbox, record))
+    except OutboxError as exc:
+        return _response({"success": False, "error": str(exc), "code": exc.code}, exc.status)
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return _response({
+            "success": False, "error": "Benachrichtigungsstatus nicht bestätigt. Bitte neu laden.",
+            "code": "notification_unavailable",
+        }, 503)

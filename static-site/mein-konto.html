@@ -658,6 +658,7 @@ if(window!==window.parent){
 
   var _mandatTextVersion='';
   var _mandatIdempotencyKey='';
+  var _mandatWiederaufnahmeSchluessel='';
   var _aktuellesShopkonto=null;
 
   function kontoAnsicht(view,anzeigen){
@@ -725,9 +726,12 @@ if(window!==window.parent){
       text='Sie haben die Lastschrift widerrufen. Der Dorfladen schließt das noch ab. Danach können Sie einen neuen Antrag stellen. Sie müssen nichts tun.';
     }else if(beantragt){
       text='Ihr Antrag liegt beim Dorfladen zur Prüfung. Sobald der Einkauf freigeschaltet ist, bekommen Sie eine E-Mail. Sie müssen nichts tun.';
+      if(a.prozess&&['fehlgeschlagen','unklar','ausstehend'].indexOf(a.prozess.mail_status)!==-1){
+        text='Ihr Antrag liegt beim Dorfladen zur Prüfung. Der Versand Ihrer Mandatskopie konnte noch nicht bestätigt werden. Bitte fragen Sie im Dorfladen nach und stellen Sie keinen weiteren Antrag.';
+      }
     }else if(!a.sepa_antrag_verfuegbar){
       text=(status==='widerrufen'?'Sie haben die Lastschrift widerrufen. ':status==='abgelehnt'?'Ihr Antrag wurde nicht freigegeben. ':'')
-        +'Der Online-Antrag ist hier noch nicht freigeschaltet, weil der Dorfladen seine Lastschrift-Daten (Gläubiger-ID und Mandatstext) noch nicht hinterlegt hat. Sobald das erledigt ist, erscheint an dieser Stelle der Knopf zum Beantragen.';
+        +'Der Online-Antrag ist derzeit nicht freigeschaltet. Lastschrift-Daten, sichere Mandatsablage und Mandatskopienversand müssen eingerichtet und freigegeben sein. Bitte fragen Sie im Dorfladen nach.';
     }else{
       var neu=status==='widerrufen'||status==='abgelehnt';
       text=status==='abgelehnt'
@@ -751,6 +755,9 @@ if(window!==window.parent){
       if(!response.account) throw new Error('Der Kontodienst hat keinen gültigen Kontostatus geliefert.');
       var a=response.account;
       _aktuellesShopkonto=a;
+      var wiederaufnahme=a.prozess&&a.prozess.wiederholungsschluessel;
+      _mandatWiederaufnahmeSchluessel=typeof wiederaufnahme==='string'&&wiederaufnahme.length<=120?wiederaufnahme:'';
+      if(_mandatWiederaufnahmeSchluessel) _mandatIdempotencyKey=_mandatWiederaufnahmeSchluessel;
       if($('mk-profil').style.display!=='none') profilKundenkarte(a);
       var badge=$('mk-shopkonto-badge');
       var detail=$('mk-shopkonto-detail');
@@ -887,13 +894,16 @@ if(window!==window.parent){
           throw new Error((data&&data.error)||'Der Lastschriftantrag konnte nicht gesendet werden.');
         }
         _mandatIdempotencyKey='';
+        _mandatWiederaufnahmeSchluessel='';
         $('mk-iban').value='';
         $('mk-sepa-zustimmung').checked=false;
         $('mk-sepa').open=false;
         return shopkontoLaden().then(function(account){
           var text='Ihr Antrag wurde erfolgreich übermittelt. Der Dorfladen prüft ihn und meldet sich per E-Mail.';
+          var warnung=typeof data.warning==='string'?data.warning:'';
+          if(warnung) text+=' '+warnung;
           if(!account) text+=' Der Kontostatus konnte nicht neu geladen werden. Bitte laden Sie die Seite später neu und stellen Sie keinen weiteren Antrag.';
-          kontoMeldung(text,!account);
+          kontoMeldung(esc(text),!account||!!warnung);
           var meldung=$('mk-konto-meldung');
           meldung.focus({preventScroll:true});
           meldung.scrollIntoView({block:'center'});
@@ -1453,7 +1463,7 @@ if(window!==window.parent){
     if(document.visibilityState==='visible'&&zeichen()&&konto()) shopkontoLaden();
   });
   ['mk-iban','mk-kontoinhaber'].forEach(function(id){
-    $(id).addEventListener('input',function(){ _mandatIdempotencyKey=''; });
+    $(id).addEventListener('input',function(){ if(!_mandatWiederaufnahmeSchluessel) _mandatIdempotencyKey=''; });
   });
 
   document.addEventListener('keydown', function(e){

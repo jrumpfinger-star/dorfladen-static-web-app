@@ -17,7 +17,7 @@ test.describe('CMS Shop-Statusfolge', () => {
         body = { authenticated: route.request().headers()['x-cms-auth'] === 'test-cms-session' };
       } else if (url.includes('/api/cms-config')) {
         body = { success: true, data: { feature_flags: { orders: true } } };
-      } else if (url.includes('/api/shop-order')) {
+      } else if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
         body = {
           success: true,
           orders: [{
@@ -31,8 +31,10 @@ test.describe('CMS Shop-Statusfolge', () => {
             abholdatum: new Date().toISOString().slice(0, 10),
             gesamtsumme: 3,
             positionen: [],
+            pack_data: { schapfl_erfasst_bestaetigt: true, schapfl_erfasst_bestaetigt_um: '2026-12-24T18:30:00+00:00' },
           }],
         };
+        if (url.includes('action=order&')) body = { success: true, order: body.orders[0] };
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
@@ -42,8 +44,11 @@ test.describe('CMS Shop-Statusfolge', () => {
     await page.locator('#cms-tab-orders').click();
     await expect(page.locator('#cms-orders-filter option[value="5"]')).toHaveText('Fakturiert');
     await page.locator('#cms-orders-filter').selectOption('5');
-    const row = page.locator('#cms-orders-list tr').filter({ hasText: 'DL-TEST-1' }).first();
+    const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+    const row = shared.locator('.order[data-id="test-invoiced"]');
     await expect(row).toContainText('Fakturiert');
-    await expect(row.getByRole('button', { name: /Abholbereit/ })).toBeVisible();
+    await row.click();
+    await expect(shared.locator('[data-status="2"]:visible')).toBeVisible();
+    await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('24.12.2026');
   });
 });

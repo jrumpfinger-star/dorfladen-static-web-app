@@ -1,5 +1,6 @@
 import azure.functions as func
 import json
+import logging
 import os
 import msal
 import requests
@@ -160,8 +161,40 @@ def _get_order(req, base_url, headers):
             status_code=r.status_code,
             headers=get_cors_headers(),
         )
+    order = _order_from_dv(r.json())
+    email = str(order.get("kunde_email") or "").replace("'", "''")
+    order["schapfl_kundennummer"] = None
+    if email:
+        try:
+            customer = requests.get(
+                f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}",
+                headers=headers,
+                params={"$select": "dl_schapfl_kundennummer", "$filter": f"dl_email eq '{email}'", "$top": 2},
+                timeout=30,
+            )
+        except requests.RequestException:
+            logging.error("[shop-admin] Schapfl customer lookup transport unavailable")
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die zugeordnete Kundenkarte konnte nicht geprüft werden. Bitte erneut versuchen."}),
+                status_code=503, headers=get_cors_headers(),
+            )
+        if customer.status_code != 200:
+            logging.error("[shop-admin] Schapfl customer lookup failed: %s", customer.status_code)
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die zugeordnete Kundenkarte konnte nicht geprüft werden. Bitte erneut versuchen."}),
+                status_code=503, headers=get_cors_headers(),
+            )
+        customers = customer.json().get("value")
+        if not isinstance(customers, list) or len(customers) > 1:
+            logging.error("[shop-admin] Invalid or ambiguous Schapfl customer lookup")
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die Kundenzuordnung ist nicht eindeutig. Bitte die Kontodaten prüfen lassen."}),
+                status_code=409, headers=get_cors_headers(),
+            )
+        if customers:
+            order["schapfl_kundennummer"] = customers[0].get("dl_schapfl_kundennummer")
     return func.HttpResponse(
-        json.dumps({"success": True, "order": _order_from_dv(r.json())}, ensure_ascii=False),
+        json.dumps({"success": True, "order": order}, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
@@ -258,6 +291,7 @@ def _patch_order(req, base_url, headers):
                 new_status=body.get("status") if has_status else None,
                 pack_data=body.get("pack_json") if has_pack else None,
                 storno_grund=body.get("storno_grund", ""),
+                schapfl_erfasst_bestaetigt=body.get("schapfl_erfasst_bestaetigt") is True,
                 schapfl_storno_bestaetigt=body.get("schapfl_storno_bestaetigt") is True,
             )
         except ValueError as exc:
@@ -297,12 +331,18 @@ def _patch_order(req, base_url, headers):
             status_code=r.status_code,
             headers=get_cors_headers(),
         )
+    from shared.shop_outbox import dispatch_status_notification
+    notification = dispatch_status_notification(
+        req, base_url, headers, order_id, workflow_order, patch_payload,
+    )
     response_body = {
         "success": True,
         "updated": patch_payload,
         "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), ""),
         "automatic_empty_storno": workflow_result.get("automatic_empty_storno", False),
     }
+    if notification is not None:
+        response_body["notification"] = notification
     if "dl_positionen_json" in patch_payload:
         response_body["positionen"] = json.loads(patch_payload["dl_positionen_json"])
     if "dl_gesamtsumme" in patch_payload:

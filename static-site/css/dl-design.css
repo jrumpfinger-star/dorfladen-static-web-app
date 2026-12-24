@@ -58,6 +58,7 @@
   --flaeche:#f1f5f2;  /* Seitenhintergrund    */
   --karte: #ffffff;
   --line:  #e1ebe5;   /* Trennlinie           */
+  --line-strong: #c3d3c9;
   --amb:   #b45309;  --amb-l:#fff5e6;  --amb-b:#f5d9a8;   /* Hinweis   */
   --blu:   #1d4ed8;  --blu-l:#eaf1ff;  --blu-b:#c3d8fb;   /* Nachricht */
   --red:   #b91c1c;  --red-l:#fdeeed;  --red-b:#f3c8c5;   /* Abbruch   */
@@ -95,6 +96,7 @@ html[data-theme="dark"]{
   --flaeche: #12171a;
   --karte:   #1b2228;
   --line:    #2a333a;
+  --line-strong: #3a4a42;
   --amb:     #f0b429;  --amb-l:#2a2113;  --amb-b:#4a3a17;
   --blu:     #7ab8ff;  --blu-l:#132030;  --blu-b:#254463;
   --red:     #f08a80;  --red-l:#2a1717;  --red-b:#5a2626;

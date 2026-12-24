@@ -139,7 +139,7 @@
     var isAngeboteRead = method === 'GET'
       && /\/api\/angebote(?:-(?:verwaltung|bilder))?(?:[/?#]|$)/.test(url);
     var isShopAdminRead = method === 'GET' && (
-      /\/api\/shop-(?:admin|freigabe)(?:[/?#]|$)/.test(url)
+      /\/api\/shop-(?:admin|freigabe|notify)(?:[/?#]|$)/.test(url)
       || /\/api\/shop-order\?(?:[^#]*&)?mode=(?:cms|pack)(?:&|#|$)/.test(url)
       || /\/api\/shop-account\?(?:[^#]*&)?scope=(?:staff|sepa_config|mandate|mandate_print)(?:&|#|$)/.test(url)
     );

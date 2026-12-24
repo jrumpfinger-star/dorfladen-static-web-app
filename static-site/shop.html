@@ -215,7 +215,7 @@
     @media(max-width:600px){.shop-list-actions .shop-qty-btn{width:24px;height:24px;font-size:13px}.shop-list-actions .shop-qty-val{width:24px;font-size:11px}.shop-list-actions .shop-weight-input{width:42px;padding:2px 3px;font-size:10px}.shop-list-actions .shop-add-btn{padding:3px 8px;font-size:10px;min-height:24px;min-width:50px}}
 
     /* ── Product Card ── */
-    .shop-card{background:var(--karte,#fff);border-radius:var(--r-s,10px);border:1px solid var(--shop-border);overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s,background .15s;position:relative;box-shadow:none}
+    .shop-card{background:var(--karte,#fff);border-radius:var(--r-s,10px);border:1px solid var(--line-strong);overflow:hidden;display:flex;flex-direction:column;transition:border-color .15s,background .15s;position:relative;box-shadow:none}
     .shop-card:hover{border-color:var(--shop-green)}
     .shop-card.in-cart{border-color:var(--shop-green);background:var(--shop-green-light)}
     .shop-card.in-cart .shop-add-btn{display:none}
@@ -579,7 +579,7 @@
     html[data-theme="dark"] .push-prompt,
     html[data-theme="dark"] .img-popup,
     html[data-theme="dark"] .shop-cart-panel{background:#1b2228;color:var(--shop-text);border-color:var(--shop-border)}
-    html[data-theme="dark"] .shop-card{border-color:var(--shop-border)}
+    html[data-theme="dark"] .shop-card{border-color:var(--line-strong)}
     html[data-theme="dark"] .shop-list-item:hover{background:#232b31}
     html[data-theme="dark"] .shop-slot-dd-item:hover,
     html[data-theme="dark"] .shop-cat-dd-item:hover,
@@ -626,6 +626,27 @@
     html[data-theme="dark"] .shop-auth-field select{background:#12171a;color:var(--shop-text);border-color:var(--shop-border)}
     html[data-theme="dark"] .shop-auth-errors{background:#2c1b1b;border-color:#5a2a2a;color:#f0736f}
     html[data-theme="dark"] .shop-auth-sepa{background:#12251c;border-color:#2f5d42;color:#8fd6ad}
+    .shop-orders{padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px;align-content:start}
+    .shop-orders>div:not(.shop-order-card){grid-column:1/-1}
+    .shop-orders .shop-order-card{margin:0;min-width:0;border:1px solid var(--line-strong);box-shadow:none}
+    .shop-order-summary-status{display:inline-block;margin-top:4px;padding:2px 6px;border-radius:var(--r-s);background:var(--shop-green-light);font-size:13px;font-weight:600}
+    .shop-orders .shop-order-body{overflow-wrap:anywhere}
+    .shop-orders [data-order-toggle]{font:inherit}
+    .shop-orders [data-order-toggle]:focus-visible{outline:2px solid var(--shop-green);outline-offset:-3px}
+    /* Wiederbestellung: Bestätigungsübersicht */
+    .shop-reorder-dialog{border:1px solid var(--shop-border);border-radius:var(--shop-radius);padding:0;max-width:min(520px,calc(100vw - 24px));width:100%;background:var(--karte,#fff);color:var(--shop-text)}
+    .shop-reorder-dialog::backdrop{background:rgba(0,0,0,.45)}
+    .shop-reorder-box{display:flex;flex-direction:column;gap:10px;padding:16px;max-height:calc(100vh - 48px);overflow:auto}
+    .shop-reorder-box h2{font-size:17px;font-weight:600;margin:0}
+    .shop-reorder-box h3{font-size:13px;font-weight:600;margin:4px 0 0;color:var(--shop-muted)}
+    .shop-reorder-box ul{list-style:none;margin:0;padding:0;border:1px solid var(--shop-border);border-radius:10px}
+    .shop-reorder-box li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:8px 12px;font-size:14px;overflow-wrap:anywhere}
+    .shop-reorder-box li+li{border-top:1px solid var(--shop-border)}
+    .shop-reorder-blocked li{flex-direction:column;gap:2px}
+    .shop-reorder-blocked small,.shop-reorder-note,.shop-reorder-slot{font-size:12px;color:var(--shop-muted);margin:0}
+    .shop-reorder-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+    .shop-reorder-actions button{min-height:44px;padding:0 16px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;border:1px solid var(--shop-border);background:var(--shop-gray);color:var(--shop-text)}
+    .shop-reorder-actions .shop-reorder-confirm{background:var(--shop-green);border-color:var(--shop-green);color:#fff}
     /* Bestellhistorie ("Meine Bestellungen") */
     html[data-theme="dark"] .shop-order-card{background:#1b2228;box-shadow:0 2px 12px rgba(0,0,0,.4)}
     html[data-theme="dark"] .shop-order-header{background:#161c20;border-bottom-color:var(--shop-border)}
@@ -1553,27 +1574,108 @@
     return false;
   }
 
-  function reorderFromHistory(positionen,bestellnummer){
-    if(!requireShopAccess()) return;
-    var added=0,skipped=[];
-    positionen.forEach(function(p){
-      var artnr=p.artikelnummer||p.strichcode||'';
-      if(!artnr) return;
-      var article=allArticles.find(function(a){return a.artikelnummer===artnr||a.strichcode===artnr;});
-      if(!article){skipped.push(p.bezeichnung||artnr);return;}
-      var menge=Number(p.menge)||1;
+  function applyReorderItems(items,bestellnummer,skippedCount){
+    items.forEach(function(it){
+      var article=it.article,menge=it.menge;
       var existing=cart.find(function(c){return c.artikelnummer===article.artikelnummer;});
-      if(existing){existing.menge=menge;}
-      else{var prices=cartPrices(article);cart.push({artikelnummer:article.artikelnummer,bezeichnung:article.bezeichnung,vk:prices.vk,vk_base:prices.vk_base,einheit:article.einheit,menge:menge,gewichtsware:article.gewichtsware,strichcode:article.strichcode||''});}
-      added++;
+      var price=it.price;
+      var item={artikelnummer:article.artikelnummer,bezeichnung:it.bezeichnung,vk:price,vk_base:price,einheit:it.einheit,menge:menge,gewichtsware:it.einheit==='kg',strichcode:article.strichcode};
+      if(existing) Object.assign(existing,item);
+      else cart.push(item);
     });
     saveCart();updateCartBadge();renderCart();markCartItems();
-    var msg='✓ '+added+' Artikel aus '+bestellnummer+' in den Warenkorb gelegt';
-    if(skipped.length) msg+='\n⚠ Nicht mehr verfügbar: '+skipped.join(', ');
+    var msg='✓ '+items.length+' Artikel aus '+bestellnummer+' in den Warenkorb gelegt';
+    if(skippedCount) msg+=' ('+skippedCount+' nicht übernommen)';
     showToast(msg);
     viewMode='categories';activeCat='bestseller';showCategoryOverview();
     window.scrollTo(0,0);
     toggleCart(true);
+  }
+
+  var reorderPending=false;
+  function reorderFromHistory(positionen,bestellnummer){
+    if(!requireShopAccess()) return;
+    if(reorderPending) return;
+    if(!selectedSlot){showToast('⚠️ Bitte zuerst einen Abholtermin wählen');return;}
+    var wanted=[],unknown=[],seen={};
+    positionen.forEach(function(p){
+      var key=p.artikelnummer||p.strichcode||'';
+      var article=allArticles.find(function(a){return p.strichcode?a.strichcode===p.strichcode:a.artikelnummer===key||a.strichcode===key;});
+      if(!article||!article.strichcode){unknown.push({bezeichnung:p.bezeichnung||key||'Artikel',grund:'Nicht mehr im Sortiment.'});return;}
+      var menge=Number(p.menge);
+      if(!isFinite(menge)||menge<=0||menge>99){unknown.push({bezeichnung:p.bezeichnung||key,grund:'Die bisherige Menge ist ungültig. Bitte neu auswählen.'});return;}
+      if(seen[article.strichcode]){seen[article.strichcode].menge+=menge;return;}
+      seen[article.strichcode]={article:article,menge:menge};
+      wanted.push(seen[article.strichcode]);
+    });
+    if(!wanted.length){showReorderDialog(bestellnummer,[],unknown,null);return;}
+    var slotInfo={datum:selectedSlot.dateStr,period:selectedSlot.period,label:selectedSlot.label,abhol_von:selectedSlot.abholVon,abhol_bis:selectedSlot.abholBis};
+    var requestToken=authToken;
+    reorderPending=true;
+    fetch(API+'/shop-order?action=reorder-preview',{method:'POST',headers:{'Content-Type':'application/json','X-Shop-Token':authToken},body:JSON.stringify({positionen:wanted.map(function(w){return{strichcode:w.article.strichcode,menge:w.menge};}),abholslot:slotInfo})})
+      .then(function(r){return r.json().then(function(res){return{status:r.status,res:res};});})
+      .then(function(x){
+        if(x.status!==200||!x.res||!x.res.success){showToast((x.res&&x.res.error)||'Die Wiederbestellung kann gerade nicht geprüft werden. Ihr Warenkorb bleibt unverändert.');return;}
+        if(requestToken!==authToken||!selectedSlot||slotInfo.datum!==selectedSlot.dateStr||slotInfo.period!==selectedSlot.period){showToast('Die Anmeldung oder der Abholtermin wurde geändert. Bitte erneut prüfen.');return;}
+        if(!Array.isArray(x.res.positionen)||!x.res.abholslot||x.res.abholslot.datum!==slotInfo.datum||x.res.abholslot.period!==slotInfo.period) throw new Error('Ungültige Wiederbestellvorschau');
+        var byCode={};(x.res.positionen||[]).forEach(function(p){byCode[p.strichcode]=p;});
+        var ok=[],blocked=unknown.slice();
+        wanted.forEach(function(w){
+          var check=byCode[w.article.strichcode];
+          if(check&&check.katalog_bestellbar){
+            var price=check.einzelpreis;
+            if(typeof price!=='number'||!isFinite(price)||price<=0||typeof check.bezeichnung!=='string'||typeof check.einheit!=='string') throw new Error('Unvollständige Wiederbestellpreise');
+            ok.push({article:w.article,menge:w.menge,price:price,einheit:check.einheit,bezeichnung:check.bezeichnung});
+          }
+          else blocked.push({bezeichnung:w.article.bezeichnung,grund:(check&&check.grund)||'Nicht bestellbar.'});
+        });
+        showReorderDialog(bestellnummer,ok,blocked,x.res);
+      })
+      .catch(function(e){console.error('Wiederbestellung konnte nicht geprüft werden:',e);showToast('Die Wiederbestellung kann gerade nicht geprüft werden. Ihr Warenkorb bleibt unverändert.');})
+      .finally(function(){reorderPending=false;});
+  }
+
+  function showReorderDialog(bestellnummer,ok,blocked,preview){
+    var old=document.getElementById('shop-reorder-dialog');if(old) old.remove();
+    var dlg=document.createElement('dialog');
+    dlg.id='shop-reorder-dialog';dlg.className='shop-reorder-dialog';
+    dlg.setAttribute('aria-labelledby','shop-reorder-title');
+    var requestToken=authToken;
+    var checkedSlot=preview&&preview.abholslot;
+    var opener=document.activeElement;
+    var h='<form method="dialog" class="shop-reorder-box">';
+    h+='<h2 id="shop-reorder-title">Erneut bestellen: '+esc(bestellnummer)+'</h2>';
+    if(checkedSlot) h+='<p class="shop-reorder-slot">Abholung: '+esc(checkedSlot.datum)+', '+esc(checkedSlot.label||'')+' '+esc(checkedSlot.abhol_von||'')+'–'+esc(checkedSlot.abhol_bis||'')+'</p>';
+    if(ok.length){
+      h+='<h3>Wird übernommen</h3><ul class="shop-reorder-ok">';
+      ok.forEach(function(w){h+='<li><span>'+esc(w.bezeichnung)+'</span><span>'+esc(String(w.menge))+' × '+esc(w.einheit)+' · '+fmtP(w.price*w.menge)+' €</span></li>';});
+      h+='</ul>';
+      h+='<p>Wert der Übernahme: <strong>'+fmtP(ok.reduce(function(sum,w){return sum+Math.round(w.price*w.menge*100)/100;},0))+' €</strong></p>';
+      h+='<p class="shop-reorder-note">Bei bereits enthaltenen Artikeln wird die Menge ersetzt. Andere Warenkorbartikel und Ihre Notiz bleiben erhalten.</p>';
+    }
+    if(blocked.length){
+      h+='<h3>Nicht bestellbar</h3><ul class="shop-reorder-blocked">';
+      blocked.forEach(function(b){h+='<li><span>'+esc(b.bezeichnung)+'</span><small>'+esc(b.grund)+'</small></li>';});
+      h+='</ul>';
+    }
+    if(!ok.length) h+='<p>Kein Artikel dieser Bestellung kann für den gewählten Abholtag übernommen werden.</p>';
+    if(preview&&preview.hinweis) h+='<p class="shop-reorder-note">'+esc(preview.hinweis)+'</p>';
+    h+='<div class="shop-reorder-actions">';
+    h+='<button type="submit" value="cancel" class="shop-reorder-cancel">Abbrechen</button>';
+    if(ok.length) h+='<button type="submit" value="confirm" class="shop-reorder-confirm">Geprüfte Artikel übernehmen</button>';
+    h+='</div></form>';
+    dlg.innerHTML=h;
+    dlg.addEventListener('close',function(){
+      var confirmed=dlg.returnValue==='confirm';
+      dlg.remove();
+      if(opener&&opener.isConnected) opener.focus();
+      if(confirmed){
+        if(requestToken!==authToken||!selectedSlot||!checkedSlot||checkedSlot.datum!==selectedSlot.dateStr||checkedSlot.period!==selectedSlot.period){showToast('Die Anmeldung oder der Abholtermin wurde geändert. Bitte erneut prüfen.');return;}
+        if(requireShopAccess()) applyReorderItems(ok,bestellnummer,blocked.length);
+      }
+    });
+    document.body.appendChild(dlg);
+    dlg.showModal();
   }
 
   function removeFromCart(artnr){
@@ -2132,6 +2234,11 @@
           var content=document.getElementById('shop-content');
           var abholTxt=res.abhol_display||res.abholdatum||'';
           content.innerHTML='<div style="text-align:center;padding:40px 20px"><div style="font-size:64px;margin-bottom:16px">✅</div><h2 style="font-size:22px;margin-bottom:8px">Bestellung aufgegeben!</h2><p style="font-size:15px;color:#6b7280;margin-bottom:12px">'+esc(res.bestellnummer)+'</p><p style="font-size:16px;font-weight:600;color:#2e7d4f;margin-bottom:20px">📅 '+esc(abholTxt)+'</p><p style="font-size:14px;color:#6b7280;margin-bottom:24px">Gesamtbetrag (ca.): '+fmtP(res.gesamtsumme)+' €</p><button onclick="location.reload()" style="padding:12px 32px;border:none;border-radius:10px;background:#2e7d4f;color:#fff;font-size:15px;font-weight:700;cursor:pointer">↩ Zurück zum Shop</button></div>';
+          if(res.notification&&res.notification.status!=='accepted'){
+            var notice=document.createElement('p');notice.setAttribute('role','status');
+            notice.textContent='Ihre Bestellung ist gespeichert. Die Bestätigungsnachricht konnte noch nicht vollständig vom Versanddienst angenommen werden. Bitte nicht erneut bestellen; Ihre Bestellung finden Sie unter „Bestellungen“.';
+            content.firstElementChild.appendChild(notice);
+          }
         } else {
           showToast(res.error||'Bestellung konnte nicht aufgegeben werden. Bitte versuchen Sie es erneut.');
         }
@@ -2587,9 +2694,7 @@
         var menge=parseFloat(btn.getAttribute('data-reorder-single-qty'))||1;
         var article=allArticles.find(function(a){return a.artikelnummer===artnr||a.strichcode===artnr;});
         if(!article){showToast('Artikel nicht mehr verfügbar');return;}
-        if(!addToCart(article,menge)) return;
-        btn.style.background='#166534';btn.textContent='✓';
-        setTimeout(function(){btn.style.background='#2e7d4f';btn.textContent='+';},1200);
+        reorderFromHistory([{strichcode:article.strichcode,artikelnummer:article.artikelnummer,bezeichnung:article.bezeichnung,menge:menge}],'früherer Bestellung');
       });
     });
     // ── Kunden-Aktionen im Online-Bestellungen-Banner: Stornieren + Nachricht ──
@@ -3737,6 +3842,7 @@
     Promise.all([shopFetch,fmFetch]).then(function(results){
       var shopRes=results[0];
       var fmResults=results[1];
+      if(!shopRes.success||!Array.isArray(shopRes.orders)) throw new Error('Bestellabruf nicht erfolgreich');
 
       // Normalize shop orders
       var allOrders=[];
@@ -3811,7 +3917,7 @@
       return '#'+(parts.length>=3?parts[parts.length-1]:nr);
     }
 
-    var html='<div class="shop-orders" style="max-width:600px;margin:0 auto;padding:16px">';
+    var html='<div class="shop-orders">';
     html+='<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">';
     html+='<h2 style="font-size:18px;font-weight:800;color:#1f2937">Meine Bestellungen</h2>';
     html+='<button onclick="location.reload()" style="padding:6px 16px;border:none;border-radius:8px;background:var(--shop-green);color:#fff;font-size:13px;font-weight:600;cursor:pointer">'+lucideHtml('arrow-left',14)+' Zum Shop</button>';
@@ -3866,7 +3972,7 @@
       // FM cancel: only status 0
       if(isFm&&o.status===0) canCancel=true;
 
-      var isFirst=idx===0&&_myOrdersFilter==='open';
+      var isFirst=false;
       var anzahl=o.positionen?o.positionen.length:0;
       // Relative date
       var relDate='';
@@ -3921,22 +4027,23 @@
 
       var stClass=isFm?(o.status===4?'s4':'s'+Math.min(o.status,3)):'s'+o.status;
       html+='<div class="shop-order-card '+stClass+'">';
-      html+='<button type="button" data-order-toggle="'+idx+'" style="width:100%;border:none;background:none;padding:14px 16px 12px;cursor:pointer;text-align:left">';
+      html+='<button type="button" data-order-toggle="'+idx+'" aria-expanded="false" aria-controls="shop-order-detail-'+idx+'" style="width:100%;border:none;background:none;padding:12px;cursor:pointer;text-align:left;color:var(--shop-text)">';
       // Row 1
       html+='<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">';
       html+='<div style="min-width:0">';
       html+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
-      html+='<span style="font-size:16px;font-weight:800;color:#1f2937">'+relDate+'</span>';
+      html+='<span style="font-size:16px;font-weight:600;color:#1f2937">'+relDate+'</span>';
       html+='<span style="font-size:12px;color:#9ca3af;font-weight:500">'+orderTime+'</span>';
       if(typeBadge) html+=typeBadge;
       html+='</div>';
       html+='</div>';
       html+='<div style="text-align:right;flex-shrink:0">';
-      html+='<div style="font-size:18px;font-weight:800;color:var(--shop-green)">'+fmtP(o.gesamtsumme)+' \u20AC</div>';
+      html+='<div style="font-size:16px;font-weight:600;color:var(--shop-green)">'+fmtP(o.gesamtsumme)+' \u20AC</div>';
       html+='<div style="font-size:11px;color:#9ca3af;font-weight:500">'+anzahl+' Artikel</div>';
       html+='</div>';
       html+='</div>';
-      html+=progHtml;
+      var summaryStatus=isFm?['Neu','Bestellt','Eingetroffen','Abgeholt','Storniert'][o.status]:['Neu','In Bearbeitung','Abholbereit','Abgeholt','Storniert','Fakturiert'][o.status];
+      html+='<span class="shop-order-summary-status">'+esc(summaryStatus||'Status unbekannt')+'</span>';
       // Row 2: Meta
       html+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#6b7280;align-items:center">';
       if(isFm){
@@ -3953,7 +4060,8 @@
       html+='</div>';
       html+='</button>';
       // Body
-      html+='<div class="shop-order-body" data-order-body="'+idx+'" style="display:'+(isFirst?'':'none')+';padding:0 16px 14px">';
+      html+='<div class="shop-order-body" id="shop-order-detail-'+idx+'" data-order-body="'+idx+'" style="display:'+(isFirst?'':'none')+';padding:0 12px 12px">';
+      html+=progHtml;
       if(o.positionen&&o.positionen.length){
         html+='<div style="border:1px solid #f0f0f0;border-radius:10px;overflow:hidden;background:#fafafa">';
         o.positionen.forEach(function(p,pi){
@@ -4028,6 +4136,7 @@
         if(!body) return;
         var open=body.style.display==='none';
         body.style.display=open?'':'none';
+        btn.setAttribute('aria-expanded',String(open));
         if(arrow) arrow.textContent=open?'\u25BC':'\u25B6';
       });
     });

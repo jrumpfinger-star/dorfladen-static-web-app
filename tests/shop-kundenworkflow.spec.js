@@ -45,7 +45,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     failSepaLoad: false, failSepaSave: false, sepaSaveGate: null,
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
-    staffCustomers: null, mandatePrintRequests: [], shopOrders: null,
+    staffCustomers: null, mandatePrintRequests: [], shopOrders: null, reorderPreviews: [],
     mandateProof: {
       glaeubiger_name: 'Testbetrieb', glaeubiger_adresse: 'Nur Fixture', glaeubiger_id: 'TEST',
       zahlungspflichtiger_name: 'Anna Beispiel', zahlungspflichtiger_strasse: 'Beispielweg 1',
@@ -58,6 +58,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
     },
     partial: false, failApproval: false, imageRows: [], imageReadGate: null,
     urls: [], failAccount: false, failAccountAfterApply: false, failApply: false, failImage: false, failCheckout: false,
+    reserveApplyThenFail: false, applyWarning: '', applyCopyStatus: '',
     approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
   };
   await context.addInitScript(({ loggedIn, profile }) => {
@@ -108,11 +109,26 @@ async function fixtures(context, { loggedIn = true } = {}) {
       categories: ['Backwaren', 'Molkerei'], bestsellers: [],
     });
     if (path === '/api/shop-favorites') return json({ success: true, favorites: [] });
+    if (path === '/api/shop-order' && req.method() === 'POST' && url.searchParams.get('action') === 'reorder-preview') {
+      state.reorderPreviews.push(body);
+      if (state.failReorderPreview) return json({ success: false, error: 'Artikel und Abholzeiten können gerade nicht geprüft werden. Ihr Warenkorb bleibt unverändert. Bitte versuchen Sie es erneut.' }, 503);
+      return json({
+        success: true, abholslot: body.abholslot,
+        hinweis: 'Geprüft sind Katalog und Freischaltung am gewählten Abholtag; es wurden keine Artikel übernommen.',
+        positionen: body.positionen.map((p) => ({
+          strichcode: p.strichcode, katalog_bestellbar: !(state.reorderBlocked || []).includes(p.strichcode),
+          freigeschaltet_am_abholtag: !(state.reorderBlocked || []).includes(p.strichcode),
+          bezeichnung: master.find((a) => a.strichcode === p.strichcode).bezeichnung,
+          einheit: 'Stück', einzelpreis: state.reorderPrice || master.find((a) => a.strichcode === p.strichcode).preis,
+          grund: (state.reorderBlocked || []).includes(p.strichcode) ? 'Der Artikel ist für diesen Abholtag nicht für den Shop freigegeben.' : null,
+        })),
+      });
+    }
     if (path === '/api/shop-order' && req.method() === 'POST') {
       state.checkouts.push(body);
       return state.failCheckout
         ? json({ success: false, error: 'Der Abholslot wurde geändert. Bitte neu wählen.' }, 409)
-        : json({ success: true, bestellnummer: 'FIXTURE-02', gesamtsumme: 12.3, abholdatum: body.abholslot.datum });
+        : json({ success: true, bestellnummer: 'FIXTURE-02', gesamtsumme: 12.3, abholdatum: body.abholslot.datum, notification: state.checkoutNotification });
     }
     if (path === '/api/shop-order') return json({ success: true, orders: state.shopOrders || [{
       bestellnummer: 'ALT-01', status: 3, gesamtsumme: 4.1, createdon: '2025-01-01',
@@ -150,15 +166,25 @@ async function fixtures(context, { loggedIn = true } = {}) {
         return json({ success: true, account });
       }
       if (req.method() === 'POST') {
+        if (body.action === 'apply' && state.reserveApplyThenFail) {
+          state.reserveApplyThenFail = false;
+          account.prozess.wiederholungsschluessel = req.headers()['idempotency-key'];
+          state.applications.push({ ...body, key: req.headers()['idempotency-key'] });
+          return json({ success: false, error: 'Der Nachweisstatus ist unklar. Bitte denselben Antrag wiederaufnehmen.' }, 503);
+        }
         if (body.action === 'apply' && state.failApply) return json({ success: false, error: 'Der Antrag wurde nicht gespeichert.' }, 503);
         state.applications.push({ ...body, key: req.headers()['idempotency-key'] });
-        if (body.action === 'apply') Object.assign(account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt', iban_maskiert: 'DE89 **** **** 3000' });
+        if (body.action === 'apply') {
+          Object.assign(account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt', iban_maskiert: 'DE89 **** **** 3000' });
+          account.prozess.mail_status = state.applyCopyStatus;
+          delete account.prozess.wiederholungsschluessel;
+        }
         if (body.action === 'apply' && state.failAccountAfterApply) state.failAccount = true;
         if (body.action === 'withdraw') {
           Object.assign(account, { shopkonto_status: 'widerrufen', mandatsstatus: 'widerrufen', einkaufsberechtigt: false });
           account.prozess.manual_task = 'schapfl_sperren';
         }
-        return json({ success: true });
+        return json({ success: true, warning: body.action === 'apply' ? state.applyWarning : '' });
       }
       state.decisions.push(body);
       if (body.decision === 'change_number') {
@@ -208,6 +234,8 @@ test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortsc
   const cards = page.locator('.shop-order-card');
   await expect(cards).toHaveCount(2);
   const invoiced = page.locator('.shop-order-card.s5');
+  await expect(invoiced.locator('.shop-order-summary-status')).toHaveText('Fakturiert');
+  await invoiced.locator('[data-order-toggle]').click();
   await expect(invoiced.locator('.soc-label.active')).toHaveText('Fakturiert');
   await expect(invoiced.locator('.soc-label.done')).toHaveText(['Neu', 'Packen']);
   await expect(invoiced.locator('[data-shop-comment]')).toBeVisible();
@@ -1250,6 +1278,87 @@ test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerk
   expect(context.pages()).toHaveLength(1);
 });
 
+test('Wiederbestellung prüft Abholtag serverseitig und ändert den Warenkorb erst nach Bestätigung', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { einkaufsberechtigt: true });
+  state.reorderPrice = 4.5;
+  state.reorderBlocked = ['80003'];
+  await context.addInitScript(()=>localStorage.setItem('dl_shop_cart',JSON.stringify([
+    {artikelnummer:'80001',strichcode:'80001',bezeichnung:'Bauernbrot',vk:4.1,einheit:'Stück',menge:5},
+    {artikelnummer:'80002',strichcode:'80002',bezeichnung:'Vollmilch',vk:1.4,einheit:'Stück',menge:1},
+  ])));
+  state.shopOrders = [{
+    id: 'order-alt', bestellnummer: 'DL-ALT-1', status: 3, gesamtsumme: 9.1,
+    bestelldatum: '2026-12-01T10:00:00Z', abholdatum: '2026-12-02',
+    positionen: [
+      { artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 2 },
+      { artikelnummer: '80003', bezeichnung: 'Bergkäse', menge: 1 },
+      { artikelnummer: '99999', bezeichnung: 'Ausgelaufen', menge: 1 },
+    ],
+  }];
+  await context.route('**/api/fleisch-order**', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, bestellungen: [] }),
+  }));
+  await page.goto(`${BASE}/shop.html#bestellungen`);
+  await page.locator('[data-order-filter="all"]').click();
+  await page.locator('[data-order-toggle="0"]').click();
+  const before=await page.evaluate(()=>localStorage.getItem('dl_shop_cart'));
+  await page.locator('[data-reorder="0"]').click();
+  const dialog = page.locator('#shop-reorder-dialog');
+  await expect(dialog).toBeVisible();
+  expect(state.reorderPreviews).toHaveLength(1);
+  expect(state.reorderPreviews[0].positionen).toEqual([{ strichcode: '80001', menge: 2 }, { strichcode: '80003', menge: 1 }]);
+  expect(state.reorderPreviews[0].abholslot.datum).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  await expect(dialog.locator('.shop-reorder-ok li')).toHaveText([/Bauernbrot/]);
+  await expect(dialog.locator('.shop-reorder-blocked li')).toHaveCount(2);
+  await expect(dialog.locator('.shop-reorder-blocked')).toContainText('nicht für den Shop freigegeben');
+  await expect(dialog.locator('.shop-reorder-blocked')).toContainText('Nicht mehr im Sortiment');
+  await expect(dialog.locator('.shop-reorder-note').last()).toContainText('Freischaltung am gewählten Abholtag');
+  await expect(dialog).not.toContainText('Mengen können noch nicht geprüft werden');
+  await expect(dialog).toContainText('9,00 €');
+  expect(await page.evaluate(() => localStorage.getItem('dl_shop_cart'))).toBe(before);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await dialog.locator('.shop-reorder-cancel').click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('dl_shop_cart'))).toBe(before);
+
+  await page.locator('[data-reorder="0"]').click();
+  await page.locator('.shop-reorder-confirm').click();
+  await expect(page.locator('#shop-reorder-dialog')).toHaveCount(0);
+  const cart = await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')));
+  expect(cart.map((c) => [c.strichcode || c.artikelnummer, c.menge])).toEqual([['80001', 2],['80002',1]]);
+  expect(cart[0].vk).toBe(4.5);
+});
+
+test('Wiederbestellung zeigt Prüffehler und lässt den Warenkorb unverändert', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { einkaufsberechtigt: true });
+  state.failReorderPreview = true;
+  state.shopOrders = [{
+    id: 'order-alt', bestellnummer: 'DL-ALT-1', status: 3, gesamtsumme: 4.1,
+    bestelldatum: '2026-12-01T10:00:00Z', abholdatum: '2026-12-02',
+    positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
+  }];
+  await context.route('**/api/fleisch-order**', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, bestellungen: [] }),
+  }));
+  await page.goto(`${BASE}/shop.html#bestellungen`);
+  await page.locator('[data-order-filter="all"]').click();
+  await page.locator('[data-order-toggle="0"]').click();
+  await page.locator('[data-reorder="0"]').click();
+  await expect(page.locator('.shop-toast')).toContainText('Ihr Warenkorb bleibt unverändert');
+  await expect(page.locator('#shop-reorder-dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart') || '[]'))).toEqual([]);
+  state.failReorderPreview=false;
+  state.reorderBlocked=['80001'];
+  await page.locator('[data-reorder="0"]').click();
+  await expect(page.locator('#shop-reorder-dialog')).toContainText('Kein Artikel dieser Bestellung kann');
+  await expect(page.locator('.shop-reorder-confirm')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#shop-reorder-dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart') || '[]'))).toEqual([]);
+});
+
 test('Geladene Katalogpreise aktualisieren Warenkorbanzeige und Summe ohne Notizverlust', async ({ context, page }) => {
   await fixtures(context, { loggedIn: false });
   await context.addInitScript(() => localStorage.setItem('dl_shop_cart', JSON.stringify([
@@ -1392,8 +1501,10 @@ test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nac
   await expect(page.locator('#shop-cart-note')).toHaveValue('Nur Fixture: Bitte Brot nicht schneiden.');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(1);
   state.failCheckout = false;
+  state.checkoutNotification={status:'unavailable',persisted:false};
   await page.locator('#shop-checkout-btn').click();
   await expect(page.getByRole('heading', { name: 'Bestellung aufgegeben!' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Bitte nicht erneut bestellen');
   expect(state.checkouts[1].positionen[0].menge).toBe(3);
   expect(state.checkouts[1].anmerkungen).toContain('nicht schneiden');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(0);
@@ -1834,6 +1945,55 @@ for (const statusLoadFails of [false, true]) {
     }
   });
 }
+
+test('Mandatsablauf zeigt unklaren Kopieversand sofort und nach erneutem Laden ohne zweiten Antrag', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.applyCopyStatus = 'unklar';
+  state.applyWarning = 'Die Zustellung der Mandatskopie ist unklar. Bitte keinen weiteren Antrag stellen.';
+  await page.goto(`${BASE}/mein-konto.html`);
+  await page.locator('#mk-jetzt-aktion').click();
+  await page.locator('#mk-iban').fill('DE89370400440532013000');
+  await page.locator('#mk-sepa-zustimmung').check();
+  await page.locator('#mk-sepa-antrag').click();
+  await expect(page.locator('#mk-konto-meldung')).toContainText(state.applyWarning);
+  await expect(page.locator('#mk-konto-meldung')).toHaveClass(/mk-fehler/);
+  await expect(page.locator('#mk-konto-meldung')).toBeFocused();
+  await page.reload();
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('Mandatskopie');
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('keinen weiteren Antrag');
+  await expect(page.locator('#mk-sepa')).toBeHidden();
+  expect(state.applications).toHaveLength(1);
+});
+
+test('Mandatsablauf nimmt einen reservierten Antrag nach Reload mit demselben Schlüssel wieder auf', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.reserveApplyThenFail = true;
+  await page.goto(`${BASE}/mein-konto.html`);
+  await page.locator('#mk-jetzt-aktion').click();
+  await page.locator('#mk-iban').fill('DE89370400440532013000');
+  await page.locator('#mk-sepa-zustimmung').check();
+  await page.locator('#mk-sepa-antrag').click();
+  await expect(page.locator('#mk-sepa-fehler')).toContainText('wiederaufnehmen');
+  const reservedKey = state.applications[0].key;
+  await page.reload();
+  await page.locator('#mk-jetzt-aktion').click();
+  await page.locator('#mk-iban').fill('DE89370400440532013000');
+  await page.locator('#mk-sepa-zustimmung').check();
+  await page.locator('#mk-sepa-antrag').click();
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('wird geprüft');
+  expect(state.applications.map((application) => application.key)).toEqual([reservedKey, reservedKey]);
+});
+
+test('Mandatsablauf erklärt die gesperrte sichere Ablage statt nur fehlende Gläubigerdaten zu behaupten', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.account.sepa_antrag_verfuegbar = false;
+  await page.goto(`${BASE}/mein-konto.html`);
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('sichere Mandatsablage');
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('Mandatskopienversand');
+  await expect(page.locator('#mk-sepa')).toBeHidden();
+  await expect(page.locator('#mk-jetzt-aktion')).toBeHidden();
+  expect(state.applications).toHaveLength(0);
+});
 
 test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt keine Karte frei', async ({ context, page }) => {
   const state = await fixtures(context);

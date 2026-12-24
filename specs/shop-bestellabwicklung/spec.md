@@ -32,7 +32,7 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
   Detail-, Nachrichten-, Storno- und Historienfunktionen bleiben erhalten.
 - Wiederbestellung gegen den tatsächlichen Katalog und die Verfügbarkeit des
   neu ausgewählten Abholtags prüfen, bevor Mengen in den Warenkorb gelangen.
-  Nicht verfügbare Mengen klar ausweisen; der Kunde bestätigt die angepasste
+  Nicht freigeschaltete Artikel klar ausweisen; der Kunde bestätigt die angepasste
   Übernahme. Eine Wiederbestellung löst niemals automatisch einen Checkout aus.
 - Interne Bestellbearbeitung in CMS und Kiosk auf eine gemeinsame Komponente
   und denselben Status-/Datenvertrag bringen. Der Kunden-Shop bleibt eine
@@ -54,6 +54,8 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
   freigegebener Mandatstexte, AGB oder Datenschutztexte.
 - Keine automatische Ersetzung eines nicht verfügbaren Artikels durch einen
   anderen Artikel.
+- Keine Warenwirtschaft, Bestandsführung oder Prüfung verfügbarer Mengen.
+  Für Wiederbestellungen zählt ausschließlich die Freischaltung am Abholtag.
 - Keine Änderung von Mittagstisch-, Geräte- oder sonstigen unabhängigen
   Bestellabläufen.
 - Keine Live-Dataverse-, Mail-, Push- oder Zahlungsaufrufe in Tests.
@@ -68,9 +70,10 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    Änderungen werden umgesetzt.
 2. **Verfügbarkeit:** Für Wiederbestellung zählt der gewählte neue Abholtag.
    Die Prüfung erfolgt vor dem Einfügen und erneut serverseitig beim Checkout.
-   Für nicht verfügbare Mengen zeigt die Vorschau Artikel, angeforderte und
-   verfügbare Menge sowie den geänderten Betrag. Es wird nichts still
-   übernommen.
+   Geprüft wird ausschließlich, ob der Artikel am gewählten Abholtag für
+   den Shop freigeschaltet ist, nicht der Warenbestand. Freigeschaltete Artikel
+   behalten die angeforderte Menge; ausgeschlossene Artikel und der geänderte
+   Betrag werden angezeigt. Es wird nichts still übernommen.
 3. **Fehlmengen beim Packen:** Nicht verfügbare Mengen werden automatisch
    gestrichen, keine Ersatzware wird ohne Zustimmung eingesetzt. Der
    gespeicherte Auftrag und die daraus berechnete Summe werden konsistent
@@ -101,7 +104,15 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    und „Abholbereit“, mit expliziter Statusreihenfolge statt numerischer
    Größenvergleiche. Er darf erst nach ausdrücklicher Personalbestätigung
    gesetzt werden, dass die tatsächlichen Positionen im Schapfl-Lieferschein
-   erfasst sind. Anschließend wird „Abholbereit“ separat gesetzt und wie
+   erfasst sind. Beide Status-APIs verlangen dafür ausdrücklich
+   `schapfl_erfasst_bestaetigt: true`; ein fehlender oder nur wahrheitsähnlicher
+   Wert sowie eine Angabe allein in den Packdaten reichen nicht.
+   Die Bestätigung und ihr serverseitiger UTC-Zeitpunkt werden zusammen mit
+   Packdaten, finalen Positionen, Summe und Status gespeichert und in der
+   Personalansicht sichtbar. Dies ist ein Personalnachweis, keine automatische
+   Prüfung in Schapfl. Nach der Fakturierung dürfen auch beim Stornieren
+   weder finale Packdaten noch der Erfassungsnachweis ersetzt werden.
+   Anschließend wird „Abholbereit“ separat gesetzt und wie
    bisher kommuniziert; „Abgeholt“ folgt beim tatsächlichen Abholen/Scan.
 7. **SEPA-Änderungen:** Vor der Fakturierung müssen die tatsächlich
    gepackten Positionen und der Endbetrag feststehen. Die Rechnung weist exakt
@@ -110,6 +121,8 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    Tag; Aktivierung erst nach Rechts-/Geschäftsfreigabe und Anpassung der
    entgegenstehenden AGB-Angabe. Die Webanwendung erstellt keine Bankeinzüge
    und benötigt daher keinen eigenen Frist-Ausnahme-/Verschiebungsablauf.
+   Die Packübersicht ersetzt weder Rechnung noch Vorabinformation und darf
+   keinen konkreten Lastschrifteinzug aus einem Packentwurf ankündigen.
 8. **Alle Positionen entfallen:** Wenn nach der automatischen
    Fehlmengenreduzierung keine Position übrig ist, wird die Bestellung
    automatisch storniert und der Kunde informiert. Es wird kein
@@ -127,7 +140,7 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
 
 | Prozessschritt | Vorhanden | Fehlend bzw. abweichend vom Ziel |
 |---|---|---|
-| Wiederbestellung | `reorderFromHistory` übernimmt frühere Mengen in den Warenkorb und überspringt Artikel, die nicht mehr im geladenen Katalog gefunden werden. Der Checkout validiert den aktuellen Katalog erneut. | Beim Übernehmen gibt es keine Verfügbarkeitsvorschau für den neu gewählten Abholtag. Die konkrete Regel „verfügbare Menge an diesem Datum“ muss vor der Warenkorbänderung geprüft und bestätigt werden. |
+| Wiederbestellung | `reorderFromHistory` übernimmt frühere Mengen in den Warenkorb und überspringt Artikel, die nicht mehr im geladenen Katalog gefunden werden. Der Checkout validiert den aktuellen Katalog erneut. | Beim Übernehmen fehlt im Ausgangsstand die Freischaltungsprüfung für den neu gewählten Abholtag. Freischaltung und Kundenbestätigung müssen vor der Warenkorbänderung erfolgen; eine Mengenprüfung ist nicht gefordert. |
 | Bestellung/Bestätigung | Bestellung und Ausgangssumme werden beim Checkout gespeichert; die Bestellbestätigung bezeichnet die Summe als ungefähr. | Die spätere tatsächlich gepackte Summe wird nicht als finale Auftragssumme gespeichert. |
 | Packen/Gewichtsware | CMS/Kiosk und Shop-Admin speichern Packdaten in `pack_json`; Oberflächen können Packmengen und eine daraus berechnete Summe anzeigen bzw. drucken. | Die Packabschluss-PATCHes aktualisieren nicht nachweislich Bestellpositionen und `gesamtsumme` zusammen mit den Packdaten. Browserberechnung und persistierter Auftrag können deshalb auseinanderlaufen. |
 | Fehlmengen/Nachricht | Es gibt eine Bestätigung „trotzdem Abholbereit“ und einen Benachrichtigungstyp für fehlende Artikelnamen. | Das ist nicht die abgestimmte automatische Streichung/Teilmengenreduzierung. Die Fehlmengenmail enthält keine verlässliche aktualisierte Positionen-/Betragsübersicht. CMS/Kiosk lösen die Nachricht nicht-blockierend vor dem Speichern aus; Ergebnisfehler werden in der Arbeitsoberfläche nicht ausgewertet. |
@@ -160,10 +173,10 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
 - **TC-BF-02:** Bestellhistorie zeigt offene und abgeschlossene Bestellungen
   kompakt. Vorhandene Details, Status, Kundennachrichten, Antwort,
   Stornierungsregeln und historische Daten bleiben vollständig verfügbar.
-- **TC-BF-03:** Beim Wiederbestellen wird vor Übernahme die Verfügbarkeit für
-  den neuen Abholtag geprüft. Voll verfügbare Mengen bleiben unverändert;
-  teilweise/komplett nicht verfügbare Mengen und der geänderte Betrag werden
-  klar benannt. Erst nach Bestätigung gelangen verfügbare Mengen in den
+- **TC-BF-03:** Beim Wiederbestellen wird vor Übernahme die Freischaltung für
+  den neuen Abholtag geprüft. Mengen freigeschalteter Artikel bleiben unverändert;
+  ausgeschlossene Artikel und der geänderte Betrag werden klar benannt.
+  Es gibt keine Bestands- oder Mengenprüfung. Erst nach Bestätigung gelangen Artikel in den
   Warenkorb. Es wird keine Bestellung ausgelöst.
 - **TC-BF-04:** API-/Netzwerkfehler bei der Verfügbarkeitsprüfung verhindern
   die Übernahme und zeigen einen verständlichen Fehler; die alte Bestellung
@@ -256,7 +269,10 @@ bestehende Erfüllung oder rechtliche Wirksamkeit.
 - **TC-SEPA-04:** Es ist unmöglich, die Bestellung als fakturiert oder
   abholbereit zu markieren, bevor die finale Liste und Summe gespeichert und
   der Schapfl-Lieferschein erfasst wurde. Eine Fehlmenge vor der Fakturierung
-  aktualisiert zuerst die Positionen und den Endbetrag.
+  aktualisiert zuerst die Positionen und den Endbetrag. Beide APIs lehnen
+  die Fakturierung ohne ausdrückliche Personalbestätigung ab, ohne zu
+  speichern oder Nachrichten auszulösen. Bestätigung und serverseitiger
+  Zeitpunkt bleiben nach Neuladen in der Personalansicht sichtbar.
 - **TC-SEPA-05:** Fehlende Textversion, Gläubigerdaten, Mandatsreferenz,
   Fälligkeitsregel, sichere Speicherung oder Zustellkonfiguration wird
   sichtbar als Fehler behandelt. Keine Standardwerte oder angenommene

@@ -278,6 +278,84 @@ def _ensure_unique_number_key(base_url, headers):
     return False
 
 
+def _provision_shop_outbox(base_url, headers):
+    """Prepare durable notification storage only when setup is explicitly run."""
+    logical = "dl_shopoutbox"
+    url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{logical}')"
+    response = requests.get(
+        url, headers=headers,
+        params={"$select": "LogicalName,EntitySetName,IsOptimisticConcurrencyEnabled"},
+        timeout=30,
+    )
+    if response.status_code not in (200, 404):
+        return {"entity": logical, "status": "error", "error": "Outbox metadata inspection failed"}
+    if response.status_code == 404:
+        result = _create_entity(
+            base_url, headers, logical, "Shop-Benachrichtigung", "Shop-Benachrichtigungen",
+            "Persistente Versandversuche pro Bestellung und Nachricht",
+            "dl_name", "Nachrichtenschlüssel",
+        )
+        if result["status"] not in ("created", "already_exists"):
+            return result
+        metadata = {}
+    else:
+        metadata = response.json()
+    if metadata.get("EntitySetName") != "dl_shopoutboxes" or not metadata.get("IsOptimisticConcurrencyEnabled"):
+        try:
+            response = requests.get(url, headers=headers, timeout=30)
+            if response.status_code != 200:
+                return {"entity": logical, "status": "error", "error": "Outbox metadata could not be preserved"}
+            definition = response.json()
+            if not isinstance(definition, dict) or definition.get("LogicalName") != logical:
+                return {"entity": logical, "status": "error", "error": "Outbox metadata could not be preserved"}
+            definition = {
+                key: value for key, value in definition.items()
+                if not key.startswith("@odata.") or key == "@odata.type"
+            }
+            definition.update({"EntitySetName": "dl_shopoutboxes", "IsOptimisticConcurrencyEnabled": True})
+            response = requests.put(
+                url, headers={**headers, "MSCRM.MergeLabels": "true"},
+                json=definition, timeout=30,
+            )
+        except (requests.RequestException, ValueError):
+            logging.error("[shop-setup] Outbox metadata update unavailable")
+            return {"entity": logical, "status": "error", "error": "Outbox metadata update unavailable"}
+        if response.status_code not in (200, 204):
+            return {"entity": logical, "status": "error", "error": "Outbox concurrency configuration failed"}
+    checks = [
+        _add_string_attr(base_url, headers, logical, "dl_orderid", "Bestell-ID", 36, True),
+        _add_string_attr(base_url, headers, logical, "dl_message_type", "Nachrichtentyp", 40, True),
+        _add_memo_attr(base_url, headers, logical, "dl_payload_json", "Gespeicherte Bestelldaten", 1000000),
+        _add_memo_attr(base_url, headers, logical, "dl_delivery_json", "Versandstatus und Versuche", 1000000),
+    ]
+    return {
+        "entity": logical, "status": "ready" if all(checks) else "error",
+        "schema_version": 1, "concurrency": "ETag / If-Match",
+    }
+
+
+def _inspect_account_process_capacity(base_url, headers):
+    """Do not silently enable snapshots against an undersized existing column."""
+    result = {"entity": "dl_shopkunde", "attribute": "dl_shopkonto_prozess_json", "required_max_length": 200000}
+    url = (
+        f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='dl_shopkunde')"
+        "/Attributes(LogicalName='dl_shopkonto_prozess_json')/Microsoft.Dynamics.CRM.MemoAttributeMetadata"
+    )
+    try:
+        response = requests.get(url, headers=headers, params={"$select": "MaxLength"}, timeout=30)
+        metadata = response.json() if response.status_code == 200 else {}
+        length = metadata.get("MaxLength") if isinstance(metadata, dict) else None
+    except (requests.RequestException, ValueError):
+        logging.error("[shop-setup] Account process capacity inspection unavailable")
+        return {**result, "status": "error"}
+    if type(length) is not int:
+        return {**result, "status": "error"}
+    return {
+        **result, "status": "ready" if length >= 200000 else "capacity_upgrade_required",
+        "current_max_length": length,
+    }
+
+
 def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
@@ -331,7 +409,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         _add_string_attr(base_url, headers, e, "dl_konto_status", "Kontostatus", 40)
         _add_string_attr(base_url, headers, e, "dl_schapfl_kundennummer", "Schapfl-Kundennummer", 50)
         _add_string_attr(base_url, headers, e, "dl_sepa_textversion", "SEPA-Textversion", 50)
-        _add_memo_attr(base_url, headers, e, "dl_shopkonto_prozess_json", "Shopkonto-Prozess (JSON)")
+        _add_memo_attr(base_url, headers, e, "dl_shopkonto_prozess_json", "Shopkonto-Prozess (JSON)", 200000)
 
     # ── 2. dl_shopbestellung ──
     r2 = _create_entity(base_url, headers,
@@ -414,9 +492,14 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         _add_string_attr(base_url, headers, e, "dl_shopkundeid", "Onlinekonto-ID", 50, True)
         r5["unique_key"] = "ready" if _ensure_unique_number_key(base_url, headers) else "pending_or_error"
     results.append(r5)
-    results.append({"schema_version": 2})
+    outbox_result = _provision_shop_outbox(base_url, headers)
+    results.append(outbox_result)
+    process_capacity = _inspect_account_process_capacity(base_url, headers)
+    results.append(process_capacity)
+    results.append({"schema_version": 3})
+    ready = outbox_result["status"] == "ready" and process_capacity["status"] == "ready"
 
     return func.HttpResponse(
-        json.dumps({"success": True, "results": results}, ensure_ascii=False, indent=2),
-        status_code=200, headers=get_cors_headers()
+        json.dumps({"success": ready, "results": results}, ensure_ascii=False, indent=2),
+        status_code=200 if ready else 503, headers=get_cors_headers()
     )

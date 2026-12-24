@@ -29,6 +29,52 @@ class MetadataResponse:
 
 
 class ShopSetupSchemaTests(unittest.TestCase):
+    def test_outbox_metadata_update_preserves_definition_and_uses_put(self):
+        labels = {"LocalizedLabels": [{"Label": "Bestehender Name", "LanguageCode": 1031}]}
+        definition = MetadataResponse(
+            LogicalName="dl_shopoutbox", EntitySetName="dl_shopoutboxs",
+            IsOptimisticConcurrencyEnabled=False, DisplayName=labels,
+            **{"@odata.context": "https://dataverse.invalid/metadata"},
+        )
+        updated = MetadataResponse()
+        updated.status_code = 204
+        with patch.object(shop_setup.requests, "get", side_effect=[definition, definition]), \
+                patch.object(shop_setup.requests, "put", return_value=updated) as put, \
+                patch.object(shop_setup.requests, "patch") as patch_metadata, \
+                patch.object(shop_setup, "_add_string_attr", return_value=True), \
+                patch.object(shop_setup, "_add_memo_attr", return_value=True):
+            result = shop_setup._provision_shop_outbox("https://dataverse.invalid", {})
+        self.assertEqual(result["status"], "ready")
+        payload = put.call_args.kwargs["json"]
+        self.assertEqual(payload["DisplayName"], labels)
+        self.assertEqual(payload["EntitySetName"], "dl_shopoutboxes")
+        self.assertIs(payload["IsOptimisticConcurrencyEnabled"], True)
+        self.assertNotIn("@odata.context", payload)
+        patch_metadata.assert_not_called()
+
+    def test_outbox_incomplete_metadata_never_causes_an_update(self):
+        inspected = MetadataResponse(LogicalName="dl_shopoutbox", IsOptimisticConcurrencyEnabled=False)
+        unavailable = MetadataResponse()
+        unavailable.status_code = 503
+        for definition in (unavailable, MetadataResponse(LogicalName="another_table"), shop_setup.requests.Timeout()):
+            with self.subTest(kind=type(definition).__name__), \
+                    patch.object(shop_setup.requests, "get", side_effect=[inspected, definition]), \
+                    patch.object(shop_setup.requests, "put") as put:
+                result = shop_setup._provision_shop_outbox("https://dataverse.invalid", {})
+            self.assertEqual(result["status"], "error")
+            put.assert_not_called()
+
+    def test_snapshot_capacity_inspection_requires_sufficient_memo_space_without_writing(self):
+        for length, expected in ((10000, "capacity_upgrade_required"), (200000, "ready"), (None, "error")):
+            with self.subTest(length=length), \
+                    patch.object(shop_setup.requests, "get", return_value=MetadataResponse(MaxLength=length)), \
+                    patch.object(shop_setup.requests, "put") as put, \
+                    patch.object(shop_setup.requests, "patch") as update:
+                result = shop_setup._inspect_account_process_capacity("https://dataverse.invalid", {})
+            self.assertEqual(result["status"], expected)
+            put.assert_not_called()
+            update.assert_not_called()
+
     def test_existing_attribute_is_not_posted_again(self):
         with patch.object(shop_setup.requests, "get", return_value=MetadataResponse([
             {"LogicalName": "dl_shopkonto_status"}

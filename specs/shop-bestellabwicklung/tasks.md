@@ -26,7 +26,56 @@
 
 ## Verbindliche Prüfpunkte
 
-### Teilstand für den freigegebenen TEST-Rollout
+### Aktueller lokaler Arbeitsstand
+
+| Aufgabe | Ergebnis und Grenze |
+|---|---|
+| B090 | Kompakte zunächst geschlossene Historie, kanonische Vorschaupreise und ausdrückliche Wiederbestellbestätigung implementiert. Vorhandene Warenkorbmengen werden erst nach Bestätigung ersetzt; andere Artikel bleiben erhalten. Abbruch, Prüffehler und vollständige Ausschlüsse ändern den Entwurf nicht. |
+| B020 | Nutzerklärung: Es gibt kein Warenwirtschaftssystem. Verfügbarkeit bedeutet ausschließlich die Freischaltung am gewählten Abholtag. Die Vorschau und der Checkout prüfen die bestehende Shopfreigabe einschließlich Gültigkeit und Wochentagen. Keine Bestandsprüfung, Mengenquelle oder zusätzliche Schemaspalte erforderlich. Irreführende Mengenprüfungswarnungen entfernt. |
+| B070 | CMS und Kiosk betten dieselbe Shop-Admin-Quelle ein. Kontextfilter, Sammeldruck und übrige Bestellarten bleiben beim Elternkontext. Packdialog-Einstieg, Tagesgruppen und Sammel-Auf-/Zuklappen sind angebunden; Elternaktualisierungen erhalten Packeingabe und Fokus. Die Einbettung nutzt die volle vorhandene Rasterbreite und folgt dem Elterntheme. |
+| B040 | Persistente Dataverse-Outbox und bewusst versionsgebundene Wiederholungen implementiert; Checkout und beide Personal-APIs stoßen nach bestätigtem Speichern serverseitig an. Kein atomarer Commit von Auftrag und Outbox; fehlender Vorgang kann mit ausdrücklichem Doppelversandhinweis angelegt werden. Schema nach ausdrücklicher Freigabe eingerichtet, veröffentlicht und mit dem echten lesenden Client geprüft. Noch kein realer Versandnachweis. |
+| B050 | Tatsächlich zugeordnete Kundenkarte wird über denselben `dl_shopkundes`-Vertrag wie Anmeldung/Kontopflege gelesen und lokal mit führenden Nullen gedruckt; Abruf-/Timeoutfehler bleiben sichtbar. Keine externe Barcodebild-API mehr im Shop-/Kiosk-Ausdruck. Sichtbare Sperrhinweise ersetzen ungeprüfte Positionscodes; aktive Waagenkonfiguration und echte Schapfl-Scans fehlen. Aufgabe nicht abgenommen. |
+| B060 | Technische API-Lücke geschlossen: Beide APIs verlangen die ausdrückliche Schapfl-Erfassungsbestätigung und speichern sie mit Serverzeit atomar mit der Fakturierung. Die gemeinsame Personalansicht zeigt den Nachweis auch nach Reload. Fehlende/falsche Bestätigung löst keinen Schreib-/Versandzugriff aus. Finale Packdaten/Nachweis bleiben auch beim Storno erhalten; Altaufträge werden nicht nachträglich gesperrt oder mit Nachweisen versehen. 208 Backendtests und 32 gezielte Status-/Druck-/Versand-UI-Tests auf vier Ansichten grün. Reale Schapfl-Abnahme bleibt separat. |
+| B100 | Konto-ETag reserviert serverseitige Vorgangs-ID und vollständig verschlüsselten Snapshot vor Blobanlage. Erst verifizierter Create-only-WORM-Nachweis und bestätigter Kontocommit erlauben Folgeaktionen. Identischer Wiederanlauf einschließlich Browserreload, verlorener Schreibantwort, ursprünglicher IP/Zeit/Textversion sowie Widerrufs-/Paralleländerungsgates offline geprüft. Prozessspalte nach Freigabe auf 200000 Zeichen vergrößert und geprüft; Betriebs-/Ingress-/Datenschutzfreigaben bleiben Voraussetzungen. |
+| B110 | Automatischer vollständiger UTF-8-Anhang nach bestätigtem Kontocommit; persistierter ETag-Versandclaim, Providerannahme/Fehler/unklarer Ausgang und ausdrücklich geprüfte Wiederholung implementiert. Keine Wiederholung angenommener oder unklarer Versuche im automatischen Pfad; privater Mailpfad ohne Empfänger-/Providerbodylogging. Kundenwarnung sofort/nach Reload sichtbar. Kein realer Zustellnachweis. |
+| B120 | Reine Vorbereitung exakter Rechnungs-/Fälligkeitsdaten getestet. Keine ausgestellte Rechnung/Vorabinformation, keine Ein-Tages-/Einzugsaktivierung; Rechts-/AGB- und Zustellgates offen. |
+| B140 | 208 Backendtests mit gesperrtem Live-HTTP bestanden. Der zusammenhängende lokale UI-Lauf einschließlich Mandatswarnungen und Wiederaufnahme bestand vor der jüngsten Schapfl-Nachweiskorrektur mit 268 Tests auf vier Zielansichten. Danach bestehen acht gezielte Wiederbestell- und 32 Status-/Druck-/Versand-UI-Tests auf vier Ansichten. Rahmen in beiden Themes geometrisch und auf Kontrast geprüft; Screenshots aller vier Ansichten gesichtet. Python-Syntax und gezielter Diff-Whitespacecheck bestanden. Kein echter Bestell-, Mail-, Bank- oder Hardwaretest. |
+| B150 | TEST-Deployment sowie gezielte Outbox-/Prozesskapazitätsänderungen sind nun ausdrücklich freigegeben. Schema eingerichtet und geprüft; Veröffentlichung nur über `dev`/TEST. Fremdänderungen bleiben ausgeschlossen. Keine Produktionsbereitstellung, Geschäftsdatenänderungen oder realen Testnachrichten. |
+
+Nach der Nutzerklärung zur Freischaltung bestehen erneut alle 207 Shop-
+Backendtests mit gesperrtem Live-HTTP sowie acht gezielte Wiederbestell-UI-Tests
+auf den vier Zielansichten. Die Vorschau meldet die Freischaltung je Position
+statt einer vermeintlich noch ausstehenden Mengenprüfung. Abbruch,
+Prüffehler, Ausschlüsse und die ausdrückliche Kundenbestätigung bleiben erhalten.
+Vier zusätzliche Druckregressionen bestätigen, dass der Beipackzettel keine
+konkrete Lastschrift aus dem Packentwurf ankündigt. Packbetrag, aktuelle
+Grammmenge, Artikel-/Kundenkarte und bisherige Druckfunktionen bleiben erhalten.
+
+Der dezente Kartenrahmen ist in der tatsächlich zuletzt geladenen
+`static-site/css/shop.css` sowie den gemeinsamen Hell-/Dunkel-Tokens
+angebunden. Die Darstellung wird in beiden Themes auf allen vier Ansichten
+mit mindestens 1,5:1 Kontrast zum Kartenhintergrund geprüft; der zuvor
+überschriebene Inline-Rahmen allein erfüllte dies nicht. Es werden keine
+zusätzlichen Kartenschatten eingeführt.
+
+Die UI-Tests verwenden lokale API-Fixtures, auch für bestehende Kontoabläufe.
+Ein grüner UI-Freigabetest beweist deshalb keine erlaubte neue Mandatserteilung:
+der echte Backendpfad bleibt bis zur freigegebenen Speicher-/Zustellkonfiguration
+mit `mandate_evidence_blocked` gesperrt. Die vollständige fachliche Abnahme
+B130/B140 bleibt trotz grüner automatischer Tests offen.
+
+### Prüfumfang der Fertigstellung
+
+- B090: kompakte Zusammenfassungen, zugängliches Auf-/Zuklappen,
+  servergeprüfte Wiederbestellung mit kanonischen Preisen, ausdrücklicher
+  Bestätigung und unverändertem Entwurf bei Abbruch/Prüffehler testen.
+- B070: gemeinsame Einbettung inklusive Kontextfiltern, bestehendem
+  Sammeldruck, Packen, Statusaktionen und Personalberechtigung prüfen.
+- B040/B100/B110/B120: Persistenz und gesperrte Betriebsvoraussetzungen
+  technisch implementieren und offline nachweisen; keine Betriebs- oder
+  Rechtsfreigabe durch bestandene Mocktests behaupten.
+
+### Historischer Teilstand für den früheren freigegebenen TEST-Rollout
 
 - B005/B030: Null-Lieferungsstorno, finale Packpositionen und Serversumme
   sind implementiert; gezielte API-/Oberflächentests liegen vor.
@@ -37,11 +86,11 @@
   internen Einstiegen angebunden. Fakturiert bleibt im Kundenshop offen;
   Fortschritt, Nachrichten und Stornosperre sind angepasst. Die komplette
   Aufgabe bleibt wegen B001/B050 und der manuellen Abnahme offen.
-- B020 hat einen read-only Vorschau-Endpunkt für Katalog, Preise, Abholslot
-  und Ausschlüsse; Tests: 28 Tests und 58 Untertests bestanden. Das ist kein
-  TC-BF-03/04-Abschluss: Eine verlässliche tagesbezogene Mengenquelle und die
-  Kundenbestätigung im Shop fehlen. Unbekannte Mengen bleiben ausdrücklich
-  ungeprüft; es wird keine Verfügbarkeit erfunden.
+- B020 hatte einen read-only Vorschau-Endpunkt für Katalog, Preise, Abholslot
+  und Ausschlüsse; Tests: 28 Tests und 58 Untertests bestanden. Die damals
+  noch fehlende Kundenbestätigung ist inzwischen angebunden. Die frühere
+  Annahme einer benötigten Mengenquelle wurde durch die Nutzerklärung
+  ausdrücklich korrigiert: Nur die Freischaltung am Abholtag ist zu prüfen.
 - B070/B090 sowie SEPA-Aufgaben sind durch diesen Teilstand nicht
   abgeschlossen. Keine Freigabe externer Barcode-/Bankprozesse ableiten.
 - B080 ist im Arbeitsstand umgesetzt: der Warenkorb hat einen verstellbaren

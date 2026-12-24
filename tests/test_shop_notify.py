@@ -46,13 +46,55 @@ class ShopNotifyTests(unittest.TestCase):
         self.addCleanup(push_patch.stop)
         self.addCleanup(origin_patch.stop)
 
+    def test_sensitive_email_retains_complete_attachment_without_logging_private_data(self):
+        private_document = "Mandatskopie\nIBAN: DE89370400440532013000\n"
+        contact = {
+            "mailbox": "service@example.invalid", "name": "Fixture",
+            "reply_to": "service@example.invalid",
+        }
+        for status in (202, 400, 503):
+            with self.subTest(status=status), \
+                    patch.object(shop_notify_api, "get_graph_token", return_value="fixture"), \
+                    patch.object(shop_notify_api, "get_contact_info", return_value=contact), \
+                    patch.object(shop_notify_api, "build_email_html", return_value="fixture"), \
+                    patch.object(shop_notify_api.requests, "post") as send, \
+                    self.assertLogs(level="INFO") as logs:
+                send.return_value.status_code = status
+                send.return_value.text = private_document
+                result = shop_notify_api.send_email(
+                    "private@example.invalid", "Private Fixture", "Private subject", "Fixture",
+                    sensitive=True, mit_shop_link=False,
+                    attachments=[{
+                        "name": "Mandatskopie.txt", "content": private_document.encode("utf-8"),
+                        "type": "text/plain; charset=utf-8",
+                    }],
+                )
+            import base64
+            message = send.call_args.kwargs["json"]["message"]
+            attachment = message["attachments"][0]
+            self.assertEqual(base64.b64decode(attachment["contentBytes"]).decode(), private_document)
+            self.assertNotIn("ccRecipients", message)
+            self.assertEqual(result, (True, "accepted") if status == 202 else (False, f"Graph API error {status}"))
+            for value in ("private@example.invalid", "Private subject", "DE89370400440532013000"):
+                self.assertNotIn(value, "\n".join(logs.output))
+                self.assertNotIn(value, str(result))
+
+    def test_sensitive_email_rejects_an_extra_copy_before_provider_access(self):
+        with patch.object(shop_notify_api, "get_graph_token") as token:
+            with self.assertRaises(ValueError):
+                shop_notify_api.send_email(
+                    "private@example.invalid", "Fixture", "Fixture", "Fixture",
+                    sensitive=True, kopie_an_laden=True,
+                )
+        token.assert_not_called()
+
     @patch.object(shop_notify_api, "get_contact_info")
     @patch.object(shop_notify_api, "send_email")
     def test_missing_items_email_contains_updated_positions_and_sum(self, send_email, contact):
         contact.return_value = self.contact
         send_email.return_value = (True, "sent")
 
-        response = shop_notify_api.main(request({
+        message = shop_notify_api._render_notification({
             "type": "missing_items",
             "bestellnummer": "DL-TEST-1",
             "kunde_email": "kunde@example.test",
@@ -65,12 +107,8 @@ class ShopNotifyTests(unittest.TestCase):
                 "positionspreis": 3,
             }],
             "gesamtsumme": 3,
-        }))
-
-        result = json.loads(response.get_body())
-        self.assertTrue(result["email_sent"])
-        self.assertIn("email_sent:kunde@example.test", result["notifications"])
-        positions_html = send_email.call_args.args[4]
+        })
+        positions_html = message["positions_html"]
         self.assertIn("Aktualisierte Bestellung", positions_html)
         self.assertIn("Brot", positions_html)
         self.assertIn("Aktualisierte Summe", positions_html)
@@ -82,17 +120,15 @@ class ShopNotifyTests(unittest.TestCase):
         contact.return_value = self.contact
         send_email.return_value = (False, "Graph API error 503")
 
-        response = shop_notify_api.main(request({
+        result = shop_notify_api._email_provider({
             "type": "cancelled",
             "bestellnummer": "DL-TEST-2",
             "kunde_email": "kunde@example.test",
+            "kunde_name": "",
             "storno_grund": "Korrektur",
-        }))
-
-        result = json.loads(response.get_body())
-        self.assertFalse(result["email_sent"])
-        self.assertEqual(result["email_error"], "Graph API error 503")
-        self.assertTrue(any(item.startswith("email_failed:") for item in result["notifications"]))
+        })
+        self.assertEqual(result["status"], "unknown")
+        self.assertIn("unbekannt", result["error"])
 
     @patch.object(shop_notify_api, "get_contact_info")
     @patch.object(shop_notify_api, "send_email")
@@ -100,15 +136,14 @@ class ShopNotifyTests(unittest.TestCase):
         contact.return_value = self.contact
         send_email.return_value = (True, "sent")
 
-        shop_notify_api.main(request({
+        message = shop_notify_api._render_notification({
             "type": "ready",
             "bestellnummer": "DL-TEST-3",
             "kunde_email": "kunde@example.test",
             "abholdatum": "2025-01-02",
             "abhol_zeitslot": {"period": "nm", "von": "16:30", "bis": "19:00"},
-        }))
-
-        email_body = send_email.call_args.args[3]
+        })
+        email_body = message["body"]
         self.assertIn("Nachmittag (16:30–19:00 Uhr)", email_body)
         self.assertNotIn("vormittags", email_body)
 

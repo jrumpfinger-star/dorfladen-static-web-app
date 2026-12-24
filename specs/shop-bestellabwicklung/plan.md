@@ -3,12 +3,16 @@
 **Spec:** [spec.md](./spec.md)
 **Funktionsmapping:** [function-map.md](./function-map.md)
 
-> **Status:** Fachanforderungen sind abgestimmt. Die serverseitige Status- und
-> Packlogik sowie die Statusfolge in Shop-Admin, Kiosk und CMS sind teilweise
-> umgesetzt. Barcode- und SEPA-Gates, gemeinsame interne Komponente,
-> Restumfang/Regression und vollständige Viewport-Abnahme sind noch offen.
+> **Status:** Historie, bestätigte Wiederbestellung, gemeinsame interne
+> Komponente und persistente Versandnachverfolgung sind lokal implementiert.
+> Die SEPA-Konto-/Wiederanlauf-/Kopieversandintegration ist ebenfalls lokal
+> implementiert und bleibt ohne die erforderlichen Betriebsfreigaben gesperrt.
+> aktive Waagenkonfiguration, echte Testscans und Betriebs-/Rechtsfreigaben
+> fehlen weiterhin. Der TEST-Rollout ist ausdrücklich freigegeben.
+> Outboxschema und Prozessfeldkapazität sind inzwischen eingerichtet,
+> gezielt veröffentlicht und lesend geprüft. Keine Produktionsbereitstellung.
 
-### Abgegrenzter TEST-Stand
+### Bereits veröffentlichter abgegrenzter TEST-Stand
 
 - Statusfolge, finale Packpositionen/Summe, Null-Lieferungsstorno und
   bestätigte Schapfl-Korrektur sind in beiden Status-APIs angebunden.
@@ -53,24 +57,168 @@ oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
 | Interne Arbeitsfläche | `shop-admin` bleibt die gemeinsame Quelle; CMS/Kiosk erhalten kontextgerechte Einbettungen statt eigener Kopien des Bestellablaufs. Separate CMS-Aktionen werden ersetzt/angebunden, nicht als Parallelpfad belassen. Standalone-Einstieg bleibt verfügbar. |
 | Schapfl-Status | Alte numerische Statuswerte bleiben unverändert. „Fakturiert“ erhält einen eigenen Wert und eine explizite Statusreihenfolge; keine impliziten numerischen Statusvergleiche. Personal bestätigt die externe Lieferscheinbuchung. |
 | Status-API | `shop-order` und `shop-admin` müssen dieselben serverseitigen Übergangsregeln erzwingen; der Scan darf „Abgeholt“ nur aus „Abholbereit“ setzen. |
+| Schapfl-Erfassungsnachweis | Die gemeinsame Bestellkomponente sendet erst nach dem vorhandenen Bestätigungsdialog ausdrücklich `schapfl_erfasst_bestaetigt: true`. Beide APIs prüfen denselben Vertrag im gemeinsamen Workflow und speichern Bestätigung/UTC-Zeitpunkt in `dl_pack_json` atomar mit der Fakturierung. Keine Schemaerweiterung; bestehende fakturierte Altaufträge werden nicht nachträglich gesperrt. |
 | Storno nach Fakturierung | Storno nach „Fakturiert“ erfordert Personalbestätigung, dass der Lieferschein in Schapfl storniert/korrigiert wurde; Bestätigung, Zeitpunkt und Grund werden mit dem Statuswechsel gespeichert. |
 | Artikel-/Kundenbarcodes | Artikelcode aus der tatsächlich konfigurierten Fleischwaagen-Code-Struktur; Kundenbarcode lokal als Code 128 mit unveränderter Schapfl-Nummer/führenden Nullen. Keine externe Bild-API oder still versteckten Bildfehler. Beide werden mit realen Testscans geprüft. |
 | SEPA | Append-only, zugriffsbeschränkter Mandatsnachweis; Mandatskopie; exakter Rechnungsbetrag und Fälligkeit. Der gewünschte Ein-Tages-Vorlauf bleibt bis Rechts-/Geschäftsfreigabe gesperrt. Kein Einzugsautomatismus. |
-| Rollout | Offline-/Mock-Tests. Schema-/Betriebskonfiguration nur vorbereiten, nicht ausführen. Kein Produktions- oder Dataverse-Schreibzugriff. |
+| Rollout | TEST-Deployment und nötige Schemaänderungen sind ausdrücklich freigegeben. Nur Outboxschema und Prozessfeldkapazität wurden geändert und gezielt veröffentlicht; keine Geschäftsdatensätze geschrieben. Keine Produktionsbereitstellung, WORM-/Rechtsfreigabe oder echten Testnachrichten daraus ableiten. |
 
 ## Architektur und Änderungen
 
-### B020: Wiederbestellvorschau (Teilstand)
+### Fertigstellung des abgestimmten Restumfangs
+
+- Die Historie zeigt zunächst kompakte, geschlossene Zusammenfassungen.
+  Status, Betrag und Abholung bleiben direkt sichtbar; Details, Nachrichten
+  und Aktionen bleiben durch Aufklappen erreichbar.
+- Die Wiederbestellbestätigung verwendet ausschließlich die kanonischen
+  Preise und Einheiten der Servervorschau. Abbrechen, Prüffehler und ein
+  zwischenzeitlich geänderter Abholtermin verändern den Warenkorb nicht.
+  Verfügbarkeit bezeichnet ausschließlich die Freischaltung am Abholtag;
+  Bestände oder verfügbare Mengen werden weder geprüft noch als fehlend gemeldet.
+- Der gemeinsame Bestellbereich wird als gleichursprüngliche
+  `shop-admin.html`-Einbettung eingebunden. Kontextfilter, vorhandene
+  Sammeldruckfunktionen und Kiosk-Merker bleiben beim jeweiligen Einstieg;
+  Einzelbearbeitung, Packen und Statusaktionen laufen im gemeinsamen Bereich.
+  Kommunikation prüft Ursprung und sendendes Fenster. Zugangsdaten werden
+  nicht in URLs oder Nachrichten übertragen.
+- Neue Persistenz für Versand sowie geschützte Mandatsnachweise wird nur
+  vorbereitet und offline geprüft. Fehlende Tabellen, unveränderliche
+  Speicherpolicies, Aufbewahrungs-/Datenschutzfreigaben, echte Testscans und
+  Rechtsfreigaben werden nicht durch angenommene Standardwerte ersetzt.
+
+### Persistente Versandnachverfolgung
+
+`api/shared/shop_outbox.py` verwendet die neue Tabelle `dl_shopoutboxes`.
+Das idempotente Shop-Setup bereitet Tabelle und optimistische Nebenläufigkeit
+vor, wurde aber nicht ausgeführt. Eine bedingte Erstellung verhindert
+doppelte Erstvorgänge; ETag-Claims und zeitlich begrenzte Sperren schützen die
+Versuche. Pro Kanal bleiben Zustand und Versuchshistorie gespeichert.
+Eine Provider-Annahme ist ausdrücklich kein Zustellnachweis.
+
+Checkout und beide Personal-Status-APIs rufen den internen Versanddienst erst
+nach bestätigter Auftragsspeicherung auf. Fehlende Outbox oder Versandfehler
+machen die gespeicherte Bestellung nicht rückgängig; die Antwort enthält
+einen getrennten, bereinigten Benachrichtigungsstatus. Die gemeinsame UI
+benötigt beim neuen API-Vertrag keinen zweiten Versandaufruf. Der bisherige
+Browserpfad bleibt für Antworten älterer API-Versionen kompatibel.
+
+Auftrag und Outbox sind **keine gemeinsame Transaktion**. Ein Prozessabbruch
+dazwischen kann einen gespeicherten Auftrag ohne Versandvorgang hinterlassen.
+Personal kann einen fehlenden, zum gespeicherten Status passenden Vorgang
+nach ausdrücklichem Doppelversandhinweis prüfen/anlegen. Bereits gespeicherte
+fehlgeschlagene Kanäle werden nur bewusst mit aktueller Outbox-Version erneut
+versucht. Bei unklarem Provider-Ausgang ist eine zusätzliche Bestätigung
+erforderlich; erfolgreiche Kanäle werden nicht wiederholt.
+
+### Geschützte SEPA-Nachweise und wiederaufnehmbare Kontoanbindung
+
+`shop_mandate_evidence.py` erstellt den vollständigen Nachweissnapshot und die
+passende UTF-8-Mandatskopie, ohne Daten zu speichern oder zuzustellen.
+`shop_mandate_blob.py` bietet eine tatsächlich ausführbare Create-only-Ablage
+beider Dokumente in einem einzelnen Blob. Vor jedem PII-Schreibversuch werden
+über Managed Identity der genaue ARM-Container, privater Zugriff, eine
+gesperrte containerbezogene Immutability-Policy und die freigegebenen
+Aufbewahrungsgrenzen geprüft. Bedingtes Erstellen und bytegenauer
+Wiederholungsabgleich erlauben kein Überschreiben. SDK-/HTTP-Inhaltslogging
+und automatische Schreibwiederholungen sind abgeschaltet.
+
+Die Kontoanbindung reserviert zuerst mit dem vorhandenen Konto-ETag
+eine serverseitige Vorgangs-ID und einen vollständig verschlüsselten,
+eingefrorenen Dokument-Snapshot im bestehenden Kontoprozess. Dafür wird der
+bestehende Fernet-Kontoschlüssel verwendet; Klartext-IBAN und IP gelangen
+nicht in Prozessmetadaten oder normale Antworten. Erst eine bestätigte,
+erneut gelesene Reservierung darf den WORM-Schreibversuch auslösen.
+Wiederaufnahme verwendet dieselbe Vorgangs-ID, Textversion, Quell-IP und
+Erteilungszeit. Ein anderer Antrag darf den reservierten Snapshot nicht
+überschreiben. Der Kontocommit erfolgt erst nach bestätigtem Blobnachweis.
+
+Nach bestätigtem Kontocommit wird die vollständige UTF-8-Kopie an die
+eingefrorene, weiterhin verifizierte Kontoadresse versendet. Dafür sind eine
+eigene Freigabe des Mailkanals und ein vor Provideraufruf persistierter
+ETag-Claim erforderlich. Providerannahme wird nicht als Zustellung bezeichnet.
+Ein unklarer Versuch wird nicht automatisch wiederholt; bewusste Wiederholung
+nutzt den vorhandenen Personal-Mailablauf. Sensitiver Versand protokolliert
+weder Empfänger noch Provider-Antwortinhalt. Vor Einkaufsfreigabe wird der
+bestehende unveränderte Blob ohne erneuten Upload überprüft. Bei bestätigter
+Kontolöschung wird der verschlüsselte Arbeitssnapshot entfernt, nicht der
+aufbewahrungspflichtige WORM-Nachweis.
+
+Der Betrieb benötigt einen ausdrücklich freigegebenen Ingressvertrag für
+einen von der Plattform überschriebenen Einzel-IP-Header. Ein syntaktisch
+gültiger oder vom Browser gelieferter Header ist kein Herkunftsnachweis.
+Fehlende Ingress-, Datenschutz-, Zugriffs-, Retention-, Referenzbildungs- oder
+Kopiemailfreigaben sperren neue Erteilungen/Aktivierungen weiterhin mit
+`mandate_evidence_blocked`. Diese Konfiguration wird nicht durch Tests
+freigegeben; Profilpflege und berechtigte Bestandskonten bleiben erhalten.
+
+Für die Wiederaufnahme nach einem Browser-Neuladen liefert ausschließlich
+der authentifizierte Kundenabruf den bestehenden opaken Wiederholungsschlüssel.
+Der Client behält ihn auch bei der erneuten Bankdateneingabe; er speichert
+dafür weder IBAN noch Dokumente im Browser. Abgeschlossene/widerrufene
+Vorgänge können mit ihrem alten Schlüssel nicht erneut erteilt werden.
+Fehlender oder unklarer Kopieversand bleibt sofort und nach Neuladen sichtbar.
+
+#### SEPA-Betriebskonfiguration (nicht eingerichtet)
+
+Alle folgenden Einstellungen sind Pflichtangaben verantwortlicher Betreiber,
+keine durch die Anwendung erfundenen Standardfreigaben:
+
+| App-Einstellung | Inhalt |
+|---|---|
+| `SHOP_SEPA_EVIDENCE_CONFIG` | JSON-Argumente von `BlobEvidenceConfig`: `container_resource_id`, `retention_days`, `approved_max_retention_days`, `privacy_approval`, `access_approval`, `retention_approval`, `trusted_ip_approval`; optional `managed_identity_client_id` |
+| `SHOP_SEPA_REFERENCE_PREFIX` / `SHOP_SEPA_REFERENCE_APPROVAL` | Freigegebenes Präfix mit 1–3 Großbuchstaben/Ziffern und Freigabe der serverseitigen Referenzbildung |
+| `SHOP_SEPA_COPY_MAIL_APPROVAL` / `SHOP_SEPA_COPY_MAIL_CONFIGURATION` | Freigegebener Mailkanal einschließlich vollständigem UTF-8-Anhang, Empfängerprüfung und Mailbox-Aufbewahrung |
+| `SHOP_SEPA_TRUSTED_IP_HEADER` / `SHOP_SEPA_INGRESS_APPROVAL` | Tatsächlich von der vertrauenswürdigen Plattform überschriebener Einzel-IP-Header sowie geprüfte Originisolation |
+| `SHOP_SEPA_APPROVED_TEXT_VERSION` / `SHOP_SEPA_APPROVED_CREDITOR_ID` | Exakte freigegebene Textversion und Gläubiger-ID; Änderungen verlangen erneute Freigabe |
+| `IBAN_ENCRYPTION_KEY` | Bestehender Kontoschlüssel für Bankverbindung und verschlüsselten Arbeitssnapshot |
+
+Die bestehende Gläubiger-/Mandatstextkonfiguration sowie Managed-Identity/RBAC,
+private Locked-WORM-Policy und freigegebene Aufbewahrungsgrenzen bleiben
+zusätzliche Voraussetzungen. Gesetzliche oder vertragliche Freigaben werden
+nicht durch gesetzte App-Einstellungen bewiesen.
+
+Das vorbereitete Schema legt `dl_shopkonto_prozess_json` mit 200000 Zeichen
+an, damit verschlüsselter vollständiger Snapshot und Prozessverlauf zusammen
+passen. Die bisherige 10000-Zeichen-Spalte reicht dafür nicht zuverlässig.
+Bestehende Spalten werden nicht blind vergrößert: Das Setup meldet
+`capacity_upgrade_required`, bis die freigegebene Anpassung erfolgt ist.
+Nach ausdrücklicher Nutzerfreigabe wurde die bestehende Prozessspalte von
+10000 auf 200000 Zeichen vergrößert. Die Outbox einschließlich
+`dl_shopoutboxes`, erforderlichen Attributen und optimistischer Nebenläufigkeit
+ist eingerichtet. Nur die beiden betroffenen Tabellen wurden veröffentlicht;
+Kapazität, Metadaten und lesender Zugriff über `DataverseOutbox` sind gegen
+Dataverse bestätigt. Es wurden keine Kunden-, Bestell- oder Versanddatensätze
+geschrieben. Die Konto-Nebenläufigkeit und der vorhandene eindeutige
+Kundennummernindex sind ebenfalls als aktiv gelesen.
+Outbox-Metadatenänderungen verwenden gemäß
+[Dataverse-Dokumentation](https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/create-update-column-definitions-using-web-api#update-a-column)
+`PUT` mit erhaltener vollständiger Definition statt eines unzulässigen
+Metadaten-`PATCH`. Veröffentlichungs-/Betriebsprüfung bleibt ein eigener
+Schritt vor Aktivierung.
+
+`shop_sepa_invoice.py` bereitet centgenaue Endbeträge und explizite
+Rechnungs-/Fälligkeitsdaten unter getrennten Freigaben vor. Es stellt keine
+Rechnung aus, verschickt keine Vorabinformation und autorisiert keinen
+Einzug. Die Ein-Tages-Regel bleibt bis zur Rechts-/AGB-Freigabe inaktiv.
+Der Beipackzettel zeigt weiterhin Packbetrag, vorhandene maskierte
+Bankverbindung und Kontoinhaber sowie den bestehenden monatlichen
+Abrechnungshinweis. Aus einem Packentwurf wird aber kein konkreter Einzug
+angekündigt; Rechnung und Vorabinformation sind ausdrücklich getrennt.
+Für die noch fehlende Ausstellung/Zustellung muss geklärt sein, ob Schapfl
+das Rechnungsoriginal erzeugt und/oder selbst versendet oder die Webanwendung
+Rechnungsaussteller werden soll. Ein eigener Rechnungsprozess wird nicht
+stillschweigend anstelle einer Übernahme des Originals eingeführt.
+
+### B020: Wiederbestellvorschau
 
 `POST /api/shop-order?action=reorder-preview` prüft die angefragten
 Artikelcodes, den Katalog und den gewählten Abholslot und liefert die
 kanonischen Preise sowie katalog-/datumsbedingte Ausschlüsse zurück. Das
-aktuelle Datenmodell enthält keine verlässliche tagesbezogene
-Mengenverfügbarkeit. Deshalb kennzeichnet die Antwort diese Prüfung
-ausdrücklich als nicht durchgeführt und gibt verfügbare Mengen nicht als
-erfolgreich geprüft aus. Die Vorschau erzeugt weder Bestellung noch
-Benachrichtigung. B020 bleibt offen, bis eine maßgebliche Datenquelle für
-Mengenverfügbarkeit und die Kundenbestätigung im Shop angebunden sind.
+aktuelle Datenmodell verwendet dafür die bestehende Shopfreigabe einschließlich
+Gültigkeit und Wochentagen. Laut ausdrücklicher Nutzerklärung ist keine
+Bestands- oder Mengenprüfung gefordert. Die Vorschau erzeugt weder Bestellung
+noch Benachrichtigung. Die Kundenbestätigung ist angebunden; eine zusätzliche
+Mengenquelle oder Schemaspalte ist nicht erforderlich.
 
 Die Angebotsanbindung für Katalog und Checkout verwendet gemeinsam den
 bestehenden Dataverse-Vertrag aus der Angebote-API: `dl_preis`,
@@ -110,7 +258,7 @@ Schriftgrößen, Trefferflächen und sämtliche Artikelaktionen bleiben erhalten
 | `api/shop-order/__init__.py`, `api/shop-admin/__init__.py` | Verfügbarkeit für Wiederbestellung und Checkout, konsistente Pack-/Fehlmengenänderung sowie dieselben erlaubten Statusübergänge serverseitig prüfen; Scan nur aus Abholbereit zulassen |
 | `api/shop-notify/__init__.py` | Exakte aktualisierte Positionen/Summe erst nach erfolgreichem Speichern zustellen; Versandstatus/Fehler nachvollziehbar melden |
 | `api/shop-account/__init__.py`, `static-site/mein-konto.html` | Vollständigen, geschützt gespeicherten Mandatsnachweis und automatische Mandatskopie ergänzen; den bestehenden versionierten Antrag beibehalten |
-| `api/shop-setup/__init__.py` und Dataverse-Plan | Nur nötige Order-/Auditattribute versioniert/idempotent vorbereiten; kein Setup oder Schema-Write ausführen |
+| `api/shop-setup/__init__.py` und Dataverse-Plan | Nötige Attribute versioniert/idempotent vorbereiten; gesondert freigegebene Outbox-/Kapazitätsänderungen eingerichtet und geprüft. Kein pauschales Gesamtschema-Setup oder Schreibzugriff auf Geschäftsdaten. |
 | `tests/test_shop_order_validation.py`, neue/erweiterte Accounttests | Offline-Abdeckung für Status, Berechtigung, Preis-/Mengenänderung, Audit- und Benachrichtigungsfehler |
 | `tests/shop-kundenworkflow.spec.js`, neue/erweiterte Shop-Admin-Tests | E2E-Funktionserhalt, Wiederbestellung, geteilte Bestellansicht, Ausdruck, Statusfolge und Viewports |
 

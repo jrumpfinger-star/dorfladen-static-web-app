@@ -39,7 +39,7 @@ async function openShop(page) {
 }
 
 test.describe('Shop – kompakter Mockup-Transfer', () => {
-  test('zeigt ein responsives Raster, mobile Navigation und Desktop-Warenkorb', async ({ page }) => {
+  test('zeigt ein responsives Raster, mobile Navigation und Desktop-Warenkorb', async ({ page },testInfo) => {
     await openShop(page);
     await expect(page.locator('#shop-slot-dd-label')).toHaveText(/\d{2}\.\d{2}\.\s*·\s*\d{2}:\d{2}$/);
     const layout = await page.evaluate(() => {
@@ -99,6 +99,21 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
       }
     } else {
       expect(layout.columns).toBe(2);
+    }
+    for(const theme of ['light','dark']){
+      await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+      const card=await page.locator('.shop-card').first().evaluate(el=>{
+        const style=getComputedStyle(el);
+        const luminance=color=>color.match(/\d+/g).slice(0,3).map(Number).map(value=>{
+          const channel=value/255;return channel<=.04045?channel/12.92:((channel+.055)/1.055)**2.4;
+        }).reduce((sum,channel,index)=>sum+channel*[.2126,.7152,.0722][index],0);
+        const border=luminance(style.borderTopColor),background=luminance(style.backgroundColor);
+        return {width:style.borderTopWidth,style:style.borderTopStyle,contrast:(Math.max(border,background)+.05)/(Math.min(border,background)+.05)};
+      });
+      expect(card.width).toBe('1px');
+      expect(card.style).toBe('solid');
+      expect(card.contrast,'dezenter, vom Kartenhintergrund unterscheidbarer Rahmen').toBeGreaterThanOrEqual(1.5);
+      await page.screenshot({path:testInfo.outputPath(`shop-rahmen-${theme}.png`)});
     }
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('.shop-bottom-nav')).toBeHidden();

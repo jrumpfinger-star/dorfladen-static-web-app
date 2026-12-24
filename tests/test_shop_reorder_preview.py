@@ -97,20 +97,21 @@ class ShopReorderPreviewTests(unittest.TestCase):
         self.assertEqual(self.notify.mock_calls, [])
         return response, json.loads(response.get_body())
 
-    def test_catalog_eligible_quantity_is_unknown_not_invented_and_prices_are_current(self):
+    def test_catalog_eligible_item_is_released_for_the_day_and_prices_are_current(self):
         response, result = self.request([{
             "strichcode": "80001", "menge": 2, "einzelpreis": 0.01,
             "verfuegbare_menge": 1, "bezeichnung": "Manipuliert",
         }])
         self.assertEqual(response.status_code, 200, result)
         self.assertTrue(result["success"])
-        self.assertFalse(result["mengenverfuegbarkeit_geprueft"])
+        self.assertNotIn("mengenverfuegbarkeit_geprueft", result)
+        self.assertNotIn("Mengen", result["hinweis"])
         self.assertEqual(result["pruefumfang"], "katalog_und_abholtag")
         self.assertEqual(result["angefragter_katalogwert"], 12)
         self.assertEqual(result["abholslot"]["abhol_von"], "07:30")
         self.assertEqual(result["positionen"], [{
             "strichcode": "80001", "angeforderte_menge": 2,
-            "katalog_bestellbar": True, "verfuegbare_menge": None, "grund": None,
+            "katalog_bestellbar": True, "freigeschaltet_am_abholtag": True, "grund": None,
             "artikelnummer": "ED-1", "bezeichnung": "Bauernbrot",
             "einheit": "Stück", "einzelpreis": 6, "angefragter_positionspreis": 12,
         }])
@@ -127,7 +128,7 @@ class ShopReorderPreviewTests(unittest.TestCase):
         for position in result["positionen"][1:]:
             self.assertFalse(position["katalog_bestellbar"])
             self.assertEqual(position["angeforderte_menge"], 2)
-            self.assertEqual(position["verfuegbare_menge"], 0)
+            self.assertFalse(position["freigeschaltet_am_abholtag"])
             self.assertTrue(position["grund"])
             self.assertNotIn("angefragter_positionspreis", position)
         self.assertIn("Abholtag", result["positionen"][1]["grund"])
@@ -137,7 +138,7 @@ class ShopReorderPreviewTests(unittest.TestCase):
         response, result = self.request([{"strichcode": "80005", "menge": 1}])
         self.assertEqual(response.status_code, 200, result)
         self.assertEqual(result["angefragter_katalogwert"], 0)
-        self.assertEqual(result["positionen"][0]["verfuegbare_menge"], 0)
+        self.assertFalse(result["positionen"][0]["freigeschaltet_am_abholtag"])
 
     def test_selected_new_pickup_day_not_previous_order_day_controls_catalog_result(self):
         response, result = self.request(
@@ -153,7 +154,7 @@ class ShopReorderPreviewTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200, result)
         self.assertTrue(result["positionen"][0]["katalog_bestellbar"])
-        self.assertIsNone(result["positionen"][0]["verfuegbare_menge"])
+        self.assertTrue(result["positionen"][0]["freigeschaltet_am_abholtag"])
 
     def test_invalid_missing_past_holiday_and_out_of_range_dates_are_rejected(self):
         for date in ("", "2026-1-5", "2026-02-30", "2026-01-04", "2026-01-06", "2026-01-13"):

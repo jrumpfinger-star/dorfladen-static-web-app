@@ -1,5 +1,6 @@
 """Shared customer-token and bank-data security helpers for the shop."""
 
+import json
 import os
 import re
 
@@ -69,6 +70,38 @@ def decrypt_iban(value):
         raise
     except (InvalidToken, ValueError) as exc:
         raise ValueError("Encrypted IBAN could not be decrypted") from exc
+
+
+def encrypt_account_document(value):
+    """Freeze a private workflow snapshot using the existing account key."""
+    if not isinstance(value, dict):
+        raise ValueError("Invalid private account document")
+    try:
+        data = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False).encode("utf-8")
+    except (ValueError, TypeError):
+        raise ValueError("Invalid private account document") from None
+    if len(data) > 65536:
+        raise ValueError("Private account document is too large")
+    return "ENCDOC1:" + _iban_cipher().encrypt(data).decode("ascii")
+
+
+def decrypt_account_document(value):
+    """Read an encrypted snapshot without including its contents in errors."""
+    from cryptography.fernet import InvalidToken
+
+    if not isinstance(value, str) or not value.startswith("ENCDOC1:") or len(value) > 90000:
+        raise ValueError("Invalid private account document")
+    try:
+        data = _iban_cipher().decrypt(value[8:].encode("ascii"))
+        if len(data) > 65536:
+            raise ValueError
+        document = json.loads(data.decode("utf-8"))
+        if not isinstance(document, dict):
+            raise ValueError
+        json.dumps(document, allow_nan=False)
+    except (InvalidToken, UnicodeError, ValueError, TypeError):
+        raise ValueError("Private account document could not be decrypted") from None
+    return document
 
 
 def mask_iban(iban):
