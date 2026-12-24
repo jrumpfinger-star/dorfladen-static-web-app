@@ -323,6 +323,8 @@ body.cmsneu-nav-auf .cmsneu-nav{ display:block }
   border-bottom:0;
 }
 .cmsneu-nav .cms-tab.active svg{ color:var(--gr) }
+.cmsneu-nav :is(#cms-tab-article-approval,#cms-tab-customers){white-space:normal;overflow-wrap:anywhere}
+.cmsneu-nav [data-shop-account-badge]{flex:none}
 
 @media (min-width:640px){
   .cmsneu-nav{
@@ -385,6 +387,21 @@ body.cmsneu-nav-auf .cmsneu-nav{ display:block }
   -webkit-overflow-scrolling:touch;
 }
 .cmsneu-inhalt > div{ max-width:1180px }
+.cmsneu-inhalt:has(>.cms-shared-editor:not([style*="none"])){padding:0;overflow:hidden}
+.cmsneu-inhalt>.cms-shared-editor{width:100%;max-width:none;height:100%;min-height:0}
+.cms-shared-editor>iframe{display:block;width:100%;height:100%;border:0}
+@media(max-width:639px){
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"]))>.cmsneu-kopf{display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:24px 20px;gap:0 4px;min-height:48px;padding:2px 8px;box-sizing:border-box}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-menue{grid-column:1;grid-row:1/3;min-width:44px;min-height:44px;padding:8px;box-sizing:border-box;border-radius:4px}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-menue-txt{display:none}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-marke{grid-column:2;grid-row:1;gap:4px;overflow:hidden}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-marke h1{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-marke img{height:24px;max-width:100%;object-fit:contain}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-kopf-info{grid-column:2;grid-row:2;margin:0}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) #cms-version{display:none}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-kopf-acts{grid-column:3;grid-row:1/3;gap:0}
+  .cmsneu-app:has(.cms-shared-editor:not([style*="none"])) .cmsneu-kopf-acts .cms-btn{box-sizing:border-box;width:44px;min-height:44px;padding:8px;justify-content:center;border-radius:4px}
+}
 .cmsneu-inhalt:has(>#cms-panel-ang:not([style*="none"])){padding:8px}
 .cmsneu-inhalt>#cms-panel-ang{width:100%;max-width:none}
 

@@ -218,7 +218,11 @@ Zuordnung und tippt die Nummer als Text.
 Die Onlinekontenverwaltung folgt dem vom Nutzer ausdrücklich gewählten
 Mockup **A: Klar getrennte Reiter**. Am Desktop bleibt die Kundenliste links
 sichtbar, das rechts daneben gewählte Konto bietet die Reiter „Kundendaten“,
-„Mandat & Freigabe“ und „Verlauf“. Auf dem Handy ist zuerst die Kundenliste
+„Freigabe“, „Mandat“ und „Verlauf“. „Freigabe“ und „Mandat“ sind auf
+ausdrücklichen Nutzerwunsch getrennt; dies erweitert das ursprüngliche Mockup
+von drei auf vier Reiter. Neue Anträge öffnen direkt „Freigabe“, mit
+kurzer Prüfübersicht, Nummernfeld, Schapfl-Bestätigung und Entscheidung vor
+dem langen Mandatsnachweis. Auf dem Handy ist zuerst die Kundenliste
 sichtbar; beim Öffnen erscheint eine eigene Kontoseite mit einer erreichbaren
 Aktion „Zurück zur Kundenliste“. Die Auswahl entfernt oder vereinfacht keine
 bestehende Kontoaktion; jede Aktion erhält in einer passenden Registerkarte
@@ -274,7 +278,8 @@ Anträge“ bleibt auf Konten mit offenen Vorgängen beschränkt.
   zeigen Lade-/Speicherfehler offen; Stammkunden-/Mittagstischpflege bleibt
   unverändert.
 - **TC-F5-07:** Variante A entspricht funktional und strukturell dem
-  freigegebenen Mockup: drei echte, zugängliche Tabs; am Desktop Liste links
+  freigegebenen Mockup und der ausdrücklich gewünschten Trennung:
+  vier echte, zugängliche Tabs; am Desktop Liste links
   und Kontodetail rechts, kein Formularblock unter der Liste. Suche, Filter,
   Auswahl, Status und alle bisherigen Kontofunktionen bleiben erhalten.
 - **TC-F5-08:** Bei 375 px erscheint eine eigene Kontoseite ohne gleichzeitig
@@ -301,7 +306,7 @@ Anträge“ bleibt auf Konten mit offenen Vorgängen beschränkt.
 - **TC-F5-11:** Bestehende Profiländerung, Kontoaktivierung/-sperre,
   Passwort-Reset, Antrag, Freigabe, begründete Ablehnung, Mailstatus/-retry,
   manuelle Schapfl-Sperre, Löschprüfung/-abschluss und Vorgangsverlauf sind
-  über die drei Tabs erreichbar und ihre bisherigen Guards und
+  über die vier Tabs erreichbar und ihre bisherigen Guards und
   Fehlerbehandlungen bleiben wirksam.
 - **TC-F5-12:** Im Kundenkonto-Profil wird eine vorhandene Schapfl-Nummer
   direkt als lokal erzeugter Code-128-Barcode samt Nummer gezeigt, auch wenn
@@ -312,7 +317,7 @@ Anträge“ bleibt auf Konten mit offenen Vorgängen beschränkt.
 - **TC-F5-13:** Bei 375, 768, 1280 und 686 CSS-px füllen Kontoinhalt und
   Kunden-/Detailaufteilung die verfügbare Breite und Höhe des Inhaltsbereichs
   bis auf höchstens 1 px Rundungsabweichung. Das gilt nach Kundenauswahl, in
-  allen drei Reitern und nach Fenstergrößenänderungen. Keine breiten
+  allen vier Reitern und nach Fenstergrößenänderungen. Keine breiten
   zentrierten Außenränder oder Dokumentüberläufe; lange Kundenlisten und
   Kontodetails bleiben in ihren Spalten vollständig scrollbar. Die mobile
   Liste-/Detailnavigation bleibt erhalten.
@@ -331,6 +336,82 @@ Anträge“ bleibt auf Konten mit offenen Vorgängen beschränkt.
   einschließlich Touchbedienung, Tastaturfokus und Escape. Nur sein Inhalt
   scrollt; die Schließen-/Speicheraktionen bleiben im sichtbaren Fenster.
   Der gesperrte Hintergrund erhält weder Eingaben noch Seitenüberlauf.
+
+#### Korrektur der Nummernreservierung und Reiter-Scrollfläche
+
+- **TC-F5-17:** Neue Nummern werden mit `POST` angelegt, nicht mit einem
+  bedingten `PATCH` auf einen noch nicht vorhandenen Datensatz. Vorher muss
+  der eindeutige Schlüssel auf `dl_nummer` nachweislich aktiv sein. Fehlende
+  oder nicht prüfbare Eindeutigkeit sperrt jede Anlage. Derselbe Eigentümer
+  bleibt idempotent, andere Eigentümer werden abgewiesen; keine bestehende
+  Zuordnung wird überschrieben. Ohne Reservierung keine Freigabe oder Mail.
+- **TC-F5-18:** Beim Scrollen eines langen Mandats bleiben Reiter und mobiler
+  Zurückweg fest außerhalb der Scrollfläche. Nur der Kontoinhalt scrollt;
+  kein Text läuft oberhalb oder hinter der Reiterleiste durch. Alle Aktionen
+  bleiben auf den vier Zielansichten erreichbar.
+
+Die ausdrücklich genehmigte Betriebsprüfung darf die im Nutzerbild gezeigte
+Nummer für genau das ausgewählte Konto reservieren. Keine Freigabe, Mail,
+Mandatsänderung oder Testdatenanlage ist damit erlaubt.
+
+- **TC-F5-19:** Neue Anträge öffnen „Freigabe“. Die kurze Übersicht und
+  Freigabeaktion sind bei 375, 768, 1280 und 686 px ohne vorheriges Scrollen
+  durch den Mandatstext erreichbar. „Mandat“ enthält weiterhin sämtliche
+  historischen Nachweise und die ausdrückliche Druckaktion, aber keine
+  Freigabe-/Löschaktionen. Alle bisherigen Personalaktionen stehen unter
+  „Freigabe“. Stammdaten und Verlauf bleiben eigenständig.
+  Auf dem Telefon teilen sich der eindeutig benannte Zurück-Pfeil und das
+  horizontal scrollbar bleibende Reiterband eine feste Navigationszeile;
+  die Zurückfunktion entfällt nicht und belegt keine zusätzliche Zeile.
+- **TC-F5-20:** Direkt bei „Neue Anträge“ und am Onlinekonten-Einstieg in
+  Kiosk und CMS steht die Anzahl tatsächlich beantragter Mandate. Andere
+  offene Vorgänge zählen nicht als neue Anträge und bleiben weiterhin im
+  bisherigen Arbeitsfilter erhalten. Nach Entscheidungen wird aktualisiert,
+  außerdem beim Wiederkehren und periodisch. Auf dem Handy ist der
+  Kiosk-Hinweis auch ohne Öffnen des Mehr-Menüs sichtbar. Ladefehler zeigen
+  „Stand nicht aktuell“/`!`, niemals eine vermeintlich aktuelle Null.
+- **TC-F5-21:** „Kunden suchen“ steht direkt oberhalb der Kundenliste in
+  derselben Spalte, nicht in der globalen Werkzeugleiste. Die Suche bleibt
+  beim Scrollen der Liste sichtbar. Auf dem Telefon gehört sie zur
+  Listenansicht; Auswahl, Suchbegriff, Filter und Listenposition bleiben beim
+  Wechsel zum Konto und zurück erhalten.
+- **TC-F5-22:** Freigabe-, Ablehnungs-, Lösch- und Druckaktionen verwenden
+  ihre natürliche Beschriftungsbreite samt normalen Innenabständen statt
+  einer gestreckten Formularbreite. Beschriftung und Touchbedienmaß bleiben
+  erhalten; Kunden-Auswahlzeilen und Reiter sind davon nicht betroffen.
+- **TC-F5-23:** Ein benannter „Kontotyp / Status“-Filter steht zusammen mit
+  der Suche fest oberhalb der Liste. Er unterscheidet die vorhandenen
+  Statusanzeigen (Basiskonto, Antrag in Prüfung, freigegeben, gesperrt,
+  widerrufen, abgelehnt und Löschzustände). Die Auswahl eines konkreten
+  Kontotyps wechselt ausdrücklich zu „Alle Kunden“ und kombiniert sich mit
+  dem Suchbegriff. „Neue Anträge“ setzt den Typfilter zurück. Filteränderungen
+  setzen nur die Listenposition zurück, nicht unbestätigt bearbeitete
+  Kundendaten; mobile Rücknavigation erhält den gewählten Typ.
+  Der Server liefert die tatsächliche Einkaufsberechtigung auch in der
+  Personalliste, damit freigegebene Konten nicht fälschlich als gesperrt gelten.
+- **TC-F5-24:** „Artikelfreigabe“ und „Kundenbearbeitung“ sind eigene
+  Menüpunkte der CMS-Gruppe Verkauf und öffnen wie ausdrücklich gewählt
+  direkt im CMS-Arbeitsbereich. Dieselben geschützten Editoren werden ohne
+  Funktionskopie eingebettet, beim ersten Öffnen geladen und beim
+  Bereichswechsel nicht zerstört. Entwürfe bleiben erhalten; alle Kunden
+  einschließlich Basiskonten sind erreichbar. Doppelte Seitenköpfe und
+  TEST-Banner entfallen innerhalb des eingebetteten Editors, nicht im CMS.
+  Die Arbeitsfläche nutzt volle verfügbare Breite/Höhe; der Menüpunkt
+  Kundenbearbeitung zeigt denselben Antragseingang. Bestehende
+  Bestell-/Kundenpflege und eigenständige Kiosk-Seiten bleiben erhalten.
+- **TC-F5-25:** Der ausdrücklich freigegebene kompakte Kundenentwurf zeigt
+  bei 375×667 einschließlich TEST-Banner sämtliche Stammdatenfelder,
+  Kontoschalter und Speichern ohne Formularscrollen, eigenständig und im
+  CMS. Feldbeschriftungen bleiben dauerhaft sichtbar innerhalb der
+  Feldumrandung; kurze Felder stehen nebeneinander. Trefferflächen bleiben
+  mindestens 44 px hoch. Der E-Mail-Bestätigungsstatus steht wie gesondert
+  genehmigt am E-Mail-Feld statt in einer doppelten Kopfzeile. Die ebenfalls
+  ausdrücklich genehmigten Sitzungs-/Schapfl-Hinweise bleiben vollständig
+  im Info-Dialog erreichbar, nicht in einer dauerhaften Fußleiste. Die
+  doppelte Antragszählung entfällt nur in der mobilen Detailansicht;
+  Filterbadge und Listenzählung bleiben. Keine Aktion, Sperre oder
+  Sicherheitsinformation entfällt. Info öffnen/schließen erhält Entwürfe
+  und Fokus; alle Reiter, Aktualisierung und Einstellungen bleiben erreichbar.
 
 ### F6: Freigabemail und Kundenkarte
 
@@ -385,6 +466,74 @@ Stammpreise/Artikelstamm werden nicht durch Freigabeänderungen verändert.
   Lade-, Gesamt- und Teilspeicherfehler sind korrekt und Entwurf bleibt.
 - **TC-F8-04:** private Freigabedaten und mutierende Requests sind
   serverseitig geschützt; GET-/POST-/DELETE-Tests prüfen die Sitzung.
+- **TC-F8-05:** Die Warengruppen der rechten Freigabeliste sind einzeln
+  auf- und zuklappbar, mit Gruppenname und Artikelzahl. Sie sind anfangs
+  geöffnet wie die bisher sichtbaren Artikel. Der Öffnungszustand bleibt
+  bei Suche, Reiterwechsel, Artikeländerungen und erneutem Rendern erhalten;
+  explizites Anzeigen eines freigegebenen Artikels öffnet seine Gruppe.
+  Eingaben, Auswahl, Artikel-Detailzustand und ungespeicherte Entwürfe gehen
+  beim Einklappen nicht verloren. Tastatur und Touch bedienen dieselben
+  nativen Details-Gruppen wie in der linken Liste.
+- **TC-F8-12:** Einzelartikelgruppen einschließlich „Neu hinzugefügt“
+  teilen sich ab 528 px tatsächlich nutzbarer Gruppenfläche eine Zeile,
+  statt jeweils die gesamte Breite zu belegen. Auf schmaleren Flächen
+  stehen sie untereinander. Mehrartikelgruppen und geöffnete Artikel-
+  Editoren nutzen die volle Gruppenfläche; geschlossene Gruppen bleiben
+  kompakt. Artikelname, Preis, ursprüngliche Warengruppe, Sonderregeln,
+  Produktbild und beide Aktionen bleiben sichtbar und bedienbar.
+  Name und Zusatzinformationen nutzen gemeinsame Zeilen, wenn sie passen;
+  gemeinsame Schriftrollen und unverkleinerte Touch-Trefferflächen.
+  Die bestehende kompakte Mausbedienung bleibt erhalten. Kurze Einzelartikel mit
+  einem Regelhinweis benötigen in einer mindestens 340 px breiten Gruppe
+  höchstens 64 px Zeilenhöhe, ansonsten höchstens 80 px. Diese Prüfung
+  berücksichtigt tatsächlich platzbelegende Symbole, nicht leere Icon-Stubs.
+- **TC-F8-06:** Freigegebene Artikel stehen innerhalb einer geöffneten
+  Warengruppe bei mindestens 608 px nutzbarer Kartenfläche in mindestens
+  zwei Spalten (300 px Mindestbreite und 8 px Abstand), darunter einspaltig.
+  Ein geöffneter Artikel-Editor nutzt die volle Gruppenbreite; sämtliche
+  bisherigen Felder, Bildwege, Markier-/Sammelaktionen und Speichergrenzen
+  bleiben erhalten. Keine verkleinerte Schrift oder Dokumentüberläufe.
+  Auch mit dem TEST-Banner bleibt der vollständige Arbeitsrahmen im
+  sichtbaren Fenster. Alle vier Zielansichten werden geometrisch geprüft.
+- **TC-F8-07:** Gegenüber dem gespeicherten Stand neu aktivierte Artikel
+  stehen rechts zuerst in einer eigenen Gruppe „Neu hinzugefügt“, nicht
+  zusätzlich in ihren bisherigen Warengruppen. Ihr ursprünglicher
+  Warengruppenname bleibt an der Karte sichtbar. Das gilt auch für
+  Sammelfreigaben. Die Gruppe dient zur Nachbearbeitung; sie bleibt bis zur
+  bestätigten Speicherung bestehen. Nur erfolgreich bestätigte Artikel
+  wechseln in ihre regulären Gruppen, bei Teil-/Gesamtfehlern bleiben die
+  übrigen als Entwürfe erhalten. Entfernen/Verwerfen nutzt die bisherigen
+  Entwurfsregeln, ohne einen zusätzlichen Datenbank-Schreibweg.
+- **TC-F8-08:** Sonderregeln (Nur kurz, Ablaufdatum, tatsächlich
+  eingeschränkte Wochentage) sind an Artikelkarten rechts und Artikelzeilen
+  links textlich und über bestehende Hinweis-Badges erkennbar, auch bei
+  zugeklapptem Artikel-Editor. Neue Artikel und andere Entwürfe bleiben
+  unterscheidbar. Nicht ausschließlich Farbe vermittelt den Zustand.
+- **TC-F8-09:** Ein kompakter Filtereinstieg öffnet einen gemeinsamen
+  modalen Filterdialog für „Neu hinzugefügt“, „Ungespeicherte Änderungen“,
+  „Nur kurz“, „Mit Ablaufdatum“ und „Eingeschränkte Wochentage“. Mehrere
+  Kriterien werden wie ausdrücklich gewählt mit UND kombiniert und gelten
+  zusätzlich zur Suche bzw. dem bestehenden linken Reiter. Gefiltert wird
+  nach dem aktuellen Entwurf, nicht nur nach gespeicherten Werten.
+  Aktive Filterzahl, Zurücksetzen und unterscheidbare Leerzustände bleiben
+  sichtbar. Filterung oder Gruppierung allein speichert nichts; Auswahl
+  und Entwürfe bleiben erhalten. Dialog/Tastatur/Touch und die bisherigen
+  Einzel-, Sammel-, Teilfehler- und Bildwege funktionieren auf vier Ansichten.
+- **TC-F8-10:** In der vorhandenen zweispaltigen Artikelansicht ab 1000 px
+  lässt sich die Trennleiste zwischen Liste und Freigaben per Maus/Touch und
+  Tastatur verschieben. Linke/rechte Seite bleiben mindestens 300/320 px
+  breit; Pfeiltasten verstellen, Pos1/Ende erreichen die Grenzen.
+  Der Separator ist fokussierbar, benannt und meldet seinen aktuellen Wert.
+  Fensteränderungen erhalten das gewählte Verhältnis innerhalb der Grenzen;
+  Kartenraster und Feldaufteilung reagieren auf die reale Pane-Breite.
+  Unter 1000 px bleibt der bestehende Reiterwechsel ohne aktive Trennleiste
+  erhalten. Verstellen verändert weder Entwürfe, Auswahl, geöffnete Gruppen
+  noch Serverdaten.
+- **TC-F8-11:** Hoch-, querformatige und quadratische Produktbilder bleiben
+  vollständig innerhalb ihres Vorschaurahmens und ihrer Artikelzeile,
+  insbesondere bei geschlossenem Editor. Bilder werden unverzerrt mit
+  `contain` eingepasst und überdecken keine Nachbarzeilen oder Gruppen.
+  Dynamisch geladene Bilder und Spaltenänderungen erfüllen dieselbe Geometrie.
 
 ### F9: Serverauthentisierung und Datensicherheit
 

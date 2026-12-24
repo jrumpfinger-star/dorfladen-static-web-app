@@ -50,6 +50,13 @@
   var _angeboteEntryApplied=false,_cmsAdminLogin=null;
   function cmsShowApp(){
     document.getElementById('cms-login').style.display='none';document.getElementById('cms-app').style.display='';
+    if(!document.getElementById('cms-account-badge-script')){
+      var accountBadgeScript=document.createElement('script');
+      accountBadgeScript.id='cms-account-badge-script';
+      accountBadgeScript.src='/js/shop-account-badge.js';
+      accountBadgeScript.onerror=function(){console.error('[CMS] Antragsmerker konnte nicht geladen werden.');};
+      document.body.appendChild(accountBadgeScript);
+    }
     if(!_angeboteEntryApplied){
       _angeboteEntryApplied=true;
       setTimeout(function(){
@@ -1108,12 +1115,16 @@
       openHilfePopup();return;
     }
     _cmsCurrentTab=name;
-    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','metzger','social','help'].forEach(function(t){
+    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','article-approval','customers','metzger','social','help'].forEach(function(t){
       var panel=document.getElementById('cms-panel-'+t);
       if(panel) panel.style.display = t===name?'':'none';
       var tab=document.getElementById('cms-tab-'+t);
       if(tab) tab.className = 'cms-tab'+(t===name?' active':'');
     });
+    if(name==='article-approval'||name==='customers'){
+      var editorFrame=document.querySelector('#cms-panel-'+name+' iframe');
+      if(editorFrame&&!editorFrame.getAttribute('src')) editorFrame.src=editorFrame.dataset.editorSrc;
+    }
     if(name==='hours' && hours.length===0) loadHours();
     if(name==='ang' && angebote.length===0) loadAngebote();
     if(name==='hp'){ if(!_hpLoaded) loadHomepage(); loadLogo(); if(!window._seitenLoaded) loadSeiteninhalte(); }

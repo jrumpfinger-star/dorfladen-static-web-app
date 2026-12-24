@@ -30,6 +30,9 @@ class Response:
 
 
 class ShopAccountWorkflowTests(unittest.TestCase):
+    def number_metadata(self):
+        return Response({"Keys": [{"KeyAttributes": ["dl_nummer"], "EntityKeyIndexStatus": "Active"}]})
+
     def test_iban_storage_preserves_data_and_distinguishes_configuration_and_runtime_errors(self):
         from cryptography.fernet import Fernet
         from shared import shop_konto
@@ -72,6 +75,8 @@ class ShopAccountWorkflowTests(unittest.TestCase):
     def test_approval_reserves_exact_number_and_saves_conditionally_before_email(self):
         customer = self.pending_customer()
         with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account.requests, "get", return_value=self.number_metadata()), \
+                patch.object(shop_account.requests, "post", return_value=type("Created", (), {"status_code": 204})()) as create, \
                 patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": 204})()) as save, \
                 patch.object(shop_account, "_send_decision_email", return_value="gesendet") as send, \
                 patch.object(shop_account, "_save_mail_status", return_value=None):
@@ -80,11 +85,12 @@ class ShopAccountWorkflowTests(unittest.TestCase):
                 "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
             }, "https://dataverse.invalid", {})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(save.call_count, 2)
-        self.assertIn("dl_shopkundennummers(dl_nummer='00012345')", save.call_args_list[0].args[0])
-        self.assertEqual(save.call_args_list[0].kwargs["headers"]["If-None-Match"], "*")
-        payload = save.call_args_list[1].kwargs["json"]
-        self.assertEqual(save.call_args_list[1].kwargs["headers"]["If-Match"], 'W/"1"')
+        create.assert_called_once()
+        self.assertTrue(create.call_args.args[0].endswith("/dl_shopkundennummers"))
+        self.assertEqual(create.call_args.kwargs["json"]["dl_nummer"], "00012345")
+        save.assert_called_once()
+        payload = save.call_args.kwargs["json"]
+        self.assertEqual(save.call_args.kwargs["headers"]["If-Match"], 'W/"1"')
         self.assertEqual(payload["dl_schapfl_kundennummer"], "00012345")
         self.assertEqual(payload["dl_mandatsstatus"], "aktiv")
         send.assert_called_once()
@@ -306,15 +312,17 @@ class ShopAccountWorkflowTests(unittest.TestCase):
             token.assert_not_called()
 
     def test_duplicate_number_is_idempotent_only_for_same_customer(self):
-        response = Response({})
-        response.status_code = 412
-        for customer_id, expected in (("same", None), ("other", 409)):
-            with self.subTest(owner=customer_id), patch.object(shop_account.requests, "patch", return_value=response), \
-                    patch.object(shop_account.requests, "get", return_value=Response({
-                        "value": [{"dl_nummer": "00012345", "dl_shopkundeid": customer_id}]
-                    })):
-                error = shop_account._reserve_number("00012345", "same", "https://dataverse.invalid", {})
-            self.assertEqual(error.status_code if error else None, expected)
+        for status in (400, 409, 412):
+            response = Response({})
+            response.status_code = status
+            for customer_id, expected in (("same", None), ("other", 409)):
+                with self.subTest(status=status, owner=customer_id), \
+                        patch.object(shop_account.requests, "post", return_value=response), \
+                        patch.object(shop_account.requests, "get", side_effect=[self.number_metadata(), Response({
+                            "value": [{"dl_nummer": "00012345", "dl_shopkundeid": customer_id}]
+                        })]):
+                    error = shop_account._reserve_number("00012345", "same", "https://dataverse.invalid", {})
+                self.assertEqual(error.status_code if error else None, expected)
 
     def test_apply_retry_is_idempotent_and_does_not_store_or_encrypt_again(self):
         customer = self.customer(
@@ -553,14 +561,55 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("kunden", json.loads(response.get_body()))
 
-    def test_new_number_requires_atomic_create_through_active_alternate_key(self):
+    def test_new_number_uses_atomic_post_with_active_unique_key(self):
         response = Response({})
         response.status_code = 204
-        with patch.object(shop_account.requests, "patch", return_value=response) as save:
+        with patch.object(shop_account.requests, "get", return_value=self.number_metadata()), \
+                patch.object(shop_account.requests, "post", return_value=response) as save, \
+                patch.object(shop_account.requests, "patch") as upsert:
             result = shop_account._reserve_number("00012345", "fixture", "https://dataverse.invalid", {})
         self.assertIsNone(result)
-        self.assertTrue(save.call_args.args[0].endswith("(dl_nummer='00012345')"))
-        self.assertEqual(save.call_args.kwargs["headers"]["If-None-Match"], "*")
+        self.assertTrue(save.call_args.args[0].endswith("/dl_shopkundennummers"))
+        self.assertEqual(save.call_args.kwargs["json"], {"dl_nummer": "00012345", "dl_shopkundeid": "fixture"})
+        upsert.assert_not_called()
+
+    def test_staff_queue_reports_actual_shopping_permission_for_status_filter(self):
+        released = self.customer()
+        blocked = self.customer(dl_shopkundeid="blocked", dl_aktiv=False)
+        with patch.object(shop_account.requests, "get", return_value=Response({"value": [released, blocked]})):
+            response = shop_account._staff_queue("https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        customers = json.loads(response.get_body())["kunden"]
+        self.assertIs(customers[0]["einkaufsberechtigt"], True)
+        self.assertIs(customers[1]["einkaufsberechtigt"], False)
+
+    def test_number_creation_is_blocked_without_verified_active_unique_key(self):
+        for keys in ([], [{"KeyAttributes": ["dl_nummer"], "EntityKeyIndexStatus": "Pending"}],
+                     [{"KeyAttributes": ["dl_shopkundeid"], "EntityKeyIndexStatus": "Active"}]):
+            with self.subTest(keys=keys), \
+                    patch.object(shop_account.requests, "get", return_value=Response({"Keys": keys})), \
+                    patch.object(shop_account.requests, "post") as create:
+                result = shop_account._reserve_number("00012345", "fixture", "https://dataverse.invalid", {})
+            self.assertEqual(result.status_code, 503)
+            create.assert_not_called()
+
+    def test_failed_uniqueness_check_never_creates_approves_or_sends_mail(self):
+        customer = self.pending_customer()
+        unavailable = Response({})
+        unavailable.status_code = 503
+        with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account.requests, "get", return_value=unavailable), \
+                patch.object(shop_account.requests, "post") as create, \
+                patch.object(shop_account, "_save_customer") as save, \
+                patch.object(shop_account, "_send_decision_email") as send:
+            response = shop_account._staff_decision({
+                "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 503)
+        create.assert_not_called()
+        save.assert_not_called()
+        send.assert_not_called()
 
 
 if __name__ == "__main__":

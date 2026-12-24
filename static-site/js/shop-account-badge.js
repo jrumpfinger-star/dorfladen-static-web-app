@@ -1,44 +1,70 @@
 (function(){
   'use strict';
-  var badge=document.getElementById('k-shop-account-badge');
-  var link=document.querySelector('[data-shop-accounts]');
-  if(!badge||!link) return;
+  var cmsEntry=document.getElementById('cms-back-kiosk');
+  if(cmsEntry){
+    var headerLink=document.createElement('a');
+    headerLink.href='/shop-konten.html';
+    headerLink.className='cms-btn cms-btn-gray';
+    headerLink.setAttribute('data-shop-accounts','');
+    headerLink.setAttribute('aria-label','Onlinekonten');
+    headerLink.innerHTML='<i data-lucide="user-check" style="width:20px;height:20px"></i>';
+    headerLink.addEventListener('click',function(event){
+      if(document.getElementById('cms-panel-customers')&&window.cmsTab){event.preventDefault();window.cmsTab('customers');}
+    });
+    cmsEntry.parentNode.insertBefore(headerLink,cmsEntry);
+    if(window.dlRefreshIcons) window.dlRefreshIcons();
+  }
+  var links=Array.from(document.querySelectorAll('[data-shop-accounts],a[href="/shop-konten.html"]'));
+  if(!links.length) return;
+  links.forEach(function(link){
+    var badge=link.querySelector('#k-shop-account-badge');
+    if(!badge){
+      badge=document.createElement('span');
+      badge.className='dl-count-badge';
+      link.appendChild(badge);
+    }
+    badge.hidden=true;
+    badge.setAttribute('data-shop-account-badge','');
+    badge.setAttribute('aria-hidden','true');
+  });
+  var loading=false;
+  function display(count){
+    links.forEach(function(link){
+      var badge=link.querySelector('[data-shop-account-badge]');
+      badge.hidden=count===0;
+      badge.textContent=count===null?'!':(count>99?'99+':String(count));
+      var base=link.dataset.shopAccountsLabel||'Onlinekonten';
+      var label=count===null?base+': Stand nicht aktuell':base+': '+count+(count===1?' neuer Antrag':' neue Anträge');
+      link.title=label;
+      link.setAttribute('aria-label',label);
+    });
+  }
 
   function update(){
-    if(document.visibilityState==='hidden') return;
+    if(document.visibilityState==='hidden'||loading) return;
     if(window.dlHasAdminToken&&!window.dlHasAdminToken()) return;
+    loading=true;
     fetch('/api/shop-account?scope=staff',{cache:'no-store'})
       .then(function(response){
         return response.json().then(function(data){
           if(!response.ok||!data.success){
             throw new Error((data&&data.error)||'Onlinekontenstatus konnte nicht geladen werden.');
           }
-          var count=(data.kunden||[]).filter(function(customer){
-            var process=customer.prozess||{};
-            return customer.mandatsstatus==='beantragt'
-              || customer.konto_status==='loeschung_beantragt'
-              || !!process.manual_task
-              || ['fehlgeschlagen','unklar','ausstehend'].indexOf(process.mail_status)!==-1;
+          if(!Array.isArray(data.kunden)) throw new Error('Unvollständiger Onlinekontenstatus.');
+          var count=data.kunden.filter(function(customer){
+            return customer.mandatsstatus==='beantragt';
           }).length;
-          badge.hidden=count===0;
-          badge.textContent=count>99?'99+':String(count);
-          var label=count
-            ?count+' offene Onlinekonto-Vorgänge'
-            :'Onlinekonten';
-          link.title=label;
-          link.setAttribute('aria-label',label);
+          display(count);
         });
       })
       .catch(function(error){
-        console.warn('[Kiosk] Onlinekonten-Merker konnte nicht aktualisiert werden.',error);
-        badge.hidden=false;
-        badge.textContent='!';
-        link.title='Onlinekonten: Stand nicht aktuell';
-        link.setAttribute('aria-label','Onlinekonten: Stand nicht aktuell');
-      });
+        console.warn('[Onlinekonten] Antragsmerker konnte nicht aktualisiert werden.',error);
+        display(null);
+      }).then(function(){loading=false;});
   }
 
   update();
   window.setInterval(update,120000);
   document.addEventListener('visibilitychange',update);
+  window.addEventListener('focus',update);
 })();

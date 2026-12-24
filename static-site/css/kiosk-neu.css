@@ -3688,6 +3688,7 @@ html[data-theme="dark"] .kn-knopf.hat{ background:#1d3a2b; color:#a7e0c0 }
   .k-header-acts{ flex:0 0 auto; flex-wrap:nowrap }
   .k-header #k-sparkline{ display:none }
   .k-header .k-header-acts > .k-head-extra{ display:none }
+  .k-header .k-header-acts > .k-shop-account-link{ display:inline-flex }
   .k-header .k-header-acts.mehr-auf > .k-head-extra{ display:inline-flex }
   /* Aufgeklappt sind es sieben — dann darf die Reihe umbrechen. */
   .k-header .k-header-acts.mehr-auf{ flex-wrap:wrap; justify-content:flex-end }

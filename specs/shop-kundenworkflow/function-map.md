@@ -64,9 +64,31 @@ stehen in [spec.md](./spec.md).
 | Freigabefilter (ausdrücklich vom Nutzer geändert) | Combobox „Alle / Freigegeben / Nicht freigegeben / Nur kurz“ | Reiter links: Alle · Nicht freigegeben · Nur kurz (je mit Anzahl). „Freigegeben“ ist die ständig sichtbare rechte Seite, auf schmalen Ansichten ein vierter Reiter | TC-F8-01 |
 | Freigabe-Checkbox „Im Shop freigeben“ | im Detailbereich je Artikel | Links „+“ (hinzufügen/sperren) und rechts „×“ (Freigabe entfernen); derselbe Entwurfs- und Speicherweg | TC-F8-01 |
 | Detailbereich Tage/Datum/kurz/Bild/Stammdaten | rechter Detailbereich eines gewählten Artikels | Aufklappbar je Artikel in der rechten Freigabeliste; gleiche Felder, Texte und Bildpflege | TC-F8-02..04 |
+| Rechte Warengruppen | Nicht bedienbare Zwischenüberschriften, durchgehend sichtbare Artikel | Native aufklappbare Gruppen mit Zähler und unabhängig erhaltenem Öffnungszustand; Artikel-Editor, Entwürfe und explizites Anzeigen bleiben erhalten | TC-F8-05 |
+| Rechte Karten-/Editorfläche | Eine Karte pro Zeile unabhängig von verfügbarer Breite | Containerabhängig mehrere Kartenspalten, offener Editor nutzt volle Gruppenbreite; sämtliche Felder, Tage, Datum, Bildwege und Speichern unverändert | TC-F8-06 |
+| Neue Freigabeentwürfe | Sofort zwischen gespeicherten Artikeln in ihrer Warengruppe | Eigene obere Gruppe bis zur bestätigten Einzel-Speicherung, ursprüngliche Warengruppe bleibt sichtbar; Entfernen, Verwerfen, Sammelfreigabe und Teilfehler verwenden denselben Speicherweg | TC-F8-07 |
+| Regel-/Entwurfskennzeichnung | Sonderregel-Badges rechts, Entwurf links nur als Text | Textliche Badges für Sonderregeln und Bearbeitungsstand beidseitig; keine fachliche Regel entfällt oder wird zusammengeführt | TC-F8-08 |
+| Kriterienfilter | Suche und bestehende Reiter | Zusätzlich fünf kombinierbare UND-Kriterien über gemeinsamen nativen Dialog, aktueller Entwurf als Datenbasis; Suche, Reiter und unabhängige Auswahl bleiben erhalten | TC-F8-09 |
+| Spaltenbreiten | Feste Zweispaltenaufteilung ab 1000 px | Verstellbarer zugänglicher Separator innerhalb von Mindestbreiten; echtes Karten-/Feld-Reflow ohne Neurendern oder Zustandsverlust; schmale Reiteransicht erhalten | TC-F8-10 |
+| Produkt-Thumbnails | Bilder können aus kompakten Artikelzeilen herausragen | Begrenzter Thumbnail-/Bildrahmen mit unverzerrtem Contain; Vorschau-, Lade-, Upload- und Bildverwaltungsfunktionen erhalten | TC-F8-11 |
 | Onlinekontenfreigabe | Kein geschützter Antragseingang/Personalworkflow im Kiosk | Neue Onlinekontenwarteschlange, Merker, bestätigte Schapfl-Zuordnung, Ablehnung, Widerruf, Löschklärung und Mailstatus | TC-F5-01..05, TC-F6-01..02, TC-F7-01..05 |
 
 ## Bewusst verändertes Verhalten
+
+| Korrektur | Vorher | Nachher | Nachweis |
+|---|---|---|---|
+| Neue Schapfl-Nummer | Bedingtes PATCH auf nicht existierende Zuordnung liefert in TEST 404 | POST-Anlage nach Prüfung des aktiven eindeutigen Datenbankschlüssels; vorhandene Eigentümerzuordnung und Freigabe-/Mailguards unverändert | TC-F5-17 |
+| Detail-Scrollen | Desktop-Regel erzwingt Blocklayout; Sticky-Reiter überlagern scrollenden Mandatstext | Detail-Grid mit separatem scrollendem Kontoinhalt; Reiter und mobiler Zurückweg bleiben außerhalb | TC-F5-18 |
+| Freigabe und Personalaktionen | Unter dem vollständigen Mandatsnachweis | Eigener Reiter „Freigabe“, bei neuen Anträgen direkt geöffnet; Übersicht, Freigabe, Ablehnung, Mailstatus/-retry, Schapfl-Aufgabe, Löschbeginn/-prüfung/-abschluss bleiben mit denselben Guards erhalten | TC-F5-19 |
+| Mandatsnachweis und Druck | Gemeinsamer Reiter mit Freigabeaktionen | Eigener Reiter „Mandat“, sämtliche Nachweisdaten, Lade-/Fehlerzustände und ausdrücklicher Druckabruf unverändert | TC-F5-10, TC-F5-19 |
+| Antragsmerker | Separater Text auf Kontoseite; Kiosk-Badge zählt auch andere Aufgaben und ist mobil versteckt; kein CMS-Merker | Badge am Filter und den Kiosk-/CMS-Einstiegen zählt tatsächlich neue Anträge, aktualisiert sich und zeigt unbekannten Stand ausdrücklich; sonstige Aufgaben bleiben im Arbeitsfilter | TC-F5-20 |
+| Kundensuche und Listenposition | Suche in globaler Leiste, gesamte Listenspalte scrollt | Suche fest über der Liste, nur bestehende Kundenliste scrollt; Such-/Filter-/Auswahllogik und mobile Positionswiederherstellung unverändert | TC-F5-21 |
+| Aktionsbutton-Breiten | Grid streckt Freigabe-, Ablehnungs-, Lösch- und Druckaktionen über die ganze Formularbreite | Natürliche Beschriftungsbreite; sämtliche Aktionen, Beschriftungen und Bedienmaße bleiben erhalten; Listen-/Reiterbreiten unverändert | TC-F5-22 |
+| Kontotyp-/Statusfilter | Nur Suche und offene/alle Vorgänge | Zusätzlicher nativer Filter über der Liste nach bestehenden Statusbeschriftungen; konkrete Auswahl öffnet alle Kunden, „Neue Anträge“ setzt ihn zurück; Suche, Dirty-Guard und Rücknavigation erhalten | TC-F5-23 |
+| Status freigegebener Konten | Personalliste lässt die für die vorhandene Statusbeschriftung erforderliche Einkaufsberechtigung aus | Dieselbe serverseitige `account_can_shop`-Prüfung wie im Kundenkonto wird als boolesches Feld geliefert; keine neue Berechtigungsregel | TC-F5-23 |
+| CMS-Menüzugang | Artikel-/Kundeneditoren nur als zusätzliche Links unter Bestellungen bzw. Kopf | Eigene Menüpunkte unter Verkauf mit denselben erhaltenen Editoren im CMS-Arbeitsbereich; eigenständige Seiten, bisherige Pflege, Auth und alle Funktionen bleiben erhalten | TC-F5-24 |
+| Kompakte Freigabegruppen | Jede Einzelartikelgruppe belegt eine volle Zeile, Artikeltexte stehen zwingend untereinander | Einzelgruppen teilen breite Zeilen; Texte umbrechen nach Platz; Mehrartikelgruppen und geöffnete Editoren bleiben vollbreit; Bilder, Regeln, Aktionen und Zustände unverändert | TC-F8-12 |
+| Kompakte mobile Kundenpflege | Doppelte E-Mail-Zeile, hohe Feldblöcke, Dauerfußleiste und doppelte Detailzählung | Abgenommene 46-px-Felder, kurze Daten mehrspaltig; separat genehmigt: E-Mail/Bestätigung am Feld zusammengeführt, vollständige Dauerhinweise im Info-Dialog, Zählung nur mobil im Detail entdoppelt; alle Felder, Aktionen, Sperren und Entwürfe erhalten | TC-F5-25 |
 
 | Verhalten | Vorher | Freigegebene Änderung | Gültigkeit |
 |---|---|---|---|

@@ -6,29 +6,46 @@
   <meta name="robots" content="noindex">
   <title>Onlinekonten – Dorfladen</title>
   <script src="/js/theme.js"></script>
+  <script>if(new URLSearchParams(location.search).get('embed')==='cms'&&window.parent!==window) document.documentElement.classList.add('cms-embedded');</script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/shop-workspace.css">
   <style>
-    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
-    .shop-workspace .workspace-tools input{flex-basis:160px}
+    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto minmax(0,1fr);overflow:hidden}
+    html.cms-embedded .workspace-head{display:none}
+    html.cms-embedded body{grid-template-rows:auto minmax(0,1fr)}
+    .shop-workspace .workspace-tools{gap:2px;padding:1px 6px}
+    .workspace-tools #pending,.workspace-tools #all{padding-inline:6px;gap:4px}
     .shop-workspace .workspace-content{overflow:hidden}
+    body>.workspace-content{padding:8px}
     .shop-workspace .account-content{height:100%;min-height:0;display:flex;flex-direction:column}
     #admin-layout{flex:1;height:auto;min-height:0;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
     #admin-layout .admin-list{grid-area:main}
     #admin-layout .admin-detail{grid-area:main}
     .admin-list,.admin-detail{min-height:0;overflow:auto;padding:12px}
     #customers{max-height:none;overflow:visible}
-    #customer-list{margin-top:8px}
+    .admin-list{display:grid;overflow:hidden;grid-template-rows:auto minmax(0,1fr);gap:8px}
+    .customer-list-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+    #customer-list{margin:0;min-height:0;overflow:auto}
     #customers button{width:100%;justify-content:space-between;text-align:left}
-    .admin-detail{display:grid;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"back" "tabs" "account";align-content:start}
+    .admin-detail{display:grid;overflow:hidden;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"back" "tabs" "account";align-content:start}
     #list-back{grid-area:back}
     #account-tabs{grid-area:tabs}
-    #account{grid-area:account;padding:12px;overflow:visible}
-    #account-tabs{position:sticky;top:0;z-index:1}
+    #account{grid-area:account;min-height:0;padding:8px 0 0;overflow:auto}
     #list-back{justify-self:start;margin:0 0 8px}
     .customer-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
     .customer-title p{overflow-wrap:anywhere}
+    .shop-workspace .profile-panel{padding:0;border:0;border-radius:0;background:transparent}
+    .profile-panel,#profile-form,#profile-form>fieldset{gap:6px}
+    #profile-form .two{gap:6px}
+    #profile-form .profile-address{grid-template-columns:minmax(80px,.65fr) minmax(0,1.35fr)}
+    #profile-form .row{gap:6px}
+    #profile-form .row button{padding-inline:10px}
+    .approval-panel,.approval-panel .stack{gap:8px}
+    .shop-workspace .approval-panel{padding:10px}
+    .approval-summary{display:grid;gap:4px;overflow-wrap:anywhere}
+    #account-tabs{overflow-x:auto;flex-shrink:0}
+    #account-tabs .tab{flex-shrink:0}
     .shop-workspace fieldset{margin:0;padding:0;border:0;min-width:0}
     .shop-workspace .number{font-variant-numeric:tabular-nums;letter-spacing:.04em}
     #mandate-proof{white-space:pre-wrap;overflow-wrap:anywhere}
@@ -38,10 +55,19 @@
       #admin-layout .admin-list{grid-area:list;border-right:1px solid var(--ui-border)}
       #admin-layout .admin-detail{grid-area:detail}
       #list-back{display:none}
-      #admin-layout[data-pane] .admin-list,#admin-layout[data-pane] .admin-detail{display:block}
+      #admin-layout[data-pane] .admin-list{display:grid}
+      #admin-layout[data-pane] .admin-detail{display:grid}
     }
     @media(max-width:599px){
-      .admin-list,.admin-detail{padding:10px}
+      body>.workspace-content{padding:6px}
+      .admin-list,.admin-detail{padding:0}
+      .account-content:has(#admin-layout[data-pane="detail"])>#account-overview{display:none}
+      #account{padding-top:6px}
+      #account-tabs{padding-inline:0}
+      #account-tabs .tab{padding-inline:4px}
+      .admin-detail{grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"back tabs" "account account"}
+      #list-back{width:44px;margin:0;padding:8px}
+      #list-back span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
       #admin-layout[data-pane="detail"] .admin-list{display:none}
       #admin-layout[data-pane="list"] .admin-detail{display:none}
     }
@@ -58,28 +84,35 @@
 <body class="shop-workspace">
   <header class="workspace-head"><h1>Onlinekonten</h1><a class="button" href="/shop-freigabe.html">Artikel</a><a class="button" href="/kiosk.html">Kiosk</a><a class="button" href="/cms">CMS</a></header>
   <nav class="workspace-tools" aria-label="Kundenfilter">
-    <button id="pending" class="active">Neue Anträge</button><button id="all">Alle Kunden</button>
-    <input id="search" type="search" placeholder="Kunden suchen …" aria-label="Kunden suchen">
+    <button id="pending" class="active">Neue Anträge <span class="dl-count-badge" id="pending-count" aria-hidden="true" hidden></span></button><button id="all">Alle Kunden</button>
     <button type="button" id="sepa-settings-open" class="icon" aria-label="Lastschrift-Einstellungen öffnen" aria-haspopup="dialog" aria-controls="sepa-dialog" title="Lastschrift-Einstellungen"><i data-lucide="settings"></i></button>
     <button id="reload" class="icon" aria-label="Onlinekonten aktualisieren"><i data-lucide="refresh-cw"></i></button>
+    <button id="workspace-info-open" class="icon" aria-label="Hinweise zur Kundenbearbeitung" aria-haspopup="dialog" aria-controls="workspace-info-dialog"><i data-lucide="info"></i></button>
   </nav>
   <main class="workspace-content">
     <div class="account-content stack">
       <div id="message" class="notice" role="status" hidden></div>
-      <div class="row between"><span id="count" class="chip">Stand wird geladen …</span><small>Kundenfreigabe ≠ Artikelfreigabe</small></div>
+      <div class="row between" id="account-overview"><span id="count" class="chip">Stand wird geladen …</span><small>Kundenfreigabe ≠ Artikelfreigabe</small></div>
       <div class="admin-layout" id="admin-layout" data-pane="list">
         <aside class="admin-list" id="admin-list" aria-label="Kundenliste">
+          <div class="customer-list-tools">
+            <input id="search" type="search" placeholder="Kunden suchen …" aria-label="Kunden suchen">
+            <select id="account-type" aria-label="Kontotyp / Status"><option value="">Alle Kontotypen</option></select>
+          </div>
           <details class="group" id="customer-list" open><summary id="list-title">Onlinekunden</summary><div id="customers" class="stack"></div></details>
         </aside>
         <section class="admin-detail" aria-label="Ausgewähltes Kundenkonto">
-          <button type="button" id="list-back" aria-label="Zurück zur Kundenliste"><i data-lucide="arrow-left"></i> Kundenliste</button>
+          <button type="button" id="list-back" aria-label="Zurück zur Kundenliste" title="Zurück zur Kundenliste"><i data-lucide="arrow-left"></i><span>Kundenliste</span></button>
           <nav id="account-tabs" class="tabs" role="tablist" aria-label="Kontobereiche"></nav>
           <section id="account" class="stack" role="tabpanel"></section>
         </section>
       </div>
     </div>
   </main>
-  <footer class="workspace-foot"><small>Gemeinsame Personalsitzung · Schapfl wird ausschließlich manuell abgeglichen.</small></footer>
+  <dialog id="workspace-info-dialog" aria-labelledby="workspace-info-title">
+    <div class="modal-head"><h2 id="workspace-info-title">Hinweise zur Kundenbearbeitung</h2><button class="icon" id="workspace-info-close" type="button" aria-label="Hinweise schließen" autofocus><i data-lucide="x"></i></button></div>
+    <div class="modal-body"><p>Gemeinsame Personalsitzung · Schapfl wird ausschließlich manuell abgeglichen.</p><p>Kundenfreigabe ≠ Artikelfreigabe. Die Einkaufsberechtigung eines Kunden und die Sichtbarkeit eines Artikels werden getrennt bearbeitet.</p></div>
+  </dialog>
   <dialog id="sepa-dialog" aria-labelledby="sepa-title">
     <form id="sepa-form">
       <div class="modal-head"><h2 id="sepa-title">Lastschrift-Einstellungen</h2><button class="icon" type="button" id="sepa-close" aria-label="Lastschrift-Einstellungen schließen" autofocus><i data-lucide="x"></i></button></div>
@@ -116,7 +149,7 @@
   (function(){
     'use strict';
     var linkedId=/^#[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(location.hash)?location.hash.slice(1):'';
-    var customers=[],selected=linkedId,onlyPending=!linkedId,dirty=false,profileDirty=false,busy=false,action='',mobilePane=linkedId?'detail':'list';
+    var customers=[],selected=linkedId,onlyPending=!linkedId,accountType='',dirty=false,profileDirty=false,busy=false,action='',mobilePane=linkedId?'detail':'list';
     var $=function(id){return document.getElementById(id);};
     function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
     function icons(){if(window.lucide) lucide.createIcons();}
@@ -129,24 +162,28 @@
     }
     function openTask(c){var p=c.prozess||{};return c.mandatsstatus==='beantragt'||c.konto_status==='loeschung_beantragt'||!!p.manual_task||['fehlgeschlagen','unklar','ausstehend'].includes(p.mail_status);}
     function label(c){
+      if(c.konto_status==='geloescht') return 'Löschung abgeschlossen';
+      if(c.konto_status==='loeschung_beantragt') return 'Löschung in Klärung';
+      if(c.aktiv===false) return 'Konto gesperrt';
       if(c.shopkonto_status==='freigegeben'&&!c.einkaufsberechtigt) return 'Einkauf gesperrt – Voraussetzungen prüfen';
       return c.konto_status==='loeschung_beantragt'?'Löschung in Klärung':({beantragt:'Antrag in Prüfung',freigegeben:'Einkauf freigegeben',widerrufen:'Lastschrift widerrufen',abgelehnt:'Antrag abgelehnt',geloescht:'Löschung abgeschlossen'}[c.shopkonto_status]||'Basiskonto');
     }
-    function field(key,title,value,type,readonly){
-      return '<label class="field" for="staff-'+key+'">'+title+'<input id="staff-'+key+'" name="'+key+'" type="'+(type||'text')+'" value="'+esc(value||'')+'" '+(readonly?'readonly':'')+'></label>';
+    function field(key,title,value,type,readonly,description){
+      return '<label class="field inset-label" for="staff-'+key+'"><span class="field-label">'+esc(title)+(description?'<span id="staff-'+key+'-status"> · '+esc(description)+'</span>':'')+'</span><input id="staff-'+key+'" name="'+key+'" aria-label="'+esc(title)+'" '+(description?'aria-describedby="staff-'+key+'-status" ':'')+'type="'+(type||'text')+'" value="'+esc(value||'')+'" '+(readonly?'readonly':'')+'></label>';
     }
     function change(next){if(!dirty){next();return;}dlConfirm({title:'Ungespeicherte Kundendaten',msg:'Diese Eingaben verwerfen und den Bereich wechseln?',ok:'Verwerfen'},function(){dirty=false;profileDirty=false;next();});}
     var activeTab='profile',mandateData=null,mandateError='',mandateLoading=false,listScrollTop=0;
-    var tabNames=[{id:'profile',label:'Kundendaten'},{id:'mandate',label:'Mandat & Freigabe'},{id:'history',label:'Verlauf'}];
+    var tabNames=[{id:'profile',label:'Kundendaten'},{id:'approval',label:'Freigabe'},{id:'mandate',label:'Mandat'},{id:'history',label:'Verlauf'}];
+    function initialTab(c){return c&&c.mandatsstatus==='beantragt'?'approval':'profile';}
     function currentCustomer(){return customers.find(function(item){return item.id===selected;})||null;}
     function displayValue(value){return value==null||String(value).trim()===''?'Nicht dokumentiert':String(value);}
     function mandateField(label,value){
       return '<div><b>'+esc(label)+':</b> '+esc(displayValue(value))+'</div>';
     }
     function profilePanel(c,locked,p){
-      return '<div class="panel stack"><div class="customer-title"><h2>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</h2><span class="chip">'+esc(label(c))+'</span></div><p>'+esc(c.email)+' · '+(c.email_verifiziert?'E-Mail bestätigt':'E-Mail unbestätigt')+'</p>'+
+      return '<div class="panel stack profile-panel"><div class="customer-title"><h2>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</h2><span class="chip">'+esc(label(c))+'</span></div>'+
         (p.fehler?'<p class="notice error" role="alert">'+esc(p.fehler)+'</p>':'')+
-        '<form id="profile-form" class="stack"><fieldset class="stack" '+(locked?'disabled':'')+'><div class="two">'+field('vorname','Vorname',c.vorname)+field('nachname','Nachname',c.nachname)+'</div>'+field('email','E-Mail',c.email,'email')+field('telefon','Telefon',c.telefon,'tel')+field('strasse','Straße und Hausnummer',c.strasse)+'<div class="two">'+field('plz','Postleitzahl',c.plz)+field('ort','Ort',c.ort)+'</div><label class="check"><input name="aktiv" type="checkbox" '+(c.aktiv?'checked':'')+'>Konto aktiv</label><small>Eine geänderte E-Mail muss erneut bestätigt werden. Eine Sperre entzieht den Zugang sofort.</small><div class="row"><button type="submit">Kundendaten speichern</button><button type="button" data-action="reset">Passwort-Reset veranlassen</button></div></fieldset></form></div>';
+        '<form id="profile-form" class="stack"><fieldset class="stack" '+(locked?'disabled':'')+'><div class="two">'+field('vorname','Vorname',c.vorname)+field('nachname','Nachname',c.nachname)+'</div>'+field('email','E-Mail',c.email,'email',false,c.email_verifiziert?'bestätigt':'unbestätigt')+'<div class="two">'+field('telefon','Telefon',c.telefon,'tel')+'<label class="check"><input name="aktiv" type="checkbox" '+(c.aktiv?'checked':'')+'>Konto aktiv</label></div>'+field('strasse','Straße und Hausnummer',c.strasse)+'<div class="two profile-address">'+field('plz','Postleitzahl',c.plz)+field('ort','Ort',c.ort)+'</div><small>Neue E-Mail: erneut bestätigen. Sperre wirkt sofort.</small><div class="row"><button type="submit" class="primary">Kundendaten speichern</button><button type="button" data-action="reset">Reset-Link senden</button></div></fieldset></form></div>';
     }
     function historyPanel(p){
       return '<div class="panel stack"><h2>Vorgangsverlauf</h2>'+((p.ereignisse||[]).map(function(e){return '<p><small>'+esc(e.zeitpunkt)+'</small><br>'+esc(e.typ)+(e.grund?'<br>'+esc(e.grund):'')+'</p>';}).join('')||'<p class="muted">Noch keine Verlaufseinträge.</p>')+'</div>';
@@ -155,7 +192,7 @@
       var p=c.prozess||{};
       var html='';
       if(c.mandatsstatus==='beantragt'&&!locked){
-        html+='<section class="stack"><h3>Antrag prüfen</h3><p>Kontoinhaber: '+esc(c.kontoinhaber||'–')+'</p><p>IBAN: '+esc(c.iban_maskiert||'Nicht vorhanden')+'</p><p>Profilanschrift: '+esc([c.strasse,c.plz,c.ort].filter(Boolean).join(', ')||'Unvollständig')+'</p>'+
+        html+='<section class="stack"><h2>Antrag prüfen</h2><div class="approval-summary"><p>Kontoinhaber: '+esc(c.kontoinhaber||'–')+' · IBAN: '+esc(c.iban_maskiert||'Nicht vorhanden')+'</p><p>Profilanschrift: '+esc([c.strasse,c.plz,c.ort].filter(Boolean).join(', ')||'Unvollständig')+'</p></div>'+
           '<form id="approval-form" class="stack"><label class="field">Schapfl-Kundennummer (führende Nullen erhalten)<input name="schapfl_kundennummer" inputmode="numeric" pattern="[0-9]{1,50}" maxlength="50" value="'+esc(c.schapfl_kundennummer||'')+'" required></label><label class="check"><input name="schapfl_bestaetigt" type="checkbox" required>Kunde manuell in Schapfl angelegt oder abgeglichen; Nummer stimmt überein.</label>'+
           (!c.email_verifiziert?'<p class="notice warn">Ohne bestätigte E-Mail ist keine Freigabe möglich.</p>':'')+'<button type="submit" class="primary" '+(!c.email_verifiziert?'disabled':'')+'>Einkauf freigeben</button></form><button class="danger" data-action="reject">Begründet ablehnen</button></section>';
       }
@@ -167,15 +204,23 @@
       if(!locked) html+='<button class="danger" data-action="delete_request">Geprüfte Kontolöschung beginnen</button>';
       return html;
     }
+    function renderApproval(c,locked){
+      var p=c.prozess||{};
+      return '<div class="panel stack approval-panel">'+
+        (p.fehler?'<p class="notice error" role="alert">'+esc(p.fehler)+'</p>':'')+
+        (c.mandatsstatus!=='beantragt'||locked?'<h2>Freigabe</h2><p>'+esc(label(c))+'</p>':'')+
+        (!c.mandatsstatus||c.mandatsstatus==='kein_mandat'?'<p class="notice info">Noch kein Lastschriftantrag vorhanden.</p>':'')+
+        staffActions(c,locked)+'</div>';
+    }
     function renderMandate(c,locked){
       if(!c.mandatsstatus||c.mandatsstatus==='kein_mandat'){
-        return '<div class="panel stack"><h2>Mandat &amp; Freigabe</h2><p class="notice info">Noch kein Lastschriftantrag vorhanden.</p></div>';
+        return '<div class="panel stack"><h2>Mandat</h2><p class="notice info">Noch kein Lastschriftantrag vorhanden.</p></div>';
       }
       if(mandateLoading) return '<div class="panel" role="status">Mandatsnachweis wird geladen …</div>';
-      if(mandateError) return '<div class="panel stack"><h2>Mandat &amp; Freigabe</h2><p class="notice error" role="alert">'+esc(mandateError)+'</p><button type="button" data-action="reload_mandate">Erneut laden</button></div>';
+      if(mandateError) return '<div class="panel stack"><h2>Mandat</h2><p class="notice error" role="alert">'+esc(mandateError)+'</p><button type="button" data-action="reload_mandate">Erneut laden</button></div>';
       if(!mandateData) return '<div class="panel" role="status">Mandatsnachweis wird geladen …</div>';
       var m=mandateData.mandat||{};
-      var html='<div class="panel stack"><div class="customer-title"><h2>Mandat &amp; Freigabe</h2><span class="chip">'+esc(label(c))+'</span></div><p>Nachweis der online erfassten Zustimmung. Dies ist keine handschriftliche Unterschrift.</p>'+
+      var html='<div class="panel stack"><div class="customer-title"><h2>Mandat</h2><span class="chip">'+esc(label(c))+'</span></div><p>Nachweis der online erfassten Zustimmung. Dies ist keine handschriftliche Unterschrift.</p>'+
         mandateField('Zahlungspflichtige Person',m.zahlungspflichtiger_name)+
         mandateField('Anschrift',[m.zahlungspflichtiger_strasse,m.zahlungspflichtiger_plz,m.zahlungspflichtiger_ort].filter(Boolean).join(', '))+
         mandateField('E-Mail zum Antragszeitpunkt',m.zahlungspflichtiger_email)+mandateField('Kontoinhaber',m.kontoinhaber)+
@@ -186,8 +231,6 @@
         mandateField('Zustimmungszeitpunkt',m.zustimmung_zeitpunkt)+mandateField('Erfassungsart',m.zustimmungsart)+
         '<div class="stack"><b>Bestätigter Mandatstext</b><div id="mandate-proof">'+esc(m.mandatstext)+'</div></div>'+
         '<button type="button" data-action="print_mandate">Vollständigen Mandatsnachweis drucken</button>';
-      var actions=staffActions(c,locked);
-      if(actions) html+='<hr><div class="stack">'+actions+'</div>';
       return html+'</div>';
     }
     function renderAccount(){
@@ -199,8 +242,10 @@
       if(!c){$('account').innerHTML='<div class="panel">Keine passenden Konten. Unter „Alle Kunden“ sind auch Basiskonten ohne Lastschriftantrag erreichbar.</div>';return;}
       var p=c.prozess||{},locked=['loeschung_beantragt','geloescht'].includes(c.konto_status)||!!p.fehler;
       if(activeTab==='profile') $('account').innerHTML=profilePanel(c,locked,p);
+      else if(activeTab==='approval') $('account').innerHTML=renderApproval(c,locked);
       else if(activeTab==='history') $('account').innerHTML=historyPanel(p);
       else $('account').innerHTML=renderMandate(c,locked);
+      $('account').scrollTop=0;
       icons();
       if(activeTab==='mandate'&&c.mandatsstatus&&c.mandatsstatus!=='kein_mandat'&&!mandateData&&!mandateLoading&&!mandateError) loadMandate();
     }
@@ -239,11 +284,14 @@
     window.addEventListener('afterprint',function(){$('print-root').textContent='';});
     function render(){
       var term=$('search').value.toLocaleLowerCase('de');
-      var list=customers.filter(function(c){return (!onlyPending||openTask(c))&&[c.vorname,c.nachname,c.email,c.schapfl_kundennummer].join(' ').toLocaleLowerCase('de').includes(term);});
+      var types=Array.from(new Set(customers.map(label).concat(accountType?[accountType]:[]))).sort(function(a,b){return a.localeCompare(b,'de');});
+      $('account-type').innerHTML='<option value="">Alle Kontotypen</option>'+types.map(function(type){return '<option value="'+esc(type)+'">'+esc(type)+'</option>';}).join('');
+      $('account-type').value=accountType;
+      var list=customers.filter(function(c){return (!onlyPending||openTask(c))&&(!accountType||label(c)===accountType)&&[c.vorname,c.nachname,c.email,c.schapfl_kundennummer].join(' ').toLocaleLowerCase('de').includes(term);});
       var previous=selected;
       if(!list.some(function(c){return c.id===selected;})) selected=list.length?list[0].id:'';
-      if(previous!==selected){activeTab='profile';mandateData=null;mandateError='';mandateLoading=false;}
-      $('count').textContent=customers.filter(function(c){return c.mandatsstatus==='beantragt';}).length+' neue Anträge';
+      if(previous!==selected||!$('account-tabs').children.length){activeTab=initialTab(currentCustomer());mandateData=null;mandateError='';mandateLoading=false;}
+      showPendingCount(customers.filter(function(c){return c.mandatsstatus==='beantragt';}).length);
       $('list-title').textContent=list.length+' '+(onlyPending?'offene Vorgänge':'Kunden');
       $('pending').classList.toggle('active',onlyPending);$('all').classList.toggle('active',!onlyPending);
       $('customers').innerHTML=list.map(function(c){return '<button class="customer-row'+(selected===c.id?' active':'')+'" data-customer="'+esc(c.id)+'" aria-current="'+(selected===c.id?'true':'false')+'"><span>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</span><small>'+esc(label(c))+'</small></button>';}).join('')||'<p class="muted">Keine passenden Onlinekonten.</p>';
@@ -251,21 +299,38 @@
       if(selected) location.hash=selected;
       else if(location.hash) history.replaceState(null,'',location.pathname+location.search);
       renderAccount();
-      $('admin-list').scrollTop=listScrollTop;
+      $('customer-list').scrollTop=listScrollTop;
     }
+    function showPendingCount(count){
+      $('pending-count').textContent=count===null?'!':String(count);$('pending-count').hidden=count===0;
+      $('pending').setAttribute('aria-label','Neue Anträge: '+(count===null?'Stand nicht aktuell':count));
+      $('count').textContent=count===null?'Stand nicht aktuell':count+(count===1?' neuer Antrag':' neue Anträge');
+    }
+    var pendingCountLoading=false;
+    function refreshPendingCount(){
+      if(document.visibilityState==='hidden'||pendingCountLoading||busy) return;
+      pendingCountLoading=true;
+      request('/api/shop-account?scope=staff',{cache:'no-store'}).then(function(data){
+        if(!Array.isArray(data.kunden)) throw new Error('Der Kontodienst hat keine vollständige Kundenliste geliefert.');
+        showPendingCount(data.kunden.filter(function(c){return c.mandatsstatus==='beantragt';}).length);
+      }).catch(function(error){console.error('[Onlinekonten] Antragsmerker laden fehlgeschlagen',error);showPendingCount(null);}).then(function(){pendingCountLoading=false;});
+    }
+    document.addEventListener('visibilitychange',refreshPendingCount);
+    window.addEventListener('focus',refreshPendingCount);
+    window.setInterval(refreshPendingCount,120000);
     function load(){
       $('reload').disabled=true;
       return request('/api/shop-account?scope=staff',{cache:'no-store'}).then(function(data){
         if(!Array.isArray(data.kunden)) throw new Error('Der Kontodienst hat keine vollständige Kundenliste geliefert.');
         customers=data.kunden;render();
-      }).catch(function(error){console.error('[Onlinekonten] Laden fehlgeschlagen',error);$('count').textContent='Stand nicht aktuell';message(error.message,true);}).then(function(){$('reload').disabled=false;});
+      }).catch(function(error){console.error('[Onlinekonten] Laden fehlgeschlagen',error);showPendingCount(null);message(error.message,true);}).then(function(){$('reload').disabled=false;});
     }
     function mutate(body){
       if(busy) return Promise.resolve();
       var c=customers.find(function(item){return item.id===selected;});
       if(!c) return Promise.reject(new Error('Bitte zuerst ein Kundenkonto wählen.'));
       busy=true;$('decision-submit').disabled=true;
-      var controls=Array.from(document.querySelectorAll('#account input,#account button,#pending,#all,#search,#reload,#decision-close,#decision-cancel')).map(function(el){
+      var controls=Array.from(document.querySelectorAll('#account input,#account button,#pending,#all,#search,#account-type,#reload,#decision-close,#decision-cancel')).map(function(el){
         var old=el.disabled;el.disabled=true;return {el:el,disabled:old};
       });
       return request('/api/shop-account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({id:c.id,etag:c.etag},body))}).then(function(data){
@@ -321,8 +386,8 @@
     });
     $('customers').addEventListener('click',function(e){
       var button=e.target.closest('[data-customer]');if(!button) return;
-      listScrollTop=$('admin-list').scrollTop;
-      change(function(){selected=button.dataset.customer;activeTab='profile';mandateData=null;mandateError='';mandateLoading=false;mobilePane='detail';render();});
+      listScrollTop=$('customer-list').scrollTop;
+      change(function(){selected=button.dataset.customer;activeTab=initialTab(currentCustomer());mandateData=null;mandateError='';mandateLoading=false;mobilePane='detail';render();});
     });
     $('account-tabs').addEventListener('click',function(e){
       var button=e.target.closest('[data-tab]');if(!button) return;
@@ -345,11 +410,17 @@
     });
     ['decision-close','decision-cancel'].forEach(function(id){$(id).addEventListener('click',function(){if(!busy) $('decision-dialog').close();});});
     $('decision-dialog').addEventListener('cancel',function(e){if(busy) e.preventDefault();});
-    $('pending').addEventListener('click',function(){change(function(){onlyPending=true;render();});});
-    $('all').addEventListener('click',function(){change(function(){onlyPending=false;render();});});
+    $('pending').addEventListener('click',function(){change(function(){onlyPending=true;accountType='';listScrollTop=0;render();});});
+    $('all').addEventListener('click',function(){change(function(){onlyPending=false;accountType='';listScrollTop=0;render();});});
+    $('account-type').addEventListener('change',function(){
+      var next=this.value;this.value=accountType;
+      change(function(){accountType=next;if(accountType) onlyPending=false;listScrollTop=0;render();});
+    });
     $('search').addEventListener('input',function(){if(!dirty) render();});
-    $('search').addEventListener('change',function(){change(render);});
+    $('search').addEventListener('change',function(){if(dirty) change(render);});
     $('reload').addEventListener('click',function(){change(load);});
+    $('workspace-info-open').addEventListener('click',function(){$('workspace-info-dialog').showModal();});
+    $('workspace-info-close').addEventListener('click',function(){$('workspace-info-dialog').close();});
     var sepaLoading=false,sepaSaving=false;
     function sepaMessage(text,error){$('sepa-msg').textContent=text;$('sepa-msg').className='notice'+(error?' error':'');$('sepa-msg').hidden=!text;$('sepa-msg').setAttribute('role',error?'alert':'status');if(text&&(error||sepaSaving)&&$('sepa-dialog').open) $('sepa-msg').scrollIntoView({block:'nearest'});}
     function sepaEditable(enabled){$('sepa-fields').disabled=!enabled;$('sepa-save').disabled=!enabled;}

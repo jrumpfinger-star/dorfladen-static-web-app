@@ -6,11 +6,14 @@
   <meta name="robots" content="noindex">
   <title>Artikelfreigabe – Dorfladen</title>
   <script src="/js/theme.js"></script>
+  <script>if(new URLSearchParams(location.search).get('embed')==='cms'&&window.parent!==window) document.documentElement.classList.add('cms-embedded');</script>
   <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/shop-workspace.css">
   <style>
-    body{height:100dvh;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
+    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
+    html.cms-embedded .workspace-head{display:none}
+    html.cms-embedded body{grid-template-rows:auto minmax(0,1fr) auto}
     #workspace{min-height:0;min-width:0}
     #message{margin:0 12px}
     #message:not([hidden]){position:fixed;bottom:64px;left:0;right:0;z-index:10;box-shadow:var(--schatten-2)}
@@ -21,6 +24,15 @@
     .shop-workspace .workspace-tools #search{flex:1}
     .shop-workspace .workspace-tools #btn-save{margin-left:auto}
     #img-preview{max-height:240px;width:100%;object-fit:contain;background:#fff}
+    #article-splitter{display:none;grid-area:divider;position:relative;cursor:col-resize;touch-action:none;outline-offset:-3px}
+    #article-splitter::before{content:"";position:absolute;inset:30% 4px;background:var(--ui-border);border-radius:4px}
+    #article-splitter:is(:hover,:focus-visible)::before{background:var(--gr);inset-block:15%}
+    #article-splitter:focus-visible{outline:3px solid var(--blu)}
+    @media(min-width:1000px){
+      #layout{--splitter-size:12px;grid-template-columns:var(--article-list-width,44%) var(--splitter-size) minmax(0,1fr);grid-template-areas:"tabs divider detail" "list divider detail"}
+      #article-splitter{display:block}
+    }
+    @media(min-width:1000px) and (pointer:coarse){#layout{--splitter-size:44px}}
     @media(max-width:600px){.workspace-head .desktop-only{display:none}.workspace-tools #search{flex-basis:50%}}
   </style>
 </head>
@@ -33,6 +45,7 @@
   </header>
   <nav class="workspace-tools" aria-label="Artikelsuche">
     <input id="search" type="search" placeholder="Artikel, Barcode, EDEKA …" aria-label="Artikel suchen" autocomplete="off">
+    <button id="rule-filter-open" type="button" aria-haspopup="dialog" aria-controls="rule-filter-dialog">Filter</button>
     <button id="btn-save" class="primary" type="button" disabled>Speichern</button>
   </nav>
   <main id="workspace">
@@ -41,6 +54,7 @@
       <section class="workspace-content admin-list stack" aria-label="Artikelliste" id="article-list" role="tabpanel">
         <p role="status">Artikelstamm wird geladen …</p>
       </section>
+      <div id="article-splitter" role="separator" aria-orientation="vertical" aria-label="Breite von Artikelliste und Freigaben" aria-controls="article-list article-detail" tabindex="0" title="Trennlinie ziehen · Pfeiltasten zum Verstellen"></div>
       <section class="workspace-content admin-detail" aria-label="Im Shop freigegebene Artikel" id="article-detail"></section>
     </div>
   </main>
@@ -52,6 +66,18 @@
     </div>
   </footer>
   <div id="message" class="notice" role="status" hidden></div>
+  <dialog id="rule-filter-dialog" aria-labelledby="rule-filter-title">
+    <div class="modal-head"><h2 id="rule-filter-title">Artikel filtern</h2><button class="icon" data-close="rule-filter-dialog" aria-label="Artikelfilter schließen"><i data-lucide="x"></i></button></div>
+    <div class="modal-body">
+      <p>Alle gewählten Kriterien müssen zutreffen. Suche und bestehende Reiter gelten zusätzlich.</p>
+      <label class="check"><input type="checkbox" data-rule-filter="new">Neu hinzugefügt</label>
+      <label class="check"><input type="checkbox" data-rule-filter="draft">Ungespeicherte Änderungen</label>
+      <label class="check"><input type="checkbox" data-rule-filter="short">Nur kurz</label>
+      <label class="check"><input type="checkbox" data-rule-filter="date">Mit Ablaufdatum</label>
+      <label class="check"><input type="checkbox" data-rule-filter="days">Eingeschränkte Wochentage</label>
+    </div>
+    <div class="modal-foot"><button id="rule-filter-clear" type="button">Filter zurücksetzen</button><button type="button" data-close="rule-filter-dialog">Fertig</button></div>
+  </dialog>
   <dialog id="batch-dialog" aria-labelledby="batch-title">
     <div class="modal-head"><h2 id="batch-title">Sammelaktion</h2><button class="icon" data-close="batch-dialog" aria-label="Sammelaktion schließen"><i data-lucide="x"></i></button></div>
     <div class="modal-body">

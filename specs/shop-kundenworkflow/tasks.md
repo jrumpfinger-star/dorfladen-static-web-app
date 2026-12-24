@@ -26,6 +26,29 @@
 
 ## Implementierungsnotizen
 
+### Reservierungs- und Scrollkorrektur
+
+| ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
+|---|---|---|---|
+| T119 | Aktiven Nummernschlüssel vor atomischer POST-Anlage prüfen; Idempotenz und Schutz vor Fremdzuordnung erhalten | T030 | TC-F5-17 |
+| T120 | Kontoinhalt statt der Detailspalte scrollen; Reiter und Zurückweg außerhalb halten | T116 | TC-F5-18 |
+| T121 | Offline-API-/Vier-Ansichten-Tests, ausdrücklich erlaubte gezielte Nummernreservierung und TEST-Veröffentlichung prüfen | T119,T120 | TC-F5-17..18 |
+| T122 | Freigabe und vollständigen Mandatsnachweis in vier bestehende, zugängliche Reiter aufteilen; neue Anträge direkt zur kompakten Freigabe führen | T120 | TC-F5-07..11, TC-F5-19 |
+| T123 | Vorhandenen Antragsmerker auf tatsächlich neue Anträge vereinheitlichen und an Filter, Kiosk- und CMS-Einstieg sichtbar halten; Fehler und Aktualisierung prüfen | T122 | TC-F5-01, TC-F5-20 |
+| T124 | Kundensuche über der Liste festhalten; Listen-Scrollfläche und mobile Zustandswiederherstellung erhalten | T120 | TC-F5-21 |
+| T125 | Aktionsbuttons auf natürliche Textbreite begrenzen; Listen-/Reiterbreiten und Bedienmaße erhalten | T122 | TC-F5-22 |
+| T126 | Kontotyp-/Statusfilter mit Suche und bestätigtem Alle-Kunden-Wechsel ergänzen; tatsächliche Einkaufsberechtigung für korrekte Statusanzeige liefern | T124 | TC-F5-23 |
+| T127 | Rechte Freigabe-Warengruppen nativ klappbar machen und ihren Zustand erhalten; Karten bei tatsächlicher Breite mehrspaltig und offene Editoren vollbreit darstellen | T060 | TC-F8-05..06 |
+| T128 | Gruppen-/Entwurfserhalt, Karten-/Editor-Geometrie, TEST-Banner und bestehende Artikel-/Bild-/Speicherwege auf vier Ansichten prüfen | T127 | TC-F8-01..06 |
+| T129 | Neu aktivierte Entwürfe bis zur Einzel-Speicherbestätigung separat gruppieren und Sonderregeln beidseitig sichtbar kennzeichnen | T127 | TC-F8-07..08 |
+| T130 | Kombinierbaren Kriterienfilter mit gemeinsamen Prädikat, Modalbedienung, Aktivitätszähler und Zurücksetzen ergänzen | T129 | TC-F8-09 |
+| T131 | Neue Gruppe, Sammelfreigaben, Teil-/Gesamtfehler, Regel-Badges, kombinierte Filter und Bestandswege auf vier Ansichten prüfen | T129,T130 | TC-F8-01..09 |
+| T132 | Zugänglichen Pointer-/Tastatur-Splitter mit Mindestbreiten und dynamischer Anpassung ohne Zustandsverlust ergänzen und prüfen | T127,T130 | TC-F8-10 |
+| T133 | Asynchron geladene Produktbilder unverzerrt auf Thumbnail-/Zeilenrahmen begrenzen; Hoch-/Querformat und Spaltenänderung prüfen | T127,T132 | TC-F8-11 |
+| T134 | Eigene CMS-Menüs und erhaltene Editor-Einbettungen aus der gemeinsamen Quelle generieren; Auth, Badge, volle Fläche und Entwürfe prüfen | T126,T132,T133 | TC-F5-24 |
+| T135 | Beanstandete Einzelartikelgruppen nebeneinander und geschlossene Artikel kompakt anordnen; volle Editorfläche und echte Symbolgeometrie auf vier Ansichten prüfen | T127,T132,T134 | TC-F8-12 |
+| T136 | Ausdrücklich abgenommenen kompakten Kundenentwurf mit beiden genehmigten Anzeigen-Zusammenführungen umsetzen; Felder, Aktionen, Info/Fokus und Null-Scroll-Ziel eigenständig/im CMS prüfen | T134 | TC-F5-25 |
+
 ### Gezielte Korrektur der Antragsübermittlung
 
 | ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
@@ -112,6 +135,38 @@ Shop-Teilstil ist kein Nachweis für diesen Gesamtworkflow.
 | `konto-profil-bearbeiten.spec.js` + `mein-konto.spec.js`, Desktop | 26 bestanden | Profilnavigation, gespeicherte Profilfunktionen, Login/Logout und bestehende Kontowege |
 | Vollbreite, Einstellungsdialog und Variante-A-/Freigabeablauf, vier Projekte | 24 bestanden | TC-F5-07..08a, TC-F5-10, TC-F5-13..16; dynamische Breite/Höhe, Fenstergrößenwechsel, lange Kundenliste, erreichbare Detailaktionen, Dialogspeicherung/-abbruch, Fokus und Lade-/Speicherfehler |
 | Snapshot-Sichtprüfung | 36 lokale Screenshots, 52 Snapshot-Artikel, keine JavaScript-Laufzeitfehler | Shop/Konto/Personal/Artikel in Hell/Dunkel auf vier Ansichten; freigegebene Shopreferenz |
+| Aktueller gesamter `shop-kundenworkflow.spec.js`, vier Projekte nach Verdichtung | 140 bestanden | TC-F5-17..25, TC-F8-01..12 und bestehende Shop-/Konto-/Bild-/Dialogwege |
+| Aktueller `test_shop_account.py` | 33 Tests und 23 Unterfälle bestanden | atomare, geschützte Nummernreservierung und verbindliche Einkaufsberechtigung |
+| CMS-Funktionserhalt | Betriebsstand vor Änderung gegen neue Betriebsseite sowie gemeinsame Quelle gegen neue Vorschau: jeweils 0 Fehlstellen | TC-F5-24; neue Menüs ohne Verlust bestehender Funktionen |
+
+T119–T120 und T122–T136 sind implementiert und durch die genannten Fälle
+lokal geprüft. Insbesondere bleiben fehlgeschlagene neue Freigaben als
+Entwurf gruppiert, während nur individuell bestätigte Änderungen wechseln.
+Die Mobilprüfung enthält das tatsächliche TEST-Banner-Platzbudget; dabei
+wurde die zuvor leicht abgeschnittene Freigabeaktion korrigiert, ohne Schrift
+oder Bedienflächen zu verkleinern. Screenshots der CMS-Editoren wurden auf
+allen vier Ansichten geprüft; lange neue Menünamen und der Antragsmerker
+bleiben innerhalb der Navigation.
+
+Die gesondert abgenommene mobile Kundenverdichtung zeigt alle sieben
+Stammdatenfelder, Kontoschalter und beide Profilaktionen ohne Scrollen,
+auch im CMS und beim TEST-Banner-Platzbudget. Die Messung des
+Konto-Scrollüberschusses beträgt 0 px. Zusätzlich wurden beide CMS-Editoren
+mit der echten Lucide-Bibliothek und ausschließlich lokalen Testdaten auf
+allen vier Ansichten gerendert und bildlich geprüft, nicht nur mit
+geometrischen SVG-Platzhaltern. Einzelartikelgruppen teilen sich die
+nutzbare Breite; geöffnete Editoren bleiben vollbreit.
+
+Die ausdrücklich einmal erlaubte echte Nummernreservierung wurde mit der
+korrigierten Funktion erfolgreich bestätigt (HTTP 204 und Rücklesen).
+Konto-, Mandats-, Freigabe- und Mailprozessfelder blieben dabei unverändert.
+Diese Einmalfreigabe ist verbraucht. Alle Browser-Schreibwege bleiben gemockt.
+
+Die Betriebsseite besitzt bereits vor dieser Änderung sachfremde
+Abweichungen zur generierten Vorschau. Deshalb wurde ausschließlich das
+generierte Menü-/Panel-Delta übernommen, statt diese Unterschiede ungefragt
+zu überschreiben. Fremde Änderungen am Basis-CSS und Stilbericht bleiben
+unverändert.
 
 T116–T118 sind lokal umgesetzt und mit den 24 genannten Browserfällen
 geprüft. Vor der Korrektur belegte der neue Geometrietest bei 1280 px eine
@@ -146,8 +201,10 @@ nicht für Schreibtests verwendet.
 
 ### Unausgeführte Betriebsabnahme
 
-Weiter gesperrt bleiben Schemaausführung, Bestandsumstellung, Azure-
-Konfigurationsänderung, Commit/Push/Merge und Deployment. Freigegebene
+Weiter gesperrt bleiben nicht ausdrücklich freigegebene Schemaausführung,
+Bestandsumstellung, Azure-Konfigurationsänderung, Merge und Produktivdeployment.
+Commit/Push nach `dev` und anschließendes TEST-Deployment dieser Änderungen
+sind nach bestandener Prüfung ausdrücklich beauftragt. Freigegebene
 Rechtstexte/Gläubigerdaten, Aufbewahrung, Schlüsselkonfiguration, aktive
 Dataverse-Indizes/ETags/Changesets und die kontrollierte echte Scanner-/
 Mail-/Kundenabnahme sind die separaten Gates aus [spec.md](./spec.md).

@@ -33,7 +33,9 @@
     var aktiv = document.querySelector('.cmsneu-nav .cms-tab.active');
     var ziel = document.querySelector('.cmsneu-menue-txt');
     if (!aktiv || !ziel) return;
-    var text = (aktiv.textContent || '').replace(/\s+/g, ' ').trim();
+    var label = aktiv.cloneNode(true);
+    label.querySelectorAll('[data-shop-account-badge]').forEach(function (badge) { badge.remove(); });
+    var text = (label.textContent || '').replace(/\s+/g, ' ').trim();
     if (text) ziel.textContent = text;
   }
 

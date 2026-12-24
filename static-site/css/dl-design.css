@@ -71,6 +71,10 @@
 
 body{ line-height:var(--zh) }
 
+.dl-count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:22px;padding:1px 5px;border-radius:20px;background:var(--red);color:var(--karte);font:600 13px/1.3 system-ui,sans-serif}
+.dl-count-badge[hidden]{display:none}
+[data-shop-accounts]{position:relative}
+
 /* Umlaute brauchen Luft nach oben – 1.15 kappt die Punkte über ä, ö, ü. */
 h1, h2, h3, h4{ line-height:1.3 }
 

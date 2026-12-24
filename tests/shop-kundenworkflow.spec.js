@@ -16,6 +16,23 @@ async function showReleased(page) {
   if (page.viewportSize().width < 1000) await page.locator('#tab-released').click();
 }
 
+async function expectCompactCustomerForm(root) {
+  for (const key of ['vorname', 'nachname', 'email', 'telefon', 'strasse', 'plz', 'ort']) {
+    const input = root.locator(`#staff-${key}`);
+    await expect(input).toBeInViewport({ ratio: 1 });
+    expect((await input.boundingBox()).height, `${key}: Trefferfläche`).toBeGreaterThanOrEqual(44);
+    await expect(root.locator(`label[for="staff-${key}"]>.field-label`)).toBeVisible();
+  }
+  await expect(root.locator('#profile-form [name="aktiv"]')).toBeInViewport({ ratio: 1 });
+  await expect(root.getByRole('button', { name: 'Kundendaten speichern', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(root.locator('#profile-form [data-action="reset"]')).toBeInViewport({ ratio: 1 });
+  const scrolling = await root.locator('#account').evaluate((account) => ({
+    top: account.scrollTop, excess: account.scrollHeight - account.clientHeight,
+  }));
+  expect(scrolling.top).toBe(0);
+  expect(scrolling.excess, 'vollständiges Standardformular ohne Scrollweg').toBeLessThanOrEqual(1);
+}
+
 async function fixtures(context, { loggedIn = true } = {}) {
   const state = {
     account: {
@@ -39,7 +56,8 @@ async function fixtures(context, { loggedIn = true } = {}) {
       text_version: 'test-v1', status_beim_antrag: 'beantragt', zustimmung_erfasst: true, zustimmungsart: 'online',
       zustimmung_zeitpunkt: '2025-01-01T10:00:00Z',
     },
-    partial: false, urls: [], failAccount: false, failAccountAfterApply: false, failApply: false, failImage: false, failCheckout: false,
+    partial: false, failApproval: false, imageRows: [], imageReadGate: null,
+    urls: [], failAccount: false, failAccountAfterApply: false, failApply: false, failImage: false, failCheckout: false,
     approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
   };
   await context.addInitScript(({ loggedIn, profile }) => {
@@ -52,7 +70,14 @@ async function fixtures(context, { loggedIn = true } = {}) {
   }, { loggedIn, profile });
   context.on('request', (req) => state.urls.push(req.url()));
   await context.route('https://unpkg.com/**', (route) => route.fulfill({
-    contentType: 'text/javascript', body: 'window.lucide={createIcons:function(){}};',
+    contentType: 'text/javascript', body: `window.lucide={createIcons:function(){
+      document.querySelectorAll('i[data-lucide]').forEach(function(icon){
+        var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        Array.from(icon.attributes).forEach(function(attribute){svg.setAttribute(attribute.name,attribute.value);});
+        svg.setAttribute('width','20');svg.setAttribute('height','20');
+        svg.setAttribute('aria-hidden','true');icon.replaceWith(svg);
+      });
+    }};`,
   }));
   await context.route('**/api/**', async (route) => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
@@ -74,7 +99,8 @@ async function fixtures(context, { loggedIn = true } = {}) {
         state.imageWrites.push(body);
         return state.failImage ? json({ success: false, error: 'Bild konnte nicht gespeichert werden.' }, 503) : json({ success: true });
       }
-      return json([]);
+      if (state.imageReadGate) await state.imageReadGate;
+      return json(state.imageRows);
     }
     if (path === '/api/shop-admin') return json({ success: true, kunden: [{ ...profile, id: ID, etag: 'W/"1"', aktiv: true }] });
     if (path === '/api/shop-articles') return json({
@@ -147,6 +173,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
       if (url.searchParams.has('articles')) return json({ success: true, articles: master });
       if (req.method() === 'GET') return json({ success: true, freigaben: state.approvals });
       state.approvalWrites.push(body);
+      if (state.failApproval) return json({ success: false, error: 'Freigaben wurden nicht gespeichert.' }, 503);
       return json({ success: true, results: body.items.map((item, index) => {
         const status = state.partial && index === 1 ? 'error' : 'updated';
         if (status === 'updated') {
@@ -172,12 +199,12 @@ test('Onlinekonten nutzt die gesamte verfügbare Breite in allen Reitern', async
   const lastCustomer = page.locator('#customers [data-customer]').last();
   await lastCustomer.scrollIntoViewIfNeeded();
   await expect(lastCustomer).toBeInViewport();
-  expect(await page.locator('#admin-list').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator('#customer-list').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await page.locator(`[data-customer="${ID}"]`).click();
   const viewport = page.viewportSize();
   for (const size of [viewport, { width: viewport.width + 80, height: viewport.height + 80 }]) {
     await page.setViewportSize(size);
-    for (const name of ['Kundendaten', 'Mandat & Freigabe', 'Verlauf']) {
+    for (const name of ['Kundendaten', 'Freigabe', 'Mandat', 'Verlauf']) {
       await page.getByRole('tab', { name, exact: true }).click();
       const geometry = await page.locator('.workspace-content').evaluate((main) => {
         const style = getComputedStyle(main), bounds = main.getBoundingClientRect();
@@ -206,9 +233,222 @@ test('Onlinekonten nutzt die gesamte verfügbare Breite in allen Reitern', async
   await page.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
   await page.getByRole('button', { name: 'Kundendaten speichern', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Kundendaten speichern', exact: true })).toBeInViewport();
-  await page.locator('.admin-detail').evaluate((element) => { element.scrollTop = 0; });
+  await page.locator('#account').evaluate((element) => { element.scrollTop = 0; });
   await page.screenshot({ path: testInfo.outputPath('onlinekonten-full-width.png'), fullPage: true });
 });
+
+test('Kompakte Kundenpflege zeigt alle Felder und Aktionen ohne Scrollen und erhält Entwürfe im Info-Dialog', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.evaluate(() => { if (!document.getElementById('env-banner')) document.body.style.paddingTop = '28px'; });
+  if (page.viewportSize().width < 600) await page.locator(`[data-customer="${ID}"]`).click();
+  await page.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
+  await expectCompactCustomerForm(page);
+  await expect(page.locator('#staff-email')).toHaveAccessibleName('E-Mail');
+  await expect(page.locator('#staff-email')).toHaveAccessibleDescription('· bestätigt');
+  await expect(page.locator('.customer-title+p')).toHaveCount(0);
+  await expect(page.locator('.workspace-foot')).toHaveCount(0);
+  const tools = await page.locator('.workspace-tools').boundingBox();
+  expect(tools.height, 'Filter, Einstellungen, Aktualisieren und Info in einer Zeile').toBeLessThanOrEqual(50);
+  if (page.viewportSize().width < 600) await expect(page.locator('#account-overview')).toBeHidden();
+  await page.locator('#staff-vorname').fill('Entwurf');
+  await page.locator('#workspace-info-open').click();
+  await expect(page.locator('#workspace-info-dialog')).toContainText('Gemeinsame Personalsitzung');
+  await expect(page.locator('#workspace-info-dialog')).toContainText('Schapfl wird ausschließlich manuell abgeglichen');
+  await expect(page.locator('#workspace-info-dialog')).toContainText('Kundenfreigabe ≠ Artikelfreigabe');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#workspace-info-open')).toBeFocused();
+  await expect(page.locator('#staff-vorname')).toHaveValue('Entwurf');
+  await expect(page.locator('#dl-confirm-overlay')).toHaveCount(0);
+  await expectCompactCustomerForm(page);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
+    await page.screenshot({ path: testInfo.outputPath(`kunden-kompakt-${theme}.png`), fullPage: true });
+  }
+  expect(state.decisions).toEqual([]);
+});
+
+test('Freigabe ist direkt erreichbar und Mandat scrollt unter festen Reitern', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt', iban_maskiert: 'DE89 **** **** 3000' });
+  state.mandateProof.mandatstext = Array(80).fill('Vollständiger historischer Mandatstext zur Prüfung.').join('\n');
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.evaluate(() => { if (!document.getElementById('env-banner')) document.body.style.paddingTop = '28px'; });
+  if (page.viewportSize().width < 600) await page.locator(`[data-customer="${ID}"]`).click();
+  await expect(page.getByRole('tab', { name: 'Freigabe', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#approval-form')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Einkauf freigeben', exact: true })).toBeInViewport({ ratio: 1 });
+  for (const name of ['Einkauf freigeben', 'Begründet ablehnen', 'Geprüfte Kontolöschung beginnen']) {
+    const sizes = await page.getByRole('button', { name, exact: true }).evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const style = getComputedStyle(button);
+      return {
+        actual: button.getBoundingClientRect().width,
+        natural: range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth),
+      };
+    });
+    expect(sizes.actual, `${name}: keine gestreckte Formularbreite`).toBeLessThanOrEqual(Math.ceil(sizes.natural) + 1);
+  }
+  expect(await page.locator('#account').evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(page.locator('#mandate-proof')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('freigabe-direkt.png'), fullPage: true });
+
+  await page.getByRole('tab', { name: 'Mandat', exact: true }).click();
+  await expect(page.locator('#mandate-proof')).toHaveText(state.mandateProof.mandatstext);
+  await expect(page.locator('#approval-form')).toHaveCount(0);
+  const tabsBefore = await page.locator('#account-tabs').boundingBox();
+  const backBefore = await page.locator('#list-back').boundingBox();
+  await page.locator('#account').evaluate((element) => { element.scrollTop = element.scrollHeight / 2; });
+  expect(await page.locator('#account').evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
+  expect(await page.locator('.admin-detail').evaluate((element) => element.scrollTop)).toBe(0);
+  expect(await page.locator('#account-tabs').boundingBox()).toEqual(tabsBefore);
+  expect(await page.locator('#list-back').boundingBox()).toEqual(backBefore);
+  const accountBox = await page.locator('#account').boundingBox();
+  expect(accountBox.y).toBeGreaterThanOrEqual(tabsBefore.y + tabsBefore.height);
+  await page.screenshot({ path: testInfo.outputPath('mandat-feste-reiter.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Freigabe', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Einkauf freigeben', exact: true })).toBeInViewport({ ratio: 1 });
+  expect(state.decisions).toEqual([]);
+});
+
+test('Kundensuche steht fest über der Liste und erhält den mobilen Zustand', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.staffCustomers = Array.from({ length: 30 }, (_, index) => ({
+    ...profile, ...state.account, aktiv: true, etag: 'W/"1"',
+    id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+    nachname: `Beispiel ${index + 1}`,
+  }));
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.locator('#all').click();
+  const search = page.getByRole('searchbox', { name: 'Kunden suchen' });
+  await search.fill('Beispiel');
+  await expect(page.locator('#customers [data-customer]')).toHaveCount(30);
+  expect(await search.evaluate((element) => !!element.closest('#admin-list'))).toBe(true);
+  const before = await search.boundingBox();
+  const listBox = await page.locator('#customer-list').boundingBox();
+  expect(listBox.y).toBeGreaterThanOrEqual(before.y + before.height);
+  const last = page.locator('#customers [data-customer]').last();
+  await last.scrollIntoViewIfNeeded();
+  const scrollTop = await page.locator('#customer-list').evaluate((element) => element.scrollTop);
+  expect(scrollTop).toBeGreaterThan(100);
+  expect(await search.boundingBox()).toEqual(before);
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await last.click();
+  if (page.viewportSize().width < 600) {
+    await expect(search).not.toBeVisible();
+    await page.locator('#list-back').click();
+  }
+  await expect(search).toHaveValue('Beispiel');
+  await expect(last).toHaveAttribute('aria-current', 'true');
+  expect(await page.locator('#customer-list').evaluate((element) => element.scrollTop)).toBeCloseTo(scrollTop, 0);
+  await search.fill('Beispiel 30');
+  await expect(page.locator('#customers [data-customer]')).toHaveCount(1);
+});
+
+test('Kontotypfilter unterscheidet Zustände, kombiniert die Suche und erhält die mobile Auswahl', async ({ context, page }) => {
+  const state = await fixtures(context);
+  const variants = [
+    { nachname: 'Basis', mandatsstatus: 'kein_mandat', shopkonto_status: '' },
+    { nachname: 'Antrag', mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' },
+    { nachname: 'Freigabe', mandatsstatus: 'aktiv', shopkonto_status: 'freigegeben', einkaufsberechtigt: true },
+    { nachname: 'Sperre', mandatsstatus: 'aktiv', shopkonto_status: 'freigegeben', aktiv: false },
+    { nachname: 'Widerruf', mandatsstatus: 'widerrufen', shopkonto_status: 'widerrufen' },
+    { nachname: 'Ablehnung', mandatsstatus: 'abgelehnt', shopkonto_status: 'abgelehnt' },
+    { nachname: 'Loeschung', konto_status: 'loeschung_beantragt' },
+  ];
+  state.staffCustomers = variants.map((variant, index) => ({
+    ...profile, ...state.account, aktiv: true, etag: 'W/"1"',
+    id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`, ...variant,
+  }));
+  await page.goto(`${BASE}/shop-konten.html`);
+  const type = page.getByRole('combobox', { name: 'Kontotyp / Status' });
+  expect(await type.evaluate((element) => !!element.closest('#admin-list'))).toBe(true);
+  const labels = ['Basiskonto', 'Antrag in Prüfung', 'Einkauf freigegeben', 'Konto gesperrt', 'Lastschrift widerrufen', 'Antrag abgelehnt', 'Löschung in Klärung'];
+  for (const [index, label] of labels.entries()) {
+    await type.selectOption({ label });
+    await expect(page.locator('#all')).toHaveClass(/active/);
+    await expect(page.locator('#customers [data-customer]')).toHaveCount(1);
+    await expect(page.locator('#customers [data-customer]')).toContainText(variants[index].nachname);
+  }
+  await type.selectOption({ label: 'Basiskonto' });
+  await page.locator('#search').fill('Basis');
+  await page.locator(`#customers [data-customer="${ID}"]`).click();
+  await page.locator('#staff-vorname').fill('Ungespeichert');
+  if (page.viewportSize().width < 600) {
+    await page.locator('#list-back').click();
+    await expect(page.getByRole('dialog', { name: 'Ungespeicherte Kundendaten' })).toBeVisible();
+    await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  } else {
+    await type.selectOption({ label: 'Einkauf freigegeben' });
+    await expect(page.getByRole('dialog', { name: 'Ungespeicherte Kundendaten' })).toBeVisible();
+    await page.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+    await expect(type).toHaveValue('Basiskonto');
+    await expect(page.locator('#staff-vorname')).toHaveValue('Ungespeichert');
+    await type.selectOption({ label: 'Basiskonto' });
+    await page.getByRole('button', { name: 'Verwerfen', exact: true }).click();
+  }
+  await expect(type).toHaveValue('Basiskonto');
+  await expect(page.locator('#search')).toHaveValue('Basis');
+  await page.locator('#search').fill('nicht vorhanden');
+  await expect(page.locator('#customers [data-customer]')).toHaveCount(0);
+  await page.locator('#search').fill('');
+  await page.locator('#pending').click();
+  await expect(type).toHaveValue('');
+  await expect(page.locator('#customers [data-customer]')).toHaveCount(2);
+});
+
+test('Antragsbadge am Filter zählt nur neue Anträge und meldet veralteten Stand', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.staffCustomers = [
+    { ...profile, ...state.account, id: ID, mandatsstatus: 'beantragt', shopkonto_status: 'beantragt', aktiv: true },
+    { ...profile, ...state.account, id: BASE_ID, prozess: { manual_task: 'schapfl_sperren', mail_status: 'fehlgeschlagen' }, aktiv: true },
+  ];
+  await page.goto(`${BASE}/shop-konten.html`);
+  await expect(page.locator('#pending-count')).toHaveText('1');
+  await expect(page.locator('#pending')).toHaveAccessibleName('Neue Anträge: 1');
+  if (page.viewportSize().width < 600) await page.locator(`[data-customer="${ID}"]`).click();
+  await page.locator('[name="schapfl_kundennummer"]').fill('00012345');
+  state.staffCustomers[0].mandatsstatus = 'aktiv';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#pending-count')).toBeHidden();
+  await expect(page.locator('[name="schapfl_kundennummer"]')).toHaveValue('00012345');
+  state.failAccount = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#pending-count')).toHaveText('!');
+  await expect(page.locator('#pending')).toHaveAccessibleName('Neue Anträge: Stand nicht aktuell');
+  state.failAccount = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.locator('#pending-count')).toBeHidden();
+});
+
+for (const entry of ['kiosk.html', 'cms.html']) {
+  test(`Antragsbadge ist am Einstieg ${entry} sichtbar und wird aktualisiert`, async ({ context, page }, testInfo) => {
+    const state = await fixtures(context);
+    state.staffCustomers = [
+      { ...profile, ...state.account, id: ID, mandatsstatus: 'beantragt' },
+      { ...profile, ...state.account, id: BASE_ID, prozess: { manual_task: 'schapfl_sperren', mail_status: 'fehlgeschlagen' } },
+    ];
+    await context.addInitScript((hash) => sessionStorage.setItem('cms_auth_ok', hash), PW_HASH);
+    await page.goto(`${BASE}/${entry}`);
+    const link = page.locator('[data-shop-accounts]').first();
+    const badge = link.locator('[data-shop-account-badge]');
+    await expect(link).toBeVisible();
+    await expect(badge).toHaveText('1');
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await expect(link).toHaveAccessibleName('Onlinekonten: 1 neuer Antrag');
+    await page.screenshot({ path: testInfo.outputPath('antragsbadge-einstieg.png'), fullPage: true });
+    state.staffCustomers[0].mandatsstatus = 'aktiv';
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(badge).toBeHidden();
+    await expect(link).toHaveAccessibleName('Onlinekonten: 0 neue Anträge');
+    state.failAccount = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(badge).toHaveText('!');
+    await expect(link).toHaveAccessibleName('Onlinekonten: Stand nicht aktuell');
+  });
+}
 
 test('Onlinekonten Variante A erhält Basiskonten, Tabs und den ausdrücklichen Druckweg', async ({ context, page }) => {
   const state = await fixtures(context);
@@ -233,9 +473,10 @@ test('Onlinekonten Variante A erhält Basiskonten, Tabs und den ausdrücklichen 
   await expect(page.locator(`[data-customer="${BASE_ID}"]`)).toBeVisible();
   await page.locator(`[data-customer="${BASE_ID}"]`).click();
   await expect(page.getByRole('tab', { name: 'Kundendaten' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Mandat & Freigabe' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Freigabe', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Mandat', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Verlauf' })).toBeVisible();
-  await page.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await page.getByRole('tab', { name: 'Mandat', exact: true }).click();
   await expect(page.getByText('Noch kein Lastschriftantrag vorhanden.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Vollständigen Mandatsnachweis drucken' })).toHaveCount(0);
 
@@ -250,7 +491,7 @@ test('Onlinekonten Variante A erhält Basiskonten, Tabs und den ausdrücklichen 
     expect(detailBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width - 1);
   }
   await page.locator(`[data-customer="${ID}"]`).click();
-  await page.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await page.getByRole('tab', { name: 'Mandat', exact: true }).click();
   await expect(page.getByText(mandate.text, { exact: true })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('DE89370400440532013000');
   const printResponse = page.waitForResponse((response) => response.url().includes('scope=mandate_print'));
@@ -296,8 +537,9 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   const staff = await context.newPage();
   await staff.goto(`${BASE}/shop-konten.html`);
   if (staff.viewportSize().width < 600) await staff.locator(`[data-customer="${ID}"]`).click();
+  await staff.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
   await expect(staff.locator('#profile-form')).toBeVisible();
-  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await staff.getByRole('tab', { name: 'Freigabe', exact: true }).click();
   await staff.getByRole('button', { name: 'Einkauf freigeben', exact: true }).click();
   expect(state.decisions).toHaveLength(0);
   await staff.locator('[name="schapfl_kundennummer"]').fill('00012345');
@@ -352,14 +594,14 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   await expect(page.locator('#pf-kundenkarte-status')).toContainText('Online-Einkauf ist derzeit nicht freigegeben');
   await staff.reload();
   if (staff.viewportSize().width < 600) await staff.locator(`[data-customer="${ID}"]`).click();
-  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await staff.getByRole('tab', { name: 'Freigabe', exact: true }).click();
   await staff.getByRole('button', { name: 'Schapfl-Sperre bestätigen', exact: true }).click();
   await staff.locator('[name="schapfl_bestaetigt"]').check();
   await staff.locator('[name="grund"]').fill('Manuell gesperrt, reiner Fixture-Test.');
   await staff.locator('#decision-submit').click();
   await expect(staff.locator('#decision-dialog')).toBeHidden();
   await staff.locator('#all').click();
-  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await staff.getByRole('tab', { name: 'Freigabe', exact: true }).click();
   await staff.getByRole('button', { name: 'Geprüfte Kontolöschung beginnen' }).click();
   await staff.locator('[name="confirm"]').check();
   await staff.locator('[name="grund"]').fill('Test-Löschantrag');
@@ -424,6 +666,305 @@ test('Artikelfreigabe zeigt alle Warengruppen ohne Blättern und merkt geöffnet
   await page.locator('#tab-disabled').click();
   await expect(page.locator('details[data-group="Molkerei"]')).toHaveAttribute('open', '');
   await expect(page.locator('.article-row')).toHaveCount(50);
+});
+
+test('Rechte Freigabegruppen klappen unabhängig und erhalten Artikelentwürfe', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.approvals = master.map((article) => ({ strichcode: article.strichcode, aktiv: true, kurzfristig: false, gueltig_bis: '', verfuegbare_tage: '' }));
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await showReleased(page);
+  const bread = page.locator('[data-release-group="Backwaren"]');
+  const dairy = page.locator('[data-release-group="Molkerei"]');
+  await expect(bread).toHaveAttribute('open', '');
+  await expect(dairy).toHaveAttribute('open', '');
+  await expect(bread.locator('summary .count')).toHaveText('1');
+  await expect(dairy.locator('summary .count')).toHaveText('2');
+  await page.locator('[data-action="detail"][data-code="80001"]').click();
+  await page.locator('#field-kurzfristig').check();
+  await page.locator('#field-gueltig_bis').fill('2099-12-31');
+  await page.locator('[data-day="3"]').uncheck();
+  await bread.locator('summary').click();
+  await expect(page.locator('#field-gueltig_bis')).toBeHidden();
+  await expect(dairy).toHaveAttribute('open', '');
+  await page.locator('#search').fill('Molkerei');
+  await expect(bread).toHaveCount(0);
+  await page.locator('#search').fill('');
+  await expect(bread).not.toHaveAttribute('open');
+  await bread.locator('summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(bread).toHaveAttribute('open', '');
+  await expect(page.locator('#field-kurzfristig')).toBeChecked();
+  await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
+  await expect(page.locator('[data-day="3"]')).not.toBeChecked();
+  await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');
+  await bread.locator('summary').click();
+  await page.locator('#tab-all').click();
+  await page.locator('[data-action="reveal"][data-code="80001"]').click();
+  await expect(bread).toHaveAttribute('open', '');
+  await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
+  expect(state.approvalWrites).toEqual([]);
+});
+
+test('Freigabekarten nutzen mehrere Spalten und geöffnete Editoren die ganze Gruppenbreite', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  const many = Array.from({ length: 8 }, (_, index) => ({
+    strichcode: String(90000 + index), bezeichnung: `Ausführlicher Artikelname ${index + 1}`,
+    warengruppe: 'Backwaren', preis: 2, edeka_nr: String(index),
+  }));
+  state.approvals = many.map((article) => ({ strichcode: article.strichcode, aktiv: true }));
+  await page.route('**/api/shop-freigabe?articles=1', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, articles: many }),
+  }));
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await showReleased(page);
+  await expect(page.locator('#article-detail [data-item]')).toHaveCount(8);
+  await page.evaluate(() => { document.body.style.paddingTop = '28px'; });
+  const cards = page.locator('.release-cards');
+  const geometry = await cards.evaluate((element) => {
+    const items = Array.from(element.children).map((child) => child.getBoundingClientRect());
+    return {
+      width: element.clientWidth,
+      sameRow: items.filter((item) => Math.abs(item.y - items[0].y) < 1).length,
+      smallestCard: Math.min(...items.map((item) => item.width)),
+    };
+  });
+  expect(geometry.sameRow).toBe(Math.min(8, Math.max(1, Math.floor((geometry.width + 8) / 308))));
+  expect(geometry.smallestCard).toBeGreaterThanOrEqual(Math.min(300, geometry.width) - 1);
+  await page.screenshot({ path: testInfo.outputPath('freigabekarten-mehrspaltig.png'), fullPage: true });
+  await page.locator('[data-action="detail"][data-code="90000"]').click();
+  const editor = await page.locator('[data-item="90000"]').boundingBox();
+  const group = await cards.boundingBox();
+  expect(Math.abs(editor.width - group.width)).toBeLessThanOrEqual(1);
+  await expect(page.locator('#field-kurzfristig')).toBeVisible();
+  await expect(page.locator('#field-gueltig_bis')).toBeVisible();
+  await expect(page.locator('[data-day]')).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'Bild verwalten', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('freigabe-editor-vollbreit.png'), fullPage: true });
+  const frame = await page.locator('.workspace-foot').boundingBox();
+  expect(frame.y + frame.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+  expect(state.approvalWrites).toEqual([]);
+});
+
+test('Einzelartikelgruppen teilen breite Zeilen und bleiben mit Symbolen und geöffnetem Editor kompakt', async ({ context, page }, testInfo) => {
+  await fixtures(context);
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await page.getByRole('button', { name: 'Freigeben: Vollmilch', exact: true }).click();
+  await showReleased(page);
+  const added = page.locator('[data-new-releases]');
+  const bread = page.locator('[data-release-group="Backwaren"]');
+  const area = await page.locator('.release-groups').boundingBox();
+  const first = await added.boundingBox(), second = await bread.boundingBox();
+  const minTarget = await page.evaluate(() => matchMedia('(min-width:600px) and (pointer:fine)').matches ? 32 : 44);
+  if (area.width >= 528) {
+    expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+    expect(first.width).toBeLessThanOrEqual((area.width - 8) / 2 + 1);
+  } else {
+    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+    expect(Math.abs(first.width - area.width)).toBeLessThanOrEqual(1);
+  }
+  for (const group of [added, bread]) {
+    const header = await group.locator('.release-head').boundingBox();
+    expect(header.height).toBeLessThanOrEqual((await group.boundingBox()).width >= 340 ? 64 : 80);
+    const remove = await group.locator('.release-head>.icon').boundingBox();
+    expect(remove.width).toBeGreaterThanOrEqual(minTarget);
+    expect(remove.height).toBeGreaterThanOrEqual(minTarget);
+    await expect(group.locator('.release-main svg.chev')).toHaveCount(1);
+  }
+  await page.screenshot({ path: testInfo.outputPath('einzelgruppen-kompakt.png'), fullPage: true });
+  await added.locator('[data-action="detail"]').click();
+  const expanded = await added.boundingBox();
+  expect(Math.abs(expanded.width - area.width)).toBeLessThanOrEqual(1);
+  await page.locator('#field-gueltig_bis').fill('2099-12-31');
+  await added.locator('[data-action="detail"]').click();
+  if (area.width >= 528) expect(Math.abs((await added.boundingBox()).y - (await bread.boundingBox()).y)).toBeLessThanOrEqual(1);
+  await added.locator('[data-action="detail"]').click();
+  await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
+  await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');
+});
+
+test('Neue Freigaben bleiben bis zur Einzelbestätigung gruppiert und überstehen Speicherfehler', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await page.getByRole('button', { name: 'Freigeben: Vollmilch', exact: true }).click();
+  await showReleased(page);
+  const added = page.locator('[data-new-releases]');
+  await expect(added.locator('[data-item]')).toHaveCount(1);
+  await expect(added).toContainText('Molkerei');
+  await added.locator('[data-action="detail"]').click();
+  await page.locator('#field-kurzfristig').check();
+  await page.locator('#field-gueltig_bis').fill('2099-12-31');
+  await page.locator('[data-day="3"]').uncheck();
+  await expect(added).toContainText('Neu · ungespeichert');
+  await page.locator('#tab-all').click();
+  await page.getByRole('checkbox', { name: 'Markieren: Bergkäse' }).check();
+  await page.locator('#bulk-open').click();
+  await page.locator('#batch-enable').click();
+  await showReleased(page);
+  await expect(added.locator('[data-item]')).toHaveCount(2);
+  await expect(page.locator('[data-item]')).toHaveCount(3);
+  state.partial = true;
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#message')).toContainText('1 von 2');
+  await expect(added.locator('[data-item]')).toHaveAttribute('data-item', '80003');
+  const saved = page.locator('[data-release-group="Molkerei"] [data-item="80002"]');
+  await expect(saved).toContainText('Nur kurz');
+  await expect(saved).toContainText('Wochentage: Mo Di Do Fr Sa');
+  await expect(saved).not.toContainText('ungespeichert');
+  state.failApproval = true;
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#message')).toContainText('nicht gespeichert');
+  await expect(added.locator('[data-item]')).toHaveCount(1);
+  await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');
+  await page.locator('#discard').click();
+  await page.locator('#dl-confirm-ok').click();
+  await expect(added).toHaveCount(0);
+  await expect(saved).toBeVisible();
+  await page.locator('#tab-all').click();
+  await page.getByRole('button', { name: 'Freigeben: Bergkäse', exact: true }).click();
+  state.failApproval = false;
+  state.partial = false;
+  await page.locator('#btn-save').click();
+  await expect(page.locator('#btn-save')).toBeDisabled();
+  await expect(added).toHaveCount(0);
+  expect(state.approvalWrites.at(-1).items.map((item) => item.strichcode)).toEqual(['80003']);
+});
+
+test('Sonderregeln sind beidseitig sichtbar und kombinierte Filter berücksichtigen Entwürfe und Suche', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.approvals = [
+    { strichcode: '80001', aktiv: true, kurzfristig: true, gueltig_bis: '2099-12-31', verfuegbare_tage: '1,2' },
+    { strichcode: '80002', aktiv: true, kurzfristig: true },
+    { strichcode: '80003', aktiv: false },
+  ];
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  const breadRow = page.locator('.article-row').filter({ has: page.locator('[data-select="80001"]') });
+  await expect(breadRow).toContainText('Nur kurz');
+  await expect(breadRow).toContainText('31.12.2099');
+  await expect(breadRow).toContainText('Wochentage: Mo Di');
+  await page.getByRole('button', { name: 'Freigeben: Bergkäse', exact: true }).click();
+  await showReleased(page);
+  await page.locator('[data-item="80003"] [data-action="detail"]').click();
+  await page.locator('#field-kurzfristig').check();
+  await page.locator('#field-gueltig_bis').fill('2099-12-31');
+  await page.locator('[data-day="3"]').uncheck();
+  await page.locator('#rule-filter-open').click();
+  for (const rule of ['short', 'date', 'days']) await page.locator(`[data-rule-filter="${rule}"]`).check();
+  await page.getByRole('button', { name: 'Artikelfilter schließen' }).click();
+  await expect(page.locator('#article-detail [data-item]')).toHaveCount(2);
+  await expect(page.locator('#article-list [data-select]')).toHaveCount(2);
+  await page.locator('#rule-filter-open').click();
+  for (const rule of ['new', 'draft']) await page.locator(`[data-rule-filter="${rule}"]`).check();
+  await page.getByRole('button', { name: 'Artikelfilter schließen' }).click();
+  await expect(page.locator('#rule-filter-open')).toHaveText('Filter (5)');
+  await expect(page.locator('#article-detail [data-item]')).toHaveAttribute('data-item', '80003');
+  await expect(page.locator('#article-list [data-select]')).toHaveAttribute('data-select', '80003');
+  await page.locator('#search').fill('Bauernbrot');
+  await expect(page.locator('#article-detail')).toContainText('Keine passenden Freigaben');
+  await expect(page.locator('#article-list')).toContainText('Keine passenden Artikel');
+  await page.locator('#search').fill('');
+  await expect(page.locator('[data-item="80003"]')).toContainText('Neu · ungespeichert');
+  await page.locator('#field-gueltig_bis').fill('');
+  await page.locator('#search').focus();
+  await expect(page.locator('#article-detail [data-item]')).toHaveCount(0);
+  await page.locator('#rule-filter-open').click();
+  await page.locator('#rule-filter-clear').click();
+  await page.getByRole('button', { name: 'Artikelfilter schließen' }).click();
+  await expect(page.locator('#article-detail [data-item]')).toHaveCount(3);
+  await expect(page.locator('#field-kurzfristig')).toBeChecked();
+  await expect(page.locator('[data-day="3"]')).not.toBeChecked();
+  expect(state.approvalWrites).toEqual([]);
+});
+
+test('Splitter passt beide Bereiche per Zeiger und Tastatur an und erhält Entwürfe und Gruppenzustand', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.approvals = master.map((a) => ({ strichcode: a.strichcode, aktiv: true }));
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await expect(page.locator('#stats')).toContainText('3 freigegeben');
+  const splitter = page.getByRole('separator');
+  if (page.viewportSize().width < 1000) {
+    await expect(splitter).toBeHidden();
+    await showReleased(page);
+    await expect(page.locator('[data-item]')).toHaveCount(3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    return;
+  }
+  await page.getByRole('checkbox', { name: 'Markieren: Bauernbrot' }).check();
+  await page.locator('[data-release-group="Backwaren"] summary').click();
+  await page.locator('[data-item="80002"] [data-action="detail"]').click();
+  await page.locator('#field-gueltig_bis').fill('2099-12-31');
+  const root = await page.locator('#layout').boundingBox();
+  const handle = await splitter.boundingBox();
+  const initial = Number(await splitter.getAttribute('aria-valuenow'));
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(root.x + root.width * .6, handle.y + 40, { steps: 8 });
+  await page.mouse.up();
+  expect(Number(await splitter.getAttribute('aria-valuenow'))).toBeGreaterThan(initial + 100);
+  await splitter.press('Home');
+  await expect(splitter).toHaveAttribute('aria-valuenow', '300');
+  await splitter.press('ArrowRight');
+  await expect(splitter).toHaveAttribute('aria-valuenow', '320');
+  const ratioBefore = await splitter.evaluate((el) => Number(el.getAttribute('aria-valuenow')) / (el.parentElement.clientWidth - el.offsetWidth));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await expect.poll(async () => Math.abs(await splitter.evaluate((el) => Number(el.getAttribute('aria-valuenow')) / (el.parentElement.clientWidth - el.offsetWidth)) - ratioBefore)).toBeLessThan(.002);
+  await splitter.press('End');
+  expect(await splitter.getAttribute('aria-valuenow')).toBe(await splitter.getAttribute('aria-valuemax'));
+  const right = await page.locator('#article-detail').boundingBox();
+  expect(right.width).toBeGreaterThanOrEqual(319);
+  await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
+  await page.locator('[data-item="80002"] [data-action="detail"]').click();
+  const milk = page.locator('[data-item="80002"]'), cheese = page.locator('[data-item="80003"]');
+  expect(Math.abs((await milk.boundingBox()).y - (await cheese.boundingBox()).y)).toBeGreaterThan(30);
+  await splitter.press('Home');
+  expect(Math.abs((await milk.boundingBox()).y - (await cheese.boundingBox()).y)).toBeLessThanOrEqual(1);
+  await milk.locator('[data-action="detail"]').click();
+  await expect(page.locator('#field-gueltig_bis')).toHaveValue('2099-12-31');
+  await expect(page.locator('[data-release-group="Backwaren"]')).not.toHaveAttribute('open');
+  await expect(page.getByRole('checkbox', { name: 'Markieren: Bauernbrot' })).toBeChecked();
+  await expect(page.locator('#btn-save')).toHaveText('Speichern (1)');
+  expect(state.approvalWrites).toEqual([]);
+});
+
+test('Geladene Hoch-, Quer- und Quadratbilder bleiben auch in geschlossenen Zeilen begrenzt', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  state.approvals = master.map((a) => ({ strichcode: a.strichcode, aktiv: true }));
+  state.imageRows = await page.evaluate((codes) => codes.map((code, index) => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [[24, 900], [900, 24], [600, 600]][index];
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#2e7d4f';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return { dl_artikelnummer: code, dl_bild_base64: canvas.toDataURL('image/png') };
+  }), master.map((a) => a.strichcode));
+  let releaseImages;
+  state.imageReadGate = new Promise((resolve) => { releaseImages = resolve; });
+  await page.goto(`${BASE}/shop-freigabe.html`);
+  await showReleased(page);
+  await expect(page.locator('#stats')).toContainText('3 freigegeben');
+  await expect(page.locator('.thumb img')).toHaveCount(0);
+  releaseImages();
+  await expect(page.locator('.thumb img')).toHaveCount(6);
+  await expect.poll(() => page.locator('.thumb img').evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth > 0))).toBe(true);
+  async function checkBounds() {
+    const overflow = await page.locator('.thumb img').evaluateAll((images) => images.some((image) => {
+      const box = image.getBoundingClientRect(), thumb = image.parentElement.getBoundingClientRect();
+      const header = image.closest('.release-head,.article-row').getBoundingClientRect();
+      return box.width > 42.1 || box.height > 46.1 || box.x < thumb.x - 1 || box.right > thumb.right + 1
+        || box.y < header.y - 1 || box.bottom > header.bottom + 1 || getComputedStyle(image).objectFit !== 'contain';
+    }));
+    expect(overflow).toBe(false);
+  }
+  await checkBounds();
+  await page.locator('[data-item="80001"] [data-action="detail"]').click();
+  await checkBounds();
+  await page.locator('[data-item="80001"] [data-action="detail"]').click();
+  if (await page.getByRole('separator').isVisible()) {
+    await page.getByRole('separator').press('End');
+    await checkBounds();
+  }
+  await page.screenshot({ path: testInfo.outputPath('produktbilder-begrenzt.png'), fullPage: true });
+  expect(state.imageWrites).toEqual([]);
 });
 
 test('Bildpflege unterstützt Datei und Löschen getrennt von Freigabeentwürfen', async ({ context, page }) => {
@@ -499,6 +1040,65 @@ test('CMS erhält die Kundenpflege und öffnet den gemeinsamen Löschprozess sow
   await expect(editor.locator('[data-action="detail"]')).toHaveCount(1);
 });
 
+test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerker und erhaltenen Entwürfen', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
+  await page.goto(`${BASE}/cms.html`);
+  async function openMenu(id) {
+    if (!await page.locator(`#cms-tab-${id}`).isVisible()) await page.getByRole('button', { name: 'CMS-Bereich wechseln' }).click();
+    for (const menu of ['article-approval', 'customers']) {
+      expect(await page.locator(`#cms-tab-${menu}`).evaluate((button) => {
+        const bounds = button.getBoundingClientRect();
+        const inside = (rect) => rect.x >= bounds.x - 1 && rect.right <= bounds.right + 1;
+        const textFits = Array.from(button.childNodes).filter((node) => node.nodeType === Node.TEXT_NODE).every((node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return Array.from(range.getClientRects()).every(inside);
+        });
+        const badge = button.querySelector('[data-shop-account-badge]');
+        return textFits && (!badge || badge.hidden || inside(badge.getBoundingClientRect()));
+      }), `${menu}: Beschriftung und Badge passen in das Menü`).toBe(true);
+    }
+    await page.locator(`#cms-tab-${id}`).click();
+  }
+  await expect(page.locator('#cms-tab-customers [data-shop-account-badge]')).toHaveText('1');
+  await expect(page.locator('#cms-panel-customers iframe')).not.toHaveAttribute('src');
+  await openMenu('article-approval');
+  const article = page.frameLocator('#cms-panel-article-approval iframe');
+  await expect(article.locator('#stats')).toContainText('3 Stammartikel');
+  await expect(article.locator('.workspace-head')).toBeHidden();
+  await article.getByRole('button', { name: 'Freigeben: Vollmilch', exact: true }).click();
+  if (await article.locator('#tab-released').isVisible()) await article.locator('#tab-released').click();
+  await expect(article.locator('[data-new-releases]')).toContainText('Vollmilch');
+  const frameBox = await page.locator('#cms-panel-article-approval iframe').boundingBox();
+  const contentBox = await page.locator('.cmsneu-inhalt').boundingBox();
+  expect(Math.abs(frameBox.width - contentBox.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(frameBox.height - contentBox.height)).toBeLessThanOrEqual(2);
+  expect(frameBox.y + frameBox.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+  await page.screenshot({ path: testInfo.outputPath('cms-artikelfreigabe.png'), fullPage: true });
+  await openMenu('customers');
+  await expect(page.locator('.cmsneu-menue-txt')).toHaveText('Kundenbearbeitung');
+  const customers = page.frameLocator('#cms-panel-customers iframe');
+  await expect(customers.locator('[data-customer]')).toHaveCount(1);
+  await expect(customers.locator('.workspace-head')).toBeHidden();
+  if (await customers.locator('#list-back').isHidden()) await customers.locator(`[data-customer="${ID}"]`).click();
+  await customers.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
+  await expectCompactCustomerForm(customers);
+  if (page.viewportSize().width < 640) {
+    expect((await page.locator('.cmsneu-kopf').boundingBox()).height).toBeLessThanOrEqual(50);
+  }
+  await customers.locator('#staff-vorname').fill('Entwurf');
+  await page.screenshot({ path: testInfo.outputPath('cms-kundenbearbeitung.png'), fullPage: true });
+  await openMenu('article-approval');
+  await expect(article.locator('[data-new-releases]')).toContainText('Vollmilch');
+  await expect(article.locator('#btn-save')).toHaveText('Speichern (1)');
+  await openMenu('customers');
+  await expect(customers.locator('#staff-vorname')).toHaveValue('Entwurf');
+  expect(state.approvalWrites).toEqual([]);
+  expect(state.decisions).toEqual([]);
+  expect(context.pages()).toHaveLength(1);
+});
+
 test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nach bestätigter Bestellung', async ({ context, page }) => {
   const state = await fixtures(context);
   Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true, schapfl_kundennummer: '00012345' });
@@ -551,9 +1151,11 @@ test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeledit
   await link.click();
   const staff = await customerPage;
   await staff.waitForLoadState('domcontentloaded');
+  if (staff.viewportSize().width < 600) await staff.locator(`[data-customer="${ID}"]`).click();
   await expect(staff.getByRole('button', { name: 'Einkauf freigeben', exact: true })).toBeVisible();
   await expect(staff).toHaveURL(/shop-konten/);
   const articlePage = context.waitForEvent('page');
+  if (!await page.getByRole('link', { name: 'Artikelfreigabe', exact: true }).isVisible()) await page.locator('.k-head-mehr').click();
   await page.getByRole('link', { name: 'Artikelfreigabe', exact: true }).click();
   const editor = await articlePage;
   await expect(editor.locator('.article-row')).toHaveCount(master.length);
@@ -609,6 +1211,7 @@ test('Lastschrift-Einstellungsdialog verwirft Entwürfe ohne Kundenbearbeitung o
   state.sepa = { config: { ...mandate }, verfuegbar: true, gespeichert: true };
   await page.goto(`${BASE}/shop-konten.html`);
   await page.locator(`[data-customer="${ID}"]`).click();
+  await page.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
   await page.locator('#staff-vorname').fill('Anna-Entwurf');
   const opener = page.getByRole('button', { name: 'Lastschrift-Einstellungen öffnen', exact: true });
   for (const close of ['escape', 'sepa-close', 'sepa-cancel']) {

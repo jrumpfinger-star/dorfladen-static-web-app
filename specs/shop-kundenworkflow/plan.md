@@ -20,6 +20,149 @@ Dataverse-Aufruf mit Schreibwirkung.
 
 ## Technischer Ansatz
 
+### Gezielte Fehlerkorrektur: Reservierung und Scrollen
+
+`api/shop-account/__init__.py` prüft den aktiven eindeutigen Nummernschlüssel
+und verwendet danach atomisches `POST` statt des in TEST mit 404 abgewiesenen
+Create-via-PATCH. Bestehende Eigentümerprüfung und Freigabe-/Mailreihenfolge
+bleiben erhalten. Die entsprechende Offline-Regression liegt in
+`tests/test_shop_account.py`; nur die ausdrücklich erlaubte echte
+Nummernreservierung wird separat geprüft.
+
+`shop-konten.html` hält die Detailspalte als Grid, auch auf Desktop; nur
+`#account` wird scrollbar. Die Reiter sind keine Sticky-Überlagerung mehr.
+`tests/shop-kundenworkflow.spec.js` misst die unveränderte Reiterposition beim
+echten Scrollen eines langen Mandats auf vier Ansichten (TC-F5-18).
+
+### Direkte Freigabe und sichtbarer Antragseingang
+
+Die bestehende Reiterkomponente erhält „Freigabe“ als eigene Karte vor
+„Mandat“. Neue Anträge öffnen direkt diese Karte. `staffActions` bleibt
+vollständig erhalten, wird aber nicht mehr an den langen Mandatstext
+angehängt. Eine kompakte Prüfübersicht erhält Kontoinhaber, maskierte IBAN
+und Profilanschrift. Basiskonten, Sperren, Ablehnung, Mailwiederholung,
+Schapfl-Aufgaben und Löschprozess bleiben mit denselben Guards erreichbar.
+
+Der vorhandene gemeinsame `shop-account-badge.js` zählt neue Anträge statt
+verschiedener Vorgangsarten. Er wird auch im CMS eingebunden und ergänzt
+dort den jederzeit sichtbaren Kopf-Einstieg sowie den bestehenden Kontolink.
+Auf dem Telefon bleibt der vorhandene Kiosk-Einstieg sichtbar, ohne weitere
+Kopfleistenaktionen zu entfernen. Die Onlinekontenseite verwendet denselben
+Zählvertrag, zeigt Fehler ausdrücklich und aktualisiert im Hintergrund keine
+ungespeicherten Bearbeitungen. Tests decken gemischte Zustände, Fehler,
+Aktualisierung und alle vier Ansichten ab (TC-F5-19..20).
+
+Die Kundensuche wechselt auf ausdrücklichen Wunsch über die Kundenliste.
+Die Listenspalte wird ein Grid mit fester Suchzeile und darunter scrollender
+bestehender Kundenliste; Such-/Auswahllogik und Positionswiederherstellung
+bleiben erhalten (TC-F5-21).
+
+Das gemeinsame Arbeitsrahmen-CSS verhindert das implizite Strecken von
+Aktionsbuttons in Grid-Formularen über `justify-self:start`, ohne explizite
+Listenbreiten, flexible Reiter oder die bisherigen Mindestbedienmaße zu
+ändern (TC-F5-22). Der projektweite UI-Standard hält diese Vorgabe fest.
+
+Der native Kontotyp-/Statusfilter sitzt im selben festen Listen-Kopf wie die
+Suche, bei schmaler Spalte darunter. Seine Optionen verwenden die bestehende
+Statusbeschriftung statt einer zweiten Statuslogik. Konkrete Auswahl schaltet
+wie ausdrücklich gewählt auf „Alle Kunden“ um; „Neue Anträge“ löscht den
+Typfilter. Suche, Dirty-Guard und mobile Rücknavigation bleiben erhalten.
+`_staff_queue` liefert dafür `account_can_shop` als bestehende autoritative
+Berechtigungsprüfung mit aus (TC-F5-23).
+
+### Aufklappbare und mehrspaltige Artikelfreigabe
+
+`shop-freigabe.js` gruppiert die bestehende rechte Freigabeliste in native
+`details` mit derselben Gruppenkomponente wie links. Ein eigener
+Öffnungszustand verhindert, dass Suche und Entwurfsänderungen Gruppen
+ungefragt öffnen. Das ausdrückliche Anzeigen eines Artikels öffnet seine
+Gruppe. Die bestehenden Artikelkarten und `panel` bleiben unverändert
+zuständig für sämtliche Felder und Speicherwege.
+
+Das vorhandene Arbeitsrahmen-CSS ergänzt ein containerabhängiges
+Auto-Fit-Raster innerhalb jeder Gruppe. Karten bleiben mindestens 300 px
+breit, sofern die Fläche reicht; geöffnete Editoren überspannen alle Spalten.
+Die Artikelseite verwendet dieselbe border-box-Viewport-Berechnung wie die
+Onlinekontenseite, damit das TEST-Banner keinen Arbeitsraum abschneidet.
+Geometrie, Zustands-/Entwurfserhalt, Tastatur und Bestandsaktionen werden
+auf vier Ansichten geprüft (TC-F8-05..06).
+
+### Neu hinzugefügte Artikel und kombinierbare Kriterien
+
+`isNewRelease` vergleicht den aktuellen Entwurf mit der gespeicherten
+Freigabe. Die rechte Darstellung trennt neue Freigaben vor den regulären
+Warengruppen ab; erfolgreiche Einzelbestätigungen im bestehenden
+Speicherablauf verschieben nur diese Artikel zurück. Keine zusätzliche
+Persistenz und kein automatisches Speichern.
+
+Die vorhandene Badge-Funktion wird auch links verwendet und bezeichnet
+Sonderregeln ausdrücklich. Ein nativer Filterdialog verwendet die
+bestehenden modalen Arbeitsrahmen-Komponenten. Ein gemeinsames Prädikat
+verknüpft die fünf ausgewählten Kriterien mit UND für beide Listen und
+berücksichtigt `current` einschließlich Entwürfen. Filtern, Zurücksetzen,
+Aktivitätszähler und Leerzustände werden ohne Backendänderung ergänzt.
+Tests decken Nachbearbeitung, Sammelfreigaben, Teil-/Gesamtfehler,
+Regel-Badges und kombinierte Filter mit Zustands-/Entwurfserhalt ab
+(TC-F8-07..09).
+
+### Verstellbare Artikelspalten
+
+Die Artikelseite ergänzt zwischen Liste und Freigaben einen benannten
+vertikalen Separator in das vorhandene Grid. Pointer-Capture, Pfeiltasten,
+Pos1/Ende und ResizeObserver folgen dem vorhandenen Angebote-Splitter-Muster.
+Der Angebote-Helfer selbst ist an Motivansichten, Werkzeugleisten und deren
+halbseitige Breitenbegrenzung gekoppelt; diese fremden Bedienfunktionen werden
+nicht in die Artikelfreigabe importiert. Die kleine seitenbezogene Anpassung
+setzt nur eine Grid-Breitenvariable und baut weder Artikel noch Eingaben neu.
+Das Verhältnis bleibt innerhalb des geöffneten Arbeitsbereichs erhalten,
+ohne neue lokale oder serverseitige Persistenz. Unter 1000 px gilt weiterhin
+der bisherige Reiterwechsel (TC-F8-10).
+
+Die gemeinsame Thumbnail-Komponente erhält feste begrenzte Boxen mit
+überlaufgeschütztem, minimal schrumpfbarem Bildinhalt. Geometrische Tests
+verwenden echte hoch-/querformatige Bild-Fixtures nach asynchronem Laden,
+bei geschlossenem Editor und nach Spaltenänderung (TC-F8-11).
+
+Nach Nutzerkorrektur werden Einzelartikelgruppen in einer umbrechenden,
+flexiblen Gruppenzeile mit 260 px Basisbreite und 8 px Abstand verteilt.
+Geöffnete Mehrartikelgruppen und Gruppen mit geöffnetem Editor erhalten
+weiterhin die ganze Breite. Die bestehende Kartenraster-Logik bleibt darin
+erhalten. Geschlossene Artikel verwenden dieselben Informationen in
+umbrochener Inline-Anordnung statt zwingend drei Textzeilen; die doppelte
+Kartenumrandung entfällt nur im geschlossenen Zustand. Neue Geometrietests
+bilden die konkret beanstandeten zwei Einzelartikelgruppen ab und
+berücksichtigen 20-px-SVG-Symbole (TC-F8-12).
+
+### Eigene CMS-Menüpunkte ohne zweite Implementierung
+
+Die CMS-Quelle und ihre Build-Gruppierung erhalten zwei echte Menübereiche
+unter Verkauf. `cmsTab` lädt die jeweils vorhandene Seite beim ersten
+Öffnen in einen benannten gleichursprünglichen iframe; spätere Wechsel
+erhalten dessen Zustand. Ein beschränkter Embed-Modus blendet nur den
+doppelten Seitenkopf aus. Die vorhandene CMS-/Serverauth bleibt zuständig,
+keine Tokenübergabe per URL. Der Antragsmerker umfasst den neuen
+Kunden-Menüpunkt. Die neuen Panels sind vom bisherigen Maximalbreiten-Limit
+ausgenommen. Generierung erfolgt isoliert; nur das erzeugte Menü-/Panel-Delta
+wird in beide HTML-Seiten übernommen. So bleiben fremde Änderungen am
+generierten Basis-CSS und Stilbericht sowie vorhandene, sachfremde
+Abweichungen der Betriebsseite unverändert (TC-F5-24).
+
+### Abgenommene mobile Verdichtung
+
+Nach ausdrücklicher Layoutfreigabe und separater Zustimmung zu beiden
+Anzeigen-Zusammenführungen erhält die Kundenpflege die gemeinsame
+`inset-label`-Feldvariante: sichtbare Beschriftung, normalgewichteter Wert,
+46 px Gesamthöhe. Telefon/Kontostatus und PLZ/Ort teilen Zeilen. Der
+Kartenrahmen entfällt, nicht die Felder. E-Mail-Adresse und Bestätigungsstatus
+werden am E-Mail-Feld zusammengeführt. Vollständige Dauerhinweise wandern in
+einen nativen Info-Dialog. Eine dritte 44-px-Symbolaktion passt durch
+kompakte Filterabstände in dieselbe mobile Leiste. Die redundante Übersicht
+ist nur bei mobiler Detailansicht ausgeblendet. Gemeinsame Schriftrollen
+folgen den bestehenden 14-/12-px-Schemawerten. Der CMS-Kopf wird nur bei
+aktiven gemeinsamen Editoren mobil platzsparend angeordnet; sämtliche
+vorhandenen Ziele bleiben erhalten. Tests messen alle Felder und beide
+Profilaktionen ohne Scrollen mit TEST-Banner (TC-F5-25).
+
 1. Bestehende Shop- und Konto-Logik beibehalten; die produktiven Screens
    erhalten die Struktur und kompakten Bedienwege aus dem freigegebenen
    Mockup, ohne Funktionen durch einen Mock zu ersetzen. Produktkarten

@@ -603,6 +603,7 @@ def _staff_queue(base_url, headers):
             "ort": customer.get("dl_ort", ""),
             "aktiv": bool(customer.get("dl_aktiv")),
             "email_verifiziert": bool(customer.get("dl_email_verifiziert")),
+            "einkaufsberechtigt": account_can_shop(customer),
             "konto_status": customer.get("dl_konto_status", ""),
             "shopkonto_status": customer.get("dl_shopkonto_status", ""),
             "mandatsstatus": customer.get("dl_mandatsstatus", ""),
@@ -621,11 +622,31 @@ def _staff_queue(base_url, headers):
 
 
 def _reserve_number(number, customer_id, base_url, headers):
+    try:
+        metadata = requests.get(
+            f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='dl_shopkundennummer')",
+            headers=headers,
+            params={"$select": "LogicalName", "$expand": "Keys($select=KeyAttributes,EntityKeyIndexStatus)"},
+            timeout=30,
+        )
+    except requests.RequestException:
+        logging.exception("[shop-account] Number uniqueness metadata lookup failed")
+        return _error("Die eindeutige Kundennummernvergabe konnte nicht geprüft werden.", 503)
+    if metadata.status_code != 200:
+        logging.error("[shop-account] Number uniqueness metadata returned %s", metadata.status_code)
+        return _error("Die eindeutige Kundennummernvergabe konnte nicht geprüft werden.", 503)
+    if not any(
+        key.get("KeyAttributes") == ["dl_nummer"]
+        and key.get("EntityKeyIndexStatus") in (2, "Active")
+        for key in metadata.json().get("Keys", [])
+    ):
+        logging.error("[shop-account] Number uniqueness key is not active")
+        return _error("Die eindeutige Kundennummernvergabe ist noch nicht betriebsbereit.", 503)
     payload = {"dl_nummer": number, "dl_shopkundeid": customer_id}
     try:
-        response = requests.patch(
-            f"{base_url}/api/data/v9.2/{NUMBER_ENTITY_SET}(dl_nummer='{number}')",
-            headers={**headers, "If-None-Match": "*"},
+        response = requests.post(
+            f"{base_url}/api/data/v9.2/{NUMBER_ENTITY_SET}",
+            headers=headers,
             json=payload,
             timeout=30,
         )
@@ -658,6 +679,7 @@ def _reserve_number(number, customer_id, base_url, headers):
     if len(matches) == 1 and matches[0].get("dl_shopkundeid") == customer_id:
         return None
     if not matches:
+        logging.error("[shop-account] Number creation returned %s without an existing reservation", response.status_code)
         return _error("Die Kundennummer konnte nicht sicher reserviert werden.", 503)
     return _error("Diese Schapfl-Kundennummer ist bereits einem anderen Konto zugeordnet.", 409)
 

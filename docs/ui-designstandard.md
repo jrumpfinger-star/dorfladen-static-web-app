@@ -18,6 +18,22 @@ gezielten Änderungen angepasst, nicht ungefragt in einem Komplettumbau.
 Mockups sind als solche zu kennzeichnen und vor einem größeren UI-Umbau
 abzunehmen. Fachliches Verhalten folgt weiterhin dem SDD-Verfahren.
 
+Bei jeder Änderung wird der betroffene UI-Bereich ausdrücklich auf
+Kompaktheit, moderne und intuitive Bedienung sowie sinnvolle Verbesserungen
+geprüft. Schriftfamilie und Schriftgröße sind je Verwendungsrolle im gesamten
+Projekt einheitlich; keine seitenspezifischen Varianten für dieselbe Rolle.
+Die Prüfung ersetzt keine Zustimmung zu fachlichen Änderungen oder einem
+größeren Umbau und löst keinen ungefragten Komplettumbau anderer Seiten aus.
+
+„Kompakt und filigran“ wird an tatsächlich gleichzeitig sichtbaren Daten
+und dem notwendigen Scrollweg geprüft, nicht nur an einer großen
+Inhaltshülle. Unnötige Kartenrahmen, doppelte Angaben und dauerhaft belegte
+Hinweisflächen sind gezielt zu vermeiden; erforderliche Zusammenführungen
+werden vorher ausdrücklich freigegeben. Für den abgenommenen kompakten
+Kundeneditor müssen bei 375×667 auch mit TEST-Banner alle Stammdaten und
+Speichern ohne Formularscrollen erreichbar sein. Lesbarkeit und mindestens
+44 px hohe Trefferflächen bleiben bestehen.
+
 ### Bestehende Grundlagen statt eines weiteren Stils
 
 - Die [Projektkonstitution](../.specify/memory/constitution.md) bleibt
@@ -71,6 +87,11 @@ Zielkontexte und Speicherwege bleiben davon getrennt und vollständig erhalten.
    Hinweise und Dialoge sehen bereichsübergreifend gleich aus.
 3. **Eine Hauptaktion je Arbeitsschritt.** Seltene Aktionen stehen nicht als
    gleichwertiger dauerhafter Buttonblock neben der Hauptaufgabe.
+   Aktionsbuttons richten ihre Breite nach Beschriftung und normalen
+   Innenabständen, nicht nach der gesamten Formular- oder Bildschirmbreite.
+   Keine langgezogenen Freigabe-, Ablehnungs-, Druck- oder Löschbuttons.
+   Bedienmaße und vollständige Beschriftungen bleiben erhalten. Listenzeilen
+   und Reiter sind Auswahl-/Navigationselemente, keine solchen Aktionsbuttons.
 4. **Direkt statt umständlich.** Ein Motiv anklicken öffnet die passenden
    Eigenschaften. Gängige Aufgaben benötigen keine Suche durch mehrere Reiter.
 5. **Eindeutige Grenzen.** Werkzeugbereich, Eingabefelder, Motiv und aktive
@@ -95,6 +116,13 @@ Keine zentrierten, schmalen Seitencontainer mit großen ungenutzten Rändern.
 Listen, Formulare und Detailbereiche werden innerhalb dieser Breite sinnvoll
 aufgeteilt. Diese Vorgabe gilt projektweit; bestehende Seiten werden bei
 gezielten Änderungen angepasst, nicht ungefragt vollständig umgebaut.
+
+Der verfügbare Platz wird innerhalb der Arbeitsbereiche sinnvoll genutzt:
+Wenn die tatsächliche Containerbreite es erlaubt, stehen Daten und
+Artikelkarten mehrspaltig statt in unnötig langen einspaltigen Listen.
+Bei schmaler Fläche wird ohne verkleinerte Schrift, abgeschnittene Inhalte
+oder verlorene Aktionen auf weniger Spalten gewechselt. Maßgeblich ist
+die nutzbare Breite der jeweiligen Spalte, nicht allein die Fensterbreite.
 
 Der Hauptarbeitsbereich ist die tatsächlich sichtbare Fläche für
 **Eingabefelder, Datenpflege und Listenbearbeitung**. Eine reine Vorschau
