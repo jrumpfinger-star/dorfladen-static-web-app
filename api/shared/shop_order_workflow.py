@@ -11,6 +11,7 @@ STATUS_ABHOLBEREIT = 2
 STATUS_ABGEHOLT = 3
 STATUS_STORNIERT = 4
 STATUS_FAKTURIERT = 5
+STATUS_PAKETIERT = 6
 
 STATUS_LABELS = {
     STATUS_NEU: "Neu",
@@ -19,6 +20,7 @@ STATUS_LABELS = {
     STATUS_ABGEHOLT: "Abgeholt",
     STATUS_STORNIERT: "Storniert",
     STATUS_FAKTURIERT: "Fakturiert",
+    STATUS_PAKETIERT: "Paketiert",
 }
 
 _CENT = Decimal("0.01")
@@ -162,11 +164,16 @@ def validate_status_transition(
     ):
         return
 
-    if current == STATUS_IN_BEARBEITUNG and target == STATUS_FAKTURIERT:
+    if current == STATUS_IN_BEARBEITUNG and target == STATUS_PAKETIERT:
         if pack_data is None:
-            raise ValueError("Packdaten müssen vor der Fakturierung gespeichert sein.")
+            raise ValueError("Vollständige Packdaten sind vor dem Paketieren erforderlich.")
         if no_positions_after_pack:
-            raise ValueError("Eine Bestellung ohne lieferbare Positionen kann nicht fakturiert werden.")
+            raise ValueError("Eine Bestellung ohne lieferbare Positionen kann nicht paketiert werden.")
+        return
+
+    if current == STATUS_PAKETIERT and target == STATUS_FAKTURIERT:
+        if not isinstance(pack_data, dict) or pack_data.get("finalisiert") is not True:
+            raise ValueError("Finale Packdaten müssen vor der Fakturierung gespeichert sein.")
         if schapfl_erfasst_bestaetigt is not True:
             raise ValueError("Vor der Fakturierung muss die Erfassung des Lieferscheins in Schapfl ausdrücklich bestätigt werden.")
         return
@@ -174,6 +181,7 @@ def validate_status_transition(
     if target == STATUS_STORNIERT and current in (
         STATUS_NEU,
         STATUS_IN_BEARBEITUNG,
+        STATUS_PAKETIERT,
     ):
         return
 
@@ -212,7 +220,7 @@ def prepare_admin_order_patch(
     decoded_pack = _decode_pack(pack_data) if pack_data is not None else None
     positions = order.get("dl_positionen_json", [])
     if decoded_pack is not None and current_status not in (STATUS_NEU, STATUS_IN_BEARBEITUNG):
-        raise ValueError("Packdaten können nach der Fakturierung nicht geändert werden.")
+        raise ValueError("Packdaten können nach dem Paketieren nicht geändert werden.")
 
     if new_status is None:
         patch["dl_pack_json"] = json.dumps(decoded_pack, ensure_ascii=False)
@@ -220,26 +228,46 @@ def prepare_admin_order_patch(
 
     target_status = _status_number(new_status)
 
-    if target_status == STATUS_FAKTURIERT and current_status == STATUS_IN_BEARBEITUNG:
+    if target_status == STATUS_PAKETIERT and current_status == STATUS_IN_BEARBEITUNG:
         source_pack = decoded_pack if decoded_pack is not None else order.get("dl_pack_json")
         final_positions, total, normalized_pack = finalize_packed_positions(positions, source_pack)
         if not final_positions:
-            raise ValueError("Eine Bestellung ohne lieferbare Positionen kann nicht fakturiert werden.")
+            return prepare_admin_order_patch(
+                order, new_status=STATUS_STORNIERT, pack_data=source_pack,
+                storno_grund="Keine Positionen nach der Packprüfung verfügbar",
+            )
         validate_status_transition(
             current_status,
             target_status,
             pack_data=normalized_pack,
-            schapfl_erfasst_bestaetigt=schapfl_erfasst_bestaetigt,
         )
-        confirmed_at = datetime.now(timezone.utc).isoformat()
-        normalized_pack["fakturiert_um"] = confirmed_at
-        normalized_pack["schapfl_erfasst_bestaetigt"] = True
-        normalized_pack["schapfl_erfasst_bestaetigt_um"] = confirmed_at
+        for key in ("fakturiert_um", "schapfl_erfasst_bestaetigt", "schapfl_erfasst_bestaetigt_um"):
+            normalized_pack.pop(key, None)
+        normalized_pack["paketiert_um"] = datetime.now(timezone.utc).isoformat()
         patch.update({
             "dl_status": target_status,
             "dl_pack_json": json.dumps(normalized_pack, ensure_ascii=False),
             "dl_positionen_json": json.dumps(final_positions, ensure_ascii=False),
             "dl_gesamtsumme": float(total),
+        })
+    elif target_status == STATUS_FAKTURIERT and current_status == STATUS_PAKETIERT:
+        saved_pack = _decode_pack(order.get("dl_pack_json"))
+        validate_status_transition(
+            current_status, target_status, pack_data=saved_pack,
+            schapfl_erfasst_bestaetigt=schapfl_erfasst_bestaetigt,
+        )
+        saved_positions = json.loads(positions) if isinstance(positions, str) else positions
+        if not isinstance(saved_positions, list) or not saved_positions:
+            raise ValueError("Eine Bestellung ohne lieferbare Positionen kann nicht fakturiert werden.")
+        confirmed_at = datetime.now(timezone.utc).isoformat()
+        saved_pack.update({
+            "fakturiert_um": confirmed_at,
+            "schapfl_erfasst_bestaetigt": True,
+            "schapfl_erfasst_bestaetigt_um": confirmed_at,
+        })
+        patch.update({
+            "dl_status": target_status,
+            "dl_pack_json": json.dumps(saved_pack, ensure_ascii=False),
         })
     elif target_status == STATUS_STORNIERT:
         validate_status_transition(
@@ -283,8 +311,7 @@ def prepare_admin_order_patch(
                 raise ValueError("Packdaten können nach der Fakturierung nicht geändert werden.")
             patch["dl_pack_json"] = json.dumps(decoded_pack, ensure_ascii=False)
 
-    if target_status != STATUS_FAKTURIERT or current_status != STATUS_IN_BEARBEITUNG:
-        patch.setdefault("dl_status", target_status)
+    patch.setdefault("dl_status", target_status)
     return patch, {
         "status": target_status,
         "automatic_empty_storno": automatic_empty_storno,

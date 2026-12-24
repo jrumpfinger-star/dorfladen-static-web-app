@@ -207,9 +207,139 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
     await page.goto(ADMIN_URL);
     await expect(page.locator('#status-filter option[value="5"]')).toHaveText('Fakturiert');
     await page.locator('.order[data-id="order-invoiced"]').click();
-    await expect(page.locator('#detail')).toContainText('Fakturiert');
-    await expect(page.locator('#detail button[data-status="2"]')).toContainText('Abholbereit setzen');
+    await expect(page.locator('.order-workspace:visible')).toContainText('Fakturiert');
+    await expect(page.locator('.order-workspace:visible button[data-status="2"]')).toContainText('Abholbereit setzen');
     await expect(page.locator('.schapfl-entry-proof')).toHaveCount(0);
+  });
+
+  test('Paketiert trennt Packen und Fakturieren; Mockup hält Arbeitsliste und Fuß bedienbar', async ({ page }, testInfo) => {
+    await cmsAngemeldet(page);
+    const writes = [];
+    const positions = Array.from({ length: 18 }, (_, i) => ({
+      artikelnummer: `A-${i}`, strichcode: `800${i}`, bezeichnung: `Testartikel ${i + 1}`,
+      menge: 2, einheit: 'Stk', einzelpreis: 3, positionspreis: 6,
+    }));
+    const order = {
+      id: 'packed-workspace', status: 1, bestellnummer: 'DL-WORK-1', kunde_name: 'Testkunde',
+      kunde_email: 'fixture@example.invalid', abholdatum: '2099-12-30',
+      bestelldatum: '2026-12-24T10:00:00Z', anmerkungen: 'Brot bitte nicht schneiden.',
+      gesamtsumme: 108, positionen: positions,
+      pack_data: { items: positions.map(p => ({ ...p, gepackt: true, gepackt_menge: 2 })) },
+    };
+    await page.route('**/api/**', async route => {
+      const request = route.request(), url = new URL(request.url());
+      let body = { success: true, data: [], orders: [] };
+      if (url.pathname === '/api/cms-auth') body = { authenticated: true };
+      if (url.pathname === '/api/cms-config') body = { success: true, data: { feature_flags: { orders: true } } };
+      if (url.pathname === '/api/shop-admin') {
+        if (request.method() === 'PATCH') {
+          const change = request.postDataJSON();
+          writes.push(change);
+          if (change.status === 6) {
+            expect(change).not.toHaveProperty('schapfl_erfasst_bestaetigt');
+            order.pack_data = { ...change.pack_json, finalisiert: true, paketiert_um: '2026-12-24T18:00:00Z' };
+          } else {
+            expect(change).toMatchObject({ status: 5, schapfl_erfasst_bestaetigt: true });
+            expect(change).not.toHaveProperty('pack_json');
+            order.pack_data = { ...order.pack_data, schapfl_erfasst_bestaetigt: true, schapfl_erfasst_bestaetigt_um: '2026-12-24T18:30:00Z' };
+          }
+          order.status = change.status;
+          body = { success: true, notification: { status: 'accepted', persisted: true } };
+        } else body = url.searchParams.get('action') === 'order'
+          ? { success: true, order } : { success: true, orders: [order], summary: { count: 1, open: 1 } };
+      }
+      if (url.pathname === '/api/shop-notify') body = { success: true, outbox: order.status === 1 ? [] : [{
+        id: 'failed-delivery', type: 'missing_items', channels: {
+          email: { status: 'failed', attempts: 1, error: 'Testfehler' },
+          push: { status: 'accepted', attempts: 1 },
+        }, retryable: false,
+      }] };
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await page.goto(ADMIN_URL);
+    await page.evaluate(() => {
+      if (document.getElementById('env-banner')) return;
+      const banner = document.createElement('div');
+      banner.id = 'env-banner';
+      banner.textContent = 'TESTUMGEBUNG';
+      banner.style.cssText = 'position:fixed;inset:0 0 auto;height:28px;background:#78350f;color:white;z-index:99999;text-align:center';
+      document.body.prepend(banner);
+      document.body.style.paddingTop = '28px';
+    });
+    await page.locator('.order[data-id="packed-workspace"]').click();
+    const workspace = page.locator('.order-workspace:visible');
+    await expect(workspace.locator('.order-customer-note')).toHaveText('Kundenhinweis: Brot bitte nicht schneiden.');
+    await expect(workspace.locator('#pack-summe')).toHaveText('Gepackt: 108,00\u00a0€');
+    for (const theme of ['light', 'dark']) {
+      await page.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+      await expect(workspace.locator('#finish-pack')).toBeInViewport({ ratio: 1 });
+      await expect(workspace.locator('#print-slip-detail')).toBeInViewport({ ratio: 1 });
+      const geometry = await workspace.evaluate(el => ({
+        work: el.querySelector('.order-work').getBoundingClientRect().height,
+        height: innerHeight, overflow: document.documentElement.scrollWidth - innerWidth,
+        innerOverflow: el.scrollWidth - el.clientWidth,
+      }));
+      expect(geometry.overflow).toBeLessThanOrEqual(1);
+      expect(geometry.innerOverflow).toBeLessThanOrEqual(1);
+      expect(geometry.work / geometry.height, 'sichtbare Arbeitsfläche im Fenster').toBeGreaterThanOrEqual(0.5);
+      const contrast = await workspace.locator('#finish-pack').evaluate(el => {
+        function luminance(color) {
+          const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => {
+            v /= 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          });
+          return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+        }
+        const style = getComputedStyle(el), a = luminance(style.color), b = luminance(style.backgroundColor);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      expect(contrast, 'Textkontrast der Hauptaktion').toBeGreaterThanOrEqual(4.5);
+      const footer = workspace.locator('.order-footer');
+      const before = await footer.boundingBox();
+      await workspace.locator('.order-work').evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await expect(workspace.locator('#finish-pack')).toBeInViewport({ ratio: 1 });
+      expect((await footer.boundingBox()).y).toBeCloseTo(before.y);
+      await workspace.locator('.order-work').evaluate(el => { el.scrollTop = 0; });
+      await page.screenshot({ path: testInfo.outputPath(`personal-${theme}.png`) });
+    }
+    const customer = workspace.locator('summary').filter({ hasText: 'Kunde & Bestellung' });
+    await customer.focus();
+    await page.keyboard.press('Space');
+    await expect(workspace.locator('.order-data')).toContainText('fixture@example.invalid');
+    await expect(workspace.locator('.order-data')).toBeVisible();
+    await page.keyboard.press('Space');
+    await workspace.locator('summary').filter({ hasText: 'Anmerkung bearbeiten' }).click();
+    const note = workspace.locator('#note');
+    await note.fill('Packhinweis im Entwurf');
+    const viewport = page.viewportSize();
+    await page.setViewportSize(viewport.width > 1100 ? { width: 375, height: 667 } : { width: 1280, height: 800 });
+    await expect(note).toHaveValue('Packhinweis im Entwurf');
+    await expect(note).toBeFocused();
+    await expect(page.locator('.order-workspace')).toHaveCount(1);
+    await page.setViewportSize(viewport);
+    await expect(note).toHaveValue('Packhinweis im Entwurf');
+    await expect(note).toBeFocused();
+    expect(writes).toEqual([]);
+    await workspace.locator('#finish-pack').click();
+    await expect(page.locator('.cd-ok')).toHaveText('Als paketiert speichern');
+    await page.locator('.cd-ok').click();
+    await expect(workspace.locator('[data-status="5"]')).toBeVisible();
+    await expect(workspace.locator('[data-status="2"]')).toHaveCount(0);
+    await expect(workspace.locator('.notification-outbox')).toContainText('Testfehler');
+    await expect(workspace.locator('.notification-outbox')).toBeVisible();
+    await workspace.locator('[data-status="5"]').click();
+    expect(writes.map(x => x.status)).toEqual([6]);
+    await page.locator('.cd-cancel').click();
+    expect(writes.map(x => x.status)).toEqual([6]);
+    await workspace.locator('[data-status="5"]').click();
+    await page.getByRole('button', { name: 'Ja, in Schapfl erfasst', exact: true }).click();
+    await expect(workspace.locator('[data-status="2"]')).toBeVisible();
+    expect(writes.map(x => x.status)).toEqual([6, 5]);
+    await page.reload();
+    await expect(workspace.locator('[data-status="2"]')).toBeVisible();
+    await workspace.locator('summary').filter({ hasText: 'Verlauf & Schapfl' }).click();
+    await expect(workspace.locator('.st-label')).toHaveText(['Neu', 'In Bearbeitung', 'Paketiert', 'Fakturiert', 'Abholbereit', 'Abgeholt']);
+    await expect(workspace.locator('.schapfl-entry-proof')).toContainText('Schapfl-Erfassung vom Personal bestätigt');
   });
 
   for (const saveFails of [false, true]) {
@@ -232,10 +362,11 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
         if (url.includes('/api/shop-admin')) {
           if (request.method() === 'PATCH') {
             events.push('save');
-            expect(request.postDataJSON()).toMatchObject({ status: 5, schapfl_erfasst_bestaetigt: true, pack_json: { items: [{ teilmenge: true }] } });
+            expect(request.postDataJSON()).toMatchObject({ status: 6, pack_json: { items: [{ teilmenge: true }] } });
+            expect(request.postDataJSON()).not.toHaveProperty('schapfl_erfasst_bestaetigt');
             status = saveFails ? 409 : 200;
             body = saveFails ? { success: false, error: 'Parallel geändert' } : { success: true, positionen: savedPositions, gesamtsumme: 3.15 };
-            if (!saveFails) Object.assign(order, { status: 5, positionen: savedPositions, gesamtsumme: 3.15 });
+            if (!saveFails) Object.assign(order, { status: 6, positionen: savedPositions, gesamtsumme: 3.15 });
           } else body = url.includes('action=order&') ? {success:true,order} : { success: true, orders: [order], summary: { count: 1, open: 1 } };
         }
         if (url.includes('/api/shop-notify')) {
@@ -255,7 +386,7 @@ test.describe('Shop-Admin – Online-Shop Panel', () => {
       await page.locator('.order[data-id="order-partial"]').click();
       const detail = page.locator('.order-expand:visible, #detail:visible');
       await detail.locator('#finish-pack').click();
-      await expect(page.locator('.cd-ok')).toHaveText('Ja, Lieferschein fakturiert');
+      await expect(page.locator('.cd-ok')).toHaveText('Als paketiert speichern');
       await page.locator('.cd-ok').click();
       if (saveFails) {
         await expect(page.locator('#toast')).toContainText('Die Änderung konnte nicht vollständig abgeschlossen werden');

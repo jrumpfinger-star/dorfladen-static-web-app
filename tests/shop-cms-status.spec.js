@@ -48,7 +48,16 @@ test.describe('CMS Shop-Statusfolge', () => {
     const row = shared.locator('.order[data-id="test-invoiced"]');
     await expect(row).toContainText('Fakturiert');
     await row.click();
+    const frame = page.locator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+    await expect(frame).toHaveCSS('position', 'fixed');
+    const workHeight = await shared.locator('.order-workspace:visible .order-work').evaluate(el => el.getBoundingClientRect().height);
+    expect(workHeight / page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
     await expect(shared.locator('[data-status="2"]:visible')).toBeVisible();
+    await expect(shared.locator('[data-status="2"]:visible')).toBeInViewport({ ratio: 1 });
+    await shared.locator('.order-workspace:visible summary').filter({ hasText: 'Verlauf & Schapfl' }).click();
     await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('24.12.2026');
+    await shared.getByRole('button', { name: 'Bestellauswahl', exact: true }).click();
+    await expect(frame).toHaveCSS('position', 'static');
+    await expect(page.locator('#cms-orders-filter')).toHaveValue('5');
   });
 });

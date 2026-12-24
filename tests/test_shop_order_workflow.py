@@ -17,6 +17,7 @@ from shared.shop_order_workflow import (  # noqa: E402
     STATUS_ABGEHOLT,
     STATUS_ABHOLBEREIT,
     STATUS_FAKTURIERT,
+    STATUS_PAKETIERT,
     STATUS_IN_BEARBEITUNG,
     STATUS_NEU,
     STATUS_STORNIERT,
@@ -170,8 +171,13 @@ class StatusTransitionTests(unittest.TestCase):
         validate_status_transition(STATUS_NEU, STATUS_IN_BEARBEITUNG)
         validate_status_transition(
             STATUS_IN_BEARBEITUNG,
-            STATUS_FAKTURIERT,
+            STATUS_PAKETIERT,
             pack_data={"items": [{"gepackt": True}]},
+        )
+        validate_status_transition(
+            STATUS_PAKETIERT,
+            STATUS_FAKTURIERT,
+            pack_data={"finalisiert": True, "items": [{"gepackt": True}]},
             schapfl_erfasst_bestaetigt=True,
         )
         validate_status_transition(STATUS_FAKTURIERT, STATUS_ABHOLBEREIT)
@@ -179,11 +185,11 @@ class StatusTransitionTests(unittest.TestCase):
 
     def test_requires_saved_pack_and_nonempty_order_before_invoicing(self):
         with self.assertRaisesRegex(ValueError, "Packdaten"):
-            validate_status_transition(STATUS_IN_BEARBEITUNG, STATUS_FAKTURIERT)
+            validate_status_transition(STATUS_PAKETIERT, STATUS_FAKTURIERT)
         with self.assertRaisesRegex(ValueError, "ohne lieferbare"):
             validate_status_transition(
                 STATUS_IN_BEARBEITUNG,
-                STATUS_FAKTURIERT,
+                STATUS_PAKETIERT,
                 pack_data={"items": []},
                 no_positions_after_pack=True,
             )
@@ -204,6 +210,8 @@ class StatusTransitionTests(unittest.TestCase):
         for current, target in (
             (STATUS_NEU, STATUS_ABHOLBEREIT),
             (STATUS_IN_BEARBEITUNG, STATUS_ABGEHOLT),
+            (STATUS_IN_BEARBEITUNG, STATUS_FAKTURIERT),
+            (STATUS_PAKETIERT, STATUS_ABHOLBEREIT),
             (STATUS_STORNIERT, STATUS_IN_BEARBEITUNG),
         ):
             with self.subTest(current=current, target=target):
@@ -258,19 +266,19 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
             ],
         }
 
-    def test_invoice_patch_atomically_updates_positions_total_and_pack_record(self):
+    def test_pack_completion_and_separate_invoice_preserve_final_positions(self):
         self.pack["schapfl_erfasst_bestaetigt_um"] = "client-provided-time"
         confirmed_at = datetime(2026, 12, 24, 18, 30, tzinfo=timezone.utc)
         with patch("shared.shop_order_workflow.datetime") as clock:
             clock.now.return_value = confirmed_at
             saved_patch, result = prepare_admin_order_patch(
                 self.order,
-                new_status=STATUS_FAKTURIERT,
+                new_status=STATUS_PAKETIERT,
                 pack_data=self.pack,
                 schapfl_erfasst_bestaetigt=True,
             )
 
-        self.assertEqual(saved_patch["dl_status"], STATUS_FAKTURIERT)
+        self.assertEqual(saved_patch["dl_status"], STATUS_PAKETIERT)
         final_positions = json.loads(saved_patch["dl_positionen_json"])
         self.assertEqual(len(final_positions), 1)
         self.assertEqual(final_positions[0]["menge"], 1)
@@ -278,10 +286,30 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
         self.assertEqual(saved_patch["dl_gesamtsumme"], 3)
         saved_pack = json.loads(saved_patch["dl_pack_json"])
         self.assertTrue(saved_pack["finalisiert"])
-        self.assertTrue(saved_pack["schapfl_erfasst_bestaetigt"])
-        self.assertEqual(saved_pack["schapfl_erfasst_bestaetigt_um"], confirmed_at.isoformat())
-        self.assertEqual(saved_pack["schapfl_erfasst_bestaetigt_um"], saved_pack["fakturiert_um"])
-        self.assertEqual(result["status"], STATUS_FAKTURIERT)
+        self.assertNotIn("schapfl_erfasst_bestaetigt", saved_pack)
+        self.assertNotIn("fakturiert_um", saved_pack)
+        self.assertEqual(saved_pack["paketiert_um"], confirmed_at.isoformat())
+        self.assertEqual(result["status"], STATUS_PAKETIERT)
+        invoice_patch, _ = prepare_admin_order_patch(
+            {**self.order, **saved_patch}, new_status=STATUS_FAKTURIERT,
+            schapfl_erfasst_bestaetigt=True,
+        )
+        self.assertNotIn("dl_positionen_json", invoice_patch)
+        self.assertNotIn("dl_gesamtsumme", invoice_patch)
+        invoiced = json.loads(invoice_patch["dl_pack_json"])
+        self.assertEqual(invoiced["items"], saved_pack["items"])
+        self.assertEqual(invoiced["paketiert_um"], saved_pack["paketiert_um"])
+        self.assertTrue(invoiced["schapfl_erfasst_bestaetigt"])
+        self.assertEqual(invoiced["schapfl_erfasst_bestaetigt_um"], invoiced["fakturiert_um"])
+
+    def test_packed_order_cannot_replace_pack_and_can_cancel_without_schapfl(self):
+        packed, _ = prepare_admin_order_patch(self.order, new_status=STATUS_PAKETIERT, pack_data=self.pack)
+        order = {**self.order, **packed}
+        with self.assertRaisesRegex(ValueError, "Packdaten"):
+            prepare_admin_order_patch(order, new_status=STATUS_FAKTURIERT, pack_data=self.pack, schapfl_erfasst_bestaetigt=True)
+        cancelled, _ = prepare_admin_order_patch(order, new_status=STATUS_STORNIERT, storno_grund="Kunde wünscht Stornierung")
+        self.assertEqual(cancelled["dl_status"], STATUS_STORNIERT)
+        self.assertNotIn("dl_pack_json", cancelled)
 
     def test_all_unavailable_order_is_stored_as_cancelled_with_zero_total(self):
         pack = {
@@ -307,7 +335,7 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
 
         patch, result = prepare_admin_order_patch(
             self.order,
-            new_status=STATUS_STORNIERT,
+            new_status=STATUS_PAKETIERT,
             pack_data=pack,
         )
 
@@ -419,11 +447,11 @@ class StatusApiTests(unittest.TestCase):
             body=json.dumps(body).encode(),
         )
 
-    def test_shop_order_api_saves_final_positions_and_total_with_invoiced_status(self):
+    def test_shop_order_api_saves_final_positions_and_total_with_packed_status(self):
         with patch.object(shop_order_api.requests, "get", return_value=ApiResponse(200, order_record())), \
                 patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(204)) as patch_order:
             response = shop_order_api._handle_patch(
-                self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True}),
+                self.request({"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack}),
                 "token",
                 "https://dataverse.invalid",
                 {},
@@ -431,7 +459,7 @@ class StatusApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         patch_payload = patch_order.call_args.kwargs["json"]
-        self.assertEqual(patch_payload["dl_status"], STATUS_FAKTURIERT)
+        self.assertEqual(patch_payload["dl_status"], STATUS_PAKETIERT)
         self.assertEqual(json.loads(patch_payload["dl_positionen_json"])[0]["menge"], 1)
         self.assertEqual(patch_payload["dl_gesamtsumme"], 3)
         self.assertEqual(patch_order.call_args.kwargs["headers"]["If-Match"], 'W/"25"')
@@ -445,15 +473,43 @@ class StatusApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         patch_order.assert_not_called()
 
+    def test_both_status_apis_invoice_saved_packed_data_without_recalculating(self):
+        packed_order = order_record(STATUS_PAKETIERT)
+        saved_pack = {
+            **self.pack, "finalisiert": True,
+            "paketiert_um": "2026-12-24T18:00:00+00:00",
+        }
+        packed_order["dl_pack_json"] = json.dumps(saved_pack)
+        for module in (shop_order_api, shop_admin_api):
+            with self.subTest(api=module.__name__), \
+                    patch.object(module.requests, "get", return_value=ApiResponse(200, packed_order)), \
+                    patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(204)) as save:
+                body = {"id": "order-id", "status": STATUS_FAKTURIERT, "schapfl_erfasst_bestaetigt": True}
+                response = (
+                    module._handle_patch(self.request(body), "token", "https://dataverse.invalid", {})
+                    if module is shop_order_api else module._patch_order(self.request(body), "https://dataverse.invalid", {})
+                )
+                self.assertEqual(response.status_code, 200, response.get_body())
+                payload = save.call_args.kwargs["json"]
+                self.assertEqual(payload["dl_status"], STATUS_FAKTURIERT)
+                self.assertNotIn("dl_positionen_json", payload)
+                self.assertNotIn("dl_gesamtsumme", payload)
+                pack = json.loads(payload["dl_pack_json"])
+                self.assertEqual(pack["items"], saved_pack["items"])
+                self.assertEqual(pack["paketiert_um"], saved_pack["paketiert_um"])
+                self.assertTrue(pack["schapfl_erfasst_bestaetigt"])
+                datetime.fromisoformat(pack["schapfl_erfasst_bestaetigt_um"])
+
     def test_both_status_apis_require_explicit_schapfl_entry_confirmation_before_writing(self):
+        packed_order = order_record(STATUS_PAKETIERT)
+        packed_order["dl_pack_json"] = json.dumps({**self.pack, "finalisiert": True, "schapfl_erfasst_bestaetigt": True})
         for module in (shop_order_api, shop_admin_api):
             for confirmation in (None, False, 1, "true"):
                 with self.subTest(api=module.__name__, confirmation=confirmation), \
-                        patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
+                        patch.object(module.requests, "get", return_value=ApiResponse(200, packed_order)), \
                         patch.object(module.requests, "patch", return_value=ApiResponse(204)) as patch_order:
                     body = {
                         "id": "order-id", "status": STATUS_FAKTURIERT,
-                        "pack_json": {**self.pack, "schapfl_erfasst_bestaetigt": True},
                     }
                     if confirmation is not None:
                         body["schapfl_erfasst_bestaetigt"] = confirmation
@@ -467,7 +523,7 @@ class StatusApiTests(unittest.TestCase):
         self.dispatch.assert_not_called()
 
     def test_both_status_apis_reject_concurrent_changes(self):
-        body = {"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True}
+        body = {"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack}
         for module in (shop_order_api, shop_admin_api):
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
@@ -495,13 +551,13 @@ class StatusApiTests(unittest.TestCase):
                 self.assertEqual(events, ["status_committed"])
                 events.append("notification")
                 self.assertEqual(args[4], order_record())
-                self.assertEqual(args[5]["dl_status"], STATUS_FAKTURIERT)
+                self.assertEqual(args[5]["dl_status"], STATUS_PAKETIERT)
                 return summary
             self.dispatch.side_effect = notify
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
                     patch("shared.shop_outbox.store_order_patch", side_effect=commit):
-                request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
+                request = self.request({"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack})
                 result = (
                     module._handle_patch(request, "token", "https://dataverse.invalid", {})
                     if module is shop_order_api else module._patch_order(request, "https://dataverse.invalid", {})
@@ -517,7 +573,7 @@ class StatusApiTests(unittest.TestCase):
                 with self.subTest(api=module.__name__, status=status), \
                         patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
                         patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(status)):
-                    request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
+                    request = self.request({"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack})
                     result = (
                         module._handle_patch(request, "token", "https://dataverse.invalid", {})
                         if module is shop_order_api else module._patch_order(request, "https://dataverse.invalid", {})
@@ -531,7 +587,7 @@ class StatusApiTests(unittest.TestCase):
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
                     patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(204)):
-                request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
+                request = self.request({"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack})
                 result = (
                     module._handle_patch(request, "token", "https://dataverse.invalid", {})
                     if module is shop_order_api else module._patch_order(request, "https://dataverse.invalid", {})
@@ -544,7 +600,7 @@ class StatusApiTests(unittest.TestCase):
     def test_both_status_apis_require_an_order_version_before_writing(self):
         order = order_record()
         del order["@odata.etag"]
-        body = {"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True}
+        body = {"id": "order-id", "status": STATUS_PAKETIERT, "pack_json": self.pack}
         for module in (shop_order_api, shop_admin_api):
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order)), \
@@ -556,7 +612,7 @@ class StatusApiTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 503)
                 patch_order.assert_not_called()
 
-    def test_pickup_scan_rejects_in_progress_order(self):
+    def test_pickup_scan_rejects_unready_orders_including_packed(self):
         request = func.HttpRequest(
             method="GET",
             url="https://local.invalid/api/shop-admin?action=scan&nr=TEST-1",
@@ -570,12 +626,14 @@ class StatusApiTests(unittest.TestCase):
                 "dl_status": STATUS_IN_BEARBEITUNG,
             }]
         }
-        with patch.object(shop_admin_api.requests, "get", return_value=ApiResponse(200, response_body)), \
-                patch.object(shop_admin_api.requests, "patch") as patch_order:
-            response = shop_admin_api._scan_pickup(request, "https://dataverse.invalid", {})
-
-        self.assertEqual(response.status_code, 400)
-        patch_order.assert_not_called()
+        for status in (STATUS_IN_BEARBEITUNG, STATUS_PAKETIERT, STATUS_FAKTURIERT):
+            response_body["value"][0]["dl_status"] = status
+            with self.subTest(status=status), \
+                    patch.object(shop_admin_api.requests, "get", return_value=ApiResponse(200, response_body)), \
+                    patch.object(shop_admin_api.requests, "patch") as patch_order:
+                response = shop_admin_api._scan_pickup(request, "https://dataverse.invalid", {})
+            self.assertEqual(response.status_code, 400)
+            patch_order.assert_not_called()
 
 
 if __name__ == "__main__":

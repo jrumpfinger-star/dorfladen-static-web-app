@@ -1077,8 +1077,8 @@ var K = (function(){
   var DAY_FULL = {101000:'Montag',101001:'Dienstag',101002:'Mittwoch',101003:'Donnerstag',101004:'Freitag',101005:'Samstag'};
 
   // Shop-Order statuses
-  var SHOP_STATUS = {0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
-  function _isShopActiveStatus(status){return status===0||status===1||status===2||status===5;}
+  var SHOP_STATUS = {0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert',6:'Paketiert'};
+  function _isShopActiveStatus(status){return status===0||status===1||status===2||status===6||status===5;}
   var SHOP_ICON_NAMES = {0:'circle-dot',1:'clipboard-list',2:'check-circle',3:'package-check',4:'x-circle'};
   var shopOrders = [];
 
@@ -3750,7 +3750,7 @@ var K = (function(){
         var openC = active.filter(function(o){return _isShopActiveStatus(o.status);}).length;
         var todayC = active.filter(function(o){return (o.abholdatum||'').substring(0,10)===td && _isShopActiveStatus(o.status);}).length;
         var overdueC = active.filter(function(o){return _isShopActiveStatus(o.status) && _isOverdue(o, now);}).length;
-        var todoC = active.filter(function(o){return o.status===0||o.status===1||o.status===5;}).length;
+        var todoC = active.filter(function(o){return o.status===0||o.status===1||o.status===6||o.status===5;}).length;
         document.getElementById('fc-open').textContent = openC;
         document.getElementById('fc-today').textContent = todayC;
         document.getElementById('fc-overdue').textContent = overdueC;
@@ -3772,7 +3772,7 @@ var K = (function(){
     var now = new Date();
     var eingang = all.filter(function(o){return o.status===0;}).length;
     var packen = all.filter(function(o){return o.status===1;}).length;
-    var warten = all.filter(function(o){return o.status===2||o.status===5;}).length;
+    var warten = all.filter(function(o){return o.status===2||o.status===6||o.status===5;}).length;
     var ueberfaellig = all.filter(function(o){return _isShopActiveStatus(o.status) && _isOverdue(o, now);}).length;
     var parts = [];
     if(eingang>0) parts.push('<span class="k-stat orange"><span class="k-stat-val">'+eingang+'</span> <span class="k-stat-label">Eingang</span></span>');
@@ -3983,6 +3983,7 @@ var K = (function(){
     if(o.status===1||o.status===2) html += '<button class="k-btn k-btn-sm k-btn-outline" style="padding:4px 6px;color:#6b7280;border-color:#d1d5db" onclick="K.revertShopStatus(\''+o.id+'\','+o.status+')" title="Status zurück">'+luc('undo-2',13)+'</button>';
     if(o.status===0) html += '<button class="k-btn k-btn-confirm k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',1)" title="Annehmen">'+luc('clipboard-list',14)+' <span class="oc-btn-label">Annehmen</span></button>';
     else if(o.status===1) html += '<button class="k-btn k-btn-sm" style="background:#d97706;color:#fff" onclick="K.openPackModal(\''+o.id+'\')" title="Packen">'+luc('package',14)+' <span class="oc-btn-label">Packen</span></button>';
+    else if(o.status===6) html += '<button class="k-btn k-btn-confirm k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',5)" title="Fakturierung bestätigen">'+luc('file-check-2',14)+' <span class="oc-btn-label">Fakturieren</span></button>';
     else if(o.status===5) html += '<button class="k-btn k-btn-confirm k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',2)" title="Abholbereit setzen">'+luc('bell-ring',14)+' <span class="oc-btn-label">Abholbereit</span></button>';
     else if(o.status===2) html += '<button class="k-btn k-btn-pickup k-btn-sm" onclick="K.setShopStatus(\''+o.id+'\',3)" title="Ausgeben">'+luc('hand',14)+' <span class="oc-btn-label">Ausgeben</span></button>';
     else if(o.status===3) html += '<span style="color:var(--c-green)">'+luc('check-circle',18)+'</span>';
@@ -4038,7 +4039,7 @@ var K = (function(){
     if(_isShopActiveStatus(o.status)){
       html += '<button class="k-btn k-btn-sm" style="background:#dc2626;color:#fff" onclick="K.showShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer||'')+'\',\''+esc(o.kunde_name||o.kunde_email||'')+'\')">'+luc('x-circle',13)+' <span class="oc-btn-label">Stornieren</span></button>';
     }
-    if(o.status===0||o.status===1||o.status===2||o.status===3||o.status===5){
+    if(o.status===0||o.status===1||o.status===2||o.status===3||o.status===6||o.status===5){
       html += '<button class="k-btn k-btn-sm" style="background:#dc2626;color:#fff" onclick="event.stopPropagation();K.deleteShopOrder(\''+o.id+'\')" title="Löschen">'+luc('trash-2',13)+'</button>';
     }
     // Message button inline with actions
@@ -4071,6 +4072,15 @@ var K = (function(){
   function setShopStatus(id, status, grund, schapflConfirmed){
     var order = _allShopOrders.find(function(o){return o.id===id;});
     var payload = {id:id, status:status};
+    if(status===5&&order&&order.status===6){
+      if(!schapflConfirmed){
+        dlConfirm({title:'Fakturierung bestätigen',msg:'Wurden die endgültigen Positionen als Lieferschein in Schapfl erfasst?',ok:'Ja, in Schapfl erfasst'},function(){
+          setShopStatus(id,status,grund,true);
+        });
+        return;
+      }
+      payload.schapfl_erfasst_bestaetigt=true;
+    }
     if(grund) payload.storno_grund = grund;
     if(status===4&&schapflConfirmed) payload.schapfl_storno_bestaetigt = true;
     fetch(API+'/shop-order',{
@@ -4081,7 +4091,7 @@ var K = (function(){
     .then(function(r){return r.json();})
     .then(function(res){
       if(res.success){
-        var labels = {0:'Status zurückgesetzt auf Neu',1:'Status: In Bearbeitung',2:'Status: Abholbereit',3:'Bestellung als abgeholt markiert',4:'Bestellung storniert',5:'Status: Fakturiert'};
+        var labels = {0:'Status zurückgesetzt auf Neu',1:'Status: In Bearbeitung',2:'Status: Abholbereit',3:'Bestellung als abgeholt markiert',4:'Bestellung storniert',5:'Status: Fakturiert',6:'Status: Paketiert'};
         toast(labels[status]||'Status aktualisiert');
         if(status===2&&order){
           sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',abhol_zeitslot:order.abhol_zeitslot||{},type:'ready',positionen:order.positionen||[],gesamtsumme:order.gesamtsumme,anmerkungen:order.anmerkungen||''});
@@ -4550,7 +4560,7 @@ var K = (function(){
       .then(function(res){return res.json();})
       .then(function(d){
         if(d.success){
-          toast(data.status===4?'Bestellung wurde storniert':'Bestellung ist fakturiert');
+          toast(data.status===4?'Bestellung wurde storniert':'Bestellung ist paketiert');
           closeModal('modal-pack');
           loadShopOrders();
           if(afterSave) afterSave(d);
@@ -4570,9 +4580,9 @@ var K = (function(){
       return;
     }
     var msg=missing.length?'Nicht vollständig verfügbar: '+missing.join(', ')+'. Diese Positionen werden reduziert oder entfernt. ':'Alle Positionen sind gepackt. ';
-    msg+='Voraussetzung: Der bereinigte Lieferschein wurde bereits in Schapfl erfasst. Erst danach wird die Bestellung als fakturiert gespeichert.';
-    dlConfirm({icon:'file-check-2',title:'Packen abschließen',msg:msg,ok:'Ja, Lieferschein fakturiert',cancel:'Abbrechen',color:'#2e7d4f'},function(){
-      saveStatus({status:5,pack_json:r.pack,schapfl_erfasst_bestaetigt:true},function(saved){
+    msg+='Die Bestellung wird als paketiert gespeichert. Die Fakturierung in Schapfl folgt als eigener Schritt.';
+    dlConfirm({icon:'package-check',title:'Packen abschließen',msg:msg,ok:'Als paketiert speichern',cancel:'Abbrechen',color:'#2e7d4f'},function(){
+      saveStatus({status:6,pack_json:r.pack},function(saved){
         if(!missing.length) return;
         sendShopOrderNotification({bestellnummer:order.bestellnummer,kunde_email:order.kunde_email,kunde_name:order.kunde_name||'',abholdatum:order.abholdatum||'',type:'missing_items',missing_items:missing,positionen:saved.positionen,gesamtsumme:saved.gesamtsumme});
       });

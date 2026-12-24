@@ -738,7 +738,7 @@ def _saved_snapshot(order, notify_type, previous_positions=None):
         raise OutboxError("Stornierung ist nicht gespeichert.", 409, "order_not_saved")
     missing = []
     if notify_type == "missing_items":
-        if not pack.get("finalisiert") or status not in (1, 2, 5):
+        if not pack.get("finalisiert") or status not in (1, 2, 5, 6):
             raise OutboxError("Fehlmengenänderung ist nicht final gespeichert.", 409, "order_not_saved")
         for item in pack.get("items", []):
             partial = item.get("teilmenge") is True

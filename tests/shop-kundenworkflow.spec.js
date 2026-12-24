@@ -222,7 +222,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
 
 test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortschritt', async ({ context, page }) => {
   const state = await fixtures(context);
-  state.shopOrders = [5, 2, 3, 4].map((status) => ({
+  state.shopOrders = [6, 5, 2, 3, 4].map((status) => ({
     id: `order-${status}`, bestellnummer: `DL-STATUS-${status}`, status, gesamtsumme: 4.1,
     bestelldatum: '2026-12-24T10:00:00Z', abholdatum: '2099-12-30',
     positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
@@ -232,12 +232,16 @@ test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortsc
   }));
   await page.goto(`${BASE}/shop.html#bestellungen`);
   const cards = page.locator('.shop-order-card');
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(3);
+  const packed = page.locator('.shop-order-card.s6');
+  await expect(packed.locator('.shop-order-summary-status')).toHaveText('Paketiert');
+  await packed.locator('[data-order-toggle]').click();
+  await expect(packed.locator('.soc-label.active')).toHaveText('Paketiert');
   const invoiced = page.locator('.shop-order-card.s5');
   await expect(invoiced.locator('.shop-order-summary-status')).toHaveText('Fakturiert');
   await invoiced.locator('[data-order-toggle]').click();
   await expect(invoiced.locator('.soc-label.active')).toHaveText('Fakturiert');
-  await expect(invoiced.locator('.soc-label.done')).toHaveText(['Neu', 'Packen']);
+  await expect(invoiced.locator('.soc-label.done')).toHaveText(['Neu', 'Packen', 'Paketiert']);
   await expect(invoiced.locator('[data-shop-comment]')).toBeVisible();
   await expect(invoiced.locator('[data-cancel-order]')).toHaveCount(0);
   await expect(page.locator('.shop-order-card.s2 .soc-label.active')).toHaveText('Bereit');
@@ -251,7 +255,7 @@ test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortsc
     for (let i = 1; i < labels.length; i++) expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right);
   }
   await page.locator('[data-order-filter="all"]').click();
-  await expect(cards).toHaveCount(4);
+  await expect(cards).toHaveCount(5);
   await expect(page.locator('.shop-order-card.s3 .soc-label.active')).toHaveText('Abgeholt');
   await expect(page.locator('.shop-order-card.s4 .soc-label.cancel')).toHaveText('Storniert');
 });

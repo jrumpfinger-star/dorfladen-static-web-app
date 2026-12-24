@@ -10787,7 +10787,7 @@
   var _ordersLoaded=false;
   var _ordersData=[];
   var _cmsSharedOrders=null;
-  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert'};
+  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert',6:'Paketiert'};
   var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444',5:'#8b5cf6'};
 
   window.cmsLoadOrders=function(){
@@ -10979,7 +10979,7 @@
     var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
     if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
-    var open=orders.filter(function(o){return o.status<=2||o.status===5;});
+    var open=orders.filter(function(o){return o.status<=2||o.status===6||o.status===5;});
     if(!open.length){cmsToast('Keine offenen Bestellungen zum Drucken','error');return;}
 
     var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Kommissionierliste</title>';

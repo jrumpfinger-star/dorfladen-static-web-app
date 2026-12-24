@@ -100,8 +100,12 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    aufgedruckt, wenn die serverseitig zugeordnete Schapfl-Nummer vorhanden ist.
 6. **Status:** Bestehende Zahlenwerte (Neu=0, In Bearbeitung=1,
    Abholbereit=2, Abgeholt=3, Storniert=4) werden nicht umnummeriert.
-   Ergänzt wird ein eigener Status „Fakturiert“ zwischen der Packbearbeitung
-   und „Abholbereit“, mit expliziter Statusreihenfolge statt numerischer
+   Die Reihenfolge lautet Neu → In Bearbeitung → Paketiert → Fakturiert →
+   Abholbereit → Abgeholt. „Paketiert“ erhält den neuen Wert 6;
+   „Fakturiert“ behält Wert 5. Der Packabschluss speichert finale Mengen,
+   Positionen, Summe und Paketierzeit ohne Schapfl-Bestätigung. Fakturierung
+   ist eine eigene Personalaktion aus Paketiert und verändert diese Daten nicht.
+   Beide Schritte verwenden eine explizite Statusreihenfolge statt numerischer
    Größenvergleiche. Er darf erst nach ausdrücklicher Personalbestätigung
    gesetzt werden, dass die tatsächlichen Positionen im Schapfl-Lieferschein
    erfasst sind. Beide Status-APIs verlangen dafür ausdrücklich
@@ -151,6 +155,73 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
 | SEPA-Rechnung/Frist | AGB §3(2) nennt den Bestellpreis eine Schätzung und den Endpreis bei Abholung; §8(2) nennt Einzug nach Abholung und mindestens fünf Tage Vorabinformation. | Ein exaktes Fälligkeitsdatum und eine Rechnung aus den final gepackten Positionen sind im Shopablauf nicht nachgewiesen. Die abgestimmte Ein-Tages-Vorgabe widerspricht der aktuellen Fünf-Tages-Angabe und darf erst nach fachlicher/rechtlicher Freigabe und Textanpassung aktiviert werden. |
 
 ## Anforderungen und Testfälle
+
+### Vom Nutzer gelieferter Schapfl-Barcodevertrag
+
+Die folgende Struktur ist nun ausdrücklich vorgegeben: 13 Stellen mit
+Präfix (2), Artikel-/Warengruppennummer (4), erster Prüfziffer (1),
+Nutzwert (5), Endprüfziffer (1).
+
+| Präfix | Bedeutung des Nutzwerts |
+|---|---|
+| 21, 27 | Reserviert; keine Verkaufsfunktion verwenden |
+| 22, 23 | Artikelpreis in Cent; 99999 entspricht 999,99 Euro |
+| 24 | Warengruppenpreis in Cent, kein Artikel-Mengenbarcode |
+| 25, 26 | Artikelstückzahl als ganze Zahl |
+| 28, 29 | Artikelmenge mit drei Nachkommastellen; 12500 entspricht 12,500 Basiseinheiten |
+
+Die Schapfl-Artikelanlage verwendet sechs Stellen (Präfix + Artikelnummer)
+oder sieben Stellen einschließlich erster Prüfziffer. Das ist keine
+Freigabe, eine beliebige Katalognummer auf vier Stellen zu kürzen.
+
+Die übermittelten Beispiele `2312341999991`, `2412341999991`,
+`2547119000039` und `2847129125009` besitzen nicht die normale
+EAN-13-Endprüfziffer. Diese wäre bei unveränderten ersten zwölf Stellen
+jeweils 7, 4, 6 und 3. Das Verfahren der ersten Prüfziffer sowie die
+Bestätigung des Endprüfzifferverfahrens fehlen. Die Rückfrage hat noch keine
+echte Nutzerantwort. Bis zur Klärung und einem erfolgreichen Testscan werden
+keine scheinbar scannbaren Ersatzcodes erzeugt. Die Präfix-/Feldinformation
+ist aufgenommen und nicht länger als vollständig unbekannt zu behandeln.
+
+Das vom Nutzer bereitgestellte **SCS-Zentrale-Handbuch, Version 5.1,
+Seiten 664–667** bestätigt diesen Vertrag und dieselben Beispiele. Seite 664
+weist ausdrücklich darauf hin, dass alle Präfixfunktionen umkonfiguriert
+werden können. Seite 666 belegt die Artikelanlage mit sechs oder sieben
+Stellen und die getrennten Optionen Artikel/Warengruppe sowie
+Gewicht/Preis/Stück. Das Handbuch enthält keine Berechnungsvorschrift für die
+erste Prüfziffer. Benötigt werden daher die tatsächlich eingestellte
+Präfixtabelle und ein funktionierendes Artikel-Etikett bzw. die bestätigte
+Prüfzifferregel. Die ältere Beschreibung auf Seiten 166–167 ordnet 22/23
+abweichend ebenfalls Warengruppen zu; sie wird nicht stillschweigend mit der
+expliziten Nutzerangabe und dem neueren Präfixkapitel vermischt.
+
+- **TC-BF-19:** Der zur Umsetzung uebergebene Personal-Mockup wird in der
+  gemeinsamen Bestellansicht umgesetzt: kompakter Auftragskopf, Kundenhinweis
+  vor den Artikeln, Packliste unmittelbar darunter. Gepackter Betrag, naechste
+  Statusaktion und Beipackzettel bleiben im festen Fuss erreichbar; nur die
+  Arbeitsliste scrollt. Zusatzdaten verwenden native Akkordeons, Versandfehler
+  oeffnen ihre Details automatisch. Nummern, Kontakt, Bestellzeit, Verlauf,
+  Schapfl-Nachweis, Anmerkung, Teilmengen und alle bestehenden Eingabe- und
+  Speicherwege bleiben erhalten. Fortschrittsbalken und direkter Stornoknopf
+  werden mangels gesonderter Entfalls-/Menuefreigabe nicht entfernt.
+  Elternfilter, Suche, Sammeldruck und andere Bestellarten bleiben unveraendert.
+  Alle vier Zielansichten pruefen Fuss-Sichtbarkeit, echte Packflaeche,
+  Hell/Dunkel, Touch-/Tastaturbedienung und unveraenderte Schreibaufrufe.
+  Eingebettete Einzelbearbeitung nutzt eine fensterfüllende Arbeitsansicht
+  mit erreichbarer Rückkehr zur Bestellauswahl; Elternfilter und Navigation
+  bleiben nach der Rückkehr unverändert erreichbar. Auch hier wird die
+  sichtbare Arbeitsfläche relativ zum gesamten Anwendungsfenster gemessen.
+  Die bearbeitbare Anmerkung bleibt das bisherige gemeinsame Bestellfeld,
+  kein neu erfundener privater Personalvermerk.
+
+- **TC-BF-18:** Beide APIs erlauben 1→6 mit vollständiger Packprüfung und
+  6→5 ausschließlich mit ausdrücklicher Schapfl-Bestätigung. 1→5 und 6→2
+  sind gesperrt. Fehlmengen werden beim Paketieren gespeichert und kommuniziert,
+  nicht erst bei der Fakturierung. Leere Lieferungen werden storniert.
+  Paketierte Aufträge bleiben offen, filterbar und ohne Schapfl-Korrektur
+  stornierbar. Bestehende fakturierte Aufträge bleiben weiterbearbeitbar.
+  Gemeinsame Personalansicht und Kundenfortschritt zeigen den zusätzlichen
+  Schritt; Paketieren und Fakturieren sind getrennte bestätigte Aktionen.
 
 ### Persistente Versandabsicht beim Speichern
 

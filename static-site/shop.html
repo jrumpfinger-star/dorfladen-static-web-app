@@ -1546,12 +1546,13 @@
   var SHOP_ORDER_STEPS=[
     {status:0,icon:'inbox',label:'Neu'},
     {status:1,icon:'package',label:'Packen'},
+    {status:6,icon:'package-check',label:'Paketiert'},
     {status:5,icon:'file-check-2',label:'Fakturiert'},
     {status:2,icon:'bell',label:'Bereit'},
     {status:3,icon:'check-circle',label:'Abgeholt'}
   ];
   function shopOrderIsOpen(status){
-    return status===0||status===1||status===5||status===2;
+    return status===0||status===1||status===6||status===5||status===2;
   }
 
   // Kann eine Shop-Bestellung vom Kunden noch storniert werden?
@@ -4042,7 +4043,7 @@
       html+='<div style="font-size:11px;color:#9ca3af;font-weight:500">'+anzahl+' Artikel</div>';
       html+='</div>';
       html+='</div>';
-      var summaryStatus=isFm?['Neu','Bestellt','Eingetroffen','Abgeholt','Storniert'][o.status]:['Neu','In Bearbeitung','Abholbereit','Abgeholt','Storniert','Fakturiert'][o.status];
+      var summaryStatus=isFm?['Neu','Bestellt','Eingetroffen','Abgeholt','Storniert'][o.status]:['Neu','In Bearbeitung','Abholbereit','Abgeholt','Storniert','Fakturiert','Paketiert'][o.status];
       html+='<span class="shop-order-summary-status">'+esc(summaryStatus||'Status unbekannt')+'</span>';
       // Row 2: Meta
       html+='<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:#6b7280;align-items:center">';

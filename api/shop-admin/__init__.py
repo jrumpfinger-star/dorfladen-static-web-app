@@ -204,7 +204,7 @@ def _dashboard(req, base_url, headers):
     today = heute_lokal().isoformat()
     future = (heute_lokal() + timedelta(days=14)).isoformat()
     # Include: all open/in-progress orders (any date) + future orders (any status)
-    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3 or dl_status eq 5) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
+    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3 or dl_status eq 5 or dl_status eq 6) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
     r = requests.get(url, headers=headers, timeout=60)
     if r.status_code != 200:
         return func.HttpResponse(
@@ -225,7 +225,7 @@ def _dashboard(req, base_url, headers):
         status_key = str(order.get("status", 0))
         by_date[date_key]["status"][status_key] = by_date[date_key]["status"].get(status_key, 0) + 1
         revenue += float(order.get("gesamtsumme") or 0)
-        if order.get("status") in (0, 1, 5):
+        if order.get("status") in (0, 1, 6, 5):
             open_count += 1
         if order.get("status") == 2:
             ready_count += 1

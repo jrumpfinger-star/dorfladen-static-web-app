@@ -3,6 +3,48 @@
 **Spec:** [spec.md](./spec.md)
 **Funktionsmapping:** [function-map.md](./function-map.md)
 
+### Getrennter Packabschluss (TC-BF-18)
+
+Status 6 wird als Paketiert zwischen 1 und 5 eingefuegt; bestehende Werte
+bleiben unveraendert. Der gemeinsame Workflow finalisiert Packdaten bei 1→6.
+6→5 liest diese unveraendert und ergaenzt ausschliesslich den serverseitigen
+Schapfl-Nachweis. Fehlmengen-Outbox entsteht atomar bei 1→6. Gemeinsame
+Personalansicht, Kundenfortschritt, offene Listen und Kiosk-Kompatibilitaet
+erhalten den neuen Schritt. Kein neues Dataverse-Feld ist erforderlich:
+das vorhandene Ganzzahlfeld erlaubt 0 bis 10. Bestehende Status-5-Auftraege
+werden nicht migriert. Backend- und Vier-Ansichten-Tests pruefen die Trennung.
+
+### Uebergebener Personal-Mockup (TC-BF-19)
+
+`shop-admin.html` bleibt die gemeinsame Quelle fuer CMS und Kiosk. Der
+bestehende Renderer erhaelt einen kompakten Kopf, eine scrollende Arbeitsliste
+und einen festen Fuss; IDs und Pack-/Status-/Druckhandler bleiben gleich.
+Kontakt/Bestellzeit, Verlauf/Schapfl und Anmerkung erhalten native Akkordeons.
+Versandfehler oeffnen das Versandakkordeon, ohne einen Versand auszufuehren.
+Die bestehende mobile Inlineansicht verwendet denselben DOM-Vertrag.
+Statt Kopien mit doppelten Feld-IDs wird dieselbe Arbeitsfläche mit ihren
+Handlern und Eingabewerten zwischen Inlineansicht und Desktopspalte
+verschoben; ein Größenwechsel erhält auch Fokus und offene Gruppen.
+Bestehende Tokens und Bedienelemente werden weiterverwendet; kein neues
+Layout schreibt Packdaten. Fortschrittsbalken sowie direkter Stornoknopf
+bleiben erhalten, statt nicht gesondert freigegebene Entfaelle umzusetzen.
+Das Funktionsmapping ordnet die bisherigen Angaben und Aktionen dem neuen
+Ort zu. Playwright misst Footer/Arbeitsflaeche und prueft die Aktionen auf
+375x667, 768x1024, 1280x800 und 686x1095.
+Die bestehende ursprungs- und fenstergeprüfte Embed-Kommunikation überträgt
+zusätzlich nur den lokalen Ansichtsstatus. Der Elternrahmen füllt während
+der Einzelbearbeitung das Fenster unter einem sichtbaren TEST-Banner;
+Rückkehr stellt seinen vorherigen Stil und das Seitenscrollen wieder her.
+Es werden keine Auftragsdaten geschrieben oder Elternfilter verändert.
+
+### Gelieferte Schapfl-Präfixstruktur
+
+Präfixe, Feldlängen und Skalierung sind in der Spezifikation dokumentiert.
+Die vier Beispiele widersprechen der normalen EAN-13-Endprüfziffer; das
+Verfahren der ersten Prüfziffer fehlt. B001 wartet jetzt gezielt auf diese
+Klärung und einen echten Testscan, nicht mehr auf unbekannte Präfixe.
+Keine Barcodeimplementierung oder Umdeutung der Beispiele vor Klärung.
+
 > **Status:** Historie, bestätigte Wiederbestellung, gemeinsame interne
 > Komponente und persistente Versandnachverfolgung sind lokal implementiert.
 > Die SEPA-Konto-/Wiederanlauf-/Kopieversandintegration ist ebenfalls lokal
@@ -12,7 +54,7 @@
 > Outboxschema und Prozessfeldkapazität sind inzwischen eingerichtet,
 > gezielt veröffentlicht und lesend geprüft. Keine Produktionsbereitstellung.
 
-### Bereits veröffentlichter abgegrenzter TEST-Stand
+### Historischer TEST-Teilstand vor gemeinsamer Komponente und Outbox
 
 - Statusfolge, finale Packpositionen/Summe, Null-Lieferungsstorno und
   bestätigte Schapfl-Korrektur sind in beiden Status-APIs angebunden.
@@ -89,8 +131,9 @@ oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
 ### Persistente Versandnachverfolgung
 
 `api/shared/shop_outbox.py` verwendet die neue Tabelle `dl_shopoutboxes`.
-Das idempotente Shop-Setup bereitet Tabelle und optimistische Nebenläufigkeit
-vor, wurde aber nicht ausgeführt. Eine bedingte Erstellung verhindert
+Das idempotente Shop-Setup hat Tabelle und optimistische Nebenläufigkeit
+nach ausdrücklicher Freigabe eingerichtet und gezielt veröffentlicht.
+Ein echter lesender Zugriff wurde geprüft. Eine bedingte Erstellung verhindert
 doppelte Erstvorgänge; ETag-Claims und zeitlich begrenzte Sperren schützen die
 Versuche. Pro Kanal bleiben Zustand und Versuchshistorie gespeichert.
 Eine Provider-Annahme ist ausdrücklich kein Zustellnachweis.

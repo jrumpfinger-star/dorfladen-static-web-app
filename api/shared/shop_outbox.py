@@ -81,7 +81,7 @@ def status_notification_type(before, committed_patch):
         return "ready"
     if target == 4:
         return "cancelled"
-    if previous == 1 and target == 5 and reduced_position_names(
+    if previous == 1 and target == 6 and reduced_position_names(
         before["dl_positionen_json"], committed_patch["dl_positionen_json"],
     ):
         return "missing_items"

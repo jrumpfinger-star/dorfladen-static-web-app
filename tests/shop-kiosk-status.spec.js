@@ -33,10 +33,11 @@ test.describe('Kiosk Shop-Statusfolge', () => {
       if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
         if (request.method() === 'PATCH') {
           events.push('save');
-          expect(request.postDataJSON()).toMatchObject({ status: 5, schapfl_erfasst_bestaetigt: true, pack_json: { items: [{ teilmenge: true }] } });
+          expect(request.postDataJSON()).toMatchObject({ status: 6, pack_json: { items: [{ teilmenge: true }] } });
+          expect(request.postDataJSON()).not.toHaveProperty('schapfl_erfasst_bestaetigt');
           body = { success: true, positionen: savedPositions, gesamtsumme: 3.15 };
-          Object.assign(order, { status: 5, positionen: savedPositions, gesamtsumme: 3.15,
-            pack_data: { ...order.pack_data, schapfl_erfasst_bestaetigt: true, schapfl_erfasst_bestaetigt_um: '2026-12-24T18:30:00+00:00' } });
+          Object.assign(order, { status: 6, positionen: savedPositions, gesamtsumme: 3.15,
+            pack_data: { ...order.pack_data, finalisiert: true, paketiert_um: '2026-12-24T18:30:00+00:00' } });
         } else body = url.includes('mode=pack') || url.includes('action=order&') ? { success: true, order } : { success: true, orders: [order] };
       }
       if (url.includes('/api/shop-notify')) {
@@ -56,17 +57,19 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(shared.locator('[data-qty-index="0"]:visible')).toHaveValue('1');
     await shared.locator('#finish-pack:visible').click();
     expect(events).toEqual([]);
-    await shared.getByRole('button',{name:'Ja, Lieferschein fakturiert'}).click();
+    await shared.getByRole('button',{name:'Als paketiert speichern'}).click();
     await expect.poll(() => notifications.length).toBe(1);
     expect(events).toEqual(['save', 'notify']);
     expect(notifications[0]).toMatchObject({
       bestellnummer: 'DL-PARTIAL-1', type: 'missing_items',
     });
-    await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('Schapfl-Erfassung vom Personal bestätigt:');
+    await expect(shared.locator('.schapfl-entry-proof')).toHaveCount(0);
+    await expect(shared.locator('[data-status="5"]:visible')).toHaveText('Fakturierung bestätigen');
     await page.reload();
     await page.evaluate(() => window.K.switchTab('abhol'));
     await shared.locator('.order[data-id="order-partial"]').click();
-    await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('24.12.2026');
+    await expect(shared.locator('[data-status="5"]:visible')).toHaveText('Fakturierung bestätigen');
+    await expect(shared.locator('[data-status="2"]:visible')).toHaveCount(0);
     expect(events).toEqual(['save', 'notify']);
   });
 
@@ -124,6 +127,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await shared.locator('[data-status="2"]:visible').click();
     await expect(shared.locator('[data-status="3"]:visible')).toBeVisible();
     expect(browserNotifications).toEqual([]);
+    await shared.locator('.order-workspace:visible summary').filter({ hasText: 'Benachrichtigungen' }).click();
     await shared.getByRole('button',{name:'Fehlenden Versandvorgang prüfen und anlegen'}).click();
     await expect(shared.getByRole('dialog')).toContainText('doppelte Nachricht');
     await shared.getByRole('button',{name:'Abbrechen',exact:true}).click();
@@ -155,6 +159,11 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.evaluate(()=>window.K.switchTab('abhol'));
     const shared=page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
     await shared.locator('.order[data-id="print-order"]').click();
+    const frame=page.locator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+    await expect(frame).toHaveCSS('position','fixed');
+    const workHeight=await shared.locator('.order-workspace:visible .order-work').evaluate(el=>el.getBoundingClientRect().height);
+    expect(workHeight/page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
+    await expect(shared.getByRole('button',{name:'Beipackzettel',exact:true})).toBeInViewport({ratio:1});
     const qty=shared.locator('[data-qty-index="0"]:visible');
     await qty.fill('750');
     await qty.focus();
@@ -188,6 +197,8 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(popup.getByText('Schapfl-Positionscodes nicht verifiziert:',{exact:true})).toBeVisible();
     await expect(popup.locator('img')).toHaveCount(0);
     await popup.close();
+    await shared.getByRole('button',{name:'Bestellauswahl',exact:true}).click();
+    await expect(frame).toHaveCSS('position','static');
   });
 
   test('Persistierter unklarer Versand bleibt nach Reload sichtbar und verlangt bestätigten versionsgebundenen Neuversand', async ({ page },testInfo) => {

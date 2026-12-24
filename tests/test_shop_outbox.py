@@ -14,7 +14,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "api"))
-from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification, store_order_patch
+from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification, status_notification_type, store_order_patch
 from email import policy
 from email.parser import BytesParser
 
@@ -207,7 +207,7 @@ class AtomicOrderOutboxTests(unittest.TestCase):
             "dl_kunde_email": "fixture@example.invalid",
             "dl_gesamtsumme": 6, "dl_positionen_json": json.dumps(positions),
         }
-        for target, final, amount in [(5, [{**positions[0], "menge": 1}], 3), (4, [], 0)]:
+        for target, final, amount in [(6, [{**positions[0], "menge": 1}], 3), (4, [], 0)]:
             committed = {
                 "dl_status": target, "dl_positionen_json": json.dumps(final),
                 "dl_gesamtsumme": amount,
@@ -225,12 +225,16 @@ class AtomicOrderOutboxTests(unittest.TestCase):
             snapshot = json.loads(pending["dl_payload_json"])
             self.assertEqual(snapshot["positionen"], final)
             self.assertEqual(snapshot["gesamtsumme"], amount)
-            self.assertEqual(snapshot["type"], "missing_items" if target == 5 else "cancelled")
-            if target == 5:
+            self.assertEqual(snapshot["type"], "missing_items" if target == 6 else "cancelled")
+            if target == 6:
                 self.assertEqual(snapshot["missing_items"], ["Brot (Teilmenge)"])
 
 
 class ShopOutboxTests(unittest.TestCase):
+    def test_invoicing_does_not_repeat_the_packing_shortage_notification(self):
+        before = {"dl_status": 6, "dl_positionen_json": '[{"menge": 1}]'}
+        self.assertIsNone(status_notification_type(before, {"dl_status": 5}))
+
     def setUp(self):
         self.dv = MemoryDataverse()
         self.order = {
@@ -664,11 +668,11 @@ class ShopOutboxTests(unittest.TestCase):
         self.assertIn("Keine Positionen", self.email.call_args.args[3])
 
     def test_committed_reduction_uses_prior_quantities_not_ui_hints_and_browser_cannot_replay(self):
-        self.order.update({"dl_status": 5, "dl_pack_json": json.dumps({"finalisiert": True, "items": []})})
+        self.order.update({"dl_status": 6, "dl_pack_json": json.dumps({"finalisiert": True, "items": []})})
         original = json.loads(self.order["dl_positionen_json"])
         original[0]["menge"] = 2
         previous = {"dl_status": 1, "dl_positionen_json": json.dumps(original)}
-        committed = {"dl_status": 5, "dl_positionen_json": self.order["dl_positionen_json"]}
+        committed = {"dl_status": 6, "dl_positionen_json": self.order["dl_positionen_json"]}
         summary = self.committed_notification(previous, committed)
         self.assertEqual(summary["status"], "accepted")
         self.assertIn("Brot (Teilmenge)", self.email.call_args.args[3])
@@ -680,11 +684,11 @@ class ShopOutboxTests(unittest.TestCase):
         self.assertEqual(self.email.call_count, 1)
         self.assertEqual(self.push.call_count, 1)
 
-    def test_invoice_without_actual_reduction_does_not_queue_despite_ui_missing_flag(self):
+    def test_packing_without_actual_reduction_does_not_queue_despite_ui_missing_flag(self):
         positions = self.order["dl_positionen_json"]
         result = self.committed_notification(
             {"dl_status": 1, "dl_positionen_json": positions},
-            {"dl_status": 5, "dl_positionen_json": positions},
+            {"dl_status": 6, "dl_positionen_json": positions},
         )
         self.assertIsNone(result)
         self.order_get.assert_not_called()
@@ -692,12 +696,12 @@ class ShopOutboxTests(unittest.TestCase):
         self.email.assert_not_called()
 
     def test_excluded_saved_article_also_triggers_missing_notification(self):
-        self.order["dl_status"] = 5
+        self.order["dl_status"] = 6
         original = json.loads(self.order["dl_positionen_json"])
         original.append({"artikelnummer": "2", "bezeichnung": "Käse", "menge": 1})
         summary = self.committed_notification(
             {"dl_status": 1, "dl_positionen_json": json.dumps(original)},
-            {"dl_status": 5, "dl_positionen_json": self.order["dl_positionen_json"]},
+            {"dl_status": 6, "dl_positionen_json": self.order["dl_positionen_json"]},
         )
         self.assertEqual(summary["status"], "accepted")
         self.assertIn("Käse", self.email.call_args.args[3])
