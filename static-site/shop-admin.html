@@ -10,7 +10,6 @@
   <script src="/js/admin-auth.js"></script>
   <script src="/js/dl-confirm.js"></script>
   <script src="/js/vendor/JsBarcode.all.min.js"></script>
-  <script src="/js/shop-schapfl-barcode.js"></script>
   <script src="/js/shop-order-filters.js"></script>
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/admin-dark.css">
@@ -227,6 +226,9 @@
     .order-context-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .order-context h2{flex:1;min-width:0;margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
     .order-context p{margin:4px 0 0;font-size:14px}
+    .order-customer-barcode{display:flex;align-items:center;gap:8px;min-width:0;margin-top:4px;color:var(--muted);font-size:12px}
+    .order-customer-barcode svg{display:block;width:auto;height:34px;max-width:100%;background:#fff}
+    .order-customer-barcode-error{color:#991b1b;font-weight:600}
     .order-workspace .order-back{display:none}
     .shop-admin-embedded .order-workspace .order-back{display:inline-flex}
     .order-work{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:10px 12px}
@@ -870,24 +872,24 @@
     function updateItemBarcode(idx){
       var box=q('[data-barcode-index="'+idx+'"]');
       var cb=q('[data-pack-index="'+idx+'"]');
-      var qtyInp=q('[data-qty-index="'+idx+'"]');
-      if(!box||!qtyInp) return;
+      if(!box) return;
       box.textContent='';
       if(cb&&!cb.checked){box.hidden=true;return;}
       box.hidden=false;
       try{
-        if(!window.dlSchapflBarcode||!window.JsBarcode) throw new Error('Die lokale Barcodeberechnung konnte nicht geladen werden. Bitte die Seite neu laden.');
-        var code=dlSchapflBarcode.forPosition(items[idx],qtyInp.value,qtyInp.getAttribute('data-is-kg')==='1'?'g':'Stk');
+        if(!window.JsBarcode) throw new Error('Die lokale Barcodebibliothek konnte nicht geladen werden. Bitte die Seite neu laden.');
+        var supplierNumber=items[idx]&&items[idx].artikelnummer!=null?String(items[idx].artikelnummer).trim():'';
+        if(!/^[\x20-\x7e]{1,64}$/.test(supplierNumber)) throw new Error('Die Lieferantennummer fehlt oder ist ungültig.');
         var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        JsBarcode(svg,code,{format:'EAN13',height:42,width:1.5,margin:6,displayValue:true,fontSize:12});
-        svg.setAttribute('data-schapfl-code',code);
+        JsBarcode(svg,supplierNumber,{format:'CODE128',height:42,width:1.5,margin:6,displayValue:true,fontSize:12});
+        svg.setAttribute('data-supplier-code',supplierNumber);
         svg.setAttribute('role','img');
-        svg.setAttribute('aria-label','Schapfl-Positionsbarcode '+code);
+        svg.setAttribute('aria-label','Lieferantennummer als Barcode '+supplierNumber);
         box.append(svg);
       }catch(err){
         var msg=document.createElement('span');
         msg.className='barcode-error';
-        msg.textContent='Kein Schapfl-Barcode: '+err.message;
+        msg.textContent='Kein Lieferantenbarcode: '+err.message;
         box.append(msg);
       }
     }
@@ -1173,12 +1175,15 @@
       try{
         JsBarcode(customerBarcode,o.schapfl_kundennummer,{format:'CODE128',height:45,width:2,margin:12,displayValue:true});
       }catch(e){console.error('Kundenbarcode konnte nicht erstellt werden',e);toast('Der Kundenbarcode konnte nicht erstellt werden. Der Beleg wurde nicht geöffnet.');return;}
+      customerBarcode.setAttribute('data-schapfl-code',o.schapfl_kundennummer);
+      customerBarcode.setAttribute('role','img');
+      customerBarcode.setAttribute('aria-label','Schapfl-Kundenbarcode '+o.schapfl_kundennummer);
       html+='<div class="barcode-box"><b>Schapfl-Kundenkarte</b><br>'+customerBarcode.outerHTML+'</div>';
     }else{
       printReady=false;
       html+='<p style="color:#991b1b"><b>Kundenbarcode fehlt:</b> Im Kundenkonto ist keine druckbare Schapfl-Kundennummer zugeordnet. Dieser Beleg ist nicht zur Schapfl-Erfassung freigegeben.</p>';
     }
-    html+='<p style="color:#92400e"><b>GS1-Standardcodes – Schapfl-Abnahme ausstehend:</b> Die Standardberechnung ist freigegeben. Die aktive Präfix-/Artikelkonfiguration und echte Stück-/Gewichtsscans sind noch nicht abgenommen. Diese Packübersicht ist keine Rechnung.</p>';
+    html+='<p style="color:#92400e"><b>Lieferantennummer als Code128 – Schapfl-Scanprüfung ausstehend:</b> Der Barcode enthält die Lieferantennummer unverändert; die gepackte Menge steht separat. Die tatsächliche Scanannahme ist noch nicht geprüft. Diese Packübersicht ist keine Rechnung.</p>';
     if(o.anmerkungen){html+='<div class="note"><b>Anmerkung:</b> '+esc(o.anmerkungen)+'</div>';}
     html+='<table><thead><tr><th class="check"></th><th>Pos</th><th>Artikel</th><th>Art.-Nr.</th><th>Barcode</th><th class="r">Bestellt</th><th class="r">Geliefert</th><th class="r">Einzelpreis</th><th class="r">Gesamt</th></tr></thead><tbody>';
     var total=0;
@@ -1198,10 +1203,12 @@
       var validQuantity=(typeof packedQuantity==='number'||typeof packedQuantity==='string')
         &&/^\d+(?:[.,]\d+)?$/.test(String(packedQuantity).trim());
       var packedNumber=validQuantity?Number(String(packedQuantity).replace(',','.')):NaN;
+      var quantityError=checked&&validQuantity&&!isKg&&!Number.isInteger(packedNumber)
+        ?'Die gepackte Stückzahl muss ganzzahlig sein':'';
       var packGramm=String(packedUnit).toLowerCase()==='kg'?packedNumber*1000:packedNumber;
       var packStueck=packedNumber;
       var gp=checked?(isKg?ep*(packGramm/1000):ep*packStueck):ep*bestellMenge;
-      if(checked&&(!Number.isFinite(gp)||packedNumber<=0)){invalidAmount=true;printReady=false;}
+      if(checked&&(!Number.isFinite(gp)||packedNumber<=0||quantityError)){invalidAmount=true;printReady=false;}
       var bestGramm=isKg?Math.round(bestellMenge*1000):bestellMenge;
       var geliefertVal=isKg?packGramm:packStueck;
       var abweichung=checked&&Math.abs(geliefertVal-bestGramm)>0.5;
@@ -1217,27 +1224,28 @@
         html+='<td>'+esc(p.artikelnummer||'')+'</td>';
         var barcodeHtml;
         try{
-          if(!window.dlSchapflBarcode)throw new Error('Die lokale Barcodeberechnung konnte nicht geladen werden. Bitte die Seite neu laden.');
-          var positionCode=dlSchapflBarcode.forPosition(p,packedQuantity,packedUnit);
+          if(!window.JsBarcode)throw new Error('Die lokale Barcodebibliothek konnte nicht geladen werden. Bitte die Seite neu laden.');
+          var supplierNumber=p.artikelnummer==null?'':String(p.artikelnummer).trim();
+          if(!/^[\x20-\x7e]{1,64}$/.test(supplierNumber))throw new Error('Die Lieferantennummer fehlt oder ist ungültig.');
           var positionBarcode=document.createElementNS('http://www.w3.org/2000/svg','svg');
           try{
-            JsBarcode(positionBarcode,positionCode,{format:'EAN13',height:42,width:1.5,margin:12,displayValue:true,fontSize:12});
+            JsBarcode(positionBarcode,supplierNumber,{format:'CODE128',height:42,width:1.5,margin:12,displayValue:true,fontSize:12});
           }catch(renderError){
-            console.error('Positionsbarcode konnte nicht gezeichnet werden',renderError);
-            throw new Error('Der lokale Positionsbarcode konnte nicht gezeichnet werden. Bitte erneut versuchen.');
+            console.error('Lieferantenbarcode konnte nicht gezeichnet werden',renderError);
+            throw new Error('Der Lieferantenbarcode konnte nicht gezeichnet werden. Bitte erneut versuchen.');
           }
-          positionBarcode.setAttribute('data-schapfl-code',positionCode);
+          positionBarcode.setAttribute('data-supplier-code',supplierNumber);
           positionBarcode.setAttribute('role','img');
-          positionBarcode.setAttribute('aria-label','Schapfl-Positionsbarcode '+positionCode);
+          positionBarcode.setAttribute('aria-label','Lieferantennummer als Barcode '+supplierNumber);
           barcodeHtml=positionBarcode.outerHTML;
         }catch(barcodeError){
-          console.error('Schapfl-Positionsbarcode konnte nicht erstellt werden',barcodeError);
+          console.error('Lieferantenbarcode konnte nicht erstellt werden',barcodeError);
           printReady=false;
           barcodeHtml='<span class="barcode-error">'+esc(barcodeError.message)+'</span>';
         }
-        html+='<td class="position-barcode">'+barcodeHtml+'<span class="barcode-source">Quellcode: '+esc(bc)+'</span></td>';
+        html+='<td class="position-barcode">'+barcodeHtml+'<span class="barcode-source">Lieferantennummer: '+esc(p.artikelnummer||'fehlt')+'</span></td>';
         html+='<td class="r">'+bestellStr+'</td>';
-        html+='<td class="r"'+(abweichung?' style="color:#b45309;font-weight:700"':'')+'>'+ geliefertStr+'</td>';
+        html+='<td class="r"'+(abweichung?' style="color:#b45309;font-weight:700"':'')+'>'+geliefertStr+(quantityError?'<br><span class="barcode-error">'+esc(quantityError)+'</span>':'')+'</td>';
         html+='<td class="r">'+fmtP(ep)+' €'+(isKg?'/kg':'')+'</td>';
         html+='<td class="r"><b>'+(Number.isFinite(gp)?fmtP(gp)+' €':'nicht berechenbar')+'</b></td>';
       } else {
@@ -1291,8 +1299,26 @@
     var urg=isUrgent(o);
     var packedCount=items.reduce(function(sum,p){return sum+(packFor(p).gepackt?1:0);},0);
     var pct=items.length?Math.round(packedCount/items.length*100):0;
+    var customerNumber=o.schapfl_kundennummer;
+    var customerBarcodeHtml='';
+    if(typeof customerNumber==='string'&&/^[\x20-\x7e]{1,64}$/.test(customerNumber)){
+      try{
+        var customerBarcode=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        JsBarcode(customerBarcode,customerNumber,{format:'CODE128',height:34,width:1.5,margin:4,displayValue:true,fontSize:11});
+        customerBarcode.setAttribute('data-schapfl-code',customerNumber);
+        customerBarcode.setAttribute('role','img');
+        customerBarcode.setAttribute('aria-label','Schapfl-Kundenbarcode '+customerNumber);
+        customerBarcodeHtml=customerBarcode.outerHTML;
+      }catch(customerBarcodeError){
+        console.error('Kundenbarcode im Auftragskopf konnte nicht erstellt werden',customerBarcodeError);
+        customerBarcodeHtml='<span class="order-customer-barcode-error">Kundenbarcode konnte nicht erstellt werden.</span>';
+      }
+    }else{
+      customerBarcodeHtml='<span class="order-customer-barcode-error">'+(customerNumber?'Ungültige Schapfl-Kundennummer.':'Schapfl-Kundennummer fehlt.')+'</span>';
+    }
     var html='<section class="order-workspace" aria-label="Ausgewählte Bestellung"><header class="order-context">';
     html+='<div class="order-context-title"><h2>'+esc(shortNr)+' · '+esc(o.kunde_name||o.kunde_email)+'</h2>'+statusBadge(o.status)+'<button class="btn small order-back" data-order-back>Bestellauswahl</button></div>';
+    html+='<div class="order-customer-barcode"><span>Schapfl-Kundennummer</span>'+customerBarcodeHtml+'</div>';
     html+='<p><strong>Abholung '+esc(abholDay)+' · '+esc(periodLabel)+esc(timeRange)+'</strong>'+(urg?' · <strong>Jetzt packen</strong>':'')+'</p></header>';
     html+='<div class="order-work">';
     if(o.anmerkungen) html+='<p class="order-customer-note"><strong>Kundenhinweis:</strong> '+esc(o.anmerkungen)+'</p>';

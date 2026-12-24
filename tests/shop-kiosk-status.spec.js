@@ -62,12 +62,14 @@ test.describe('Kiosk Shop-Statusfolge', () => {
       await expect(shared.locator('html')).toHaveAttribute('data-theme', theme);
       const geometry = await shared.locator('#orders').evaluate(element => ({
         height: element.getBoundingClientRect().height,
+        width: element.getBoundingClientRect().width,
+        gridTemplateColumns: getComputedStyle(element).gridTemplateColumns,
         columns: getComputedStyle(element).gridTemplateColumns.split(' ').length,
         overflow: document.body.scrollWidth > innerWidth + 1,
         shortButtons: [...document.querySelectorAll('.staff-shell button')].filter(button => button.getClientRects().length && button.getBoundingClientRect().height < 43.9).length,
       }));
       expect(geometry.height / page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
-      expect(geometry.columns).toBe(testInfo.project.name === 'desktop' ? 3 : testInfo.project.name === 'mobile' ? 1 : 2);
+      expect(geometry.columns, JSON.stringify(geometry)).toBe(testInfo.project.name === 'desktop' ? 3 : testInfo.project.name === 'mobile' ? 1 : 2);
       expect(geometry.overflow).toBe(false);
       expect(geometry.shortButtons).toBe(0);
       await page.screenshot({ path: testInfo.outputPath(`schicht-umgesetzt-${theme}.png`) });
@@ -196,21 +198,25 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(shared.locator('.expand-body')).toBeVisible();
   });
 
-  test('TC-BF-22: lokale GS1-Positionscodes verwenden nur markierte aktuelle Packmengen ohne Statusänderung', async ({ page }) => {
+  test('TC-BF-22: Lieferantennummern erscheinen als Code128 mit separater Packmenge', async ({ page }) => {
     const writes = [], externalBarcodeRequests = [];
     const order = {
-      id: 'gs1-print', status: 1, bestellnummer: 'DL-GS1-1', kunde_name: 'Barcode Fixture',
+      id: 'supplier-print', status: 1, bestellnummer: 'DL-SUPPLIER-1', kunde_name: 'Barcode Fixture',
       schapfl_kundennummer: '00012345', abholdatum: today(), bestelldatum: new Date().toISOString(),
       gesamtsumme: 40,
       positionen: [
         { artikelnummer: 'EDEKA-999999', strichcode: '254711', bezeichnung: 'Stückartikel', menge: 3, einheit: 'Stk', einzelpreis: 4 },
         { artikelnummer: 'EDEKA-888888', strichcode: '284711', bezeichnung: 'Gewichtsartikel', menge: 2, einheit: 'kg', gewichtsware: true, einzelpreis: 10 },
         { artikelnummer: 'Ungepackt', strichcode: 'Nicht zugeordnet', bezeichnung: 'Nicht verfügbar', menge: 1, einheit: 'Stk', einzelpreis: 8 },
+        { artikelnummer: '76', bezeichnung: 'Kurze Artikelnummer 76', menge: 1, einheit: 'Stk', einzelpreis: 1 },
+        { artikelnummer: '508', bezeichnung: 'Kurze Artikelnummer 508', menge: 6, einheit: 'Stk', einzelpreis: 0.1 },
       ],
       pack_data: { items: [
         { artikelnummer: 'EDEKA-999999', gepackt: true, gepackt_menge: 2, gepackt_menge_einheit: 'Stk' },
         { artikelnummer: 'EDEKA-888888', gepackt: true, gepackt_menge: 1000, gepackt_menge_einheit: 'g' },
         { artikelnummer: 'Ungepackt', gepackt: false, gepackt_menge: 0, gepackt_menge_einheit: 'Stk' },
+        { artikelnummer: '76', gepackt: true, gepackt_menge: 1, gepackt_menge_einheit: 'Stk' },
+        { artikelnummer: '508', gepackt: true, gepackt_menge: 6, gepackt_menge_einheit: 'Stk' },
       ] },
     };
     await page.route('https://bwipjs-api.metafloor.com/**', route => {
@@ -231,8 +237,12 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.goto(KIOSK_URL);
     await page.evaluate(() => window.K.switchTab('abhol'));
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
-    await shared.locator('[data-id="gs1-print"]').click();
-    await expect(shared.locator('.item-barcode svg[data-schapfl-code]')).toHaveCount(2);
+    await shared.locator('[data-id="supplier-print"]').click();
+    await expect(shared.locator('.order-customer-barcode svg[data-schapfl-code]')).toHaveAttribute('data-schapfl-code', '00012345');
+    await expect(shared.locator('.item-barcode svg[data-supplier-code]')).toHaveCount(4);
+    await expect(shared.locator('.item-barcode svg').nth(0)).toHaveAttribute('data-supplier-code', 'EDEKA-999999');
+    await expect(shared.locator('.item-barcode svg').nth(2)).toHaveAttribute('data-supplier-code', '76');
+    await expect(shared.locator('.item-barcode svg').nth(3)).toHaveAttribute('data-supplier-code', '508');
     await expect(shared.locator('[data-barcode-index="2"]')).toBeHidden();
     // Isolate printing from the existing change-triggered draft autosave.
     await shared.locator('[data-qty-index="0"]:visible').evaluate(el => { el.value = '3'; });
@@ -240,17 +250,20 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     const popupPromise = page.waitForEvent('popup');
     await shared.getByRole('button', { name: 'Beipackzettel', exact: true }).click();
     const popup = await popupPromise;
-    await expect(popup.locator('[data-schapfl-code]')).toHaveCount(2);
-    await expect(popup.locator('[data-schapfl-code]').nth(0)).toHaveAttribute('data-schapfl-code', '2547113000032');
-    await expect(popup.locator('[data-schapfl-code]').nth(1)).toHaveAttribute('data-schapfl-code', '2847119005995');
+    await expect(popup.locator('.position-barcode svg[data-supplier-code]')).toHaveCount(4);
+    await expect(popup.locator('.position-barcode svg').nth(0)).toHaveAttribute('data-supplier-code', 'EDEKA-999999');
+    await expect(popup.locator('.position-barcode svg').nth(1)).toHaveAttribute('data-supplier-code', 'EDEKA-888888');
+    await expect(popup.locator('.position-barcode svg').nth(2)).toHaveAttribute('data-supplier-code', '76');
+    await expect(popup.locator('.position-barcode svg').nth(3)).toHaveAttribute('data-supplier-code', '508');
+    await expect(popup.locator('[data-schapfl-code]')).toHaveCount(1);
     await expect(popup.locator('.barcode-box').first()).toContainText('00012345');
     await expect(popup.locator('tbody')).toContainText('599 g');
     await expect(popup.locator('tbody')).toContainText('EDEKA-999999');
-    await expect(popup.locator('tbody')).toContainText('Quellcode: 284711');
+    await expect(popup.locator('tbody')).toContainText('Lieferantennummer: EDEKA-888888');
     await expect(popup.locator('tr.notpacked .position-barcode')).toHaveCount(0);
-    await expect(popup.locator('.total')).toHaveText('Gesamtbetrag: 17,99 €');
+    await expect(popup.locator('.total')).toHaveText('Gesamtbetrag: 19,59 €');
     await expect(popup.getByRole('button', { name: 'Beipackzettel drucken' })).toBeEnabled();
-    await expect(popup.locator('body')).toContainText('GS1-Standardcodes – Schapfl-Abnahme ausstehend');
+    await expect(popup.locator('body')).toContainText('Lieferantennummer als Code128 – Schapfl-Scanprüfung ausstehend');
     await expect(popup.locator('.footer')).toContainText('keine Rechnung oder SEPA-Vorabinformation');
     await expect(popup.locator('img')).toHaveCount(0);
     await popup.close();
@@ -264,17 +277,17 @@ test.describe('Kiosk Shop-Statusfolge', () => {
   test('TC-BF-22: fehlende Zuordnung, fehlende Packmenge und gebrochene Stückzahl sperren den Ausdruck sichtbar', async ({ page }) => {
     const writes = [];
     const order = {
-      id: 'gs1-errors', status: 1, bestellnummer: 'DL-GS1-ERROR', kunde_name: 'Fehler Fixture',
-      schapfl_kundennummer: '00012345', abholdatum: today(), bestelldatum: new Date().toISOString(), gesamtsumme: 25,
+      id: 'supplier-errors', status: 1, bestellnummer: 'DL-SUPPLIER-ERROR', kunde_name: 'Fehler Fixture',
+      abholdatum: today(), bestelldatum: new Date().toISOString(), gesamtsumme: 25,
       positionen: [
-        { artikelnummer: '254711', strichcode: '4006381333931', bezeichnung: 'Ohne Schapfl-Zuordnung', menge: 2, einheit: 'Stk', einzelpreis: 5 },
+        { artikelnummer: '', strichcode: '4006381333931', bezeichnung: 'Ohne Lieferantennummer', menge: 2, einheit: 'Stk', einzelpreis: 5 },
         { artikelnummer: 'Gewicht', strichcode: '284711', bezeichnung: 'Ohne Packmenge', menge: 1, einheit: 'kg', gewichtsware: true, einzelpreis: 10 },
-        { artikelnummer: 'Stück', strichcode: '254711', bezeichnung: 'Gebrochene Stückzahl', menge: 2, einheit: 'Stk', einzelpreis: 2.5 },
+        { artikelnummer: 'P-3', strichcode: '254711', bezeichnung: 'Gebrochene Stückzahl', menge: 2, einheit: 'Stk', einzelpreis: 2.5 },
       ],
       pack_data: { items: [
-        { artikelnummer: '254711', gepackt: true, gepackt_menge: 2, gepackt_menge_einheit: 'Stk' },
+        { artikelnummer: '4006381333931', gepackt: true, gepackt_menge: 2, gepackt_menge_einheit: 'Stk' },
         { artikelnummer: 'Gewicht', gepackt: true, gepackt_menge_einheit: 'g' },
-        { artikelnummer: 'Stück', gepackt: true, gepackt_menge: 2, gepackt_menge_einheit: 'Stk' },
+        { artikelnummer: 'P-3', gepackt: true, gepackt_menge: 2, gepackt_menge_einheit: 'Stk' },
       ] },
     };
     await page.route('**/api/**', async route => {
@@ -289,15 +302,17 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.goto(KIOSK_URL);
     await page.evaluate(() => window.K.switchTab('abhol'));
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
-    await shared.locator('[data-id="gs1-errors"]').click();
+    await shared.locator('[data-id="supplier-errors"]').click();
+    await expect(shared.locator('.order-customer-barcode-error')).toContainText('Schapfl-Kundennummer fehlt.');
     await shared.locator('[data-qty-index="1"]:visible').evaluate(el => el.remove());
     await shared.locator('[data-qty-index="2"]:visible').evaluate(el => { el.value = '1.5'; });
     const popupPromise = page.waitForEvent('popup');
     await shared.getByRole('button', { name: 'Beipackzettel', exact: true }).click();
     const popup = await popupPromise;
     await expect(popup.locator('[data-schapfl-code]')).toHaveCount(0);
-    await expect(popup.locator('tbody')).toContainText('Keine passende Schapfl-Artikelzuordnung');
-    await expect(popup.locator('tbody')).toContainText('Die gepackte Menge fehlt');
+    await expect(popup.locator('.position-barcode svg[data-supplier-code]')).toHaveCount(2);
+    await expect(popup.locator('tbody')).toContainText('Die Lieferantennummer fehlt oder ist ungültig.');
+    await expect(popup.locator('tbody')).toContainText('Packmenge fehlt oder ist ungültig');
     await expect(popup.locator('tbody')).toContainText('Die gepackte Stückzahl muss ganzzahlig sein');
     await expect(popup.locator('.total')).toContainText('nicht berechenbar');
     await expect(popup.getByRole('alert')).toContainText('Nicht druckfertig');

@@ -6,10 +6,10 @@
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |
 |---|---|---|---|
-| B001 | Freigegebene GS1-Standardberechnung und vorhandene Artikelzuordnung berücksichtigen; aktive Schapfl-Konfiguration und echte Stück-/Gewichtsscans separat abnehmen | — | TC-BF-07; Standardimplementierung freigegeben, Hardwareabnahme offen |
-| B051 | Reine lokale GS1-Berechnung und exakte Nutzwertdarstellung implementieren; vorhandenen Schapfl-Strichcode auf Artikelkennung/Präfix prüfen, keine EDEKA-Nummer kürzen | — | TC-BF-20,21 |
-| B052 | Gemeinsamen Beipackzettel mit tatsächlichen Packmengen und lokalen Positionsbarcodes verbinden; fehlerhafte Zuordnungen/Mengen sichtbar machen und Drucken sperren | B051 | TC-BF-22; Kundenkarte, Auftragsscan, Betrag und Statusfreiheit erhalten |
-| B053 | Unabhängige Prüfziffer-/Rückdekodierungs- und Randfalltests sowie Druckregression in vier Ansichten ausführen | B052 | TC-BF-20..22; kein behaupteter echter Schapfl-Scan |
+| B001 | Lieferantennummer als lokalen Code128 bereitstellen; tatsächliche Schapfl-Scanannahme separat abnehmen | — | TC-BF-20..22; keine GS1-Scanfreigabe behaupten |
+| B051 | Lieferantennummer für gepackte Positionen unverändert als CODE128 rendern; keine GS1-Mengen-Codierung, Kürzung oder Auffüllung | — | TC-BF-20,21 |
+| B052 | Packdetail und Beleg mit aktuellen Packmengen und lokalen Lieferantenbarcodes verbinden; Fehler sichtbar machen und Drucken sperren | B051 | TC-BF-22; Kundenkarte, Betrag und Statusfreiheit erhalten |
+| B053 | Code128-Werte, Druckregression und Randfälle in vier Ansichten testen | B052 | TC-BF-20..22; kein behaupteter echter Schapfl-Scan |
 | B005 | Automatische Stornierung und Kundeninformation umsetzen, wenn nach Fehlmengen alle Positionen entfallen; Fakturierung/Abholbereit sperren | — | TC-BF-15 |
 | B010 | Beide Order-Status-APIs, CMS-/Kiosk-/Shop-Admin-Aktionen, Scanpfad, Filter und Packdatenpfade inventarisieren; explizite Transitionstabelle erstellen, bestehende Statusnummern erhalten | — | TC-BF-05,06,08,12,13 |
 | B020 | Serverseitige Wiederbestell-Prüfung für Katalog, Verfügbarkeit und Abholtag implementieren | B010 | TC-BF-03,04 |
@@ -36,15 +36,15 @@
 
 | Aufgabe | Ergebnis und Grenze |
 |---|---|
-| B001 | Nutzervertrag, SCS-Zentrale und Bizerba-Handbuch sowie GS1 26.0.0 belegen Struktur und Standardberechnung. Nutzer hat die Standardimplementierung ausdrücklich freigegeben. Mittlere Prüfziffer aus fünfstelligem Nutzwert, Endziffer aus allen zwölf Stellen. Aktive Schapfl-Tabelle und echte Testscans bleiben offen, nicht die Berechnungsfreigabe. |
-| B051/B052/B053 | Lokaler GS1-Helfer und gemeinsame Druckintegration implementiert. Vorhandene sechs-/siebenstellige Schapfl-Zuordnungen und gültige vollständige Stück-/Mengencodes werden mit unverändertem Präfix verwendet; EDEKA-Nummern werden nicht gekürzt. Fehlende/ungültige Zuordnungen oder Packmengen erzeugen sichtbare Fehler und sperren Drucken. Kundenkarte, Auftragsscan, Betrag und gespeicherter Status bleiben erhalten. 52 gezielte Berechnungs-, Fehler-, Druck- und Statusregressionen auf vier Zielansichten bestanden; kein echter Schapfl-Scan und kein Deployment daraus abgeleitet. |
+| B001 | Aktiver Scanweg: Lieferantennummer unverändert als Barcode; Schapfl akzeptiert laut Nutzer nur fünfstellige Artikelnummern. Echte Schapfl-Scanannahme separat prüfen. |
+| B051/B052/B053 | Packdetail und Beleg zeigen die unveränderte Lieferantennummer als lokalen Code128; die tatsächlich gepackte Menge bleibt separat. Fehlende Lieferantennummer/Menge erzeugt sichtbare Fehler und sperrt Drucken. Kundenkarte, Betrag und gespeicherter Status bleiben erhalten. Echte Schapfl-Scanannahme nicht behauptet. |
 | B061 | Paketiert=6 ist eigener offener Status zwischen Bearbeitung und Fakturiert=5. Beide APIs finalisieren beim Paketieren; Fakturierung ergänzt nur ausdrückliche Schapfl-Bestätigung/Serverzeit. Packdaten bleiben unverändert, Fehlmengen werden nicht erneut versandt. Direkter Null-Lieferungsabschluss storniert automatisch; Scan lehnt Paketiert/Fakturiert ab, Altaufträge bleiben bearbeitbar. 217 Shop-Backendtests mit gesperrtem Live-HTTP bestanden. |
 | B071 | Freigegebener Personal-Mockup im gemeinsamen Renderer umgesetzt. Kopf, Kundenhinweis, Packliste, fester Fuß und native Zusatzgruppen erhalten alle bisherigen Felder/Aktionen. Ein einzelner Arbeitsflächen-DOM erhält Entwurf/Fokus bei Resize; eingebettete Einzelbearbeitung nutzt das Elternfenster und stellt die Elternansicht wieder her. 40 gezielte UI-Prüfungen auf vier Ansichten bestanden: mindestens 50 % echte Arbeitsfläche auch mit TEST-Banner, Fuß beim Scrollen erreichbar, Hauptaktionskontrast mindestens 4,5:1 in Hell/Dunkel, separate Fakturierung/Abbruch/Nachweis nach Reload, Outboxfehler und bewusster Retry, Druck/Teilmengen und unveränderte Layout-Schreibaufrufe. Screenshots aller Zielansichten gesichtet. Kein echter Schapfl-/Mail-/Banktest. |
 | B090 | Kompakte zunächst geschlossene Historie, kanonische Vorschaupreise und ausdrückliche Wiederbestellbestätigung implementiert. Vorhandene Warenkorbmengen werden erst nach Bestätigung ersetzt; andere Artikel bleiben erhalten. Abbruch, Prüffehler und vollständige Ausschlüsse ändern den Entwurf nicht. |
 | B020 | Nutzerklärung: Es gibt kein Warenwirtschaftssystem. Verfügbarkeit bedeutet ausschließlich die Freischaltung am gewählten Abholtag. Die Vorschau und der Checkout prüfen die bestehende Shopfreigabe einschließlich Gültigkeit und Wochentagen. Keine Bestandsprüfung, Mengenquelle oder zusätzliche Schemaspalte erforderlich. Irreführende Mengenprüfungswarnungen entfernt. |
 | B070 | CMS und Kiosk betten dieselbe Shop-Admin-Quelle ein. Kontextfilter, Sammeldruck und übrige Bestellarten bleiben beim Elternkontext. Packdialog-Einstieg, Tagesgruppen und Sammel-Auf-/Zuklappen sind angebunden; Elternaktualisierungen erhalten Packeingabe und Fokus. Die Einbettung nutzt die volle vorhandene Rasterbreite und folgt dem Elterntheme. |
 | B040/B041 | Checkout und beide Status-APIs speichern den erforderlichen Outbox-Vorgang im selben Changeset wie Auftrag und Versionsprüfung. Ein gemeinsamer Builder erhält die Identität beim späteren Versand. 214 Backendtests einschließlich Multipart-Vertrag, fehlender Teilbestätigung, Fehlern/Konflikten, fehlendem Versand nach Speicherfehler und Wiederaufnahme ausstehender Vorgänge bestanden. Das Datumsformat wurde zusätzlich lesend gegen Dataverse geprüft. Fehlende Altvorgänge können weiterhin ausdrücklich rekonstruiert werden. Kein echter Versand-/Zustellnachweis oder Live-Changeset-Schreibtest. |
-| B050 | Tatsächlich zugeordnete Kundenkarte wird über denselben `dl_shopkundes`-Vertrag wie Anmeldung/Kontopflege gelesen und lokal mit führenden Nullen gedruckt; Abruf-/Timeoutfehler bleiben sichtbar. Keine externe Barcodebild-API mehr im Shop-/Kiosk-Ausdruck. B051..B053 ergänzen jetzt die ausdrücklich freigegebenen GS1-Positionscodes; Konfigurations-/Hardwareabnahme bleibt separat offen. |
+| B050 | Tatsächlich zugeordnete Kundenkarte wird über denselben `dl_shopkundes`-Vertrag wie Anmeldung/Kontopflege gelesen und lokal mit führenden Nullen gedruckt; Abruf-/Timeoutfehler bleiben sichtbar. Keine externe Barcodebild-API mehr im Shop-/Kiosk-Ausdruck. B051..B053 ergänzen Lieferanten-Code128; Schapfl-Scanannahme bleibt separat offen. |
 | B060 | Technische API-Lücke geschlossen: Beide APIs verlangen die ausdrückliche Schapfl-Erfassungsbestätigung und speichern sie mit Serverzeit atomar mit der Fakturierung. Die gemeinsame Personalansicht zeigt den Nachweis auch nach Reload. Fehlende/falsche Bestätigung löst keinen Schreib-/Versandzugriff aus. Finale Packdaten/Nachweis bleiben auch beim Storno erhalten; Altaufträge werden nicht nachträglich gesperrt oder mit Nachweisen versehen. 208 Backendtests und 32 gezielte Status-/Druck-/Versand-UI-Tests auf vier Ansichten grün. Reale Schapfl-Abnahme bleibt separat. |
 | B100 | Konto-ETag reserviert serverseitige Vorgangs-ID und vollständig verschlüsselten Snapshot vor Blobanlage. Erst verifizierter Create-only-WORM-Nachweis und bestätigter Kontocommit erlauben Folgeaktionen. Identischer Wiederanlauf einschließlich Browserreload, verlorener Schreibantwort, ursprünglicher IP/Zeit/Textversion sowie Widerrufs-/Paralleländerungsgates offline geprüft. Prozessspalte nach Freigabe auf 200000 Zeichen vergrößert und geprüft; Betriebs-/Ingress-/Datenschutzfreigaben bleiben Voraussetzungen. |
 | B110 | Automatischer vollständiger UTF-8-Anhang nach bestätigtem Kontocommit; persistierter ETag-Versandclaim, Providerannahme/Fehler/unklarer Ausgang und ausdrücklich geprüfte Wiederholung implementiert. Keine Wiederholung angenommener oder unklarer Versuche im automatischen Pfad; privater Mailpfad ohne Empfänger-/Providerbodylogging. Kundenwarnung sofort/nach Reload sichtbar. Kein realer Zustellnachweis. |
@@ -184,13 +184,22 @@ B130/B140 bleibt trotz grüner automatischer Tests offen.
 - B162: Vier Ansichten und beide Themes prüfen, Screenshots ansehen,
   ausschließlich eigene Dateien committen, dev/TEST deployen und
   ausgelieferten Stand prüfen. Keine echten Bestell-/Versandaktionen.
+- B163: Lieferantennummer im Packdetail und Beleg unverändert als Code128
+  anzeigen; gepackte Menge separat zeigen und ungültige/fehlende Nummern
+  sichtbar behandeln. Nachweis TC-BF-20..22.
+- B164: Eingebettetes Kiosk-Panel flächig nutzen, Tablet-Raster auf die
+  verfügbare Breite anpassen und die Mobil-Listenhöhe über 50 % halten.
+  Nachweis TC-BF-25 in allen vier Ansichten und beiden Themes.
+- B165: Schapfl-Kundennummer im Auftragskopf lokal als Code128 anzeigen,
+  führende Nullen erhalten und fehlende/ungültige Nummern sichtbar behandeln.
+  Nachweis TC-BF-19.
 
 Lokale Abnahme B160/B161: 68 gezielte Playwright-Tests bestanden auf
 375x667, 768x1024, 1280x800 und 686x1095. Geprüft sind Filterkombination,
 unabhängige Tages-/Menüzähler, aktuelle tatsächliche Abholfenster, fehlende
 Fenster, offene Altaufträge, Historienrückkehr, Null-Badges und Wiederholung
 nach Abruffehler. Sammelansicht, Packentwurf/Fokus, Gruppen-Tastatur,
-Statusfolge, Outbox und GS1-/Kundenkarten-Belege bleiben geprüft.
+Statusfolge, Outbox und Lieferanten-Code128-/Kundenkarten-Belege bleiben geprüft.
 CSV und Kommissionierliste enthalten nur die sichtbare Auswahl.
 Das Raster zeigt 3/2/2/1 Spalten; die sichtbare Listenhöhe liegt in allen
 Zielansichten über der harten 50-Prozent-Grenze. Hell/Dunkel wird im neuen

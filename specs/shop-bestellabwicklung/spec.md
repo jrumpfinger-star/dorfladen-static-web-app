@@ -130,16 +130,10 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    Einstiegspunkte, Filter, Pack-/Scanwege, Historien und Berechtigungen bleiben
    erhalten. Shop-Bestellungen werden dadurch nicht mit Mittagstisch- oder
    sonstigen Aufträgen vermischt.
-5. **Schapfl-Lieferschein:** Für die Positionsbarcodes wird die bestehende
-   Fleischwaagen-Ausgabe und die ausdrücklich freigegebene GS1-
-   Standardberechnung als technische Referenz verwendet.
-   Stueckbasierte Artikel müssen in Schapfl per Barcode auf den Artikel
-   auflösen und die gebuchte Stückmenge/den Preis gemäß der dortigen
-   Artikelzuordnung erfassen. Bei Gewichtsartikeln müssen Barcode und
-   Code-Struktur die tatsächlich gepackte Menge bzw. den von Schapfl erwarteten
-   Preiswert abbilden. Die Fleischwaage verwendet konfigurierbare
-   Instore-Code-/Code-Strukturen; die konkret installierte Konfiguration ist
-   für die betriebliche Abnahme auszulesen und mit echten Testscans zu verifizieren.
+5. **Schapfl-Lieferschein:** Die vorhandene Lieferantennummer wird unverändert
+   als CODE128 gedruckt; die gepackte Menge bleibt separat sichtbar. Es wird
+   keine GS1-Menge codiert und keine Nummer gekürzt oder aufgefüllt. Die
+   tatsächliche Scanannahme ist mit Schapfl separat zu verifizieren.
    Die Standardimplementierung ist unabhängig davon ausdrücklich freigegeben;
    offene Hardwareabnahme blockiert nicht länger die Berechnung.
    Keine Werte oder Payloads werden aus einem generischen EAN-/Code-128-
@@ -226,12 +220,11 @@ Freigabe, eine beliebige Katalognummer auf vier Stellen zu kürzen.
 
 Die übermittelten Beispiele `2312341999991`, `2412341999991`,
 `2547119000039` und `2847129125009` besitzen nicht die normale
-EAN-13-Endprüfziffer. Diese wäre bei unveränderten ersten zwölf Stellen
-jeweils 7, 4, 6 und 3. Der Nutzer hat inzwischen ausdrücklich die empfohlene
-GS1-Standardberechnung zur Umsetzung freigegeben. Die widersprüchlichen
-Beispiele werden nicht nachgebaut und sind kein Implementierungsblocker mehr.
-Ein echter Schapfl-Scan und die aktive Konfiguration bleiben separate,
-noch nicht erteilte betriebliche Abnahmen.
+EAN-13-Endprüfziffer. Die frühere GS1-Berechnungsvariante ist nicht der aktive
+Scanweg: Laut Nutzer akzeptiert Schapfl nur fünfstellige Artikelnummern,
+während die Lieferantennummer länger sein kann. Diese wird deshalb
+unverändert als CODE128 ausgegeben; die gepackte Menge bleibt separat. Ein
+echter Schapfl-Scan bleibt eine betriebliche Abnahme.
 
 Das vom Nutzer bereitgestellte **SCS-Zentrale-Handbuch, Version 5.1,
 Seiten 664–667** bestätigt diesen Vertrag und dieselben Beispiele. Seite 664
@@ -239,14 +232,14 @@ weist ausdrücklich darauf hin, dass alle Präfixfunktionen umkonfiguriert
 werden können. Seite 666 belegt die Artikelanlage mit sechs oder sieben
 Stellen und die getrennten Optionen Artikel/Warengruppe sowie
 Gewicht/Preis/Stück. Das Handbuch enthält keine Berechnungsvorschrift für die
-erste Prüfziffer. Die Berechnung folgt stattdessen der freigegebenen
-GS1-Regel unten. Für die Hardwareabnahme fehlen weiterhin die tatsächlich
-eingestellte Präfixtabelle und funktionierende Testscans.
+erste Prüfziffer. Die unten dokumentierte GS1-Formel ist nur technische Recherche und kein
+freigegebener Schapfl-Scanweg. Für die Hardwareabnahme fehlen weiterhin die
+tatsächlich eingestellte Präfixtabelle und funktionierende Testscans.
 Die ältere Beschreibung auf Seiten 166–167 ordnet 22/23
 abweichend ebenfalls Warengruppen zu; sie wird nicht stillschweigend mit der
 expliziten Nutzerangabe und dem neueren Präfixkapitel vermischt.
 
-### Freigegebene GS1-Standardberechnung und Druck
+### GS1-Standardberechnung (Dokumentation; nicht aktiver Scanweg)
 
 Quelle: [GS1 General Specifications 26.0.0](https://ref.gs1.org/standards/genspecs/26.0.0/),
 Abschnitte 7.9.2/7.9.4, PDF-Seiten 545–546.
@@ -258,34 +251,27 @@ Die inverse 5−-Transformation des Zehnerkomplements der Summe ergibt
 die mittlere Ziffer. Die Endziffer verwendet alle zwölf vorhergehenden
 Stellen mit alternierenden Gewichten 1,3 von links.
 
-- **TC-BF-20:** Die mittlere Ziffer für 14685 ist 6, für 00000 ist sie 0.
-  Vollständige Referenzcodes sind 2534563000033 (Artikel 3456, 3 Stück),
-  2547113000032 (4711, 3 Stück), 2847124125008 (4712, 12,500 Basiseinheiten)
-  und 2847119005995 (4711, 0,599 Basiseinheiten).
-  Unabhängige Endprüfzifferprüfung und Rückdekodierung bestätigen Artikel
-  und Nutzwert; alternative zugeordnete Präfixe 26/29 bleiben erhalten.
-- **TC-BF-21:** Der bestehende Positions-Strichcode ist die vorhandene
-  Zuordnungsquelle. Nur sechs-/siebenstellige Schapfl-Artikelcodes oder
-  vollständige, gültige GS1-Mengen-/Stückcodes mit Präfix 25/26/28/29
-  liefern eine Artikelkennung. Die vier Stellen werden nicht aus
-  `artikelnummer` (im Katalog eine EDEKA-Nummer), Standard-GTINs oder
-  beliebig gekürzten Codes abgeleitet. Fehlende/ungültige Zuordnungen,
-  unpassende Präfix-/Einheitenkombination, ungültige Zahlen, negative/Null-
-  Mengen, gebrochene Stückzahlen, nicht exakt darstellbare Mengen und
-  Überlauf liefern verständliche sichtbare Fehler statt Ersatzcodes.
-- **TC-BF-22:** Nur markierte, tatsächlich gepackte Positionen bekommen
-  lokal erzeugte EAN-13-Barcodes. Aktuelle Packeingaben haben Vorrang vor
-  gespeicherten Packmengen; ohne belegte Packmenge wird nicht auf die
-  Bestellmenge zurückgefallen. Gramm werden exakt auf das tausendstel-
-  Basiseinheitenfeld abgebildet; kein stilles Runden oder Begrenzen.
-  Fehlende Zuordnung oder ungültige Packmenge bleibt in der Belegvorschau
-  sichtbar; der Beleg ist dann nicht druckfertig und die Druckaktion gesperrt.
-  Kundenkarte mit führenden Nullen, Artikel-/Quellcodes als Text,
-  Auftragsscan, Betrag und Rechnungsabgrenzung bleiben erhalten.
-  Druck verändert weder Pack-/Fakturierungsstatus noch Versand oder Daten.
-  Vier Zielansichten prüfen die gemeinsame CMS-/Kiosk-Druckquelle.
-  Ein sichtbarer Hinweis trennt GS1-Standardberechnung von der ausstehenden
-  echten Schapfl-Konfigurations-/Scanabnahme.
+Diese GS1-Variante wird für den aktuellen Schapfl-Scanweg nicht verwendet:
+Laut Nutzer akzeptiert Schapfl nur fünfstellige Artikelnummern, während
+Lieferantennummern länger sein können. Die GS1-Formel und Beispiele oben
+bleiben als technische Recherche dokumentiert, sind aber kein aktives
+Scanformat und rechtfertigen weder Kürzen noch Auffüllen einer Nummer.
+
+- **TC-BF-20:** Die Lieferantennummer wird lokal und unverändert als CODE128
+  dargestellt. Führende Nullen und alphanumerische Zeichen bleiben erhalten;
+  der sichtbare Textwert entspricht exakt dem Barcodewert.
+- **TC-BF-21:** Quelle ist die Lieferantennummer im bestehenden
+  `artikelnummer`-Feld, nicht ein daraus abgeleiteter Schapfl-PLU. Die Nummer
+  wird weder gekürzt noch aufgefüllt. Fehlende/ungültige Nummern erzeugen
+  einen sichtbaren Fehler; es wird kein Ersatzcode aus `strichcode` erzeugt.
+- **TC-BF-22:** Nur markierte, tatsächlich gepackte Positionen zeigen den
+  CODE128-Lieferantenbarcode. Die tatsächlich gepackte Menge bleibt separat
+  sichtbar und wird nicht in den Barcode codiert. Fehlende Nummer oder
+  ungültige Packmenge bleibt sichtbar und sperrt den Belegdruck. Die
+  Kundennummer erscheint oben im Packdetail und auf dem Beleg als lokaler
+  CODE128; führende Nullen bleiben erhalten. Druck verändert weder Pack-/
+  Fakturierungsstatus noch Versand oder Daten. Echte Schapfl-Scanabnahme
+  bleibt separat.
 
 - **TC-BF-19:** Der zur Umsetzung uebergebene Personal-Mockup wird in der
   gemeinsamen Bestellansicht umgesetzt: kompakter Auftragskopf, Kundenhinweis
@@ -294,8 +280,13 @@ Stellen mit alternierenden Gewichten 1,3 von links.
   Arbeitsliste scrollt. Zusatzdaten verwenden native Akkordeons, Versandfehler
   oeffnen ihre Details automatisch. Nummern, Kontakt, Bestellzeit, Verlauf,
   Schapfl-Nachweis, Anmerkung, Teilmengen und alle bestehenden Eingabe- und
-  Speicherwege bleiben erhalten. Fortschrittsbalken und direkter Stornoknopf
-  werden mangels gesonderter Entfalls-/Menuefreigabe nicht entfernt.
+  Speicherwege bleiben erhalten. Die Schapfl-Kundennummer erscheint als
+  lokaler Code128-Barcode direkt im Auftragskopf; führende Nullen bleiben
+  erhalten, fehlende oder ungültige Nummern werden dort sichtbar gemeldet.
+  Positionsbarcodes zeigen die Lieferantennummer als Code128; Mengen bleiben
+  separat sichtbar.
+  Fortschrittsbalken und direkter Stornoknopf werden mangels gesonderter
+  Entfalls-/Menuefreigabe nicht entfernt.
   Elternfilter, Suche, Sammeldruck und andere Bestellarten bleiben unveraendert.
   Alle vier Zielansichten pruefen Fuss-Sichtbarkeit, echte Packflaeche,
   Hell/Dunkel, Touch-/Tastaturbedienung und unveraenderte Schreibaufrufe.

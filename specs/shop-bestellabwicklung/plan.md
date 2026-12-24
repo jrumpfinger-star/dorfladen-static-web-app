@@ -44,6 +44,8 @@ bestehende Renderer erhaelt einen kompakten Kopf, eine scrollende Arbeitsliste
 und einen festen Fuss; IDs und Pack-/Status-/Druckhandler bleiben gleich.
 Kontakt/Bestellzeit, Verlauf/Schapfl und Anmerkung erhalten native Akkordeons.
 Versandfehler oeffnen das Versandakkordeon, ohne einen Versand auszufuehren.
+Die Schapfl-Kundennummer wird zusätzlich direkt im Auftragskopf als lokaler
+Code128-Barcode dargestellt; führende Nullen bleiben erhalten.
 Die bestehende mobile Inlineansicht verwendet denselben DOM-Vertrag.
 Statt Kopien mit doppelten Feld-IDs wird dieselbe Arbeitsfläche mit ihren
 Handlern und Eingabewerten zwischen Inlineansicht und Desktopspalte
@@ -62,35 +64,41 @@ Es werden keine Auftragsdaten geschrieben oder Elternfilter verändert.
 
 ### Gelieferte Schapfl-Präfixstruktur
 
-Präfixe, Feldlängen und Skalierung sind in der Spezifikation dokumentiert.
-Die vier Beispiele widersprechen der normalen EAN-13-Endprüfziffer.
-Der Nutzer hat die GS1-Standardberechnung ausdrücklich freigegeben;
-die Berechnung ist nicht mehr durch die Handbuchabweichung blockiert.
-Aktive Konfiguration und echte Testscans bleiben eigene Betriebsgates.
+GS1-Präfixe, Feldlängen und Skalierung bleiben als technische Recherche in
+der Spezifikation dokumentiert. Laut späterer Nutzerklärung akzeptiert
+Schapfl nur fünfstellige Artikelnummern; für den aktiven Ablauf wird daher
+die vorhandene Lieferantennummer unverändert als CODE128 ausgegeben. Echte
+Scanannahme bleibt ein Betriebsgate.
 
-### GS1-Positionsbarcodes (TC-BF-20..22)
+### Lieferanten- und Kundenbarcodes (TC-BF-20..22)
 
-Ein kleiner reiner Helfer in `static-site/js/shop-schapfl-barcode.js`
-berechnet beide Prüfziffern und das fünfstellige Nutzwertfeld ohne
-Netzwerkzugriff. Derselbe Helfer ist im Browser und in isolierten Tests
-verwendbar. Dezimalstellen werden exakt auf Darstellbarkeit geprüft,
-nicht gerundet. Die bestehende Zuordnungsquelle `position.strichcode`
-enthält entweder einen sechs-/siebenstelligen Schapfl-Artikelcode oder
-einen gültigen vollständigen Mengen-/Stückcode; Präfix 25/26/28/29 bleibt
-erhalten. Keine neue erfundene Dataverse-Zuordnung und kein Abschneiden
-der als `artikelnummer` gelieferten EDEKA-Nummer.
+Schapfl akzeptiert laut Nutzer nur fünfstellige Artikelnummern; die
+Lieferantennummer kann jedoch als Barcode ausgegeben werden. Deshalb wird im
+Packdetail und Beleg die vorhandene Lieferantennummer aus `artikelnummer`
+unverändert lokal als CODE128 gerendert. Es gibt keine GS1-Mengen-Kodierung,
+keine Kürzung und kein Auffüllen. Die gepackte Menge bleibt separat sichtbar.
+Die GS1-Standardrecherche bleibt dokumentarisch erhalten, ist aber nicht das
+aktive Scanformat.
 
 Der gemeinsame Beipackzettel in `shop-admin.html` verwendet aktuelle
 markierte Packmengen beziehungsweise ausdrücklich gespeicherte Packdaten.
 Er rendert Barcodes mit der bereits lokal vorhandenen JsBarcode-Bibliothek.
-Pro Position sind Zuordnungs-/Mengenfehler sichtbar; die Vorschau bleibt
-lesbar, aber bei erforderlichen fehlenden Codes ist Drucken gesperrt.
-Die Kundenkarte, Quellcodes als Text und der Auftragsscan bleiben erhalten.
-Ein Hinweis kennzeichnet die ausstehende Schapfl-Hardwareabnahme, ohne
-die freigegebene Standardimplementierung erneut zu sperren.
+Pro Position sind fehlende Lieferantennummern-/Mengenfehler sichtbar; bei
+fehlenden erforderlichen Daten ist Drucken gesperrt. Die Kundenkarte wird
+oben im Detail und auf dem Beleg als CODE128 mit führenden Nullen gezeigt.
+Ein Hinweis kennzeichnet die ausstehende Schapfl-Scanabnahme.
 Keine Änderungen an Status-/Pack-/Outbox-Speicherwegen oder Backendfeldern.
-Referenzvektoren, unabhängige Rückprüfung und Vier-Ansichten-Drucktests
-decken den freigegebenen Umfang ab.
+Vier-Ansichten-Drucktests decken den freigegebenen Umfang ab.
+
+### Eingebettete Schichtansicht: verfügbare Arbeitsfläche (TC-BF-25)
+
+Der gemeinsame Renderer füllt das Kiosk-Panel ohne doppelten Außenabstand;
+seine eigenen Innenabstände bleiben maßgeblich. Auf 640–900 px wird das
+Raster an die tatsächlich schmalere Kiosk-Arbeitsfläche angepasst, damit
+zwei Artikelkarten ohne horizontales Scrollen Platz finden. Die
+Mobilansicht behält alle Touch-Ziele und Filter, reduziert aber unnötige
+vertikale Abstände. Die bestehende Mindesthöhe der sichtbaren Bestellliste
+von 50 % bleibt bestehen.
 
 > **Status:** Historie, bestätigte Wiederbestellung, gemeinsame interne
 > Komponente und persistente Versandnachverfolgung sind lokal implementiert.
@@ -131,11 +139,10 @@ aktuelle Schapfl-Lieferschein bleibt ein manueller Vorgang;
 die Webanwendung druckt die dafür nötigen Barcodes und dokumentiert die
 Personalbestätigung, sie bucht nichts in Schapfl.
 
-Die Zustands-/API-Verträge und der freigegebene GS1-Barcodevertrag sind
-Grundlage der Umsetzung. Es wird kein Artikel aus einer beliebigen
-EAN-/Code-128-Regel erraten. Fehlende Artikelzuordnung sperrt den betreffenden
-Positionscode sichtbar. Die offene Konfigurations-/Scanabnahme wird separat
-geführt und stoppt nicht die ausdrücklich freigegebene Standardberechnung.
+Die Zustands-/API-Verträge und der Barcodevertrag sind Grundlage der Umsetzung.
+Die Lieferantennummer wird unverändert lokal als CODE128 ausgegeben; die
+gepackte Menge bleibt separat. Es wird keine Nummer gekürzt oder aufgefüllt.
+Die offene Schapfl-Scanabnahme wird separat geführt.
 
 ## Entscheidungen
 
@@ -149,7 +156,7 @@ geführt und stoppt nicht die ausdrücklich freigegebene Standardberechnung.
 | Status-API | `shop-order` und `shop-admin` müssen dieselben serverseitigen Übergangsregeln erzwingen; der Scan darf „Abgeholt“ nur aus „Abholbereit“ setzen. |
 | Schapfl-Erfassungsnachweis | Die gemeinsame Bestellkomponente sendet erst nach dem vorhandenen Bestätigungsdialog ausdrücklich `schapfl_erfasst_bestaetigt: true`. Beide APIs prüfen denselben Vertrag im gemeinsamen Workflow und speichern Bestätigung/UTC-Zeitpunkt in `dl_pack_json` atomar mit der Fakturierung. Keine Schemaerweiterung; bestehende fakturierte Altaufträge werden nicht nachträglich gesperrt. |
 | Storno nach Fakturierung | Storno nach „Fakturiert“ erfordert Personalbestätigung, dass der Lieferschein in Schapfl storniert/korrigiert wurde; Bestätigung, Zeitpunkt und Grund werden mit dem Statuswechsel gespeichert. |
-| Artikel-/Kundenbarcodes | Freigegebene GS1-Standardberechnung für Stück/Menge mit vorhandener Artikelzuordnung; Kundenbarcode lokal als Code 128 mit unveränderter Schapfl-Nummer/führenden Nullen. Keine externe Bild-API oder still versteckten Bildfehler. Echte Konfigurations-/Testscanabnahme bleibt separat. |
+| Artikel-/Kundenbarcodes | Lieferantennummer unverändert lokal als CODE128, Packmenge separat; Kundenbarcode lokal als Code128 mit unveränderter Schapfl-Nummer/führenden Nullen. Keine externe Bild-API oder still versteckten Bildfehler. Echte Schapfl-Scanabnahme bleibt separat. |
 | SEPA | Append-only, zugriffsbeschränkter Mandatsnachweis; Mandatskopie; exakter Rechnungsbetrag und Fälligkeit. Der gewünschte Ein-Tages-Vorlauf bleibt bis Rechts-/Geschäftsfreigabe gesperrt. Kein Einzugsautomatismus. |
 | Rollout | TEST-Deployment und nötige Schemaänderungen sind ausdrücklich freigegeben. Nur Outboxschema und Prozessfeldkapazität wurden geändert und gezielt veröffentlicht; keine Geschäftsdatensätze geschrieben. Keine Produktionsbereitstellung, WORM-/Rechtsfreigabe oder echten Testnachrichten daraus ableiten. |
 
