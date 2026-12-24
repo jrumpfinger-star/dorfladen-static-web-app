@@ -1391,27 +1391,23 @@
       if(!groups[s.dateStr]){groups[s.dateStr]={date:s.date,dateStr:s.dateStr,slots:[]};groupOrder.push(s.dateStr);}
       groups[s.dateStr].slots.push(s);
     });
-    var html='<div style="font-weight:700;font-size:13px;margin-bottom:8px;color:#24352b">📅 Abholtermin wählen:</div>';
+    var html='<div class="shop-slot-head">Abholtermin wählen</div>';
     groupOrder.forEach(function(dk){
       var g=groups[dk];
-      var dayLabel;
-      if(isToday(g.date)) dayLabel='Heute';
-      else if(isTomorrow(g.date)) dayLabel='Morgen';
-      else dayLabel=formatDate(g.date);
-      html+='<div style="font-size:12px;font-weight:600;color:#6b7280;margin:8px 0 4px">'+esc(dayLabel)+'</div>';
-      html+='<div style="display:flex;gap:6px;flex-wrap:wrap">';
+      var dayLabel,dayShort;
+      if(isToday(g.date)){dayLabel='Heute';dayShort='Heute';}
+      else if(isTomorrow(g.date)){dayLabel='Morgen';dayShort='Morgen';}
+      else{dayLabel=formatDate(g.date);dayShort=g.date.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});}
+      html+='<div class="shop-slot-day"><span class="shop-slot-dayname" title="'+esc(dayLabel)+'">'+esc(dayShort)+'</span><div class="shop-slot-opts">';
       g.slots.forEach(function(s){
         var key=s.dateStr+'_'+s.period;
         var isSelected=selectedSlot&&selectedSlot.dateStr===s.dateStr&&selectedSlot.period===s.period;
-        var bg=isSelected?'#2e7d4f':'#fff';
-        var color=isSelected?'#fff':'#24352b';
-        var border=isSelected?'#2e7d4f':'#dfe7e2';
-        html+='<button data-slot-key="'+esc(key)+'" style="flex:1;min-width:120px;padding:10px 12px;border:2px solid '+border+';border-radius:10px;background:'+bg+';color:'+color+';cursor:pointer;font-size:13px;font-weight:600;transition:all .15s;text-align:left">';
-        html+='<div>'+esc(s.label)+'</div>';
-        html+='<div style="font-size:11px;font-weight:400;margin-top:2px;opacity:.8">Abholung '+esc(s.abholVon)+' – '+esc(s.abholBis)+' Uhr</div>';
+        html+='<button type="button" class="shop-slot-opt'+(isSelected?' is-selected':'')+'" data-slot-key="'+esc(key)+'" aria-pressed="'+(isSelected?'true':'false')+'" aria-label="'+esc(dayLabel+', '+s.label+', Abholung '+s.abholVon+' bis '+s.abholBis+' Uhr')+'">';
+        html+='<span class="shop-slot-opt-main">'+esc(s.label)+'</span>';
+        html+='<span class="shop-slot-opt-time">'+esc(s.abholVon)+'–'+esc(s.abholBis)+' Uhr</span>';
         html+='</button>';
       });
-      html+='</div>';
+      html+='</div></div>';
     });
     container.innerHTML=html;
     // Auto-select first if none selected
@@ -1753,7 +1749,7 @@
   function createSearchInput(){
     var wrap=document.getElementById('shop-search-wrap');
     if(!wrap||document.getElementById('shop-search')) return;
-    wrap.innerHTML='<div class="shop-search-row"><input type="search" class="shop-search-input" id="shop-search" name="shop-query-'+Date.now()+'" aria-label="Sortiment durchsuchen" placeholder="Was darf’s heute sein?" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="shop-filter-btn" id="shop-filter-btn" aria-label="Alle Warengruppen und Filter" aria-controls="shop-cats" aria-expanded="false">'+lucideHtml('grid-2x2',20)+'</button><button type="button" class="shop-view-button" id="shop-view-btn" aria-label="'+(articleViewMode==='grid'?'Listenansicht':'Rasteransicht')+'">'+lucideHtml(articleViewMode==='grid'?'list':'grid-2x2',20)+'</button></div>';
+    wrap.innerHTML='<div class="shop-search-row"><input type="search" class="shop-search-input" id="shop-search" name="shop-query-'+Date.now()+'" aria-label="Sortiment durchsuchen" placeholder="Was darf’s heute sein?" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="shop-filter-btn" id="shop-filter-btn" aria-label="Alle Warengruppen und Filter" aria-controls="shop-cats" aria-expanded="false">'+lucideHtml('sliders-horizontal',20)+'</button><button type="button" class="shop-view-button" id="shop-view-btn" aria-label="'+(articleViewMode==='grid'?'Listenansicht':'Rasteransicht')+'">'+lucideHtml(articleViewMode==='grid'?'list':'grid-2x2',20)+'</button></div>';
     var input=document.getElementById('shop-search');
     input.addEventListener('focus',clearSearchAutofill);
     input.addEventListener('input',function(){
@@ -2145,7 +2141,7 @@
     'Elektro':'zap','Heimwerker':'wrench',
     'Effektive Mikroorganismen':'leaf',
     'Butter':'package','Magarine':'package',
-    'Sonstiges':'grid-2x2','Lebensmittel':'utensils'
+    'Sonstiges':'package','Lebensmittel':'utensils'
   };
   function getCatLucideName(cat){
     if(CAT_LUCIDE[cat]) return CAT_LUCIDE[cat];

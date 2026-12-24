@@ -51,6 +51,9 @@ stehen in [spec.md](./spec.md).
 | Gültigkeit und Verfügbarkeit | Aktiv, kurzfristig, Gültig-bis, Tage Mo-Sa und Artikelstammwerte | Beibehalten; Shop-Checkout prüft dieselben Freigaben serverseitig | TC-F2-02, TC-F8-02 |
 | Bildverwaltung | Upload, Vorschau, Löschen, Datei/Paste/Drop über Shopbilder | Beibehalten; kein Stammpreis-/Artikelstamm-Write durch Freigabe | TC-F8-02 |
 | CMS/Kiosk-Zugang | CMS kann Editor öffnen; Kiosk hat keinen gleichwertigen Einstieg | Dieselbe Artikelfreigabe aus beiden Umgebungen erreichbar, ohne zweite Editorimplementierung | TC-F5-06, TC-F8-01 |
+| Freigabefilter (ausdrücklich vom Nutzer geändert) | Combobox „Alle / Freigegeben / Nicht freigegeben / Nur kurz“ | Reiter links: Alle · Nicht freigegeben · Nur kurz (je mit Anzahl). „Freigegeben“ ist die ständig sichtbare rechte Seite, auf schmalen Ansichten ein vierter Reiter | TC-F8-01 |
+| Freigabe-Checkbox „Im Shop freigeben“ | im Detailbereich je Artikel | Links „+“ (hinzufügen/sperren) und rechts „×“ (Freigabe entfernen); derselbe Entwurfs- und Speicherweg | TC-F8-01 |
+| Detailbereich Tage/Datum/kurz/Bild/Stammdaten | rechter Detailbereich eines gewählten Artikels | Aufklappbar je Artikel in der rechten Freigabeliste; gleiche Felder, Texte und Bildpflege | TC-F8-02..04 |
 | Onlinekontenfreigabe | Kein geschützter Antragseingang/Personalworkflow im Kiosk | Neue Onlinekontenwarteschlange, Merker, bestätigte Schapfl-Zuordnung, Ablehnung, Widerruf, Löschklärung und Mailstatus | TC-F5-01..05, TC-F6-01..02, TC-F7-01..05 |
 
 ## Bewusst verändertes Verhalten

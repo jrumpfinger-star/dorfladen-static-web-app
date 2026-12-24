@@ -11,6 +11,10 @@ const master = [
   { strichcode: '80003', bezeichnung: 'Bergkäse', warengruppe: 'Molkerei', edeka_nr: '1003', preis: 2.8 },
 ];
 
+async function showReleased(page) {
+  if (page.viewportSize().width < 1000) await page.locator('#tab-released').click();
+}
+
 async function fixtures(context, { loggedIn = true } = {}) {
   const state = {
     account: {
@@ -210,14 +214,14 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
 test('Artikelfreigabe erhält alle Eigenschaften, trennt Auswahl von Freigabe und behält Teilspeicherfehler als Entwurf', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/shop-freigabe.html`);
-  await page.locator('#filter').selectOption('all');
+  await showReleased(page);
   await page.locator('[data-action="detail"][data-code="80001"]').click();
   await expect(page.locator('#article-detail')).toBeVisible();
   await page.locator('#field-kurzfristig').check();
   await page.locator('#field-gueltig_bis').fill('');
   await page.locator('[data-day="3"]').uncheck();
   expect(state.approvalWrites).toHaveLength(0);
-  if (page.viewportSize().width < 1000) await page.locator('[data-action="back"]').click();
+  await page.locator('#tab-all').click();
   await page.getByRole('checkbox', { name: 'Markieren: Bauernbrot' }).check();
   await page.getByRole('checkbox', { name: 'Markieren: Vollmilch' }).check();
   await page.locator('#bulk-open').click();
@@ -240,6 +244,7 @@ test('Artikelfreigabe erhält alle Eigenschaften, trennt Auswahl von Freigabe un
 test('Bildpflege unterstützt Datei und Löschen getrennt von Freigabeentwürfen', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/shop-freigabe.html`);
+  await showReleased(page);
   await page.locator('[data-action="detail"][data-code="80001"]').click();
   await page.getByRole('button', { name: 'Bild verwalten' }).click();
   await page.locator('#img-file').setInputFiles({
@@ -260,6 +265,7 @@ test('Bildpflege unterstützt Datei und Löschen getrennt von Freigabeentwürfen
 test('Bild-Einfügen und Drag-and-drop erhalten die Vorschau bei einem Speicherfehler', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/shop-freigabe.html`);
+  await showReleased(page);
   await page.locator('[data-action="detail"][data-code="80001"]').click();
   for (const kind of ['paste', 'drop']) {
     await page.getByRole('button', { name: 'Bild verwalten' }).click();
@@ -365,8 +371,7 @@ test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeledit
   const articlePage = context.waitForEvent('page');
   await page.getByRole('link', { name: 'Artikelfreigabe', exact: true }).click();
   const editor = await articlePage;
-  await editor.locator('#filter').selectOption('all');
-  await expect(editor.locator('[data-action="detail"]')).toHaveCount(master.length);
+  await expect(editor.locator('.article-row')).toHaveCount(master.length);
   await expect(editor).toHaveURL(/shop-freigabe/);
 });
 
@@ -413,11 +418,12 @@ test('Hell/Dunkel, nutzbare Arbeitsfläche, Tastatur und Dialoggrenzen bleiben a
       expect(box.height).toBeGreaterThanOrEqual(page.viewportSize().height / 2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
+    if (page.viewportSize().width < 1000) await page.locator('#tab-released').click();
     await page.locator('[data-action="detail"][data-code="80001"]').click();
-    const fieldArea = await page.locator('#article-detail fieldset').evaluate((fieldset) => {
-      let top = Math.max(0, fieldset.getBoundingClientRect().top);
-      let bottom = Math.min(innerHeight, fieldset.getBoundingClientRect().bottom);
-      for (let parent = fieldset.parentElement; parent; parent = parent.parentElement) {
+    const fieldArea = await page.locator('#article-detail').evaluate((pane) => {
+      let top = Math.max(0, pane.getBoundingClientRect().top);
+      let bottom = Math.min(innerHeight, pane.getBoundingClientRect().bottom);
+      for (let parent = pane.parentElement; parent; parent = parent.parentElement) {
         if (getComputedStyle(parent).overflowY !== 'visible') {
           const box = parent.getBoundingClientRect();
           top = Math.max(top, box.top);
@@ -427,7 +433,10 @@ test('Hell/Dunkel, nutzbare Arbeitsfläche, Tastatur und Dialoggrenzen bleiben a
       return Math.max(0, bottom - top);
     });
     expect(fieldArea).toBeGreaterThanOrEqual(page.viewportSize().height / 2);
-    const release = page.locator('#field-aktiv');
+    await page.locator('#release-panel-80001').scrollIntoViewIfNeeded();
+    const panelBox = await page.locator('#release-panel-80001').boundingBox();
+    expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(page.viewportSize().height);
+    const release = page.locator('#field-kurzfristig');
     await release.focus();
     await page.keyboard.press('Tab');
     const focus = await page.evaluate(() => {

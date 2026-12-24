@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  var articles=[], approvals={}, drafts={}, selected=new Set(), detail='', page=0, saving=false;
+  var articles=[], approvals={}, drafts={}, selected=new Set(), detail='', tab='all', page=0, saving=false;
   var images={}, requested=new Set(), imageQueue=Promise.resolve(), imageCode='', imageData=null;
   var $=function(id){return document.getElementById(id);};
   function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -25,17 +25,49 @@
     if(!Object.keys(drafts[code]).length) delete drafts[code];
     controls();
   }
+  function term(){return $('search').value.trim().toLocaleLowerCase('de');}
+  function byName(a,b){return (a.warengruppe||'').localeCompare(b.warengruppe||'','de')||a.bezeichnung.localeCompare(b.bezeichnung,'de');}
+  function hit(a,text){return !text||[a.bezeichnung,a.strichcode,a.edeka_nr,a.warengruppe].join(' ').toLocaleLowerCase('de').includes(text);}
   function matches(){
-    var term=$('search').value.trim().toLocaleLowerCase('de'), filter=$('filter').value;
+    var text=term();
     return articles.filter(function(a){
       var f=current(a.strichcode);
-      return (!term||[a.bezeichnung,a.strichcode,a.edeka_nr,a.warengruppe].join(' ').toLocaleLowerCase('de').includes(term))
-        &&(filter!=='enabled'||f.aktiv)&&(filter!=='disabled'||!f.aktiv)&&(filter!=='kurz'||f.kurzfristig);
-    }).sort(function(a,b){return (a.warengruppe||'').localeCompare(b.warengruppe||'','de')||a.bezeichnung.localeCompare(b.bezeichnung,'de');});
+      return hit(a,text)&&(tab!=='disabled'||!f.aktiv)&&(tab!=='kurz'||f.kurzfristig);
+    }).sort(byName);
+  }
+  function released(){
+    var text=term();
+    return articles.filter(function(a){return current(a.strichcode).aktiv&&hit(a,text);}).sort(byName);
+  }
+  function euro(value){return Number(value).toLocaleString('de-DE',{style:'currency',currency:'EUR'});}
+  var DAY_LABELS=['Mo','Di','Mi','Do','Fr','Sa'];
+  function badges(code){
+    var f=current(code),out=[];
+    if(f.kurzfristig) out.push('<span class="badge warn">Nur kurz</span>');
+    if(f.gueltig_bis) out.push('<span class="badge">bis '+esc(new Date(String(f.gueltig_bis).slice(0,10)+'T12:00:00').toLocaleDateString('de-DE'))+'</span>');
+    if(f.verfuegbare_tage){out.push('<span class="badge">'+f.verfuegbare_tage.split(',').map(function(d){return DAY_LABELS[Number(d)-1]||'';}).join(' ')+'</span>');}
+    if(drafts[code]) out.push('<span class="badge draft">Entwurf</span>');
+    return out.join('');
   }
   function photo(a,large){
     return '<span data-photo="'+esc(a.strichcode)+'" class="'+(large?'detail-photo':'thumb')+'">'+
       (images[a.strichcode]?'<img class="'+(large?'detail-photo':'')+'" src="'+esc(images[a.strichcode])+'" alt="'+esc(a.bezeichnung)+'">':icon('package'))+'</span>';
+  }
+  function renderTabs(){
+    var on=articles.filter(function(a){return current(a.strichcode).aktiv;}).length;
+    var kurz=articles.filter(function(a){return current(a.strichcode).kurzfristig;}).length;
+    var defs=[['all','Alle',articles.length],['disabled','Nicht freigegeben',articles.length-on],['kurz','Nur kurz',kurz],['released','Freigegeben',on]];
+    var box=$('filter-tabs');
+    if(box.children.length!==defs.length){
+      box.innerHTML=defs.map(function(d){
+        return '<button type="button" role="tab" class="tab'+(d[0]==='released'?' tab-released':'')+'" id="tab-'+d[0]+'" data-tab="'+d[0]+'"><span>'+d[1]+'</span> <span class="count"></span></button>';
+      }).join('');
+    }
+    defs.forEach(function(d){
+      var button=$('tab-'+d[0]);
+      button.setAttribute('aria-selected',String(d[0]==='released'?$('layout').dataset.pane==='detail':(tab===d[0]&&$('layout').dataset.pane!=='detail')));
+      button.querySelector('.count').textContent=d[2];
+    });
   }
   function controls(){
     var count=Object.keys(drafts).length;
@@ -56,33 +88,42 @@
         return '<details class="group" open><summary>'+esc(name)+'</summary><div><div class="group-tools"><small>Auswahl ≠ Freigabestatus</small><button data-action="select-group" data-group="'+esc(name)+'">Gruppe markieren</button></div>'+
           groups[name].map(function(a){
             var code=a.strichcode,f=current(code);
-            return '<div class="article-row'+(selected.has(code)?' selected':'')+'"><label class="select-check"><input type="checkbox" data-select="'+esc(code)+'" aria-label="Markieren: '+esc(a.bezeichnung)+'" '+(selected.has(code)?'checked':'')+'></label>'+
-              '<button class="item-summary" data-action="detail" data-code="'+esc(code)+'">'+photo(a,false)+'<span class="copy"><b>'+esc(a.bezeichnung)+'</b><small>'+Number(a.preis).toLocaleString('de-DE',{style:'currency',currency:'EUR'})+' · '+(f.aktiv?'Freigegeben':'Gesperrt')+(drafts[code]?' · Entwurf':'')+'</small></span></button>'+
+            return '<div class="article-row'+(selected.has(code)?' selected':'')+(f.aktiv?' released':'')+'"><label class="select-check"><input type="checkbox" data-select="'+esc(code)+'" aria-label="Markieren: '+esc(a.bezeichnung)+'" '+(selected.has(code)?'checked':'')+'></label>'+
+              '<button class="item-summary" data-action="'+(f.aktiv?'reveal':'toggle')+'" data-code="'+esc(code)+'">'+photo(a,false)+'<span class="copy"><b>'+esc(a.bezeichnung)+'</b><small>'+euro(a.preis)+' · '+(f.aktiv?'Freigegeben':'Gesperrt')+(drafts[code]?' · Entwurf':'')+'</small></span></button>'+
               '<button class="icon" data-action="toggle" data-code="'+esc(code)+'" aria-pressed="'+!!f.aktiv+'" aria-label="'+(f.aktiv?'Sperren: ':'Freigeben: ')+esc(a.bezeichnung)+'">'+icon(f.aktiv?'check':'plus')+'</button></div>';
           }).join('')+'</div></details>';
-      }).join('')+(!list.length?'<div class="empty"><h2>Keine passenden Artikel</h2><p>Ändern Sie Filter oder Suche.</p></div>':'')+
+      }).join('')+(!list.length?'<div class="empty"><h2>Keine passenden Artikel</h2><p>Ändern Sie Reiter oder Suche.</p></div>':'')+
       '<div class="pagination"><button class="icon" data-action="prev" aria-label="Vorherige Seite" '+(!page?'disabled':'')+'>'+icon('chevron-left')+'</button><span>Seite '+(page+1)+' / '+Math.max(1,Math.ceil(list.length/50))+'</span><button class="icon" data-action="next" aria-label="Nächste Seite" '+((page+1)*50>=list.length?'disabled':'')+'>'+icon('chevron-right')+'</button></div>';
     loadImages(visible);
   }
+  function panel(a){
+    var f=current(a.strichcode),days=f.verfuegbare_tage?f.verfuegbare_tage.split(','):['1','2','3','4','5','6'];
+    return '<fieldset class="release-panel release-grid" id="release-panel-'+esc(a.strichcode)+'" '+(saving?'disabled':'')+'>'+
+      '<label class="check"><input id="field-kurzfristig" type="checkbox" data-release="kurzfristig" '+(f.kurzfristig?'checked':'')+'>Nur kurz verfügbar</label>'+
+      '<label class="field" for="field-gueltig_bis">Gültig bis (leer = unbegrenzt)<input id="field-gueltig_bis" data-release="gueltig_bis" type="date" value="'+esc((f.gueltig_bis||'').slice(0,10))+'"></label>'+
+      '<div class="wide"><p class="muted">Verfügbare Wochentage</p><div class="days">'+DAY_LABELS.map(function(label,index){
+        return '<label class="day-check"><input type="checkbox" data-day="'+(index+1)+'" '+(days.includes(String(index+1))?'checked':'')+'>'+label+'</label>';
+      }).join('')+'</div></div>'+
+      '<div class="row">'+photo(a,true)+'<button data-action="image">'+icon('image-up')+' Bild verwalten</button></div>'+
+      '<small>Barcode '+esc(a.strichcode)+' · EDEKA-Nr. '+esc(a.edeka_nr||'nicht geliefert')+' · Preis im Stamm '+euro(a.preis)+'. Nur lesbar.</small></fieldset>';
+  }
   function renderDetail(){
-    var a=articles.find(function(item){return item.strichcode===detail;});
-    if(!a){$('article-detail').innerHTML='<div class="empty">'+icon('mouse-pointer-2')+'<h2>Artikel auswählen</h2><p>Alle Freigabe-, Tages- und Bildfunktionen bleiben erhalten.</p></div>';return;}
-    var f=current(detail),disabled=f.aktiv?'':' disabled',days=f.verfuegbare_tage?f.verfuegbare_tage.split(','):['1','2','3','4','5','6'];
-    $('article-detail').innerHTML='<fieldset class="stack" '+(saving?'disabled':'')+'><button class="detail-back" data-action="back">'+icon('arrow-left')+' Artikelliste</button>'+
-      '<div><h2>'+esc(a.bezeichnung)+'</h2><small>'+esc(a.warengruppe)+' · '+esc(a.strichcode)+'</small></div>'+
-      '<details class="group" open><summary>Freigabe</summary><div class="stack"><label class="check"><input id="field-aktiv" type="checkbox" data-release="aktiv" '+(f.aktiv?'checked':'')+'>Im Shop freigeben</label><p class="muted">Änderungen wirken erst nach „Speichern“.</p></div></details>'+
-      '<details class="group" open><summary>Verfügbarkeit</summary><div class="stack"><label class="check"><input id="field-kurzfristig" type="checkbox" data-release="kurzfristig" '+(f.kurzfristig?'checked':'')+disabled+'>Nur kurz verfügbar</label>'+
-      '<label class="field" for="field-gueltig_bis">Gültig bis (leer = unbegrenzt)<input id="field-gueltig_bis" data-release="gueltig_bis" type="date" value="'+esc((f.gueltig_bis||'').slice(0,10))+'"'+disabled+'></label>'+
-      '<div><p>Verfügbare Wochentage</p><div class="days">'+['Mo','Di','Mi','Do','Fr','Sa'].map(function(label,index){
-        return '<label class="day-check"><input type="checkbox" data-day="'+(index+1)+'" '+(days.includes(String(index+1))?'checked':'')+disabled+'>'+label+'</label>';
-      }).join('')+'</div></div></div></details>'+
-      '<details class="group" open><summary>Produktbild</summary><div class="stack">'+photo(a,true)+'<div class="row"><button data-action="image">'+icon('image-up')+' Bild verwalten</button></div><small>Datei, Kamera, Einfügen und Drag-and-drop.</small></div></details>'+
-      '<details class="group" open><summary>Stammdaten</summary><div class="stack"><p>Barcode: <b>'+esc(a.strichcode)+'</b></p><p>EDEKA-Nr.: '+esc(a.edeka_nr||'Nicht geliefert')+'</p><p>Preis im Stamm: '+Number(a.preis).toLocaleString('de-DE',{style:'currency',currency:'EUR'})+'</p><small>Nur lesbar. Keine Änderung von Artikelstamm oder Preisen.</small></div></details></fieldset>';
-    loadImages([a]);
+    var list=released(),last='';
+    $('article-detail').innerHTML='<div class="release-title"><h2>Im Shop freigegeben</h2><span class="chip">'+list.length+'</span></div>'+
+      '<small>Änderungen wirken erst nach „Speichern“. Klick auf einen Artikel öffnet Tage, Datum und Bild.</small>'+
+      (list.length?list.map(function(a){
+        var code=a.strichcode,open=detail===code,head='';
+        if((a.warengruppe||'Sonstige')!==last){last=a.warengruppe||'Sonstige';head='<div class="release-group">'+esc(last)+'</div>';}
+        return head+'<div class="release-item'+(open?' open':'')+'" data-item="'+esc(code)+'"><div class="release-head">'+
+          '<button class="release-main" data-action="detail" data-code="'+esc(code)+'" aria-expanded="'+open+'" aria-controls="release-panel-'+esc(code)+'">'+photo(a,false)+
+          '<span class="copy"><b>'+esc(a.bezeichnung)+'</b><small>'+euro(a.preis)+'</small><span class="badges" data-badges="'+esc(code)+'">'+badges(code)+'</span></span>'+icon(open?'chevron-up':'chevron-down').replace('<i ','<i class="chev" ')+'</button>'+
+          '<button class="icon" data-action="toggle" data-code="'+esc(code)+'" aria-label="Freigabe entfernen: '+esc(a.bezeichnung)+'">'+icon('x')+'</button></div>'+(open?panel(a):'')+'</div>';
+      }).join(''):'<div class="empty">'+icon('package-plus')+'<h2>Noch nichts freigegeben</h2><p>Artikel in der Liste links mit + hinzufügen.</p></div>');
+    loadImages(list.slice(0,60));
+    if(detail&&released().some(function(a){return a.strichcode===detail;})) loadImages([articles.find(function(a){return a.strichcode===detail;})]);
   }
   function render(){
-    $('layout').classList.toggle('detail-open',!!detail);
-    renderList();renderDetail();controls();icons();
+    renderTabs();renderList();renderDetail();controls();icons();
     if(saving) $('workspace').querySelectorAll('button,input,select').forEach(function(el){el.disabled=true;});
   }
   function loadData(){
@@ -129,13 +170,25 @@
     });
     $('batch-dialog').close();render();
   }
+  $('layout').addEventListener('click',function(event){
+    var tabButton=event.target.closest('[data-tab]');
+    if(tabButton&&!saving){
+      if(tabButton.dataset.tab==='released') $('layout').dataset.pane='detail';
+      else{tab=tabButton.dataset.tab;page=0;$('layout').dataset.pane='list';}
+      renderTabs();renderList();icons();return;
+    }
+  });
   $('workspace').addEventListener('click',function(event){
     var button=event.target.closest('button[data-action]');
     if(!button||saving) return;
     var action=button.dataset.action,code=button.dataset.code;
-    if(action==='detail'){detail=code;renderDetail();$('layout').classList.add('detail-open');icons();$('article-detail').scrollTop=0;}
-    if(action==='back'){detail='';$('layout').classList.remove('detail-open');}
-    if(action==='toggle'){draft(code,{aktiv:!current(code).aktiv});render();}
+    if(action==='detail'){detail=detail===code?'':code;renderDetail();icons();}
+    if(action==='reveal'){
+      detail=code;$('layout').dataset.pane='detail';renderTabs();renderDetail();icons();
+      var item=document.querySelector('[data-item="'+(window.CSS&&CSS.escape?CSS.escape(code):code)+'"]');
+      if(item) item.scrollIntoView({block:'nearest'});
+    }
+    if(action==='toggle'){draft(code,{aktiv:!current(code).aktiv});if(detail===code&&!current(code).aktiv) detail='';render();}
     if(action==='image') openImage();
     if(action==='next'||action==='prev'){page+=action==='next'?1:-1;renderList();icons();$('article-list').scrollTop=0;}
     if(action==='select-matches'||action==='select-group'){
@@ -148,11 +201,19 @@
       if(input.checked) selected.add(input.dataset.select);else selected.delete(input.dataset.select);
       input.closest('.article-row').classList.toggle('selected',input.checked);controls();
     }
-    if(input.dataset.release){var patch={};patch[input.dataset.release]=input.type==='checkbox'?input.checked:input.value;draft(detail,patch);renderList();if(input.dataset.release==='aktiv') renderDetail();icons();}
+    if(input.dataset.release){
+      var patch={};patch[input.dataset.release]=input.type==='checkbox'?input.checked:input.value;draft(detail,patch);
+      var badgeBox=document.querySelector('[data-badges="'+detail+'"]');
+      if(badgeBox) badgeBox.innerHTML=badges(detail);
+      renderTabs();renderList();icons();
+    }
     if(input.dataset.day){
-      var days=Array.from($('article-detail').querySelectorAll('[data-day]:checked')).map(function(el){return el.dataset.day;});
+      var days=Array.from(input.closest('fieldset').querySelectorAll('[data-day]:checked')).map(function(el){return el.dataset.day;});
       if(!days.length){input.checked=true;notify('Mindestens ein Wochentag muss verfügbar bleiben.',true);return;}
       draft(detail,{verfuegbare_tage:days.length===6?'':days.join(',')});
+      var box=document.querySelector('[data-badges="'+detail+'"]');
+      if(box) box.innerHTML=badges(detail);
+      renderList();icons();
     }
   });
   function loadImages(list){
@@ -211,8 +272,7 @@
     }).catch(imageError).then(function(){saving=false;$('img-upload').disabled=false;$('img-delete').disabled=false;render();});
   }
   $('btn-save').addEventListener('click',save);
-  $('search').addEventListener('input',function(){page=0;renderList();icons();});
-  $('filter').addEventListener('change',function(){page=0;renderList();icons();});
+  $('search').addEventListener('input',function(){page=0;renderList();renderDetail();icons();});
   $('bulk-open').addEventListener('click',function(){$('batch-title').textContent='Sammelaktion · '+selected.size+' Artikel';$('batch-dialog').showModal();});
   $('batch-enable').addEventListener('click',function(){bulk('enable');});
   $('batch-disable').addEventListener('click',function(){bulk('disable');});

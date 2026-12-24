@@ -52,6 +52,7 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         contentRight: window.innerWidth-document.querySelector('#shop-content').getBoundingClientRect().right,
         headerHeight: document.querySelector('.shop-header').getBoundingClientRect().height,
         photoHeight: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().height,
+        photoBesideText: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().right <= cards[0].querySelector('.shop-card-name').getBoundingClientRect().left,
         cardFont: getComputedStyle(cards[0].querySelector('.shop-card-name')).fontSize,
         headerActions: ['#shop-user-btn', '#shop-history-btn', '#shop-favorites-btn'].map((selector) => {
           const rect = document.querySelector(selector).getBoundingClientRect();
@@ -62,7 +63,8 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
 
     expect(layout.documentWidth).toBeLessThanOrEqual(layout.width);
     expect(layout.headerHeight).toBe(96);
-    expect(layout.photoHeight).toBe(56);
+    expect(layout.photoHeight).toBe(layout.width >= 640 ? 78 : 56);
+    if (layout.width >= 640) expect(layout.photoBesideText).toBe(true);
     expect(layout.cardFont).toBe('16px');
     if (layout.width <= 400) {
       expect(layout.columns).toBe(2);
@@ -106,6 +108,21 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
     await page.getByRole('button', { name: 'Listenansicht', exact: true }).click();
     await expect(page.locator('.shop-list-item')).toHaveCount(2);
     await expect(page.locator('.shop-list-item[data-artnr="S-02"] .shop-grundpreis')).toContainText('28,00');
+  });
+
+  test('Mengen-Stepper bleibt in der Listenansicht kompakt und rechtsbündig', async ({ page }) => {
+    await openShop(page);
+    await page.getByRole('button', { name: 'Listenansicht', exact: true }).click();
+    const item = page.locator('.shop-list-item[data-artnr="S-03"]');
+    await item.locator('[data-add="S-03"]').click();
+    const geometry = await item.evaluate((el) => {
+      const itemRect = el.getBoundingClientRect();
+      const stepper = el.querySelector('.shop-card-stepper').getBoundingClientRect();
+      return { itemRight: itemRect.right, stepperRight: stepper.right, stepperWidth: stepper.width, stepperHeight: stepper.height };
+    });
+    expect(geometry.stepperWidth).toBeLessThanOrEqual(140);
+    expect(geometry.stepperHeight).toBeGreaterThanOrEqual(32);
+    expect(geometry.itemRight - geometry.stepperRight).toBeLessThanOrEqual(12);
   });
 
   test('zeigt den Grundpreis je kg bei Gramm-Packungen, gewogener Ware und Angeboten auf allen Shop-Flächen', async ({ page }) => {

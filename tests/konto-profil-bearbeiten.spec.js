@@ -98,6 +98,38 @@ test.describe('Profil bearbeiten', () => {
     await expect(page.locator('#pf-email')).toHaveValue('anna@example.com');
   });
 
+  test('Profilfelder nutzen den kleinen Feldradius und stehen mehrspaltig', async ({ page }) => {
+    await mockApi(page);
+    await angemeldetOeffnen(page);
+    await page.click('#mk-zu-profil');
+    const g = await page.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const p = r('pf-plz'), o = r('pf-ort'), v = r('pf-vorname'), n = r('pf-nachname'),
+        t = r('pf-telefon'), s = r('pf-strasse'), e = r('pf-email'), pw = r('pf-neu-pw'), pw2 = r('pf-neu-pw2');
+      return {
+        radius: getComputedStyle(document.getElementById('pf-vorname')).borderTopLeftRadius,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        vornameNebenNachname: Math.abs(v.top - n.top) < 2 && v.right <= n.left,
+        plzNebenOrt: Math.abs(p.top - o.top) < 2 && p.right <= o.left,
+        wide: window.innerWidth >= 640,
+        telefonNebenName: Math.abs(v.top - t.top) < 2,
+        strasseNebenPlz: Math.abs(s.top - p.top) < 2,
+        passwoerterNebeneinander: Math.abs(pw.top - pw2.top) < 2 && pw.right <= pw2.left,
+        emailNebenPasswort: Math.abs(e.top - pw.top) < 2,
+      };
+    });
+    expect(g.radius).toBe('6px');
+    expect(g.overflow).toBeLessThanOrEqual(0);
+    expect(g.vornameNebenNachname).toBe(true);
+    expect(g.plzNebenOrt).toBe(true);
+    expect(g.passwoerterNebeneinander).toBe(true);
+    if (g.wide) {
+      expect(g.telefonNebenName).toBe(true);
+      expect(g.strasseNebenPlz).toBe(true);
+      expect(g.emailNebenPasswort).toBe(true);
+    }
+  });
+
   test('TC-PB-02: Abbrechen kehrt ohne Speichern zurück', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);

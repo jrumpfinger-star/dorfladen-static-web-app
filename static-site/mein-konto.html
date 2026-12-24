@@ -236,6 +236,25 @@
     .shop-workspace #mk-abmelden{min-height:44px}
     .shop-workspace[data-account-view="overview"] #mk-bestellungen,.shop-workspace[data-account-view="orders"] .mk-konto{display:none}
     @media(max-width:420px){.shop-workspace .mk-nutzer{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.shop-workspace .mk-reihe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .shop-workspace .mk-feld input,.shop-workspace .mk-knopf,.shop-workspace .mk-akt button,.shop-workspace .mk-akt a,.shop-workspace .mk-meldung{border-radius:var(--r-s)}
+    .shop-workspace .mk-raster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px;align-items:start}
+    .shop-workspace .mk-raster>.voll{grid-column:1/-1}
+    .shop-workspace .mk-raster .mk-feld{margin-bottom:8px}
+    .shop-workspace .mk-abschnitt{margin:10px 0 8px;padding-top:10px}
+    .shop-workspace .mk-abschnitt h3{font-size:16px}
+    .shop-workspace .mk-abschnitt-sub{font-size:13px;margin-bottom:8px}
+    .shop-workspace .mk-akt-reihe{justify-content:flex-end;margin-top:8px}
+    .shop-workspace .mk-akt-reihe .mk-knopf,.shop-workspace .mk-akt-reihe .mk-knopf.zweit{flex:0 1 auto;min-width:130px}
+    .shop-workspace #mk-anmelden,.shop-workspace #mk-neu{max-width:560px}
+    @media(min-width:640px){
+      .shop-workspace .mk-raster{grid-template-columns:repeat(6,minmax(0,1fr))}
+      .shop-workspace .mk-raster>*{grid-column:span 2}
+      .shop-workspace .mk-raster>.voll{grid-column:span 2}
+      .shop-workspace .mk-raster>.b1{grid-column:span 1}
+      .shop-workspace .mk-raster>.b3{grid-column:span 3}
+      .shop-workspace .mk-raster>.b4{grid-column:span 4}
+      .shop-workspace .mk-raster>.b6{grid-column:1/-1}
+    }
   </style>
 </head>
 <body class="shop-workspace" data-account-view="overview">
@@ -300,19 +319,19 @@ if(window!==window.parent){
         <div class="mk-sepa-body">
           <p class="mk-konto-note">Ihre aktuellen Profilangaben werden übernommen. Ergänzungen speichern wir beim Absenden zuerst in Ihrem Profil.</p>
           <div class="mk-meldung mk-fehler" id="mk-sepa-fehler"></div>
-          <div class="mk-feld"><label for="mk-sepa-telefon">Telefon</label><input id="mk-sepa-telefon" type="tel" autocomplete="tel" required></div>
-          <div class="mk-feld"><label for="mk-sepa-strasse">Straße und Hausnummer</label><input id="mk-sepa-strasse" autocomplete="street-address" required></div>
-          <div class="mk-reihe">
-            <div class="mk-feld"><label for="mk-sepa-plz">Postleitzahl</label><input id="mk-sepa-plz" autocomplete="postal-code" required></div>
+          <div class="mk-raster">
+            <div class="mk-feld voll"><label for="mk-sepa-telefon">Telefon</label><input id="mk-sepa-telefon" type="tel" autocomplete="tel" required></div>
+            <div class="mk-feld voll b4"><label for="mk-sepa-strasse">Straße und Hausnummer</label><input id="mk-sepa-strasse" autocomplete="street-address" required></div>
+            <div class="mk-feld b1"><label for="mk-sepa-plz">PLZ</label><input id="mk-sepa-plz" autocomplete="postal-code" required></div>
             <div class="mk-feld"><label for="mk-sepa-ort">Ort</label><input id="mk-sepa-ort" autocomplete="address-level2" required></div>
-          </div>
-          <div class="mk-feld">
-            <label for="mk-kontoinhaber">Kontoinhaber</label>
-            <input id="mk-kontoinhaber" autocomplete="name">
-          </div>
-          <div class="mk-feld">
-            <label for="mk-iban">IBAN</label>
-            <input id="mk-iban" autocomplete="off" inputmode="text" autocapitalize="characters">
+            <div class="mk-feld voll b3">
+              <label for="mk-kontoinhaber">Kontoinhaber</label>
+              <input id="mk-kontoinhaber" autocomplete="name">
+            </div>
+            <div class="mk-feld voll b3">
+              <label for="mk-iban">IBAN</label>
+              <input id="mk-iban" autocomplete="off" inputmode="text" autocapitalize="characters">
+            </div>
           </div>
           <p class="mk-konto-note">Mandatstext</p>
           <div class="mk-mandattext" id="mk-mandattext"></div>
@@ -342,13 +361,15 @@ if(window!==window.parent){
     <p class="mk-sub">Mit Ihrem Dorfladen-Konto. Sie bleiben angemeldet,
        bis Sie sich abmelden.</p>
     <div class="mk-meldung mk-fehler" id="mk-anmelde-fehler"></div>
-    <div class="mk-feld">
-      <label for="mk-login-mail">E-Mail</label>
-      <input type="email" id="mk-login-mail" autocomplete="email" placeholder="ihre@email.de">
-    </div>
-    <div class="mk-feld">
-      <label for="mk-login-pw">Passwort</label>
-      <input type="password" id="mk-login-pw" autocomplete="current-password">
+    <div class="mk-raster">
+      <div class="mk-feld voll b3">
+        <label for="mk-login-mail">E-Mail</label>
+        <input type="email" id="mk-login-mail" autocomplete="email" placeholder="ihre@email.de">
+      </div>
+      <div class="mk-feld voll b3">
+        <label for="mk-login-pw">Passwort</label>
+        <input type="password" id="mk-login-pw" autocomplete="current-password">
+      </div>
     </div>
     <button class="mk-knopf" id="mk-login-knopf">Anmelden</button>
     <p class="mk-wechsel"><a href="/shop.html?aktion=passwort">Passwort vergessen?</a></p>
@@ -362,27 +383,27 @@ if(window!==window.parent){
     <h2>Konto anlegen</h2>
     <p class="mk-sub">Ihr Basiskonto funktioniert ohne Bankdaten. Lastschrift und Einkaufsfreigabe beantragen Sie anschließend getrennt.</p>
     <div class="mk-meldung mk-fehler" id="mk-neu-fehler"></div>
-    <div class="mk-reihe">
-      <div class="mk-feld">
+    <div class="mk-raster">
+      <div class="mk-feld b3">
         <label for="mk-vorname">Vorname</label>
         <input type="text" id="mk-vorname" autocomplete="given-name">
       </div>
-      <div class="mk-feld">
+      <div class="mk-feld b3">
         <label for="mk-nachname">Nachname</label>
         <input type="text" id="mk-nachname" autocomplete="family-name">
       </div>
-    </div>
-    <div class="mk-feld">
-      <label for="mk-neu-mail">E-Mail</label>
-      <input type="email" id="mk-neu-mail" autocomplete="email" placeholder="ihre@email.de">
-    </div>
-    <div class="mk-feld">
-      <label for="mk-neu-pw">Passwort (mindestens 8 Zeichen)</label>
-      <input type="password" id="mk-neu-pw" autocomplete="new-password">
-    </div>
-    <div class="mk-feld">
-      <label for="mk-neu-pw2">Passwort wiederholen</label>
-      <input type="password" id="mk-neu-pw2" autocomplete="new-password">
+      <div class="mk-feld voll b6">
+        <label for="mk-neu-mail">E-Mail</label>
+        <input type="email" id="mk-neu-mail" autocomplete="email" placeholder="ihre@email.de">
+      </div>
+      <div class="mk-feld voll b3">
+        <label for="mk-neu-pw">Passwort (min. 8 Zeichen)</label>
+        <input type="password" id="mk-neu-pw" autocomplete="new-password">
+      </div>
+      <div class="mk-feld voll b3">
+        <label for="mk-neu-pw2">Passwort wiederholen</label>
+        <input type="password" id="mk-neu-pw2" autocomplete="new-password">
+      </div>
     </div>
     <div class="mk-check">
       <input type="checkbox" id="mk-dsgvo">
@@ -424,7 +445,7 @@ if(window!==window.parent){
     <div class="mk-meldung mk-fehler" id="pf-fehler"></div>
     <div class="mk-meldung mk-ok" id="pf-ok"></div>
 
-    <div class="mk-reihe">
+    <div class="mk-raster">
       <div class="mk-feld">
         <label for="pf-vorname">Vorname</label>
         <input type="text" id="pf-vorname" autocomplete="given-name">
@@ -433,17 +454,15 @@ if(window!==window.parent){
         <label for="pf-nachname">Nachname</label>
         <input type="text" id="pf-nachname" autocomplete="family-name">
       </div>
-    </div>
-    <div class="mk-feld">
-      <label for="pf-telefon">Telefon (optional)</label>
-      <input type="tel" id="pf-telefon" placeholder="08082 …" autocomplete="tel">
-    </div>
-    <div class="mk-feld">
-      <label for="pf-strasse">Straße und Hausnummer</label>
-      <input type="text" id="pf-strasse" autocomplete="street-address">
-    </div>
-    <div class="mk-reihe">
-      <div class="mk-feld">
+      <div class="mk-feld voll">
+        <label for="pf-telefon">Telefon (optional)</label>
+        <input type="tel" id="pf-telefon" placeholder="08082 …" autocomplete="tel">
+      </div>
+      <div class="mk-feld voll b3">
+        <label for="pf-strasse">Straße und Hausnummer</label>
+        <input type="text" id="pf-strasse" autocomplete="street-address">
+      </div>
+      <div class="mk-feld b1">
         <label for="pf-plz">PLZ</label>
         <input type="text" id="pf-plz" autocomplete="postal-code">
       </div>
@@ -454,34 +473,26 @@ if(window!==window.parent){
     </div>
 
     <div class="mk-abschnitt">
-      <h3>✉️ E-Mail-Adresse</h3>
-      <p class="mk-abschnitt-sub">Ändern Sie diese, wird ein neuer Bestätigungslink
-         an die neue Adresse geschickt — wie bei der ersten Anmeldung.</p>
-      <div class="mk-feld">
-        <label for="pf-email">E-Mail</label>
-        <input type="email" id="pf-email" autocomplete="email">
-      </div>
-    </div>
-
-    <div class="mk-abschnitt">
-      <h3>🔒 Passwort ändern</h3>
-      <p class="mk-abschnitt-sub">Leer lassen, wenn Sie es nicht ändern möchten.</p>
-      <div class="mk-feld">
-        <label for="pf-neu-pw">Neues Passwort (mindestens 8 Zeichen)</label>
-        <input type="password" id="pf-neu-pw" autocomplete="new-password">
-      </div>
-      <div class="mk-feld">
-        <label for="pf-neu-pw2">Neues Passwort wiederholen</label>
-        <input type="password" id="pf-neu-pw2" autocomplete="new-password">
-      </div>
-    </div>
-
-    <div class="mk-abschnitt">
-      <div class="mk-feld" style="margin-bottom:4px">
-        <label for="pf-akt-pw">Aktuelles Passwort</label>
-        <input type="password" id="pf-akt-pw" autocomplete="current-password">
-        <div class="mk-hinweis-klein">Nur nötig, wenn Sie oben die E-Mail-Adresse
-           oder das Passwort ändern.</div>
+      <h3><i data-lucide="key-round" aria-hidden="true"></i> E-Mail und Passwort ändern</h3>
+      <p class="mk-abschnitt-sub">Eine neue E-Mail-Adresse bestätigen Sie per Link. Passwortfelder leer lassen, wenn Sie es nicht ändern möchten.</p>
+      <div class="mk-raster">
+        <div class="mk-feld voll">
+          <label for="pf-email">E-Mail</label>
+          <input type="email" id="pf-email" autocomplete="email">
+        </div>
+        <div class="mk-feld">
+          <label for="pf-neu-pw">Neues Passwort (min. 8 Zeichen)</label>
+          <input type="password" id="pf-neu-pw" autocomplete="new-password">
+        </div>
+        <div class="mk-feld">
+          <label for="pf-neu-pw2">Neues Passwort wiederholen</label>
+          <input type="password" id="pf-neu-pw2" autocomplete="new-password">
+        </div>
+        <div class="mk-feld voll">
+          <label for="pf-akt-pw">Aktuelles Passwort</label>
+          <input type="password" id="pf-akt-pw" autocomplete="current-password">
+        </div>
+        <div class="mk-hinweis-klein voll b4">Nur nötig, wenn Sie die E-Mail-Adresse oder das Passwort ändern.</div>
       </div>
     </div>
 

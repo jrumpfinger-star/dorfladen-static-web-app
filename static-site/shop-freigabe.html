@@ -31,20 +31,17 @@
     <a class="button" href="/kiosk.html">Kiosk</a>
     <a class="button" href="/cms">CMS</a>
   </header>
-  <nav class="workspace-tools" aria-label="Artikelfilter">
+  <nav class="workspace-tools" aria-label="Artikelsuche">
     <input id="search" type="search" placeholder="Artikel, Barcode, EDEKA …" aria-label="Artikel suchen" autocomplete="off">
-    <select id="filter" aria-label="Freigabestatus">
-      <option value="all">Alle Artikel</option><option value="enabled" selected>Freigegeben</option>
-      <option value="disabled">Nicht freigegeben</option><option value="kurz">Nur kurz</option>
-    </select>
     <button id="btn-save" class="primary" type="button" disabled>Speichern</button>
   </nav>
   <main id="workspace">
-    <div class="admin-layout" id="layout">
-      <section class="workspace-content admin-list stack" aria-label="Artikelliste" id="article-list">
+    <div class="admin-layout" id="layout" data-pane="list">
+      <div class="tabs" role="tablist" aria-label="Artikelfilter" id="filter-tabs"></div>
+      <section class="workspace-content admin-list stack" aria-label="Artikelliste" id="article-list" role="tabpanel">
         <p role="status">Artikelstamm wird geladen …</p>
       </section>
-      <section class="workspace-content admin-detail" aria-label="Artikeleigenschaften" id="article-detail"></section>
+      <section class="workspace-content admin-detail" aria-label="Im Shop freigegebene Artikel" id="article-detail"></section>
     </div>
   </main>
   <footer class="workspace-foot">
