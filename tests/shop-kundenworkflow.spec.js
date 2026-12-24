@@ -1044,6 +1044,7 @@ test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerk
   const state = await fixtures(context);
   Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
   await page.goto(`${BASE}/cms.html`);
+  await page.evaluate(() => { if (!document.getElementById('env-banner')) document.body.style.paddingTop = '28px'; });
   async function openMenu(id) {
     if (!await page.locator(`#cms-tab-${id}`).isVisible()) await page.getByRole('button', { name: 'CMS-Bereich wechseln' }).click();
     for (const menu of ['article-approval', 'customers']) {

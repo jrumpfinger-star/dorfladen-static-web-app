@@ -50,6 +50,7 @@ html, body{
   max-width:none;
 }
 body{
+  box-sizing:border-box;
   margin:0;
   background:var(--flaeche);
   color:var(--ink);

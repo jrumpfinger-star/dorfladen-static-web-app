@@ -156,6 +156,9 @@ mit der echten Lucide-Bibliothek und ausschließlich lokalen Testdaten auf
 allen vier Ansichten gerendert und bildlich geprüft, nicht nur mit
 geometrischen SVG-Platzhaltern. Einzelartikelgruppen teilen sich die
 nutzbare Breite; geöffnete Editoren bleiben vollbreit.
+Die CMS-Rahmenprüfung bildet zusätzlich das 28-px-TEST-Banner ab.
+`border-box` am CMS-Body verhindert dabei, dass dessen Innenabstand
+zur vollen Fensterhöhe addiert und die iframe-Fußkante abgeschnitten wird.
 
 Die ausdrücklich einmal erlaubte echte Nummernreservierung wurde mit der
 korrigierten Funktion erfolgreich bestätigt (HTTP 204 und Rücklesen).
