@@ -10802,20 +10802,18 @@
         _ordersData=res.orders;
         cmsRenderOrders();
       })
-      .catch(function(e){console.error('Bestellabruf fehlgeschlagen',e);cmsToast('Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.','error');});
+      .catch(function(e){console.error('Bestellabruf fehlgeschlagen',e);if(_cmsSharedOrders)_cmsSharedOrders.error();cmsToast('Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.','error');});
   };
 
   function cmsRenderOrders(){
     var list=document.getElementById('cms-orders-list');
-    var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
-    if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
     if(!_cmsSharedOrders) _cmsSharedOrders=window.dlMountShopOrders(list,window.cmsLoadOrders);
     _cmsSharedOrders.update(orders);
   }
 
   // Filter change
-  document.addEventListener('change',function(e){if(e.target&&e.target.id==='cms-orders-filter')cmsRenderOrders();});
+  document.addEventListener('change',function(e){if(e.target&&e.target.id==='cms-orders-filter'){cmsRenderOrders();_cmsSharedOrders.filter({day:'all',period:'all',status:e.target.value,history:e.target.value==='3'||e.target.value==='4',query:''});}});
 
   function cmsSendShopNotification(payload){
     fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
@@ -10976,6 +10974,7 @@
 
   // ── Kommissionierliste Drucken ──
   window.cmsPrintOrders=function(){
+    if(_cmsSharedOrders){_cmsSharedOrders.print();return;}
     var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
     if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});

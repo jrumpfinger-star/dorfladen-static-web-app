@@ -971,6 +971,7 @@
 <div class="k-toast" id="k-toast"></div>
 
 <script src="/js/dl-confirm.js"></script>
+<script src="/js/shop-order-filters.js"></script>
 <script src="/js/shop-order-embed.js"></script>
 <script>
 var K = (function(){
@@ -3655,6 +3656,7 @@ var K = (function(){
     var hbar = document.getElementById('hist-bar');
     if(hbar) hbar.classList.toggle('show', f==='history');
     applyShopFilter();
+    if(_sharedShopOrders)_sharedShopOrders.filter({history:f==='history',day:f==='today'?'today':f==='overdue'?'overdue':'all',period:'all',status:sub==='eingang'?'0':sub==='packen'?'1':f==='history'?'all':'open',query:''});
   }
 
   function setHistRange(r){
@@ -3663,6 +3665,7 @@ var K = (function(){
       b.classList.toggle('active', b.dataset.range===r);
     });
     applyShopFilter();
+    if(_sharedShopOrders)_sharedShopOrders.filter({range:r});
   }
 
   function setHistStatus(s){
@@ -3671,6 +3674,7 @@ var K = (function(){
       b.classList.toggle('active', b.dataset.hstatus===s);
     });
     applyShopFilter();
+    if(_sharedShopOrders)_sharedShopOrders.filter({status:s});
   }
 
   function _daysAgo(n){
@@ -3764,7 +3768,7 @@ var K = (function(){
           {count: shopMsgC, cls: 'badge-msg', title: shopMsgC+' ungelesene Nachricht'+(shopMsgC!==1?'en':''), blink: true, action: 'abhol:open'}
         ]);
       })
-      .catch(function(e){console.error('Shopbestellungen konnten nicht geladen werden',e);toast('Shopbestellungen konnten nicht geladen werden. Bitte erneut versuchen.');});
+      .catch(function(e){console.error('Shopbestellungen konnten nicht geladen werden',e);if(_sharedShopOrders)_sharedShopOrders.error();toast('Shopbestellungen konnten nicht geladen werden. Bitte erneut versuchen.');});
   }
 
   function renderShopStats(all){
@@ -3797,7 +3801,7 @@ var K = (function(){
 
   function renderShopOrders(){
     if(!_sharedShopOrders) _sharedShopOrders=window.dlMountShopOrders(document.getElementById('abhol-orders'),loadShopOrders,'kiosk');
-    _sharedShopOrders.update(shopOrders);
+    _sharedShopOrders.update(_allShopOrders);
     _renderSparkline();
   }
 

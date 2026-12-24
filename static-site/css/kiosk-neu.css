@@ -553,7 +553,8 @@ html[data-theme="dark"] .k-tab:has(.k-tab-badge.blink){ background:#2a1717 }
 }
 .k-filter-btn i, .k-filter-btn svg{ width:15px; height:15px; flex:0 0 auto }
 
-.k-hist-bar{ display:flex; gap:6px; flex-wrap:wrap; padding:6px 0; margin-bottom:var(--gap) }
+.k-hist-bar{ display:none; gap:6px; flex-wrap:wrap; padding:6px 0; margin-bottom:var(--gap) }
+.k-hist-bar.show{ display:flex }
 .k-hist-pill{
   min-height:var(--tap-min);
   padding:8px 14px;

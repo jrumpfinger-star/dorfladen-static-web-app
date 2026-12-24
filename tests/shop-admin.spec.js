@@ -19,6 +19,103 @@ const cmsAngemeldet = require('./_cms-angemeldet');
 
 const BASE = process.env.TEST_URL || 'https://witty-island-064f9d903.7.azurestaticapps.net';
 const ADMIN_URL = `${BASE}/shop-admin.html`;
+const schapfl = require('../static-site/js/shop-schapfl-barcode');
+const shiftFilters = require('../static-site/js/shop-order-filters');
+
+test.describe('Schichtfilter', () => {
+  test('TC-BF-23,24: tatsächliche Fenster, fehlende Zuordnung, offene Altaufträge und Paketiert bleiben korrekt', () => {
+    const now = new Date(2026, 11, 24, 10, 15);
+    const rows = [
+      { id: 'new', status: 0, abholdatum: '2026-12-24', abhol_zeitslot: { period: 'vm', von: '09:00', bis: '12:00' } },
+      { id: 'packed', status: 6, abholdatum: '2026-12-24', abhol_zeitslot: { period: 'vm', von: '09:00', bis: '12:00' } },
+      { id: 'invoiced', status: 5, abholdatum: '2026-12-24', abhol_zeitslot: { period: 'vm', von: '09:00', bis: '12:00' } },
+      { id: 'ready', status: 2, abholdatum: '2026-12-24', abhol_zeitslot: { period: 'nm', von: '16:00', bis: '19:00' } },
+      { id: 'unset', status: 1, abholdatum: '2026-12-24' },
+      { id: 'old', status: 1, abholdatum: '2026-12-23' },
+      { id: 'done', status: 3, abholdatum: '2026-12-24' },
+    ];
+    const state = { day: 'today', period: 'all', status: 'open', range: '7', history: false, query: '' };
+    expect(shiftFilters.filter(rows, state, now).map(order => order.id)).toEqual(['new', 'packed', 'invoiced', 'ready', 'unset']);
+    expect(shiftFilters.filter(rows, { ...state, period: 'vm' }, now).map(order => order.id)).toEqual(['new', 'packed', 'invoiced']);
+    expect(shiftFilters.filter(rows, { ...state, period: 'unset' }, now).map(order => order.id)).toEqual(['unset']);
+    expect(shiftFilters.filter(rows, { ...state, day: 'overdue' }, now).map(order => order.id)).toEqual(['old']);
+    expect(shiftFilters.counts(rows, now)).toMatchObject({ current: 3, pack: 3, overdue: 1 });
+    expect(shiftFilters.counts(rows, new Date(2026, 11, 24, 17))).toMatchObject({ current: 1, pack: 3, overdue: 4 });
+    expect(shiftFilters.counts(rows, new Date(2026, 11, 25, 10))).toMatchObject({ current: 0, pack: 3 });
+    expect(shiftFilters.counts(rows, new Date(2026, 11, 24, 14))).toMatchObject({ current: 0 });
+    expect(shiftFilters.shifts(rows, now).find(shift => shift.period === 'unset' && shift.day === '2026-12-24').current).toBe(false);
+  });
+});
+
+test.describe('GS1-Schapfl-Positionscodes', () => {
+  test('TC-BF-20: offizielle Nutzwert- und vollständige Referenzvektoren', () => {
+    expect(schapfl.valueCheckDigit('14685')).toBe('6');
+    expect(schapfl.valueCheckDigit('00000')).toBe('0');
+    expect(schapfl.eanCheckDigit('400638133393')).toBe('1');
+    const vectors = [
+      ['25', '3456', '00003', '2534563000033'],
+      ['25', '4711', '00003', '2547113000032'],
+      ['28', '4712', '12500', '2847124125008'],
+      ['28', '4711', '00599', '2847119005995'],
+    ];
+    for (const [prefix, article, value, expected] of vectors) {
+      const code = schapfl.encode(prefix, article, value);
+      expect(code).toBe(expected);
+      expect(code.slice(0, 2)).toBe(prefix);
+      expect(code.slice(2, 6)).toBe(article);
+      expect(code.slice(7, 12)).toBe(value);
+      expect([...code].reverse().reduce((sum, digit, index) =>
+        sum + Number(digit) * (index % 2 ? 3 : 1), 0) % 10).toBe(0);
+    }
+  });
+
+  test('TC-BF-21: vorhandene Zuordnung, Einheiten, führende Nullen und Alternativpräfixe', () => {
+    expect(schapfl.forPosition({ strichcode: '254711', artikelnummer: '9999994711' }, 3, 'Stk'))
+      .toBe('2547113000032');
+    expect(schapfl.forPosition({ strichcode: '2547119' }, '3.000', 'Stück')).toBe('2547113000032');
+    expect(schapfl.forPosition({ strichcode: '284712' }, '12,500', 'kg')).toBe('2847124125008');
+    expect(schapfl.forPosition({ strichcode: '284712' }, 12500, 'g')).toBe('2847124125008');
+    expect(schapfl.forPosition({ strichcode: '2847119005995' }, '599', 'g')).toBe('2847119005995');
+    for (const [prefix, unit, quantity, payload] of [
+      ['26', 'Stk', '99999', '99999'], ['29', 'kg', '99.999', '99999'],
+      ['29', 'l', '0.001', '00001'], ['28', 'm', '1.234', '01234'],
+    ]) {
+      const code = schapfl.forPosition({ strichcode: prefix + '0007' }, quantity, unit);
+      expect(code.slice(0, 6)).toBe(prefix + '0007');
+      expect(code.slice(7, 12)).toBe(payload);
+    }
+  });
+
+  test('TC-BF-21: keine abgeleiteten Katalognummern, ungültigen Quellcodes oder falschen Präfixe', () => {
+    for (const position of [
+      { artikelnummer: '254711' }, { strichcode: '' }, { strichcode: 254711 },
+      { strichcode: '4711' }, { strichcode: '4006381333931' },
+      { strichcode: '214711' }, { strichcode: '274711' }, { strichcode: '244711' },
+      { strichcode: '224711' }, { strichcode: '234711' },
+      { strichcode: '2547113000039' }, { strichcode: '2547119000036' },
+      { strichcode: '0254711' }, { strichcode: '25471199' },
+    ]) {
+      expect(() => schapfl.forPosition(position, 3, 'Stk')).toThrow();
+    }
+    expect(() => schapfl.forPosition({ strichcode: '254711' }, 750, 'g')).toThrow(/Einheit/);
+    expect(() => schapfl.forPosition({ strichcode: '284711' }, 3, 'Stk')).toThrow(/Einheit/);
+  });
+
+  test('TC-BF-21: Packmengen werden weder ersetzt noch gerundet oder begrenzt', () => {
+    for (const quantity of [undefined, null, true, '', ' ', '1x', '1e3', NaN, Infinity, -1, 0,
+      '0.000', 100000, 1.5, '2.00001']) {
+      expect(() => schapfl.forPosition({ strichcode: '254711' }, quantity, 'Stk')).toThrow();
+    }
+    for (const [quantity, unit] of [['0.0001', 'kg'], ['100', 'kg'], ['1.5', 'g'],
+      ['0', 'g'], ['-1', 'g'], ['100000', 'g'], [undefined, 'g']]) {
+      expect(() => schapfl.forPosition({ strichcode: '284711' }, quantity, unit)).toThrow();
+    }
+    expect(() => schapfl.valueCheckDigit('1234')).toThrow();
+    expect(() => schapfl.eanCheckDigit('12345')).toThrow();
+    expect(() => schapfl.encode('24', '4711', '00003')).toThrow();
+    expect(() => schapfl.encode('25', '12345', '00003')).toThrow();
+  });
+});
 
 // ════════════════════════════════════════════════════
 //  Grundlagen

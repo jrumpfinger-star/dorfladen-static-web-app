@@ -3,6 +3,29 @@
 **Spec:** [spec.md](./spec.md)
 **Funktionsmapping:** [function-map.md](./function-map.md)
 
+### Freigegebenes Schicht-Mockup (TC-BF-23..26)
+
+Die gemeinsame Embed-Ansicht in `shop-admin.html` erhält den Aufbau des
+abgenommenen Mockups, nicht einen neuen Entwurf. Ein gemeinsamer reiner
+Helfer `js/shop-order-filters.js` bestimmt lokale Tage, tatsächliche
+Abholfenster, offene/ungepackte Mengen, Überfälligkeit und Filterung.
+Eltern- und Kindrahmen verwenden denselben Vertrag. Die bedienbare
+Schichtnavigation gehört zur gemeinsamen Einbettung; ihre Menü-Zähler
+werden zusätzlich am tatsächlichen Kiosk-/CMS-Menü gezeigt.
+Die neue schmale CSS-Datei baut auf `dl-design.css` auf. Die vorhandenen
+Pack-/Detailknoten und alle Speicher-/Statushandler bleiben unverändert.
+Der Prototyp-Themewechsel wird nicht als neue globale Theme-Regel kopiert:
+`theme.js` bleibt mit CMS-Freigabe und Systemauswahl maßgeblich; der
+entsprechende Menüpunkt öffnet die gemeinsame erläuternde Meldung.
+Gruppen, Sammelaktionen und die bestehenden Druckwege bleiben erreichbar.
+Die Same-Origin-Brücke überträgt zusätzlich Ansichtsfilter und Sammelansicht;
+kein Ansichtsereignis wird als Speichervorgang interpretiert.
+Kiosk und CMS liefern alle geladenen Aufträge statt vorgefilterter Listen.
+Zieltests verwenden ausschließlich gemockte APIs; nach gezielter Prüfung
+werden ausschließlich eigene Dateien auf `dev` veröffentlicht. Die
+ausgelieferten TEST-Dateien und Browseransicht werden danach erneut geprüft.
+Bestehende Fremdänderungen werden weder gestaged noch überschrieben.
+
 ### Getrennter Packabschluss (TC-BF-18)
 
 Status 6 wird als Paketiert zwischen 1 und 5 eingefuegt; bestehende Werte
@@ -40,10 +63,34 @@ Es werden keine Auftragsdaten geschrieben oder Elternfilter verändert.
 ### Gelieferte Schapfl-Präfixstruktur
 
 Präfixe, Feldlängen und Skalierung sind in der Spezifikation dokumentiert.
-Die vier Beispiele widersprechen der normalen EAN-13-Endprüfziffer; das
-Verfahren der ersten Prüfziffer fehlt. B001 wartet jetzt gezielt auf diese
-Klärung und einen echten Testscan, nicht mehr auf unbekannte Präfixe.
-Keine Barcodeimplementierung oder Umdeutung der Beispiele vor Klärung.
+Die vier Beispiele widersprechen der normalen EAN-13-Endprüfziffer.
+Der Nutzer hat die GS1-Standardberechnung ausdrücklich freigegeben;
+die Berechnung ist nicht mehr durch die Handbuchabweichung blockiert.
+Aktive Konfiguration und echte Testscans bleiben eigene Betriebsgates.
+
+### GS1-Positionsbarcodes (TC-BF-20..22)
+
+Ein kleiner reiner Helfer in `static-site/js/shop-schapfl-barcode.js`
+berechnet beide Prüfziffern und das fünfstellige Nutzwertfeld ohne
+Netzwerkzugriff. Derselbe Helfer ist im Browser und in isolierten Tests
+verwendbar. Dezimalstellen werden exakt auf Darstellbarkeit geprüft,
+nicht gerundet. Die bestehende Zuordnungsquelle `position.strichcode`
+enthält entweder einen sechs-/siebenstelligen Schapfl-Artikelcode oder
+einen gültigen vollständigen Mengen-/Stückcode; Präfix 25/26/28/29 bleibt
+erhalten. Keine neue erfundene Dataverse-Zuordnung und kein Abschneiden
+der als `artikelnummer` gelieferten EDEKA-Nummer.
+
+Der gemeinsame Beipackzettel in `shop-admin.html` verwendet aktuelle
+markierte Packmengen beziehungsweise ausdrücklich gespeicherte Packdaten.
+Er rendert Barcodes mit der bereits lokal vorhandenen JsBarcode-Bibliothek.
+Pro Position sind Zuordnungs-/Mengenfehler sichtbar; die Vorschau bleibt
+lesbar, aber bei erforderlichen fehlenden Codes ist Drucken gesperrt.
+Die Kundenkarte, Quellcodes als Text und der Auftragsscan bleiben erhalten.
+Ein Hinweis kennzeichnet die ausstehende Schapfl-Hardwareabnahme, ohne
+die freigegebene Standardimplementierung erneut zu sperren.
+Keine Änderungen an Status-/Pack-/Outbox-Speicherwegen oder Backendfeldern.
+Referenzvektoren, unabhängige Rückprüfung und Vier-Ansichten-Drucktests
+decken den freigegebenen Umfang ab.
 
 > **Status:** Historie, bestätigte Wiederbestellung, gemeinsame interne
 > Komponente und persistente Versandnachverfolgung sind lokal implementiert.
@@ -84,10 +131,11 @@ aktuelle Schapfl-Lieferschein bleibt ein manueller Vorgang;
 die Webanwendung druckt die dafür nötigen Barcodes und dokumentiert die
 Personalbestätigung, sie bucht nichts in Schapfl.
 
-Vor Codeänderungen werden das echte Fleischwaagen-Barcodeformat und die
-Zustands-/API-Verträge ermittelt. Es wird kein Barcodepayload aus einer
-allgemeinen EAN-/Code-128-Regel erraten. Fehlt eine eindeutige Konfiguration
-oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
+Die Zustands-/API-Verträge und der freigegebene GS1-Barcodevertrag sind
+Grundlage der Umsetzung. Es wird kein Artikel aus einer beliebigen
+EAN-/Code-128-Regel erraten. Fehlende Artikelzuordnung sperrt den betreffenden
+Positionscode sichtbar. Die offene Konfigurations-/Scanabnahme wird separat
+geführt und stoppt nicht die ausdrücklich freigegebene Standardberechnung.
 
 ## Entscheidungen
 
@@ -101,7 +149,7 @@ oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
 | Status-API | `shop-order` und `shop-admin` müssen dieselben serverseitigen Übergangsregeln erzwingen; der Scan darf „Abgeholt“ nur aus „Abholbereit“ setzen. |
 | Schapfl-Erfassungsnachweis | Die gemeinsame Bestellkomponente sendet erst nach dem vorhandenen Bestätigungsdialog ausdrücklich `schapfl_erfasst_bestaetigt: true`. Beide APIs prüfen denselben Vertrag im gemeinsamen Workflow und speichern Bestätigung/UTC-Zeitpunkt in `dl_pack_json` atomar mit der Fakturierung. Keine Schemaerweiterung; bestehende fakturierte Altaufträge werden nicht nachträglich gesperrt. |
 | Storno nach Fakturierung | Storno nach „Fakturiert“ erfordert Personalbestätigung, dass der Lieferschein in Schapfl storniert/korrigiert wurde; Bestätigung, Zeitpunkt und Grund werden mit dem Statuswechsel gespeichert. |
-| Artikel-/Kundenbarcodes | Artikelcode aus der tatsächlich konfigurierten Fleischwaagen-Code-Struktur; Kundenbarcode lokal als Code 128 mit unveränderter Schapfl-Nummer/führenden Nullen. Keine externe Bild-API oder still versteckten Bildfehler. Beide werden mit realen Testscans geprüft. |
+| Artikel-/Kundenbarcodes | Freigegebene GS1-Standardberechnung für Stück/Menge mit vorhandener Artikelzuordnung; Kundenbarcode lokal als Code 128 mit unveränderter Schapfl-Nummer/führenden Nullen. Keine externe Bild-API oder still versteckten Bildfehler. Echte Konfigurations-/Testscanabnahme bleibt separat. |
 | SEPA | Append-only, zugriffsbeschränkter Mandatsnachweis; Mandatskopie; exakter Rechnungsbetrag und Fälligkeit. Der gewünschte Ein-Tages-Vorlauf bleibt bis Rechts-/Geschäftsfreigabe gesperrt. Kein Einzugsautomatismus. |
 | Rollout | TEST-Deployment und nötige Schemaänderungen sind ausdrücklich freigegeben. Nur Outboxschema und Prozessfeldkapazität wurden geändert und gezielt veröffentlicht; keine Geschäftsdatensätze geschrieben. Keine Produktionsbereitstellung, WORM-/Rechtsfreigabe oder echten Testnachrichten daraus ableiten. |
 

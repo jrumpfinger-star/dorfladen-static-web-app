@@ -9,6 +9,51 @@
 > Bestellung streichen und den Kunden informieren; eine gemeinsame interne
 > Bestellansicht für CMS und Kiosk.
 
+## Freigegebene Schichtauswahl (TC-BF-23..26)
+
+Der Nutzer hat das bedienbare Schicht-Mockup mit „implementiere es und
+deploy auf dev“ und „1:1“ zur Umsetzung und TEST-Bereitstellung freigegeben.
+Produktion und echte Bestell-/Versand-/Hardwareaktionen sind nicht umfasst.
+
+- **TC-BF-23:** CMS und Kiosk zeigen dieselbe kompakte Kopfzone, Abholtag-
+  und Zeitfenster-Schnellfilter, Statusband, Suche und Historie. Vorgabe:
+  Heute / Alle Zeiten / Alle offenen. Offen umfasst 0,1,6,5,2; Historie nur
+  3,4. Heute, Morgen, Alle Tage und Überfällig sind kombinierbar mit
+  Vormittag/Nachmittag/Ohne Abholfenster, Status und Suche (Name, Nummer,
+  bestehende E-Mail-Suche erhalten). Statuszahlen ignorieren nur den
+  Statusfilter; Tages- und Menüzaehler ignorieren Suche und Listenstatus.
+  Vergangene unerledigte Aufträge bleiben unter Alle Tage/Überfällig.
+  Fehlendes Zeitfenster wird niemals still als Vormittag einsortiert.
+  Historie behält 7/30/Alle sowie Abgeholt/Storniert und merkt getrennte
+  offene/abgeschlossene Auswahlen. Leere Auswahl bleibt bestehen.
+- **TC-BF-24:** Online-Shop-/Bestellmenü zeigt grün offene Aufträge des
+  aktuellen heutigen Abholfensters und orange alle Aufträge in 0/1.
+  Schichtnavigation zeigt je Abholdatum und Abholfenster Offen/Zu packen;
+  Null-Badges verschwinden. Aktuell wird aus tatsächlichem `von`/`bis` und
+  lokaler Uhr bestimmt, nicht aus einem erfundenen Personaleinsatzplan.
+  Ohne passendes heutiges Zeitfenster wird keine aktuelle Schicht behauptet.
+  Schicht-Tap setzt Tag/Fenster/Alle offenen und leert die Suche.
+  Bestehende Überfällig-/Nachrichtenhinweise bleiben zusätzlich erreichbar.
+  Aktualisierung und Tages-/Fensterwechsel ziehen die Zähler nach.
+- **TC-BF-25:** Bestellkarten übernehmen das Mockup-Raster (310 px
+  Mindestbreite, danach volle Breite), Abholzeit/Kunde/Nummer/Positionszahl/
+  Betrag/Hinweis/Status/nächste Aktion und filigrane gemeinsame Tokens.
+  Darstellung folgt tatsächlicher Containerbreite, ohne horizontales
+  Seitenrollen; mindestens 44 px hohe Aktionen. Vier Zielansichten,
+  Hell/Dunkel und echte sichtbare Listenhöhe werden geprüft.
+  Der Theme-Schalter des Offline-Prototyps dient nur seiner Vorschau:
+  die Anwendung behält die gemeinsame CMS-Freigabe/Systemdarstellung.
+  Der Menüpunkt erläutert diese Einstellung statt einen zweiten manuellen
+  Seitenmodus einzuführen.
+- **TC-BF-26:** Karte/nächste Aktion öffnet denselben bestehenden
+  Bearbeitungsprozess, ohne automatischen Statuswechsel. Packentwurf,
+  Fokus, Teilmengen, Statusfolge, Nachrichten und Beipackzettel bleiben
+  erhalten. CSV und Kommissionierliste verwenden die aktuelle Auswahl.
+  Sammel-Auf-/Zuklappen und optionale Tagesgruppen bleiben unter Weitere
+  bedienbar; kein stiller Funktionsentfall. Filter/Export/Druck schreiben
+  keine Auftragsdaten. Elternrahmen liefern ungefilterte Quelldaten, damit
+  die gemeinsame Oberfläche auch andere Tage/Status anzeigen kann.
+
 ## Ziel
 
 Die Shop-Bedienung für Warenkorb, Bestellhistorie und Wiederbestellung wird
@@ -86,16 +131,21 @@ Funktionsentfernung. Das Vorher-/Nachher-Mapping in
    erhalten. Shop-Bestellungen werden dadurch nicht mit Mittagstisch- oder
    sonstigen Aufträgen vermischt.
 5. **Schapfl-Lieferschein:** Für die Positionsbarcodes wird die bestehende
-   Fleischwaagen-Ausgabe als verbindliche technische Referenz verwendet.
+   Fleischwaagen-Ausgabe und die ausdrücklich freigegebene GS1-
+   Standardberechnung als technische Referenz verwendet.
    Stueckbasierte Artikel müssen in Schapfl per Barcode auf den Artikel
    auflösen und die gebuchte Stückmenge/den Preis gemäß der dortigen
    Artikelzuordnung erfassen. Bei Gewichtsartikeln müssen Barcode und
    Code-Struktur die tatsächlich gepackte Menge bzw. den von Schapfl erwarteten
    Preiswert abbilden. Die Fleischwaage verwendet konfigurierbare
    Instore-Code-/Code-Strukturen; die konkret installierte Konfiguration ist
-   vor Implementierung auszulesen und mit echten Testscans zu verifizieren.
+   für die betriebliche Abnahme auszulesen und mit echten Testscans zu verifizieren.
+   Die Standardimplementierung ist unabhängig davon ausdrücklich freigegeben;
+   offene Hardwareabnahme blockiert nicht länger die Berechnung.
    Keine Werte oder Payloads werden aus einem generischen EAN-/Code-128-
-   Fallback abgeleitet. Die Kundennummer erscheint zusätzlich als Code 128
+   Fallback abgeleitet. Die Artikelkennung darf nur aus einer vorhandenen,
+   passenden Schapfl-Zuordnung stammen, nicht aus einer gekürzten
+   Katalog-/EDEKA-Nummer. Die Kundennummer erscheint zusätzlich als Code 128
    mit unverändertem Wert einschließlich führender Nullen. Sie wird nur
    aufgedruckt, wenn die serverseitig zugeordnete Schapfl-Nummer vorhanden ist.
 6. **Status:** Bestehende Zahlenwerte (Neu=0, In Bearbeitung=1,
@@ -177,11 +227,11 @@ Freigabe, eine beliebige Katalognummer auf vier Stellen zu kürzen.
 Die übermittelten Beispiele `2312341999991`, `2412341999991`,
 `2547119000039` und `2847129125009` besitzen nicht die normale
 EAN-13-Endprüfziffer. Diese wäre bei unveränderten ersten zwölf Stellen
-jeweils 7, 4, 6 und 3. Das Verfahren der ersten Prüfziffer sowie die
-Bestätigung des Endprüfzifferverfahrens fehlen. Die Rückfrage hat noch keine
-echte Nutzerantwort. Bis zur Klärung und einem erfolgreichen Testscan werden
-keine scheinbar scannbaren Ersatzcodes erzeugt. Die Präfix-/Feldinformation
-ist aufgenommen und nicht länger als vollständig unbekannt zu behandeln.
+jeweils 7, 4, 6 und 3. Der Nutzer hat inzwischen ausdrücklich die empfohlene
+GS1-Standardberechnung zur Umsetzung freigegeben. Die widersprüchlichen
+Beispiele werden nicht nachgebaut und sind kein Implementierungsblocker mehr.
+Ein echter Schapfl-Scan und die aktive Konfiguration bleiben separate,
+noch nicht erteilte betriebliche Abnahmen.
 
 Das vom Nutzer bereitgestellte **SCS-Zentrale-Handbuch, Version 5.1,
 Seiten 664–667** bestätigt diesen Vertrag und dieselben Beispiele. Seite 664
@@ -189,11 +239,53 @@ weist ausdrücklich darauf hin, dass alle Präfixfunktionen umkonfiguriert
 werden können. Seite 666 belegt die Artikelanlage mit sechs oder sieben
 Stellen und die getrennten Optionen Artikel/Warengruppe sowie
 Gewicht/Preis/Stück. Das Handbuch enthält keine Berechnungsvorschrift für die
-erste Prüfziffer. Benötigt werden daher die tatsächlich eingestellte
-Präfixtabelle und ein funktionierendes Artikel-Etikett bzw. die bestätigte
-Prüfzifferregel. Die ältere Beschreibung auf Seiten 166–167 ordnet 22/23
+erste Prüfziffer. Die Berechnung folgt stattdessen der freigegebenen
+GS1-Regel unten. Für die Hardwareabnahme fehlen weiterhin die tatsächlich
+eingestellte Präfixtabelle und funktionierende Testscans.
+Die ältere Beschreibung auf Seiten 166–167 ordnet 22/23
 abweichend ebenfalls Warengruppen zu; sie wird nicht stillschweigend mit der
 expliziten Nutzerangabe und dem neueren Präfixkapitel vermischt.
+
+### Freigegebene GS1-Standardberechnung und Druck
+
+Quelle: [GS1 General Specifications 26.0.0](https://ref.gs1.org/standards/genspecs/26.0.0/),
+Abschnitte 7.9.2/7.9.4, PDF-Seiten 545–546.
+Die mittlere Prüfziffer verwendet ausschließlich den fünfstelligen Nutzwert,
+mit den Transformationen 5+, 2−, 5−, 5+, 2−. Für Ziffern 0..9 gelten:
+5+=(0,5,1,6,2,7,3,8,4,9), 2−=(0,2,4,6,8,9,1,3,5,7),
+5−=(0,5,9,4,8,3,7,2,6,1).
+Die inverse 5−-Transformation des Zehnerkomplements der Summe ergibt
+die mittlere Ziffer. Die Endziffer verwendet alle zwölf vorhergehenden
+Stellen mit alternierenden Gewichten 1,3 von links.
+
+- **TC-BF-20:** Die mittlere Ziffer für 14685 ist 6, für 00000 ist sie 0.
+  Vollständige Referenzcodes sind 2534563000033 (Artikel 3456, 3 Stück),
+  2547113000032 (4711, 3 Stück), 2847124125008 (4712, 12,500 Basiseinheiten)
+  und 2847119005995 (4711, 0,599 Basiseinheiten).
+  Unabhängige Endprüfzifferprüfung und Rückdekodierung bestätigen Artikel
+  und Nutzwert; alternative zugeordnete Präfixe 26/29 bleiben erhalten.
+- **TC-BF-21:** Der bestehende Positions-Strichcode ist die vorhandene
+  Zuordnungsquelle. Nur sechs-/siebenstellige Schapfl-Artikelcodes oder
+  vollständige, gültige GS1-Mengen-/Stückcodes mit Präfix 25/26/28/29
+  liefern eine Artikelkennung. Die vier Stellen werden nicht aus
+  `artikelnummer` (im Katalog eine EDEKA-Nummer), Standard-GTINs oder
+  beliebig gekürzten Codes abgeleitet. Fehlende/ungültige Zuordnungen,
+  unpassende Präfix-/Einheitenkombination, ungültige Zahlen, negative/Null-
+  Mengen, gebrochene Stückzahlen, nicht exakt darstellbare Mengen und
+  Überlauf liefern verständliche sichtbare Fehler statt Ersatzcodes.
+- **TC-BF-22:** Nur markierte, tatsächlich gepackte Positionen bekommen
+  lokal erzeugte EAN-13-Barcodes. Aktuelle Packeingaben haben Vorrang vor
+  gespeicherten Packmengen; ohne belegte Packmenge wird nicht auf die
+  Bestellmenge zurückgefallen. Gramm werden exakt auf das tausendstel-
+  Basiseinheitenfeld abgebildet; kein stilles Runden oder Begrenzen.
+  Fehlende Zuordnung oder ungültige Packmenge bleibt in der Belegvorschau
+  sichtbar; der Beleg ist dann nicht druckfertig und die Druckaktion gesperrt.
+  Kundenkarte mit führenden Nullen, Artikel-/Quellcodes als Text,
+  Auftragsscan, Betrag und Rechnungsabgrenzung bleiben erhalten.
+  Druck verändert weder Pack-/Fakturierungsstatus noch Versand oder Daten.
+  Vier Zielansichten prüfen die gemeinsame CMS-/Kiosk-Druckquelle.
+  Ein sichtbarer Hinweis trennt GS1-Standardberechnung von der ausstehenden
+  echten Schapfl-Konfigurations-/Scanabnahme.
 
 - **TC-BF-19:** Der zur Umsetzung uebergebene Personal-Mockup wird in der
   gemeinsamen Bestellansicht umgesetzt: kompakter Auftragskopf, Kundenhinweis
@@ -276,7 +368,7 @@ expliziten Nutzerangabe und dem neueren Präfixkapitel vermischt.
   Schapfl bestätigten Format; Artikel, tatsächliche Stück-/Gewichtsmenge und
   Preis werden korrekt erfasst. Der Kundenbarcode enthält exakt die
   zugeordnete Schapfl-Kundennummer einschließlich führender Nullen. Stück-
-  und Gewichtsartikel sowie ein berechtigter Testkunde werden vor Freigabe in
+  und Gewichtsartikel sowie ein berechtigter Testkunde werden vor Betriebsabnahme in
   einer nicht-produktiven Schapfl-Umgebung echt gescannt. Es werden keine
   Schapfl-Buchungen durch die Webanwendung ausgeführt.
 - **TC-BF-08:** Ein Auftrag kann erst dann als „Fakturiert“ markiert werden,

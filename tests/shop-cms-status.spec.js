@@ -43,8 +43,8 @@ test.describe('CMS Shop-Statusfolge', () => {
     if (page.viewportSize().width <= 600) await page.locator('#cmsneu-menue-btn').click();
     await page.locator('#cms-tab-orders').click();
     await expect(page.locator('#cms-orders-filter option[value="5"]')).toHaveText('Fakturiert');
-    await page.locator('#cms-orders-filter').selectOption('5');
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+    await shared.locator('#status-band button[data-value="5"]').click();
     const row = shared.locator('.order[data-id="test-invoiced"]');
     await expect(row).toContainText('Fakturiert');
     await row.click();
@@ -57,7 +57,7 @@ test.describe('CMS Shop-Statusfolge', () => {
     await shared.locator('.order-workspace:visible summary').filter({ hasText: 'Verlauf & Schapfl' }).click();
     await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('24.12.2026');
     await shared.getByRole('button', { name: 'Bestellauswahl', exact: true }).click();
-    await expect(frame).toHaveCSS('position', 'static');
-    await expect(page.locator('#cms-orders-filter')).toHaveValue('5');
+    await expect(frame).toHaveCSS('position', 'fixed');
+    await expect(shared.locator('#status-band button[data-value="5"]')).toHaveAttribute('aria-pressed', 'true');
   });
 });
