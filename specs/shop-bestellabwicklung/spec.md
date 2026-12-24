@@ -146,7 +146,13 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
   Warenkorb, Mengen, Notiz, Abholtermin und Scroll-/Auswahlzustand. Die
   Warenkorb-Aktion öffnet zusätzlich eine breitere, zugängliche Dialogansicht.
   Auf schmalen Ansichten ist der Warenkorb ohne horizontales Scrollen
-  erreichbar. Escape/Schließen gibt Fokus zurück.
+  erreichbar. Escape/Schließen gibt Fokus zurück. Nach dem Laden aktueller
+  Katalogpreise stimmen gespeicherte Preise, Warenkorbanzeige und
+  Navigationssumme überein; Mengen und Notiz bleiben erhalten.
+  Das seitlich bebilderte Artikelraster verwendet auch auf Tablets mindestens
+  260 px breite Karten, soweit die verfügbare Fläche dies zulässt; eine
+  einzelne Spalte bleibt innerhalb ihrer Fläche. Auf dem Telefon bleiben
+  zwei vertikal aufgebaute Karten nebeneinander erhalten.
 - **TC-BF-02:** Bestellhistorie zeigt offene und abgeschlossene Bestellungen
   kompakt. Vorhandene Details, Status, Kundennachrichten, Antwort,
   Stornierungsregeln und historische Daten bleiben vollständig verfügbar.

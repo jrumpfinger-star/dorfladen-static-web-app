@@ -3139,7 +3139,7 @@
           dirty=true;
         }
       });
-      if(dirty) saveCart();
+      if(dirty){saveCart();updateCartBadge();renderCart();}
 
       // Purge stale favorites (articles no longer in sortiment)
       var artSet={};allArticles.forEach(function(a){artSet[a.artikelnummer]=true;});

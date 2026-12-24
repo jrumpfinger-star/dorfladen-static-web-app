@@ -85,6 +85,12 @@ Stelle zurück; Menge, Notiz, Abholtermin und Scrollposition werden nicht neu
 gerendert oder kopiert. Der Fokus kehrt zur auslösenden Aktion zurück.
 Checkoutfehler und eine abgelaufene Anmeldung bleiben auch im Dialog
 sichtbar; vorhandene Bestell-/Lastschriftgates bleiben unverändert.
+Beim initialen Katalogabgleich werden gespeicherte Preise, Warenkorb und
+Navigationssumme gemeinsam aktualisiert, ohne Mengen oder Notiz zu verlieren.
+Das seitlich bebilderte Raster nutzt ab 640 px dieselbe vorhandene adaptive
+260-px-Kartenuntergrenze wie auf Desktop; so bleibt auf schmalen Tablets
+genug Textbreite, statt drei zu enge Karten zu erzwingen. Telefonraster,
+Schriftgrößen, Trefferflächen und sämtliche Artikelaktionen bleiben erhalten.
 
 | Bereich/Dateien | Änderung |
 |---|---|

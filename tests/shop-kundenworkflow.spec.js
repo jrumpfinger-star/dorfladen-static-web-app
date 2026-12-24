@@ -1250,6 +1250,30 @@ test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerk
   expect(context.pages()).toHaveLength(1);
 });
 
+test('Geladene Katalogpreise aktualisieren Warenkorbanzeige und Summe ohne Notizverlust', async ({ context, page }) => {
+  await fixtures(context, { loggedIn: false });
+  await context.addInitScript(() => localStorage.setItem('dl_shop_cart', JSON.stringify([
+    { artikelnummer: '80001', bezeichnung: 'Bauernbrot', vk: 1, einheit: 'Stück', menge: 2 },
+  ])));
+  let releaseCatalog;
+  const catalogGate = new Promise((resolve) => { releaseCatalog = resolve; });
+  await page.route('**/api/shop-articles', async (route) => {
+    await catalogGate;
+    await route.fallback();
+  });
+  await page.goto(`${BASE}/shop.html`);
+  const opener = page.locator(page.viewportSize().width >= 1000 ? '#shop-cart-expand' : '#shop-cart-bar');
+  await opener.click();
+  await expect(page.locator('#shop-cart-total-val')).toHaveText('2,00 €');
+  await page.locator('#shop-cart-note').fill('Entwurf beim Laden behalten.');
+  releaseCatalog();
+  await expect(page.locator('#shop-cart-total-val')).toHaveText('8,20 €');
+  await expect(page.locator('#shop-cart-bar-total')).toHaveText('8,20 €');
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Entwurf beim Laden behalten.');
+  await expect(page.locator('[data-cart-qty="80001"]')).toHaveValue('2');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart'))[0].vk)).toBe(4.1);
+});
+
 test('Warenkorb-Splitter trennt die Arbeitsflächen und lässt sich mit Maus und Tastatur verstellen', async ({ context, page }) => {
   await fixtures(context);
   await page.goto(`${BASE}/shop.html`);

@@ -42,16 +42,41 @@
   TC-BF-03/04-Abschluss: Eine verlässliche tagesbezogene Mengenquelle und die
   Kundenbestätigung im Shop fehlen. Unbekannte Mengen bleiben ausdrücklich
   ungeprüft; es wird keine Verfügbarkeit erfunden.
-- B070/B080/B090 sowie SEPA-Aufgaben sind durch diesen Teilstand nicht
+- B070/B090 sowie SEPA-Aufgaben sind durch diesen Teilstand nicht
   abgeschlossen. Keine Freigabe externer Barcode-/Bankprozesse ableiten.
 - B080 ist im Arbeitsstand umgesetzt: der Warenkorb hat einen verstellbaren
   Desktop-Splitter und eine breite Dialogansicht ohne Zustandskopie. 20
   gezielte Playwright-Tests bestanden lokal über alle vier Zielansichten,
   einschließlich Resize, Hell/Dunkel, Escape/Zurück, Fokus, Checkout und
-  abgelaufener Sitzung. Die Live-TEST-Prüfung steht bis zum Deploy noch aus;
-  dies ist keine echte Bestell-/Mailabnahme.
+  abgelaufener Sitzung. Der bereits veröffentlichte Splitter-/Dialogstand
+  wurde auch gegen TEST mit 20 gezielten Tests geprüft; dies ist keine echte
+  Bestell-/Mailabnahme. Die nachfolgenden lokalen Korrekturen sind noch nicht
+  veröffentlicht.
+- B080/B140, lokale Nachprüfung: Der Katalogabgleich muss Warenkorb und
+  Navigationssumme sofort nachziehen, ohne Mengen/Notiz zu verlieren.
+  Das seitlich bebilderte Tablet-Raster verwendet die vorhandene adaptive
+  Desktop-Kartenuntergrenze von 260 px. Beide Regressionen wurden zunächst
+  fehlschlagend nachgewiesen. Der abschließende lokale Lauf für Kundenworkflow,
+  Layout, CMS- und Kiosk-Status besteht mit 228 Tests auf allen vier
+  Zielansichten. Zusätzlich bestehen 101 Python-Tests mit 121 Untertests.
+  Die echte lokale UI-Prüfung lädt 52 Produktionsartikel ohne Katalogmocks:
+  Suche, Preise/Summen, Gast-Sperre, Hell/Dunkel, Touch auf beiden Tablets,
+  Warenkorbdialog, Notizerhalt, Fokus/Zurück und Desktop-Splitter sind geprüft.
+  Sämtliche begonnenen Bild-Leseabfragen schließen erfolgreich ab; es gibt
+  keine unerwarteten API-Transportfehler oder schreibenden Browseranfragen.
+  Die Produktions-Mandatskonfiguration liefert weiterhin HTTP 404; der
+  Mandatsantrag bleibt deshalb ausdrücklich gesperrt. Kein Nachweis für
+  Live-Mandate, Bestellung/Storno, E-Mail/Push oder Schapfl-/SEPA-Gates.
 - B150: Der Nutzer hat nun den abgegrenzten TEST-Deploy freigegeben;
-  fremde Änderungen, Produktion und Dataverse-Setup bleiben ausgeschlossen.
+  fremde Änderungen, Produktionsbereitstellungen und Dataverse-Setup bleiben
+  ausgeschlossen.
+  Die neuen lokalen Preis-/Tablet-Korrekturen sind noch nicht committed oder
+  bereitgestellt. Für eine eigene Testbestellung mit direktem Storno liegt
+  eine konkrete Freigabe vor. Der einmalige native Absendeversuch auf TEST
+  zeigte keine Bestellbestätigung; Warenkorb unverändert, Historie mit null
+  Bestellungen. Der Backendzustand ist damit nicht sicher nachgewiesen:
+  keinen blinden Wiederholungsversuch auslösen. Echte Bestellung, Storno und
+  Nachrichtenzustellung sind weiterhin nicht abgenommen.
 
 - B001 ist vor dem dynamischen Barcodecode zwingend. Keine Ableitung von
   Präfix, Stellen, Prüfziffer oder Gewicht-/Preisfeld aus einem allgemeinen

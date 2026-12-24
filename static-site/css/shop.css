@@ -148,7 +148,7 @@ html[data-theme="dark"] .shop-card-meta,html[data-theme="dark"] .shop-grundpreis
 @media(min-width:600px) and (pointer:fine){.shop-slot-opt{min-height:36px}}
 @media(min-width:640px){
   #shop-content{padding:12px}
-  .shop-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .shop-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
   .shop-grid .shop-card{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 8px}
   .shop-grid .shop-card-photo{height:78px;grid-column:1;grid-row:1/4}
   .shop-grid .shop-card-name{padding-right:44px}

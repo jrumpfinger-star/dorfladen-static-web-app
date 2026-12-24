@@ -66,6 +66,10 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         })(),
         photoBesideText: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().right <= cards[0].querySelector('.shop-card-name').getBoundingClientRect().left,
         cardFont: getComputedStyle(cards[0].querySelector('.shop-card-name')).fontSize,
+        usableNameWidth: (() => {
+          const name = cards[0].querySelector('.shop-card-name');
+          return name.getBoundingClientRect().width - parseFloat(getComputedStyle(name).paddingRight);
+        })(),
         headerActions: ['#shop-user-btn', '#shop-history-btn', '#shop-favorites-btn'].map((selector) => {
           const rect = document.querySelector(selector).getBoundingClientRect();
           return { left: rect.left, right: rect.right };
@@ -78,6 +82,7 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
     expect(layout.photoHeight).toBe(layout.width >= 640 ? 78 : 56);
     if (layout.width >= 640) expect(layout.photoBesideText).toBe(true);
     if (layout.width >= 640) expect(layout.favoritRechtsOben).toBe(true);
+    if (layout.width >= 640) expect(layout.usableNameWidth, 'Textbreite neben Bild und Favorit').toBeGreaterThanOrEqual(100);
     expect(layout.cardFont).toBe('16px');
     if (layout.width <= 400) {
       expect(layout.columns).toBe(2);
@@ -93,7 +98,7 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         expect(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       }
     } else {
-      expect(layout.columns).toBe(3);
+      expect(layout.columns).toBe(2);
     }
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('.shop-bottom-nav')).toBeHidden();
