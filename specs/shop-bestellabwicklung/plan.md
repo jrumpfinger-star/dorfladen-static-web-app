@@ -102,8 +102,14 @@ einen getrennten, bereinigten Benachrichtigungsstatus. Die gemeinsame UI
 benötigt beim neuen API-Vertrag keinen zweiten Versandaufruf. Der bisherige
 Browserpfad bleibt für Antworten älterer API-Versionen kompatibel.
 
-Auftrag und Outbox sind **keine gemeinsame Transaktion**. Ein Prozessabbruch
-dazwischen kann einen gespeicherten Auftrag ohne Versandvorgang hinterlassen.
+Auftrag und erforderliche Outbox werden im selben Dataverse-Changeset
+geschrieben. Checkout ergaenzt die bestehende Konto-/Auftragstransaktion;
+beide Status-APIs verwenden denselben bedingten Transaktionshelfer.
+Der Snapshot entsteht aus serverseitig gelesenen Daten und dem validierten
+Patch. Identitaet und Anfangszustand verwenden denselben Builder wie der
+spaetere Versand. Multipart-Antworten muessen jede Operation bestaetigen.
+Provideraufrufe bleiben nach dem Commit. TC-BF-17 prueft auch Rollback,
+ETag-Konflikte und Antwortverlust ohne automatischen Retry.
 Personal kann einen fehlenden, zum gespeicherten Status passenden Vorgang
 nach ausdrücklichem Doppelversandhinweis prüfen/anlegen. Bereits gespeicherte
 fehlgeschlagene Kanäle werden nur bewusst mit aktueller Outbox-Version erneut

@@ -14,7 +14,9 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "api"))
-from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification
+from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification, store_order_patch
+from email import policy
+from email.parser import BytesParser
 
 
 def load_api(name, folder):
@@ -78,6 +80,154 @@ class MemoryDataverse:
         row.update(copy.deepcopy(kwargs["json"]))
         row["@odata.etag"] = 'W/"' + str(int(row["@odata.etag"][3:-1]) + 1) + '"'
         return response(200, row)
+
+
+class AtomicOrderOutboxTests(unittest.TestCase):
+    def batch_response(self, statuses):
+        result = requests.Response()
+        result.status_code = 200
+        result.headers["Content-Type"] = "multipart/mixed; boundary=result"
+        result._content = ("".join(
+            "--result\r\nContent-Type: application/http\r\n\r\n"
+            f"HTTP/1.1 {status} Result\r\n\r\n{{}}\r\n" for status in statuses
+        ) + "--result--\r\n").encode()
+        return result
+
+    def save(self, before, committed):
+        return store_order_patch(
+            "https://example.test/api/data/v9.2/dl_shopbestellungs(" + ORDER_ID + ")",
+            headers={"If-Match": 'W/"25"'}, json=committed, before=before,
+        )
+
+    def test_status_and_frozen_outbox_share_one_changeset_and_survive_dispatch_crash(self):
+        before = {
+            "dl_status": 5, "dl_bestellnummer": "TEST-1",
+            "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+        }
+        with patch("shared.shop_outbox.requests.post", return_value=self.batch_response([204, 204])) as post, \
+                patch("shared.shop_outbox.requests.patch") as direct:
+            self.save(before, {"dl_status": 2})
+        direct.assert_not_called()
+        post.assert_called_once()
+        call = post.call_args
+        message = BytesParser(policy=policy.default).parsebytes(
+            ("Content-Type: " + call.kwargs["headers"]["Content-Type"] + "\r\n\r\n").encode()
+            + call.kwargs["data"]
+        )
+        changesets = message.get_payload()
+        self.assertEqual(len(changesets), 1)
+        parts = changesets[0].get_payload()
+        self.assertEqual(len(parts), 2)
+        operations = [p.get_payload(decode=True).decode() for p in parts]
+        self.assertIn("If-Match: W/\"25\"", operations[0])
+        self.assertIn("If-None-Match: *", operations[1])
+        pending = json.loads(operations[1].split("\r\n\r\n", 1)[1])
+        snapshot = json.loads(pending["dl_payload_json"])
+        self.assertEqual(snapshot["type"], "ready")
+        self.assertEqual(snapshot["gesamtsumme"], 3)
+        record_id, same_payload = DataverseOutbox.prepare(ORDER_ID, "ready", snapshot)
+        self.assertEqual(pending, same_payload)
+        dv = MemoryDataverse()
+        dv.rows[record_id] = {
+            **pending, "dl_shopoutboxid": record_id, "@odata.etag": 'W/"1"',
+        }
+        with patch("shared.shop_outbox.requests.request", side_effect=dv.request):
+            outbox = DataverseOutbox("https://example.test", {})
+            recovered = outbox.list_for_order(ORDER_ID)[0]
+            self.assertEqual(outbox.public(recovered)["channels"]["email"]["status"], "pending")
+            provider = Mock(return_value={"status": "accepted", "error": ""})
+            saved = outbox.dispatch(recovered, {"email": provider, "push": provider})
+            self.assertTrue(outbox.public(saved)["complete"])
+            self.assertEqual(provider.call_count, 2)
+
+    def test_atomic_status_failures_are_explicit_and_never_retried(self):
+        before = {
+            "dl_status": 5, "dl_bestellnummer": "TEST-1",
+            "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+        }
+        for result, expected in [
+            (self.batch_response([412]), 409),
+            (self.batch_response([500]), 503),
+            (self.batch_response([204]), 503),
+            (self.batch_response([204, 500]), 503),
+            (requests.Timeout("response lost"), 503),
+        ]:
+            with self.subTest(expected=expected), patch(
+                "shared.shop_outbox.requests.post",
+                side_effect=result if isinstance(result, Exception) else None,
+                return_value=result,
+            ) as post, self.assertRaises(OutboxError) as caught:
+                self.save(before, {"dl_status": 2})
+            self.assertEqual(caught.exception.status, expected)
+            post.assert_called_once()
+
+    def test_non_notification_change_keeps_existing_conditional_patch(self):
+        with patch("shared.shop_outbox.requests.post") as post, patch(
+            "shared.shop_outbox.requests.patch", return_value=response(204),
+        ) as direct:
+            self.save({"dl_status": 0}, {"dl_status": 1})
+        post.assert_not_called()
+        self.assertEqual(direct.call_args.kwargs["headers"]["If-Match"], 'W/"25"')
+
+    def test_both_status_apis_do_not_dispatch_when_atomic_outbox_write_fails(self):
+        admin = load_api("shop_atomic_admin_test", "shop-admin")
+        before = {
+            "dl_shopbestellungid": ORDER_ID, "dl_status": 5,
+            "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+            "dl_pack_json": "{}", "@odata.etag": 'W/"25"',
+        }
+        for api in (order_api, admin):
+            for statuses, expected in [([412], 409), ([500], 503), ([204, 500], 503)]:
+                with self.subTest(api=api.__name__, statuses=statuses), patch(
+                    "requests.get", return_value=response(200, before),
+                ), patch(
+                    "requests.post", return_value=self.batch_response(statuses),
+                ) as post, patch(
+                    "shared.shop_outbox.dispatch_status_notification",
+                ) as dispatch:
+                    req = func.HttpRequest(
+                        method="PATCH", url="https://example.test/api/shop-order",
+                        body=json.dumps({"id": ORDER_ID, "status": 2}).encode(),
+                    )
+                    result = (
+                        api._handle_patch(req, "fixture", "https://example.test", {})
+                        if api is order_api else api._patch_order(req, "https://example.test", {})
+                    )
+                self.assertEqual(result.status_code, expected, result.get_body())
+                dispatch.assert_not_called()
+                post.assert_called_once()
+
+    def test_reductions_and_cancellation_freeze_the_validated_final_values(self):
+        positions = [{"artikelnummer": "1", "bezeichnung": "Brot", "menge": 2}]
+        before = {
+            "dl_status": 1, "dl_bestellnummer": "TEST-1",
+            "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 6, "dl_positionen_json": json.dumps(positions),
+        }
+        for target, final, amount in [(5, [{**positions[0], "menge": 1}], 3), (4, [], 0)]:
+            committed = {
+                "dl_status": target, "dl_positionen_json": json.dumps(final),
+                "dl_gesamtsumme": amount,
+                "dl_pack_json": json.dumps({"finalisiert": True, "items": []}),
+            }
+            with self.subTest(target=target), patch(
+                "shared.shop_outbox.requests.post", return_value=self.batch_response([204, 204]),
+            ) as post:
+                self.save(before, committed)
+            message = BytesParser(policy=policy.default).parsebytes(
+                ("Content-Type: " + post.call_args.kwargs["headers"]["Content-Type"] + "\r\n\r\n").encode()
+                + post.call_args.kwargs["data"]
+            )
+            pending = json.loads(message.get_payload()[0].get_payload()[1].get_payload(decode=True).split(b"\r\n\r\n", 1)[1])
+            snapshot = json.loads(pending["dl_payload_json"])
+            self.assertEqual(snapshot["positionen"], final)
+            self.assertEqual(snapshot["gesamtsumme"], amount)
+            self.assertEqual(snapshot["type"], "missing_items" if target == 5 else "cancelled")
+            if target == 5:
+                self.assertEqual(snapshot["missing_items"], ["Brot (Teilmenge)"])
 
 
 class ShopOutboxTests(unittest.TestCase):

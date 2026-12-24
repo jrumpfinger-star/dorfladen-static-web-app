@@ -13,8 +13,6 @@ vorhandenen Standardwerte; ein fehlgeschlagener Abruf blockiert die Bestellung.
 """
 import azure.functions as func
 import json
-from email import policy
-from email.parser import BytesParser
 import os
 import sys
 import uuid
@@ -633,50 +631,24 @@ def _store_checkout_transaction(customer, payload, base_url, headers):
     etag = customer.get("@odata.etag")
     if not etag:
         return None, _json_error("Der Kontostand hat keine Versionskennung. Bitte erneut versuchen.", 503)
-    batch = "batch_" + uuid.uuid4().hex
-    change = "changeset_" + uuid.uuid4().hex
-    customer_id = customer["dl_shopkundeid"]
-    lines = [
-        f"--{batch}", f"Content-Type: multipart/mixed; boundary={change}", "",
-        f"--{change}", "Content-Type: application/http", "Content-Transfer-Encoding: binary", "Content-ID: 1", "",
-        f"PATCH {base_url}/api/data/v9.2/dl_shopkundes({customer_id}) HTTP/1.1",
-        "Content-Type: application/json", f"If-Match: {etag}", "",
-        json.dumps({"dl_shopkonto_status": "freigegeben"}), "",
-        f"--{change}", "Content-Type: application/http", "Content-Transfer-Encoding: binary", "Content-ID: 2", "",
-        f"POST {base_url}/api/data/v9.2/{ENTITY_SET} HTTP/1.1",
-        "Content-Type: application/json", "", json.dumps(payload, ensure_ascii=False), "",
-        f"--{change}--", f"--{batch}--", "",
-    ]
+    from importlib import import_module
+    from shared.shop_outbox import DataverseOutbox, OutboxError, write_changeset
     try:
-        response = requests.post(
-            f"{base_url}/api/data/v9.2/$batch",
-            headers={**headers, "Content-Type": f"multipart/mixed; boundary={batch}"},
-            data="\r\n".join(lines).encode("utf-8"), timeout=60,
+        order_id = str(uuid.uuid4())
+        saved = {**payload, "dl_shopbestellungid": order_id}
+        snapshot = import_module("shop-notify")._saved_snapshot(saved, "confirmation")
+        record_id, pending = DataverseOutbox.prepare(order_id, "confirmation", snapshot)
+        response = write_changeset(
+            base_url, headers, [
+                ("PATCH", "dl_shopkundes(" + customer["dl_shopkundeid"] + ")",
+                 {"dl_shopkonto_status": "freigegeben"}, {"If-Match": etag}),
+                ("POST", ENTITY_SET, saved, {}),
+                ("PATCH", "dl_shopoutboxes(" + record_id + ")", pending, {"If-None-Match": "*"}),
+            ],
         )
-    except requests.RequestException:
-        logging.exception("[shop-order] Atomic checkout outcome unclear")
-        return None, _json_error("Das Bestellergebnis ist unklar. Bitte prüfen Sie Ihre Bestellungen, bevor Sie erneut bestellen.", 503)
-    if response.status_code not in (200, 202):
-        logging.error("[shop-order] Atomic checkout transport returned %s", response.status_code)
-        return None, _json_error("Die Bestellung konnte nicht sicher gespeichert werden.", 503)
-    content_type = response.headers.get("Content-Type", "")
-    try:
-        message = BytesParser(policy=policy.default).parsebytes(
-            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("ascii")
-            + response.content
-        )
-        statuses = [
-            int(part.get_payload(decode=True).splitlines()[0].split()[1])
-            for part in message.walk() if part.get_content_type() == "application/http"
-        ]
-    except (ValueError, IndexError, TypeError, UnicodeError):
-        logging.exception("[shop-order] Invalid atomic checkout response")
-        return None, _json_error("Die Speicherbestätigung ist unklar. Bitte prüfen Sie Ihre Bestellungen vor einem erneuten Versuch.", 503)
-    if 412 in statuses:
-        return None, _json_error("Ihr Kontostatus wurde während des Bestellens geändert. Bitte prüfen Sie Ihr Konto.", 409)
-    if len(statuses) != 2 or any(status not in (200, 201, 204) for status in statuses):
-        logging.error("[shop-order] Atomic checkout returned operation statuses %s", statuses)
-        return None, _json_error("Die Bestellung wurde nicht vollständig bestätigt. Bitte prüfen Sie Ihre Bestellungen.", 503)
+    except OutboxError as exc:
+        logging.warning("[shop-order] Atomic checkout not confirmed code=%s", exc.code)
+        return None, _json_error(str(exc), exc.status)
     return response, None
 
 
@@ -1074,7 +1046,8 @@ def _handle_patch(req, dv_token, base_url, headers):
         detail_url = (
             f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
             "?$select=dl_shopbestellungid,dl_status,dl_positionen_json,"
-            "dl_gesamtsumme,dl_pack_json,dl_storno_grund"
+            "dl_gesamtsumme,dl_pack_json,dl_storno_grund,dl_bestellnummer,"
+            "dl_kunde_email,dl_kunde_name,dl_abholdatum,dl_abhol_zeitslot,dl_anmerkungen"
         )
         try:
             detail_response = requests.get(detail_url, headers=headers, timeout=30)
@@ -1122,8 +1095,13 @@ def _handle_patch(req, dv_token, base_url, headers):
     patch_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
 
     try:
-        r = requests.patch(patch_url, headers=patch_headers, json=patch_payload, timeout=30)
-        if r.status_code in (200, 204):
+        from shared.shop_outbox import OutboxError, store_order_patch
+        try:
+            r = store_order_patch(patch_url, headers=patch_headers, json=patch_payload, before=workflow_order)
+        except OutboxError as exc:
+            logging.warning("[shop-order] Atomic status write not confirmed code=%s", exc.code)
+            return _json_error(str(exc), exc.status)
+        if r.status_code in (200, 202, 204):
             from shared.shop_outbox import dispatch_status_notification
             notification = (
                 dispatch_status_notification(req, base_url, headers, order_id, workflow_order, patch_payload)

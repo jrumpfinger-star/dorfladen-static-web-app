@@ -152,6 +152,16 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
 
 ## Anforderungen und Testfälle
 
+### Persistente Versandabsicht beim Speichern
+
+- **TC-BF-17:** Checkout einschließlich Konto-Versionsprüfung sowie beide
+  Status-APIs speichern Auftrag und erforderlichen Outbox-Vorgang im selben
+  Dataverse-Changeset. Ein Fehler einer Operation verwirft alle Änderungen.
+  Ein Prozessabbruch nach Commit lässt einen ausstehenden Versandvorgang
+  zurück. Provider werden erst nach vollständig bestätigtem Changeset
+  aufgerufen. Transport-/Antwortverlust löst keinen automatischen Neuversuch
+  aus; bestehende ETag- und Doppelversandregeln bleiben erhalten.
+
 ### F1: Warenkorb, Historie und Wiederbestellung
 
 - **TC-BF-01:** Auf breiten Ansichten kann die Kundin/der Kunde Sortiment und

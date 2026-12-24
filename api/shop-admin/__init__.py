@@ -268,7 +268,8 @@ def _patch_order(req, base_url, headers):
         detail_url = (
             f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
             "?$select=dl_shopbestellungid,dl_status,dl_positionen_json,"
-            "dl_gesamtsumme,dl_pack_json,dl_storno_grund"
+            "dl_gesamtsumme,dl_pack_json,dl_storno_grund,dl_bestellnummer,"
+            "dl_kunde_email,dl_kunde_name,dl_abholdatum,dl_abhol_zeitslot,dl_anmerkungen"
         )
         r = requests.get(detail_url, headers=headers, timeout=30)
         if r.status_code != 200:
@@ -318,14 +319,25 @@ def _patch_order(req, base_url, headers):
             headers=get_cors_headers(),
         )
     patch_headers = {**headers, "If-Match": etag or "*"}
-    r = requests.patch(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=patch_headers, json=patch_payload, timeout=30)
+    from shared.shop_outbox import OutboxError, store_order_patch
+    try:
+        r = store_order_patch(
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})",
+            headers=patch_headers, json=patch_payload, before=workflow_order,
+        )
+    except OutboxError as exc:
+        logging.warning("[shop-admin] Atomic status write not confirmed code=%s", exc.code)
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+            status_code=exc.status, headers=get_cors_headers(),
+        )
     if r.status_code == 412:
         return func.HttpResponse(
             json.dumps({"success": False, "error": "Die Bestellung wurde parallel geändert. Bitte neu laden."}, ensure_ascii=False),
             status_code=409,
             headers=get_cors_headers(),
         )
-    if r.status_code not in (200, 204):
+    if r.status_code not in (200, 202, 204):
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
             status_code=r.status_code,

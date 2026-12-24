@@ -11,6 +11,8 @@ import logging
 import time
 import uuid
 from decimal import Decimal
+from email import policy
+from email.parser import BytesParser
 
 import requests
 
@@ -69,27 +71,98 @@ def reduced_position_names(previous, final):
     ]
 
 
-def dispatch_status_notification(req, base_url, headers, order_id, before, committed_patch):
-    """Notify only after a confirmed staff status write; never undo that write.
-
-    The status commit and outbox creation are separate writes, NOT an atomic
-    transaction. A process crash between them can leave a saved status without
-    an outbox entry. Staff can inspect/create that notification afterwards;
-    no browser request is required for the normal successful server path.
-    """
+def status_notification_type(before, committed_patch):
     if not before or "dl_status" not in committed_patch:
         return None
-    previous = before.get("dl_status")
-    target = committed_patch["dl_status"]
+    previous, target = before.get("dl_status"), committed_patch["dl_status"]
     if previous == target:
         return None
     if target == 2:
-        notify_type = "ready"
-    elif target == 4:
-        notify_type = "cancelled"
-    elif previous == 1 and target == 5:
-        notify_type = "missing_items"
-    else:
+        return "ready"
+    if target == 4:
+        return "cancelled"
+    if previous == 1 and target == 5 and reduced_position_names(
+        before["dl_positionen_json"], committed_patch["dl_positionen_json"],
+    ):
+        return "missing_items"
+    return None
+
+
+def write_changeset(base_url, headers, operations):
+    """Commit every operation together; an unclear response is never retried."""
+    root = base_url.rstrip("/") + "/api/data/v9.2/"
+    batch, change = "batch_" + uuid.uuid4().hex, "changeset_" + uuid.uuid4().hex
+    lines = [f"--{batch}", f"Content-Type: multipart/mixed; boundary={change}", ""]
+    for index, (method, resource, payload, conditional) in enumerate(operations, 1):
+        lines.extend([
+            f"--{change}", "Content-Type: application/http",
+            "Content-Transfer-Encoding: binary", f"Content-ID: {index}", "",
+            f"{method} {root}{resource} HTTP/1.1", "Content-Type: application/json",
+            *(f"{name}: {value}" for name, value in conditional.items()),
+            "", _json(payload), "",
+        ])
+    lines.extend([f"--{change}--", f"--{batch}--", ""])
+    try:
+        response = requests.post(
+            root + "$batch",
+            headers={
+                **{name: value for name, value in headers.items()
+                   if name.lower() not in ("if-match", "if-none-match")},
+                "Content-Type": f"multipart/mixed; boundary={batch}",
+            },
+            data="\r\n".join(lines).encode("utf-8"), timeout=60,
+        )
+    except requests.RequestException as exc:
+        raise OutboxError(
+            "Speicherergebnis unklar. Bitte Bestellung und Versandstatus vor einem erneuten Versuch prüfen.",
+        ) from exc
+    if response.status_code not in (200, 202):
+        raise OutboxError("Die gemeinsame Bestell-/Outbox-Speicherung ist nicht bestätigt.")
+    try:
+        content_type = response.headers.get("Content-Type", "")
+        message = BytesParser(policy=policy.default).parsebytes(
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("ascii")
+            + response.content
+        )
+        statuses = [
+            int(part.get_payload(decode=True).splitlines()[0].split()[1])
+            for part in message.walk() if part.get_content_type() == "application/http"
+        ]
+    except (ValueError, IndexError, TypeError, UnicodeError) as exc:
+        raise OutboxError("Speicherbestätigung unlesbar. Bitte Bestellung und Versandstatus prüfen.") from exc
+    if 412 in statuses:
+        raise OutboxError("Bestellung oder Konto wurde parallel geändert. Bitte neu laden.", 409, "order_conflict")
+    if len(statuses) != len(operations) or any(status not in (200, 201, 204) for status in statuses):
+        raise OutboxError("Bestellung und Versandvorgang sind nicht gemeinsam bestätigt. Bitte neu laden.")
+    return response
+
+
+def store_order_patch(url, *, headers, json, before):
+    notify_type = status_notification_type(before, json)
+    if notify_type is None:
+        return requests.patch(url, headers=headers, json=json, timeout=30)
+    from importlib import import_module
+    snapshot = import_module("shop-notify")._saved_snapshot(
+        {**before, **json}, notify_type,
+        previous_positions=before["dl_positionen_json"] if notify_type == "missing_items" else None,
+    )
+    root, resource = url.rsplit("/api/data/v9.2/", 1)
+    order_id = resource.rsplit("(", 1)[1].rstrip(")")
+    record_id, payload = DataverseOutbox.prepare(order_id, notify_type, snapshot)
+    return write_changeset(root, headers, [
+        ("PATCH", resource, json, {"If-Match": headers["If-Match"]}),
+        ("PATCH", ENTITY_SET + "(" + record_id + ")", payload, {"If-None-Match": "*"}),
+    ])
+
+
+def dispatch_status_notification(req, base_url, headers, order_id, before, committed_patch):
+    """Notify only after a confirmed staff status write; never undo that write.
+
+    The status write has already committed the pending outbox in its changeset.
+    Legacy notifications may still be explicitly reconstructed by staff.
+    """
+    notify_type = status_notification_type(before, committed_patch)
+    if notify_type is None:
         return None
     try:
         if notify_type == "missing_items":
@@ -169,7 +242,8 @@ class DataverseOutbox:
             raise OutboxError("Outbox konnte nicht geladen werden.")
         return self._decode(response.json())
 
-    def ensure(self, order_id, message_type, snapshot):
+    @staticmethod
+    def prepare(order_id, message_type, snapshot):
         order_id = _guid(order_id)
         identity_snapshot = dict(snapshot)
         if message_type == "missing_items":
@@ -189,6 +263,10 @@ class DataverseOutbox:
             "dl_payload_json": _json(snapshot),
             "dl_delivery_json": _json(state),
         }
+        return record_id, payload
+
+    def ensure(self, order_id, message_type, snapshot):
+        record_id, payload = self.prepare(order_id, message_type, snapshot)
         response = self._request(
             "PATCH", "(" + record_id + ")", json=payload,
             headers={"If-None-Match": "*"},

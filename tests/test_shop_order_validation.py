@@ -48,6 +48,10 @@ class EntityResponse:
 
 
 class ShopOrderValidationTests(unittest.TestCase):
+    checkout_payload = {
+        "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
+        "dl_positionen_json": "[]", "dl_gesamtsumme": 0, "dl_status": 0,
+    }
     settings = {
         "shop_mindestbestellwert": Decimal("10"),
         "shop_vorlauf_h": Decimal("2"),
@@ -67,9 +71,9 @@ class ShopOrderValidationTests(unittest.TestCase):
 
     def test_checkout_and_account_version_check_share_one_atomic_changeset(self):
         customer = {"dl_shopkundeid": "00000000-0000-0000-0000-000000000001", "@odata.etag": 'W/"42"'}
-        with patch.object(shop_order.requests, "post", return_value=self.transaction_response([204, 201])) as post:
+        with patch.object(shop_order.requests, "post", return_value=self.transaction_response([204, 201, 204])) as post:
             response, error = shop_order._store_checkout_transaction(
-                customer, {"dl_bestellnummer": "TEST-1"}, "https://dataverse.invalid", {}
+                customer, self.checkout_payload, "https://dataverse.invalid", {}
             )
         self.assertIsNone(error)
         self.assertEqual(response.status_code, 200)
@@ -79,15 +83,30 @@ class ShopOrderValidationTests(unittest.TestCase):
         self.assertIn('If-Match: W/"42"', body)
         self.assertIn("PATCH https://dataverse.invalid/api/data/v9.2/dl_shopkundes", body)
         self.assertIn("POST https://dataverse.invalid/api/data/v9.2/dl_shopbestellungs", body)
-        self.assertIn('"dl_bestellnummer": "TEST-1"', body)
+        self.assertIn('"dl_bestellnummer":"TEST-1"', body)
+        self.assertIn("dl_shopoutboxes(", body)
+        self.assertIn("If-None-Match: *", body)
 
     def test_concurrent_withdrawal_aborts_checkout_changeset(self):
         customer = {"dl_shopkundeid": "00000000-0000-0000-0000-000000000001", "@odata.etag": 'W/"42"'}
         with patch.object(shop_order.requests, "post", return_value=self.transaction_response([412])) as post:
-            response, error = shop_order._store_checkout_transaction(customer, {}, "https://dataverse.invalid", {})
+            response, error = shop_order._store_checkout_transaction(customer, self.checkout_payload, "https://dataverse.invalid", {})
         self.assertIsNone(response)
         self.assertEqual(error.status_code, 409)
         post.assert_called_once()
+
+    def test_outbox_failure_does_not_confirm_checkout(self):
+        customer = {"dl_shopkundeid": "00000000-0000-0000-0000-000000000001", "@odata.etag": 'W/"42"'}
+        for statuses in ([204, 201], [500], [204, 201, 500]):
+            with self.subTest(statuses=statuses), patch.object(
+                shop_order.requests, "post", return_value=self.transaction_response(statuses),
+            ) as post:
+                result, error = shop_order._store_checkout_transaction(
+                    customer, self.checkout_payload, "https://dataverse.invalid", {},
+                )
+            self.assertIsNone(result)
+            self.assertEqual(error.status_code, 503)
+            post.assert_called_once()
 
     def test_missing_account_version_never_writes_order(self):
         with patch.object(shop_order.requests, "post") as post:
@@ -219,7 +238,7 @@ class ShopOrderValidationTests(unittest.TestCase):
                     return Mock(status_code=400, text="Could not find a property named 'dl_angebotspreis'.")
                 return DataverseResponse([])
             self.fail("Unexpected endpoint: " + url)
-        notify = Mock()
+        notify = Mock(wraps=importlib.import_module("shop-notify"))
         notify.dispatch_saved_order.return_value = {
             "notification": {"status": "accepted", "persisted": True, "error": ""},
         }
@@ -233,7 +252,7 @@ class ShopOrderValidationTests(unittest.TestCase):
         with patch.object(shop_order, "_verify_jwt", return_value={"sub": customer_id, "email": "kunde@example.invalid"}), \
                 patch.object(shop_order, "jetzt_lokal", return_value=datetime(2026, 1, 5, 4, tzinfo=timezone.utc)), \
                 patch.object(shop_order.requests, "get", side_effect=get), \
-                patch.object(shop_order.requests, "post", return_value=self.transaction_response([204, 201])) as post, \
+                patch.object(shop_order.requests, "post", return_value=self.transaction_response([204, 201, 204])) as post, \
                 patch.dict(sys.modules, {"shop-notify": notify}):
             response = shop_order._handle_post(request, "fixture", "https://dataverse.invalid", {})
         self.assertEqual(response.status_code, 201, response.get_body())

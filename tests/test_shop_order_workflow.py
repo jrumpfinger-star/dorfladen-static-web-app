@@ -421,7 +421,7 @@ class StatusApiTests(unittest.TestCase):
 
     def test_shop_order_api_saves_final_positions_and_total_with_invoiced_status(self):
         with patch.object(shop_order_api.requests, "get", return_value=ApiResponse(200, order_record())), \
-                patch.object(shop_order_api.requests, "patch", return_value=ApiResponse(204)) as patch_order:
+                patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(204)) as patch_order:
             response = shop_order_api._handle_patch(
                 self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True}),
                 "token",
@@ -471,7 +471,7 @@ class StatusApiTests(unittest.TestCase):
         for module in (shop_order_api, shop_admin_api):
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
-                    patch.object(module.requests, "patch", return_value=ApiResponse(412)) as patch_order:
+                    patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(412)) as patch_order:
                 if module is shop_order_api:
                     response = module._handle_patch(self.request(body), "token", "https://dataverse.invalid", {})
                 else:
@@ -500,7 +500,7 @@ class StatusApiTests(unittest.TestCase):
             self.dispatch.side_effect = notify
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
-                    patch.object(module.requests, "patch", side_effect=commit):
+                    patch("shared.shop_outbox.store_order_patch", side_effect=commit):
                 request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
                 result = (
                     module._handle_patch(request, "token", "https://dataverse.invalid", {})
@@ -516,7 +516,7 @@ class StatusApiTests(unittest.TestCase):
             for status in (412, 503):
                 with self.subTest(api=module.__name__, status=status), \
                         patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
-                        patch.object(module.requests, "patch", return_value=ApiResponse(status)):
+                        patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(status)):
                     request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
                     result = (
                         module._handle_patch(request, "token", "https://dataverse.invalid", {})
@@ -530,7 +530,7 @@ class StatusApiTests(unittest.TestCase):
         for module in (shop_order_api, shop_admin_api):
             with self.subTest(api=module.__name__), \
                     patch.object(module.requests, "get", return_value=ApiResponse(200, order_record())), \
-                    patch.object(module.requests, "patch", return_value=ApiResponse(204)):
+                    patch("shared.shop_outbox.store_order_patch", return_value=ApiResponse(204)):
                 request = self.request({"id": "order-id", "status": STATUS_FAKTURIERT, "pack_json": self.pack, "schapfl_erfasst_bestaetigt": True})
                 result = (
                     module._handle_patch(request, "token", "https://dataverse.invalid", {})
