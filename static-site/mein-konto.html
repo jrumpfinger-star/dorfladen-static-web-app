@@ -695,8 +695,10 @@ if(window!==window.parent){
       if(!$('mk-kundenkarte').hidden){
         $('mk-kundennummer').textContent='Dorfladenkundennummer '+a.schapfl_kundennummer;
       }
-      if(!a.sepa_antrag_verfuegbar && !a.einkaufsberechtigt){
-        kontoMeldung('Der Antrag ist aktuell nicht verfügbar. Bitte wenden Sie sich an das Dorfladen-Team.',true);
+      if(a.prozess&&a.prozess.manual_task){
+        kontoMeldung('');
+      }else if(!a.sepa_antrag_verfuegbar && !a.einkaufsberechtigt){
+        kontoMeldung('Der Lastschriftantrag ist noch nicht freigeschaltet. Der Dorfladen bereitet ihn gerade vor; Sie müssen nichts tun.',false);
       }else{
         kontoMeldung('');
       }
