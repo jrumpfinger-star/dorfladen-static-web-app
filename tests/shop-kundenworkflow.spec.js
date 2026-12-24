@@ -26,7 +26,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
     },
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
-    partial: false, urls: [], failAccount: false, failApply: false, failImage: false, failCheckout: false,
+    partial: false, urls: [], failAccount: false, failAccountAfterApply: false, failApply: false, failImage: false, failCheckout: false,
     approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
   };
   await context.addInitScript(({ loggedIn, profile }) => {
@@ -104,6 +104,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
         if (body.action === 'apply' && state.failApply) return json({ success: false, error: 'Der Antrag wurde nicht gespeichert.' }, 503);
         state.applications.push({ ...body, key: req.headers()['idempotency-key'] });
         if (body.action === 'apply') Object.assign(account, { shopkonto_status: 'beantragt', mandatsstatus: 'beantragt', iban_maskiert: 'DE89 **** **** 3000' });
+        if (body.action === 'apply' && state.failAccountAfterApply) state.failAccount = true;
         if (body.action === 'withdraw') {
           Object.assign(account, { shopkonto_status: 'widerrufen', mandatsstatus: 'widerrufen', einkaufsberechtigt: false });
           account.prozess.manual_task = 'schapfl_sperren';
@@ -448,6 +449,34 @@ test('Mein Konto erklärt den Weg zum Online-Einkauf Schritt für Schritt', asyn
   await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('bestellen');
 });
 
+for (const statusLoadFails of [false, true]) {
+  test(`Lastschriftantrag bestätigt die Übermittlung sichtbar ${statusLoadFails ? 'auch bei anschließendem Statusladefehler' : 'mit aktuellem Kontostatus'}`, async ({ context, page }) => {
+    const state = await fixtures(context);
+    state.failAccountAfterApply = statusLoadFails;
+    await page.goto(`${BASE}/mein-konto.html`);
+    await page.locator('#mk-jetzt-aktion').click();
+    await page.locator('#mk-iban').fill('DE89370400440532013000');
+    await page.locator('#mk-sepa-zustimmung').check();
+    await page.locator('#mk-sepa-antrag').click();
+    const confirmation = page.locator('#mk-konto-meldung');
+    await expect(confirmation).toContainText('Ihr Antrag wurde erfolgreich übermittelt.');
+    await expect(confirmation).toBeFocused();
+    await expect(confirmation).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('#mk-sepa')).toBeHidden();
+    await expect(page.locator('#mk-iban')).toHaveValue('');
+    await expect(page.locator('#mk-sepa-zustimmung')).not.toBeChecked();
+    expect(state.applications).toHaveLength(1);
+    expect(state.account.mandatsstatus).toBe('beantragt');
+    expect(state.account.einkaufsberechtigt).toBe(false);
+    if (statusLoadFails) {
+      await expect(confirmation).toContainText('Kontostatus konnte nicht neu geladen werden');
+      await expect(confirmation).toContainText('keinen weiteren Antrag');
+    } else {
+      await expect(page.locator('#mk-shopkonto-badge')).toContainText('wird geprüft');
+    }
+  });
+}
+
 test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt keine Karte frei', async ({ context, page }) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/mein-konto.html`);
@@ -461,6 +490,7 @@ test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt kein
   state.failApply = true;
   await page.locator('#mk-sepa-antrag').click();
   await expect(page.locator('#mk-sepa-fehler')).toContainText('nicht gespeichert');
+  await expect(page.locator('#mk-konto-meldung')).toBeHidden();
   await expect(page.locator('#mk-iban')).toHaveValue('DE89370400440532013000');
   await expect(page.locator('#mk-sepa-zustimmung')).toBeChecked();
   await expect(page.locator('#mk-sepa-antrag')).toBeEnabled();

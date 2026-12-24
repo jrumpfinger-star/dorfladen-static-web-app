@@ -20,6 +20,22 @@
 
 ## Implementierungsnotizen
 
+### Gezielte Korrektur der Antragsübermittlung
+
+| ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
+|---|---|---|---|
+| T110 | Fehlenden TEST-Schlüssel mit bestehendem identischen PROD-/Shop-Schlüssel ergänzen, andere Einstellungen erhalten | bestehende Betriebsfreigabe zur Fehlerbehebung | Konfiguration erneut lesen; Verschlüsselungs-Roundtrip ohne Schlüsselausgabe |
+| T111 | Technischen Antragsfehler verständlich benennen und bestätigte Übermittlung sichtbar fokussieren; Statusladefehler getrennt behandeln | T030,T060 | TC-F4-06..08 |
+| T112 | Gezielte API-/Browserfälle auf vier Ansichten prüfen und TEST-Veröffentlichung kontrollieren | T110,T111 | TC-F4-06..08; keine echten Kundenanträge als Test |
+
+T110 ist durch erneutes Lesen der TEST-Konfiguration und einen
+Verschlüsselungs-Roundtrip geprüft; der bestehende Schlüssel wurde
+beibehalten. T111 ist lokal durch 27 API-Tests mit 14 Unterfällen sowie
+16 gezielte Browserfälle auf allen vier Zielansichten geprüft. Darunter
+sind erfolgreiche Übermittlung, Fehler beim nachfolgenden Statusabruf,
+Erhalt der Eingaben bei Antragsfehlern und der bestehende Freigabeablauf.
+Dabei wurden keine echten Kundenanträge übermittelt.
+
 - T020 darf Metadatenobjekte beschreiben, aber keine lokale/verbundene
   Dataverse-Umgebung aufrufen. Schemaänderungen bleiben in diesem Auftrag
   unausgeführt.

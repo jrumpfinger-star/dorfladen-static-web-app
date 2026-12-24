@@ -36,6 +36,7 @@ stehen in [spec.md](./spec.md).
 | Profil | Name/Telefon; E-Mail/Passwort mit aktuellem Passwort; neues Loginzeichen | Beibehalten; Kontosperren bleiben vorrangig | TC-F10-03 |
 | Bestellübersicht | Eigene Bestellungen, Status, Nachricht, Storno und Verlauf | Beibehalten; Löschsperre entzieht Kontozugang, unabhängige Bestellungen bleiben fachlich erhalten | TC-F2-01, TC-F7-02 |
 | Lastschriftantrag | Keine strukturierte Selbstbedienungs-/Personalfreigabe | Neu: Konto-/Mandatsstatus getrennt, ausstehender Antrag, geschützte Speicherung und Personalentscheidung | TC-F4-01..05 |
+| Antragsrückmeldung | Erfolgstext unter dem Formular ohne Fokus; fehlende Bankdatenspeicherung nur allgemein gemeldet | Bestehende Übermittlung erhalten; Erfolg sichtbar fokussieren, Eingaben nur nach bestätigter Speicherung leeren und nachträglichen Statusladefehler getrennt erklären | TC-F4-06..08 |
 | Widerruf/Löschung | Kein geführter Ablauf; bestehender Admin-DELETE konnte direkt löschen | Neu: sofortige Berechtigungssperre, offene manuelle Aufgabe und spätere geprüfte Bereinigung | TC-F7-01..05 |
 | Kundenkarte | Keine Kundennummer/Barcode | Neu: nur bei frischer aktiver Freigabe; Nummer unverändert als lokaler Code 128 | TC-F6-03..04 |
 

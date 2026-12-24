@@ -331,6 +331,63 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         encrypt.assert_not_called()
         save.assert_not_called()
 
+    def test_apply_without_usable_encryption_key_explains_storage_failure_without_saving(self):
+        customer = self.customer(
+            dl_mandatsstatus="widerrufen",
+            dl_telefon="000", dl_strasse="Fixture 1", dl_plz="00000", dl_ort="Fixture",
+        )
+        request = func.HttpRequest(
+            method="POST", url="http://localhost/api/shop-account",
+            headers={"Idempotency-Key": "fixture-key"}, body=b"",
+        )
+        for key in ("", "invalid"):
+            with self.subTest(key_present=bool(key)), \
+                    patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": key}), \
+                    patch.object(shop_account, "_mandate_config", return_value={
+                        "version": "v1", "text": "Test", "creditor_id": "Test",
+                        "creditor_name": "Test", "creditor_address": "Test",
+                    }), patch.object(shop_account, "_save_customer") as save:
+                response = shop_account._apply_mandate(request, {
+                    "sepa_textversion": "v1", "sepa_zustimmung": True,
+                    "iban": "DE89370400440532013000", "kontoinhaber": "Fixture",
+                }, customer, "https://dataverse.invalid", {})
+            data = json.loads(response.get_body())
+            self.assertEqual(response.status_code, 503)
+            self.assertFalse(data["success"])
+            self.assertIn("sichere Speicherung", data["error"])
+            self.assertIn("Dorfladen", data["error"])
+            self.assertNotIn("DE89370400440532013000", response.get_body().decode())
+            save.assert_not_called()
+
+    def test_apply_with_configured_encryption_saves_only_pending_encrypted_mandate(self):
+        from cryptography.fernet import Fernet
+        from shared.shop_konto import decrypt_iban
+
+        customer = self.customer(
+            dl_mandatsstatus="widerrufen",
+            dl_telefon="000", dl_strasse="Fixture 1", dl_plz="00000", dl_ort="Fixture",
+        )
+        request = func.HttpRequest(
+            method="POST", url="http://localhost/api/shop-account",
+            headers={"Idempotency-Key": "fixture-key"}, body=b"",
+        )
+        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii")}), \
+                patch.object(shop_account, "_mandate_config", return_value={
+                    "version": "v1", "text": "Test", "creditor_id": "Test",
+                    "creditor_name": "Test", "creditor_address": "Test",
+                }), patch.object(shop_account, "_save_customer", return_value=None) as save:
+            response = shop_account._apply_mandate(request, {
+                "sepa_textversion": "v1", "sepa_zustimmung": True,
+                "iban": "DE89370400440532013000", "kontoinhaber": "Fixture",
+            }, customer, "https://dataverse.invalid", {})
+            payload = save.call_args.args[1]
+            self.assertEqual(decrypt_iban(payload["dl_iban_encrypted"]), "DE89370400440532013000")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.get_body())["status"], "beantragt")
+        self.assertEqual(payload["dl_mandatsstatus"], "beantragt")
+        self.assertEqual(payload["dl_shopkonto_status"], "beantragt")
+        self.assertNotIn("DE89370400440532013000", json.dumps(payload))
+
     def test_deleted_customer_cannot_be_reactivated_by_profile_update(self):
         customer = self.customer(dl_konto_status="loeschung_beantragt")
         with patch.object(shop_account, "_save_customer") as save:

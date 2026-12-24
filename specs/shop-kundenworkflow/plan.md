@@ -188,6 +188,26 @@ abzunehmen.
   Bereits versendete alte Links bleiben gültig, soweit Kontostatus,
   Ablaufzeit und Token dies erlauben.
 
+### Korrektur: Antrag übermitteln und Ergebnis bestätigen
+
+- `api/shop-account/__init__.py`: Fehlende IBAN-Verschlüsselung weiterhin
+  geschlossen behandeln, aber die fehlende sichere Speicherung verständlich
+  benennen. Keine Abschwächung oder Ersatzspeicherung.
+- `static-site/mein-konto.html`: Bestätigte Übermittlung über die bestehende
+  Kontomeldung anzeigen, fokussieren und ins Sichtfeld scrollen. Ein Fehler
+  beim anschließenden Statusabruf darf den bestätigten Antrag nicht als
+  fehlgeschlagene Übermittlung darstellen.
+- Bestehende Profilübernahme, Zustimmung, Idempotenz, Bankdatenbereinigung
+  nach Erfolg und Personalprüfung bleiben unverändert.
+- `tests/test_shop_account.py` und `tests/shop-kundenworkflow.spec.js`:
+  fehlende Schlüsselkonfiguration, erfolgreiche Übermittlung, Erhalt bei
+  Antragsfehlern und getrennte Behandlung eines Statusladefehlers prüfen;
+  Browserprüfung auf allen vier Zielansichten (TC-F4-06..08).
+- Betriebsfehler in TEST: Der bereits in PROD und der bisherigen Shop-App
+  identisch vorhandene Schlüssel wird ohne Rotation in TEST ergänzt.
+  Keine sonstigen App-Einstellungen ändern, keine echten Kundenanträge
+  als Schreibtest übermitteln und keinen Schlüssel im Repository ablegen.
+
 ### Lokal gebündelter Barcode
 
 Code 128 wird mit **JsBarcode 3.12.3 (MIT)** ausschließlich im Browser

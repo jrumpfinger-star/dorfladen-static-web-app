@@ -196,6 +196,16 @@ Schlüssel, werden Antrag und sichere Speicherung abgelehnt. Kein Fallback.
 - **TC-F4-05:** HTML/JS enthält keinen Mandatstext, Gläubigerwert oder
   Freigabe-Default, der ungeprüft Rechtswirksamkeit suggeriert. Nicht
   freigegebene Rechtstextversion deaktiviert den Antrag sichtbar.
+- **TC-F4-06:** Erst nach bestätigter Speicherung erscheint eine sichtbare,
+  fokussierte Erfolgsmeldung „Ihr Antrag wurde erfolgreich übermittelt“.
+  Das Formular wird geschlossen, die IBAN und Zustimmung werden geleert,
+  der Antrag bleibt bis zur Personalentscheidung ausstehend.
+- **TC-F4-07:** Fehlt die sichere Bankdatenspeicherung, erklärt die Antwort
+  das technische Hindernis und verweist an den Dorfladen. Es wird nichts
+  gespeichert; Eingaben bleiben erhalten und es erscheint keine Erfolgsmeldung.
+- **TC-F4-08:** Schlägt nur das Nachladen des Kontostatus nach bestätigtem
+  Antrag fehl, bleibt die erfolgreiche Übermittlung ausdrücklich erkennbar.
+  Die Meldung erklärt das Ladeproblem und fordert nicht zu einem zweiten Antrag auf.
 
 ### F5: Kiosk-Onlinekonten, Freigabe und Schapfl
 

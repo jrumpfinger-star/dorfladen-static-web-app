@@ -364,7 +364,7 @@ if(window!==window.parent){
           <button type="button" class="mk-knopf" id="mk-sepa-antrag">Antrag verbindlich absenden</button>
         </div>
       </details>
-      <div class="mk-meldung mk-ok mk-konto-msg" id="mk-konto-meldung" role="status" hidden></div>
+      <div class="mk-meldung mk-ok mk-konto-msg" id="mk-konto-meldung" role="status" tabindex="-1" hidden></div>
     </section>
     <section id="mk-bestellungen">
     <h2>Meine Bestellungen</h2>
@@ -853,8 +853,14 @@ if(window!==window.parent){
         $('mk-iban').value='';
         $('mk-sepa-zustimmung').checked=false;
         $('mk-sepa').open=false;
-        kontoMeldung('Ihr Antrag ist eingegangen. Der Dorfladen prüft ihn und meldet sich per E-Mail.');
-        return shopkontoLaden();
+        return shopkontoLaden().then(function(account){
+          var text='Ihr Antrag wurde erfolgreich übermittelt. Der Dorfladen prüft ihn und meldet sich per E-Mail.';
+          if(!account) text+=' Der Kontostatus konnte nicht neu geladen werden. Bitte laden Sie die Seite später neu und stellen Sie keinen weiteren Antrag.';
+          kontoMeldung(text,!account);
+          var meldung=$('mk-konto-meldung');
+          meldung.focus({preventScroll:true});
+          meldung.scrollIntoView({block:'center'});
+        });
       });
     }).catch(function(error){
       console.error('[Konto] Lastschriftantrag fehlgeschlagen',error);

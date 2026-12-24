@@ -394,7 +394,12 @@ def _apply_mandate(req, body, customer, base_url, headers):
         encrypted_iban = encrypt_iban(iban)
     except ConfigurationError:
         logging.exception("[shop-account] IBAN encryption is not configured")
-        return _error("Der Lastschriftantrag ist derzeit nicht verfügbar.", 503)
+        return _error(
+            "Der Antrag konnte nicht übermittelt werden, weil die sichere Speicherung "
+            "der Bankverbindung noch nicht eingerichtet ist. Bitte informieren Sie "
+            "den Dorfladen. Ihre Eingaben bleiben erhalten.",
+            503,
+        )
 
     now = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
     reference = f"DL-{datetime.utcnow().year}-{uuid.uuid4().hex.upper()}"
