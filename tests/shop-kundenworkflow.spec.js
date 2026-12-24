@@ -1250,6 +1250,107 @@ test('CMS integriert eigene Verkaufsmenüs mit gemeinsamen Editoren, Antragsmerk
   expect(context.pages()).toHaveLength(1);
 });
 
+test('Warenkorb-Splitter trennt die Arbeitsflächen und lässt sich mit Maus und Tastatur verstellen', async ({ context, page }) => {
+  await fixtures(context);
+  await page.goto(`${BASE}/shop.html`);
+  const splitter = page.getByRole('separator', { name: 'Breite von Sortiment und Warenkorb' });
+  if (page.viewportSize().width < 1000) {
+    await expect(splitter).toBeHidden();
+    expect(await page.locator('#shop-content').evaluate((el) => el.getBoundingClientRect().right)).toBe(page.viewportSize().width);
+    return;
+  }
+  await expect(splitter).toBeVisible();
+  const start = await splitter.boundingBox();
+  const originalWidth = await page.locator('#shop-cart-panel').evaluate((el) => el.getBoundingClientRect().width);
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x - 100, start.y + start.height / 2);
+  await page.mouse.up();
+  expect(await page.locator('#shop-cart-panel').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(originalWidth + 90);
+  await splitter.press('ArrowRight');
+  const afterKey = await page.locator('#shop-cart-panel').evaluate((el) => el.getBoundingClientRect().width);
+  expect(afterKey).toBeGreaterThan(originalWidth + 60);
+  await splitter.press('Home');
+  for (const theme of ['light', 'dark']) {
+    await page.locator('html').evaluate((el, value) => el.setAttribute('data-theme', value), theme);
+    const sizes = await page.evaluate(() => {
+      const content = document.querySelector('#shop-content').getBoundingClientRect();
+      const separator = document.querySelector('#shop-cart-splitter').getBoundingClientRect();
+      const cart = document.querySelector('#shop-cart-panel').getBoundingClientRect();
+      return { contentRight: content.right, contentWidth: content.width, separatorLeft: separator.left,
+        separatorRight: separator.right, cartLeft: cart.left, cartWidth: cart.width,
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        cardsFit: Array.from(document.querySelectorAll('.shop-card')).every((el) => el.getBoundingClientRect().right <= content.right) };
+    });
+    expect(sizes.contentRight).toBe(sizes.separatorLeft);
+    expect(sizes.separatorRight).toBe(sizes.cartLeft);
+    expect(sizes.contentWidth).toBeGreaterThanOrEqual(400);
+    expect(sizes.cartWidth).toBeGreaterThanOrEqual(320);
+    expect(sizes.overflow).toBe(false);
+    expect(sizes.cardsFit).toBe(true);
+  }
+  await splitter.press('End');
+  expect(await page.locator('#shop-cart-panel').evaluate((el) => el.getBoundingClientRect().width)).toBe(originalWidth);
+});
+
+test('Warenkorb-Popup erhält Mengen, Notiz, Abholtermin und Scrollen bei Resize, Escape und Android-Zurück', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { einkaufsberechtigt: true });
+  await context.addInitScript((items) => localStorage.setItem('dl_shop_cart', JSON.stringify(items)),
+    master.map((a) => ({ artikelnummer: a.strichcode, bezeichnung: a.bezeichnung, vk: a.preis, einheit: 'Stück', menge: 2 })));
+  await page.goto(`${BASE}/shop.html?von=cms`);
+  await expect(page.locator('#shop-search')).toBeVisible();
+  await page.locator('#shop-search').fill('Bauernbrot');
+  const initialUrl = page.url(), viewport = page.viewportSize();
+  const opener = page.locator(viewport.width >= 1000 ? '#shop-cart-expand' : '#shop-cart-bar');
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Ihr Warenkorb' });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('#shop-cart-note')).toHaveCount(1);
+  await page.locator('[data-cart-qty="80001"]').fill('3');
+  await page.locator('[data-cart-qty="80001"]').press('Tab');
+  await page.locator('#shop-slot-picker [data-slot-key]').nth(1).click();
+  const slot = await page.locator('#shop-slot-picker [aria-pressed="true"]').getAttribute('data-slot-key');
+  await page.locator('#shop-cart-note').fill('Bitte nicht schneiden.');
+  const scroll = page.locator('.shop-cart-scroll');
+  await scroll.evaluate((el) => { el.scrollTop = 100; });
+  const scrollTop = await scroll.evaluate((el) => el.scrollTop);
+  expect(scrollTop).toBeGreaterThan(0);
+  const stored = await page.evaluate(() => localStorage.getItem('dl_shop_cart'));
+  for (const theme of ['light', 'dark']) {
+    await page.locator('html').evaluate((el, value) => el.setAttribute('data-theme', value), theme);
+    for (const width of [1450, 375, viewport.width]) {
+      await page.setViewportSize({ width, height: viewport.height });
+      const box = await dialog.boundingBox();
+      expect(box.width).toBeLessThanOrEqual(width - 16);
+      expect(Math.abs(box.x - (width - box.width) / 2)).toBeLessThanOrEqual(1);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+  await scroll.evaluate((el, value) => { el.scrollTop = value; }, scrollTop);
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(opener).toBeFocused();
+  await expect.poll(() => page.evaluate(() => !!(history.state && history.state.shopCart))).toBe(false);
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(scrollTop);
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Bitte nicht schneiden.');
+  await expect(page.locator('[data-cart-qty="80001"]')).toHaveValue('3');
+  await expect(page.locator(`#shop-slot-picker [data-slot-key="${slot}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Shift+Tab');
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.goBack();
+  await expect(dialog).not.toBeVisible();
+  expect(page.url()).toBe(initialUrl);
+  await expect(opener).toBeFocused();
+  await expect(page.locator('#shop-search')).toHaveValue('Bauernbrot');
+  expect(await page.evaluate(() => localStorage.getItem('dl_shop_cart'))).toBe(stored);
+  expect(state.checkouts).toHaveLength(0);
+});
+
 test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nach bestätigter Bestellung', async ({ context, page }) => {
   const state = await fixtures(context);
   Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true, schapfl_kundennummer: '00012345' });
@@ -1272,6 +1373,31 @@ test('Checkout behält Warenkorb und Notiz bei Slotkonflikten und leert erst nac
   expect(state.checkouts[1].positionen[0].menge).toBe(3);
   expect(state.checkouts[1].anmerkungen).toContain('nicht schneiden');
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart')).length)).toBe(0);
+});
+
+test('Warenkorb-Popup zeigt bei abgelaufener Sitzung die Anmeldung, ohne den Entwurf zu verlieren', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { einkaufsberechtigt: true });
+  await context.addInitScript(() => localStorage.setItem('dl_shop_cart', JSON.stringify([
+    { artikelnummer: '80001', bezeichnung: 'Bauernbrot', vk: 4.1, einheit: 'Stück', menge: 3 },
+  ])));
+  await page.route('**/api/shop-order', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ success: false }) });
+  });
+  await page.goto(`${BASE}/shop.html?von=cms`);
+  const opener = page.locator(page.viewportSize().width >= 1000 ? '#shop-cart-expand' : '#shop-cart-bar');
+  await opener.click();
+  await page.locator('#shop-cart-note').fill('Entwurf nach Anmeldung behalten.');
+  await page.locator('#shop-checkout-btn').click();
+  await expect(page.locator('#shop-cart-dialog')).not.toBeVisible();
+  await expect(page.locator('#shop-auth-overlay')).toBeVisible();
+  await expect(page.locator('#login-email')).toBeVisible();
+  await expect(page.locator('#shop-cart-note')).toHaveValue('Entwurf nach Anmeldung behalten.');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dl_shop_cart'))[0].menge)).toBe(3);
+  await page.goBack();
+  await expect(page.locator('#shop-auth-overlay')).not.toBeVisible();
+  expect(page.url()).toContain('/shop.html?von=cms');
 });
 
 test('Shop verwendet Dorfladenzeiten statt Postfiliale und bietet Kunden keine Verwaltung an', async ({ context, page }) => {

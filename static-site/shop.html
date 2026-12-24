@@ -860,10 +860,15 @@
 
 <!-- ── Cart Overlay ── -->
 <div class="shop-cart-overlay" id="shop-cart-overlay"></div>
+<div class="shop-cart-splitter" id="shop-cart-splitter" role="separator" aria-orientation="vertical" aria-label="Breite von Sortiment und Warenkorb" aria-controls="shop-content shop-cart-panel" tabindex="0" title="Trennung ziehen oder mit den Pfeiltasten verstellen"></div>
+<div id="shop-cart-home"></div>
 <div class="shop-cart-panel" id="shop-cart-panel" role="region" aria-label="Warenkorb">
   <div class="shop-cart-header">
-    <h3>Ihr Warenkorb</h3>
+    <h3 id="shop-cart-title">Ihr Warenkorb</h3>
+    <div class="shop-cart-header-actions">
+    <button class="shop-cart-expand" id="shop-cart-expand" type="button" aria-label="Warenkorb groß öffnen" title="Warenkorb groß öffnen"><i data-lucide="maximize-2" aria-hidden="true"></i></button>
     <button class="shop-cart-close" id="shop-cart-close" aria-label="Warenkorb schließen"><i data-lucide="x" style="width:20px;height:20px"></i></button>
+    </div>
   </div>
   <div class="shop-cart-scroll">
     <div class="shop-cart-body" id="shop-cart-body">
@@ -893,6 +898,7 @@
     <button class="shop-checkout-btn" id="shop-checkout-btn">🛍 Jetzt bestellen</button>
   </div>
 </div>
+<dialog class="shop-cart-dialog" id="shop-cart-dialog" aria-labelledby="shop-cart-title"></dialog>
 
 <nav class="shop-bottom-nav" aria-label="Shop-Navigation">
   <button class="shop-nav-item" type="button" data-shop-nav="home" aria-current="page"><i data-lucide="store"></i><span>Sortiment</span></button>
@@ -1741,9 +1747,10 @@
   // ── Toast ──
   function showToast(msg){
     var t=document.createElement('div');
+    t.className='shop-toast';
     t.textContent=msg;
     t.style.cssText='position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 20px;border-radius:10px;font-size:13px;font-weight:600;z-index:999;opacity:0;transition:opacity .3s;box-shadow:0 4px 12px rgba(0,0,0,.2)';
-    document.body.appendChild(t);
+    (cartDialog&&cartDialog.open?cartDialog:document.body).appendChild(t);
     requestAnimationFrame(function(){t.style.opacity='1';});
     setTimeout(function(){t.style.opacity='0';setTimeout(function(){t.remove();},300);},2000);
   }
@@ -2960,7 +2967,12 @@
     }
   }
 
-  var _savedScrollY=0;
+  var cartDialog=document.getElementById('shop-cart-dialog');
+  var cartPanel=document.getElementById('shop-cart-panel');
+  var cartHome=document.getElementById('shop-cart-home');
+  var cartScroll=cartPanel.querySelector('.shop-cart-scroll');
+  var cartSplitter=document.getElementById('shop-cart-splitter');
+  var cartWidth=320,cartDragging=false,cartReturnFocus=null,cartScrollTop=0;
   var _shopNavActive='home';
   var _shopNavBeforeCart='home';
   function setShopNavActive(name){
@@ -2971,36 +2983,88 @@
     });
   }
   function toggleCart(open){
-    var overlay=document.getElementById('shop-cart-overlay');
-    var panel=document.getElementById('shop-cart-panel');
-    var step3=document.getElementById('shop-step-3');
-    if(window.matchMedia&&window.matchMedia('(min-width:1000px)').matches){
-      if(open){panel.classList.add('open');renderCart();setShopNavActive('cart');}
-      else{panel.classList.remove('open');setShopNavActive(_shopNavBeforeCart);}
-      return;
-    }
     if(open){
+      if(cartDialog.open) return;
       _shopNavBeforeCart=_shopNavActive;
-      _savedScrollY=window.scrollY;
-      overlay.classList.add('open');panel.classList.add('open');
-      panel.setAttribute('role','dialog');
-      panel.setAttribute('aria-modal','true');
-      document.body.classList.add('cart-open');
-      document.body.style.top=(-_savedScrollY)+'px';
+      cartReturnFocus=document.activeElement;
+      if(!cartPanel.hidden) cartScrollTop=cartScroll.scrollTop;
+      cartDialog.appendChild(cartPanel);
+      cartPanel.hidden=false;
+      cartPanel.classList.add('open');
+      syncCartLayout();
+      cartDialog.showModal();
+      cartScroll.scrollTop=cartScrollTop;
+      document.getElementById('shop-cart-close').focus({preventScroll:true});
       setShopNavActive('cart');
-      if(step3) step3.classList.add('on');
-      renderCart();
+      history.pushState({overlay:'cart',shopCart:true},'');
     } else {
-      overlay.classList.remove('open');panel.classList.remove('open');
-      panel.setAttribute('role','region');
-      panel.removeAttribute('aria-modal');
-      document.body.classList.remove('cart-open');
-      document.body.style.top='';
-      setShopNavActive(_shopNavBeforeCart);
-      if(step3) step3.classList.remove('on');
-      window.scrollTo(0,_savedScrollY);
+      if(!cartDialog.open) return;
+      closeCartView();
+      if(history.state&&history.state.shopCart) history.back();
     }
   }
+  function closeCartView(){
+    cartScrollTop=cartScroll.scrollTop;
+    cartDialog.querySelectorAll('.shop-toast').forEach(function(toast){document.body.appendChild(toast);});
+    cartDialog.close();
+    cartHome.after(cartPanel);
+    cartPanel.classList.remove('open');
+    syncCartLayout();
+    if(!cartPanel.hidden) cartScroll.scrollTop=cartScrollTop;
+    setShopNavActive(_shopNavBeforeCart);
+    var target=cartReturnFocus;
+    cartReturnFocus=null;
+    if(!target||!target.isConnected||!target.getClientRects().length){
+      target=document.getElementById(innerWidth>=1000?'shop-cart-expand':'shop-cart-bar');
+    }
+    target.focus({preventScroll:true});
+  }
+  function syncCartLayout(){
+    var wide=innerWidth>=1000;
+    cartPanel.hidden=!wide&&cartPanel.parentElement!==cartDialog;
+    var banner=document.getElementById('env-banner');
+    cartDialog.style.setProperty('--shop-cart-banner',(banner?Math.max(0,banner.getBoundingClientRect().bottom):0)+'px');
+    if(!wide) return;
+    var gap=cartSplitter.offsetWidth;
+    var maximum=Math.min((innerWidth-gap)/2,innerWidth-gap-400);
+    cartWidth=Math.max(320,Math.min(maximum,cartWidth));
+    document.documentElement.style.setProperty('--shop-cart-width',cartWidth+'px');
+    var catalog=innerWidth-gap-cartWidth;
+    cartSplitter.setAttribute('aria-valuemin',String(Math.round(innerWidth-gap-maximum)));
+    cartSplitter.setAttribute('aria-valuemax',String(innerWidth-gap-320));
+    cartSplitter.setAttribute('aria-valuenow',String(Math.round(catalog)));
+    cartSplitter.setAttribute('aria-valuetext',Math.round(catalog)+' Pixel Sortiment, '+Math.round(cartWidth)+' Pixel Warenkorb');
+  }
+  cartSplitter.addEventListener('pointerdown',function(event){
+    if(event.button!==0) return;
+    event.preventDefault();cartDragging=true;
+    cartSplitter.setPointerCapture(event.pointerId);cartSplitter.focus();
+  });
+  cartSplitter.addEventListener('pointermove',function(event){
+    if(!cartDragging) return;
+    cartWidth=innerWidth-event.clientX-cartSplitter.offsetWidth/2;syncCartLayout();
+  });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(type){
+    cartSplitter.addEventListener(type,function(){cartDragging=false;});
+  });
+  cartSplitter.addEventListener('keydown',function(event){
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    cartWidth=event.key==='Home'?innerWidth:event.key==='End'?320:cartWidth+(event.key==='ArrowLeft'?20:-20);
+    syncCartLayout();
+  });
+  cartDialog.addEventListener('cancel',function(event){event.preventDefault();toggleCart(false);});
+  cartDialog.addEventListener('keydown',function(event){
+    if(event.key!=='Tab') return;
+    var controls=Array.from(cartDialog.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]'))
+      .filter(function(el){return el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';});
+    var first=controls[0],last=controls[controls.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  });
+  document.getElementById('shop-cart-expand').addEventListener('click',function(){toggleCart(true);});
+  window.addEventListener('resize',syncCartLayout);
+  syncCartLayout();
 
   // ── Init ──
   var registrationMandate=null;
@@ -3325,16 +3389,6 @@
     });
   }
 
-  /* Escape schliesst den Warenkorb (Spec dialoge-modal, R6). Die
-     Verdunklung traegt keinen Schliessknopf - der steckt in der
-     danebenliegenden Schublade -, deshalb meldet sie sich selbst an. */
-  if(window.dlEscapeRegistrieren){
-    window.dlEscapeRegistrieren({
-      rang:40,
-      offen:function(){return document.querySelectorAll('.shop-cart-overlay.open');},
-      schliessen:function(){toggleCart(false);}
-    });
-  }
   document.getElementById('shop-checkout-btn').addEventListener('click',doCheckout);
 
   // ── Vorbestellungen im Shop anzeigen (Option A: kein Seitenwechsel) ──
@@ -4093,7 +4147,7 @@
   function getOpenOverlay(){
     if(accountDialog.open) return 'account';
     if(document.querySelector('.shop-confirm-overlay.open')) return 'confirm';
-    if(document.querySelector('.shop-cart-overlay.open')) return 'cart';
+    if(cartDialog.open) return 'cart';
     if(document.querySelector('.shop-auth-overlay.open')) return 'auth';
     if(document.querySelector('.img-popup-overlay.show')) return 'imgpopup';
     if(document.querySelector('.shop-slot-dd.open')) return 'slotdd';
@@ -4106,7 +4160,7 @@
     if(!o) return false;
     if(o==='account') accountDialog.close();
     else if(o==='confirm') hideConfirm();
-    else if(o==='cart') toggleCart(false);
+    else if(o==='cart') closeCartView();
     else if(o==='auth') hideAuth();
     else if(o==='imgpopup'){var ip=document.querySelector('.img-popup-overlay.show');if(ip) ip.classList.remove('show');}
     else if(o==='slotdd'){var sd=document.querySelector('.shop-slot-dd.open');if(sd) sd.classList.remove('open');var sh=document.querySelector('.shop-header.slot-dd-elevated');if(sh) sh.classList.remove('slot-dd-elevated');ddClose();}
@@ -4115,14 +4169,10 @@
     return true;
   }
   // Push dummy state when overlay opens, pop it to close
-  var _origToggleCart=toggleCart;
-  toggleCart=function(open){
-    if(open) history.pushState({overlay:'cart'},'');
-    _origToggleCart(open);
-  };
   var _origShowAuth=showAuth;
   showAuth=function(tab){
-    history.pushState({overlay:'auth'},'');
+    if(cartDialog.open){closeCartView();history.replaceState({overlay:'auth'},'');}
+    else history.pushState({overlay:'auth'},'');
     _origShowAuth(tab);
   };
   // Listen for back-button

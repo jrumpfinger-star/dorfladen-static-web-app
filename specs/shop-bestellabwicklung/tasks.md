@@ -39,6 +39,12 @@
   Aufgabe bleibt wegen B001/B050 und der manuellen Abnahme offen.
 - B070/B080/B090 sowie SEPA-Aufgaben sind durch diesen Teilstand nicht
   abgeschlossen. Keine Freigabe externer Barcode-/Bankprozesse ableiten.
+- B080 ist im Arbeitsstand umgesetzt: der Warenkorb hat einen verstellbaren
+  Desktop-Splitter und eine breite Dialogansicht ohne Zustandskopie. 20
+  gezielte Playwright-Tests bestanden lokal über alle vier Zielansichten,
+  einschließlich Resize, Hell/Dunkel, Escape/Zurück, Fokus, Checkout und
+  abgelaufener Sitzung. Die Live-TEST-Prüfung steht bis zum Deploy noch aus;
+  dies ist keine echte Bestell-/Mailabnahme.
 - B150: Der Nutzer hat nun den abgegrenzten TEST-Deploy freigegeben;
   fremde Änderungen, Produktion und Dataverse-Setup bleiben ausgeschlossen.
 

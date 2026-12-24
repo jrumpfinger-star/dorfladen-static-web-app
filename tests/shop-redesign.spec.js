@@ -56,6 +56,8 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         navDisplay: getComputedStyle(nav).display,
         cartAside: getComputedStyle(document.querySelector('.shop-cart-panel')).transform,
         contentRight: window.innerWidth-document.querySelector('#shop-content').getBoundingClientRect().right,
+        cartWidth: document.querySelector('.shop-cart-panel').getBoundingClientRect().width,
+        splitterWidth: document.querySelector('#shop-cart-splitter').getBoundingClientRect().width,
         headerHeight: document.querySelector('.shop-header').getBoundingClientRect().height,
         photoHeight: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().height,
         favoritRechtsOben: (() => {
@@ -83,7 +85,7 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
       expect(layout.firstFourBottom).toBeLessThanOrEqual(layout.navTop);
     } else if (layout.width >= 1000) {
       expect(layout.columns).toBe(3);
-      expect(layout.contentRight).toBe(320);
+      expect(layout.contentRight).toBe(layout.cartWidth + layout.splitterWidth);
       expect(layout.cartAside).toBe('none');
       expect(layout.headerActions[0].right).toBeLessThanOrEqual(layout.headerActions[1].left);
       expect(layout.headerActions[1].right).toBeLessThanOrEqual(layout.headerActions[2].left);

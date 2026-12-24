@@ -60,6 +60,20 @@ oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
 
 ## Architektur und Änderungen
 
+### B080: Warenkorbansichten ohne Zustandskopie
+
+Der bestehende Warenkorb bleibt eine einzige DOM-/Zustandsinstanz. Auf breiten
+Ansichten trennt ein per Maus, Touch und Tastatur verstellbarer Separator das
+Sortiment vom Warenkorb; Mindestbreiten sichern die Bedienbarkeit. Das
+Artikelraster reagiert auf die tatsächlich verbleibende Spaltenbreite.
+Die Vergrößern-Aktion öffnet denselben Warenkorb in einem nativen, breiten
+Dialog. Mobil führt die vorhandene Warenkorb-Aktion dorthin. Beim
+Schließen, Escape oder Android-Zurück kehrt er an seine ursprüngliche
+Stelle zurück; Menge, Notiz, Abholtermin und Scrollposition werden nicht neu
+gerendert oder kopiert. Der Fokus kehrt zur auslösenden Aktion zurück.
+Checkoutfehler und eine abgelaufene Anmeldung bleiben auch im Dialog
+sichtbar; vorhandene Bestell-/Lastschriftgates bleiben unverändert.
+
 | Bereich/Dateien | Änderung |
 |---|---|
 | `static-site/shop.html`, `static-site/css/shop.css` | Warenkorb-Splitter, breiter Warenkorbdialog, kompakte Bestellhistorie und Wiederbestell-Verfügbarkeitsvorschau; vorhandene Warenkorb- und Kontozustände erhalten |
