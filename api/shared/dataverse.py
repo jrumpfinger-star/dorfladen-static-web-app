@@ -12,6 +12,8 @@ Die aktiven Umgebungen ``dorfladen-website`` (Prod) und
 
 import os
 
+import requests
+
 # Standard-Dataverse-URL (Produktion) – kein Secret, dient als URL-Default.
 DEFAULT_DATAVERSE_URL = "https://orgab4e2f00.crm16.dynamics.com"
 
@@ -49,3 +51,29 @@ def get_dataverse_url(url_setting_name="DV_DEFAULT_URL"):
 def get_authority():
     """MSAL-Authority-URL für den Tenant."""
     return f"https://login.microsoftonline.com/{get_tenant_id()}"
+
+
+def fetch_all_records(url, headers, params=None):
+    items = []
+    current_url = url
+    current_params = params
+    for _ in range(20):
+        response = requests.get(current_url, params=current_params, headers=headers, timeout=30)
+        if response.status_code != 200:
+            raise RuntimeError(f"Dataverse returned {response.status_code}: {response.text[:500]}")
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise RuntimeError("Invalid Dataverse catalog response") from exc
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("value"), list)
+            or any(not isinstance(item, dict) for item in data["value"])
+        ):
+            raise RuntimeError("Invalid Dataverse catalog response")
+        items.extend(data["value"])
+        current_url = data.get("@odata.nextLink")
+        if not current_url:
+            return items
+        current_params = None
+    raise RuntimeError("Dataverse pagination exceeded the supported limit")

@@ -25,7 +25,8 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
 from shared.shop_konto import account_can_shop, decode_customer_token, get_customer_records
-from shared.shop_pricing import calc_menge_vk, normalize_warengruppe
+from shared.dataverse import fetch_all_records as _fetch_all_dataverse
+from shared.shop_pricing import calc_menge_vk, load_shop_offers, normalize_warengruppe
 from shared.shop_order_workflow import (
     STATUS_ABGEHOLT,
     STATUS_ABHOLBEREIT,
@@ -277,32 +278,6 @@ def _load_current_customer(user, base_url, headers):
     return customer, None
 
 
-def _fetch_all_dataverse(url, headers, params=None):
-    items = []
-    current_url = url
-    current_params = params
-    for _ in range(20):
-        response = requests.get(current_url, params=current_params, headers=headers, timeout=30)
-        if response.status_code != 200:
-            raise RuntimeError(f"Dataverse returned {response.status_code}: {response.text[:500]}")
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise RuntimeError("Invalid Dataverse catalog response") from exc
-        if (
-            not isinstance(data, dict)
-            or not isinstance(data.get("value"), list)
-            or any(not isinstance(item, dict) for item in data["value"])
-        ):
-            raise RuntimeError("Invalid Dataverse catalog response")
-        items.extend(data["value"])
-        current_url = data.get("@odata.nextLink")
-        if not current_url:
-            return items
-        current_params = None
-    raise RuntimeError("Dataverse pagination exceeded the supported limit")
-
-
 def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None, unavailable=None):
     barcodes = []
     for pos in positionen:
@@ -370,19 +345,7 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None, unav
     if not article_map:
         return {}
 
-    offers = _fetch_all_dataverse(
-        f"{base_url}/api/data/v9.2/dl_angebotes",
-        headers,
-        {
-            "$select": "dl_artikelnummer,dl_angebotspreis",
-            "$filter": "dl_aktiv eq true",
-        },
-    )
-    offer_map = {
-        str(offer.get("dl_artikelnummer") or "").strip(): offer.get("dl_angebotspreis")
-        for offer in offers
-        if str(offer.get("dl_artikelnummer") or "").strip()
-    }
+    offer_map = load_shop_offers(base_url, headers, jetzt_lokal().date().isoformat())
 
     result = {}
     for barcode, article in article_map.items():
@@ -414,7 +377,7 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None, unav
             or barcode
             or article.get("cr5d4_tableid", "")
         )
-        offer_raw = offer_map.get(article_number)
+        offer_raw = offer_map.get(barcode, {}).get("preis")
         unit_price = base_price if is_weight else Decimal(str(displayed_price))
         if offer_raw not in (None, ""):
             offer_price = Decimal(str(offer_raw))

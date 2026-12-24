@@ -72,6 +72,15 @@ erfolgreich geprüft aus. Die Vorschau erzeugt weder Bestellung noch
 Benachrichtigung. B020 bleibt offen, bis eine maßgebliche Datenquelle für
 Mengenverfügbarkeit und die Kundenbestätigung im Shop angebunden sind.
 
+Die Angebotsanbindung für Katalog und Checkout verwendet gemeinsam den
+bestehenden Dataverse-Vertrag aus der Angebote-API: `dl_preis`,
+`dl_statt_preis`, `dl_status=101001` und die Gültigkeitsgrenzen.
+`dl_artikelnummer` enthält dort den Strichcode, nicht die Edeka-Artikelnummer.
+Der gemeinsame Loader prüft den aktuellen Bestelltag und liest alle
+Antwortseiten vollständig; Abruf-/Preisfehler werden nicht als leere
+Angebotsliste verschwiegen. Die bestehende strikte Dataverse-Paginierung
+wird dafür aus dem Checkout in den gemeinsamen Dataverse-Helfer verschoben.
+
 ### B080: Warenkorbansichten ohne Zustandskopie
 
 Der bestehende Warenkorb bleibt eine einzige DOM-/Zustandsinstanz. Auf breiten

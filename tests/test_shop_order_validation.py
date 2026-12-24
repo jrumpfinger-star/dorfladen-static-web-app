@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import Mock, patch
+from urllib.parse import parse_qs, urlparse
 
 import azure.functions as func
 
@@ -19,6 +20,9 @@ SPEC = importlib.util.spec_from_file_location("shop_order_validation", API / "sh
 shop_order = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = shop_order
 SPEC.loader.exec_module(shop_order)
+ARTICLES_SPEC = importlib.util.spec_from_file_location("shop_articles_validation", API / "shop-articles" / "__init__.py")
+shop_articles = importlib.util.module_from_spec(ARTICLES_SPEC)
+ARTICLES_SPEC.loader.exec_module(shop_articles)
 
 
 class DataverseResponse:
@@ -211,6 +215,8 @@ class ShopOrderValidationTests(unittest.TestCase):
                     "cr5d4_artikelnummeredeka": "ED-1", "cr5d4_vk_dorf": 6,
                 }])
             if "dl_angebotes" in url:
+                if kwargs["params"]["$filter"] != "dl_status eq 101001" or "dl_preis" not in kwargs["params"]["$select"].split(","):
+                    return Mock(status_code=400, text="Could not find a property named 'dl_angebotspreis'.")
                 return DataverseResponse([])
             self.fail("Unexpected endpoint: " + url)
         notify = Mock()
@@ -264,8 +270,8 @@ class ShopOrderValidationTests(unittest.TestCase):
                 }])
             if "dl_angebotes" in url:
                 return DataverseResponse([{
-                    "dl_artikelnummer": "ED-100",
-                    "dl_angebotspreis": 1.5,
+                    "dl_artikelnummer": barcode,
+                    "dl_preis": 1.5,
                 }])
             self.fail("Unexpected Dataverse endpoint: " + url)
 
@@ -290,6 +296,61 @@ class ShopOrderValidationTests(unittest.TestCase):
         self.assertEqual(clean[0]["einzelpreis"], 15.0)
         self.assertEqual(clean[0]["positionspreis"], 7.5)
         self.assertEqual(total, 7.5)
+
+    def test_catalog_and_checkout_share_real_offer_schema_barcode_and_validity(self):
+        barcode = "4001234567890"
+        article = {
+            "cr5d4_strichcode": barcode, "cr5d4_artikelnummeredeka": "ED-100",
+            "cr5d4_artikelbezeichnung": "Bauernbrot", "cr5d4_vk_dorf": 4.1,
+        }
+        offers = [
+            {"dl_artikelnummer": barcode, "dl_preis": 3.5, "dl_statt_preis": 4.1,
+             "dl_gueltig_von": "2026-01-05", "dl_gueltig_bis": "2026-01-05"},
+            {"dl_artikelnummer": barcode, "dl_preis": 1,
+             "dl_gueltig_von": "2026-01-06"},
+            {"dl_artikelnummer": barcode, "dl_preis": 2,
+             "dl_gueltig_bis": "2026-01-04"},
+        ]
+
+        def get(url, **kwargs):
+            if "dl_shopfreigabes" in url:
+                return DataverseResponse([{"dl_strichcode": barcode, "dl_aktiv": True}])
+            if "cr5d4_tables" in url:
+                return DataverseResponse([article])
+            if "dl_angebotes" in url:
+                params = kwargs.get("params") or {key: values[0] for key, values in parse_qs(urlparse(url).query).items()}
+                if params.get("$filter") != "dl_status eq 101001" or "dl_preis" not in params.get("$select", "").split(","):
+                    return Mock(status_code=400, text="Could not find a property named 'dl_angebotspreis'.")
+                return DataverseResponse(offers)
+            self.fail("Unexpected endpoint: " + url)
+
+        positions = [{"strichcode": barcode, "menge": 3}]
+        with patch.object(shop_order.requests, "get", side_effect=get), \
+                patch.object(shop_order, "jetzt_lokal", return_value=datetime(2026, 1, 5)), \
+                patch.object(shop_articles, "heute_iso", return_value="2026-01-05"), \
+                patch.object(shop_articles, "get_token", return_value="offline-fixture"), \
+                patch.object(shop_articles, "_cache", {"data": None, "ts": 0}):
+            catalog = shop_order._load_checkout_catalog(positions, "https://dataverse.invalid", {})
+            clean, total = shop_order._clean_order_positions(positions, catalog)
+            response = shop_articles.main(func.HttpRequest(method="GET", url="https://local.invalid/api/shop-articles", body=b""))
+
+        self.assertEqual(response.status_code, 200, response.get_body())
+        displayed = json.loads(response.get_body())["articles"][0]
+        self.assertEqual(displayed["artikelnummer"], "ED-100")
+        self.assertTrue(displayed["angebot"])
+        self.assertEqual(displayed["angebot_preis"], 3.5)
+        self.assertEqual(clean[0]["einzelpreis"], displayed["angebot_preis"])
+        self.assertEqual(total, Decimal("10.50"))
+
+    def test_catalog_does_not_hide_unavailable_or_invalid_offer_prices(self):
+        for response in (
+            Mock(status_code=503, text="Backend unavailable"),
+            DataverseResponse([{"dl_artikelnummer": "80001", "dl_preis": "NaN"}]),
+            DataverseResponse([{"dl_artikelnummer": "80001", "dl_preis": None}]),
+        ):
+            with self.subTest(response=response), patch.object(shop_articles.requests, "get", return_value=response):
+                with self.assertRaises(RuntimeError):
+                    shop_articles._load_angebote("https://dataverse.invalid", {})
 
     def test_invalid_quantity_is_rejected(self):
         positionen = [{"strichcode": "4001234567890", "menge": 0}]

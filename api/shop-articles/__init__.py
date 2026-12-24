@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_iso  # noqa: E402
-from shared.shop_pricing import calc_menge_vk, normalize_warengruppe  # noqa: E402
+from shared.shop_pricing import calc_menge_vk, load_shop_offers, normalize_warengruppe  # noqa: E402
 import msal
 import requests
 from datetime import datetime, timedelta
@@ -167,19 +167,7 @@ def _load_freigaben(base_url, headers):
 
 def _load_angebote(base_url, headers):
     """Load active Sonderangebote for enrichment."""
-    try:
-        url = f"{base_url}/api/data/v9.2/dl_angebotes?$select=dl_artikelnummer,dl_angebotspreis,dl_regulaererpreis&$filter=dl_aktiv eq true"
-        r = requests.get(url, headers=headers, timeout=30)
-        if r.status_code == 200:
-            m = {}
-            for a in r.json().get("value", []):
-                nr = a.get("dl_artikelnummer", "").strip()
-                if nr:
-                    m[nr] = {"preis": a.get("dl_angebotspreis"), "statt": a.get("dl_regulaererpreis")}
-            return m
-    except:
-        pass
-    return {}
+    return load_shop_offers(base_url, headers, heute_iso())
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
@@ -285,7 +273,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             pop_score = _popularity_score(letzter_verkauf)
 
             # Angebot check
-            ang = angebote_map.get(artnr)
+            ang = angebote_map.get(strichcode)
             uvp = _num(item.get("cr5d4_uvp_total"))
             discount = 0
             is_rp = False

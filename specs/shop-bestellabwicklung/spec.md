@@ -149,6 +149,10 @@ Kiosk, `api/shop-order`, `api/shop-admin` und die Shop-Benachrichtigungen.
   erreichbar. Escape/Schließen gibt Fokus zurück. Nach dem Laden aktueller
   Katalogpreise stimmen gespeicherte Preise, Warenkorbanzeige und
   Navigationssumme überein; Mengen und Notiz bleiben erhalten.
+  Angebotsanzeige und Checkout verwenden dieselben zum Bestellzeitpunkt
+  gültigen veröffentlichten Angebotspreise und dieselbe Strichcode-Zuordnung.
+  Ein fehlgeschlagener Preisabruf darf nicht still auf Standardpreise
+  zurückfallen oder eine Bestellung speichern.
   Das seitlich bebilderte Artikelraster verwendet auch auf Tablets mindestens
   260 px breite Karten, soweit die verfügbare Fläche dies zulässt; eine
   einzelne Spalte bleibt innerhalb ihrer Fläche. Auf dem Telefon bleiben

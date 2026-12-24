@@ -1,6 +1,9 @@
 """Shared price and unit normalization for catalog display and order validation."""
 
 import re
+from decimal import Decimal, InvalidOperation
+
+from shared.dataverse import fetch_all_records
 
 
 _KG_PREIS_WARENGRUPPEN = {"obst und gemüse", "obst", "gemüse"}
@@ -48,3 +51,30 @@ def calc_menge_vk(preis, mengentyp, mengeneinheit, gpfaktor, mengenerfassung, wa
     elif mt == "g" and mengeneinheit:
         menge_str = f"{int(mengeneinheit)} g"
     return vk_korr, menge_str
+
+
+def load_shop_offers(base_url, headers, day):
+    rows = fetch_all_records(
+        f"{base_url}/api/data/v9.2/dl_angebotes", headers,
+        {
+            "$select": "dl_artikelnummer,dl_preis,dl_statt_preis,dl_gueltig_von,dl_gueltig_bis",
+            "$filter": "dl_status eq 101001",
+        },
+    )
+    offers = {}
+    for row in rows:
+        barcode = (row.get("dl_artikelnummer") or "").strip()
+        valid_from = (row.get("dl_gueltig_von") or "")[:10]
+        valid_to = (row.get("dl_gueltig_bis") or "")[:10]
+        if not barcode or (valid_from and valid_from > day) or (valid_to and valid_to < day):
+            continue
+        try:
+            price = Decimal(str(row.get("dl_preis")))
+        except InvalidOperation as exc:
+            raise RuntimeError("Ein aktiver Angebotspreis ist ungültig.") from exc
+        if not price.is_finite() or price <= 0:
+            raise RuntimeError("Ein aktiver Angebotspreis ist ungültig.")
+        if barcode in offers:
+            raise RuntimeError(f"Mehrere gültige Angebote für Strichcode {barcode}")
+        offers[barcode] = {"preis": float(price), "statt": row.get("dl_statt_preis")}
+    return offers

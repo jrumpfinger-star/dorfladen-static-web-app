@@ -80,6 +80,16 @@
   nicht sicher nachgewiesen: keinen blinden Wiederholungsversuch auslösen.
   Echte Bestellung, Storno und Nachrichtenzustellung sind weiterhin nicht
   abgenommen.
+- Checkout-Nachbesserung: Die tatsächliche Dataverse-Leseprüfung reproduziert
+  HTTP 400 wegen der nicht vorhandenen Spalte `dl_angebotspreis`; dieser Fehler
+  bricht vor jedem Bestellschreibzugriff ab. Katalog und Checkout verwenden
+  nun gemeinsam das bestehende Angebotsschema (`dl_preis`, `dl_status`),
+  Strichcode-Zuordnung und Gültigkeitsprüfung. Offline wurden der reale
+  Schemakontrakt, identische Anzeige-/Checkoutpreise und explizite Abruffehler
+  zuerst rot nachgewiesen; danach bestehen 124 Tests mit 167 Untertests.
+  Die echte lesende Nachprüfung für drei Quarkbrote besteht mit 12,30 Euro,
+  dem gewählten Abholslot und vollständigem Bestell-Payloadschema. Sie erzeugt
+  keine Bestellung und ersetzt keinen echten Bestell-/Stornonachweis.
 
 - B001 ist vor dem dynamischen Barcodecode zwingend. Keine Ableitung von
   Präfix, Stellen, Prüfziffer oder Gewicht-/Preisfeld aus einem allgemeinen

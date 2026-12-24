@@ -8,7 +8,7 @@ werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 
 | Bereich/Funktion | Vorher | Ziel nachher | Nachweis |
 |---|---|---|---|
-| Sortiment, Kategorien, Suche, Favoriten | Vorhandene Katalog-/Filter-/Favoritenansicht | Erhalten; primärer Arbeitsbereich wird nicht von Bestellhistorie verdrängt | TC-BF-01,02 |
+| Sortiment, Kategorien, Suche, Favoriten | Vorhandene Katalog-/Filter-/Favoritenansicht | Erhalten; primärer Arbeitsbereich wird nicht von Bestellhistorie verdrängt. Katalog und Checkout verwenden denselben veröffentlichten, gültigen Angebotspreis über den Artikelstrichcode; Preisabruf-Fehler werden nicht durch Standardpreise verschwiegen | TC-BF-01,02 |
 | Warenkorb | Mengen, Entfernen, Summe, Abholtag/-slot, Notiz und Checkout | Dieselbe Warenkorbinstanz in verstellbarer Split-Ansicht und breitem Dialog; Mengen, Entfernen, Notiz, Abholtermin, Checkout und Scrollzustände bleiben beim Wechsel erhalten; Maus/Touch/Tastatur, Escape, Fokus und Android-Zurück bleiben bedienbar. Geladene Katalogpreise aktualisieren gespeicherten Entwurf und beide Summenanzeigen gemeinsam, ohne Mengen oder Notiz zu verlieren | TC-BF-01 |
 | Mobile Warenkorbsteuerung | Vorhandene Warenkorb-Bedienung in der Shopansicht | Erhalten; auf schmalen Ansichten über zugängliche Aktion erreichbar | TC-BF-01 |
 | Eigene Bestellungen | Liste, Status, Details, Nachrichten, Storno und Historie | Erhalten, kompakt neu geordnet und responsiv; Fakturiert bleibt offen, beide Shop-Fortschrittsanzeigen verwenden die explizite Statusfolge, Nachrichten und Stornosperre bleiben konsistent | TC-BF-02,13 |
