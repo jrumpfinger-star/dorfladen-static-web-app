@@ -78,10 +78,9 @@ Klick außerhalb schließt ihn. Außerdem Überlappung schließen."
 #### F3 Behaviour / Acceptance
 
 - Der eigene „Zur Startseite"-Knopf von `mein-konto.html` bleibt
-  **eingebettet verborgen** — er saß an derselben Stelle wie das
-  Schließen-Kreuz des Fensters (oben rechts) und überlappte sich
-  sichtbar damit. Direkt aufgerufen (eigene Adresse) bleibt er
-  sichtbar.
+  **eingebettet verborgen**. Stattdessen sitzt genau ein Textbutton
+  „Schließen“ in der Konto-Kopfzeile. Direkt aufgerufen (eigene Adresse)
+  bleibt „Zur Startseite“ sichtbar; „Schließen“ bleibt dort verborgen.
 - Ein Klick **außerhalb** von „Mein Konto" schließt es **nicht** — das
   Fenster trägt Formulare (Anmeldung, Profil, Passwort), ein
   versehentlicher Klick daneben darf die Eingaben nicht wortlos
@@ -102,6 +101,21 @@ daneben weiterhin — unter 600px übersprungen, da das Fenster dort per
 CSS randlos ist und es kein „daneben" gibt.
 
 ## Umsetzung
+
+### Nachtrag: Textbutton statt schwebendem Kreuz
+
+Ausdrücklich gewählt: „Schließen“ ohne X und ohne Zurück-Pfeil. Der
+eingebettete Kopf verwendet den gemeinsamen Buttonstil, natürliche Breite,
+Systemschrift und mindestens 44 px Bedienhöhe. Kein zusätzliches Overlay,
+keine neue Leiste und keine zusätzliche Kopfzeilenhöhe.
+Nur bei gleichursprünglichen Konto-URLs blendet der äußere Rahmen das
+alte Kreuz aus; andere Popup-Ziele bleiben unverändert.
+
+**TC-KM-07:** Auf allen vier Zielansichten in Hell/Dunkel genau ein
+sichtbarer Schließen-Button, ohne Überlappung mit Titel oder Navigation.
+Klick und Tastatur schließen über den bestehenden Ablauf; Browser-Zurück,
+Klick-außerhalb-Sperre, An-/Abmeldung und direkter Seitenaufruf bleiben
+erhalten. Keine fachlichen Funktionen oder Daten werden entfernt.
 
 - `static-site/index.html`: `dlOeffneKontoModal(e, el)` fängt den Klick
   ab; `closeMittagPopup()` ruft `dlKontoStand()`; der `message`-Listener

@@ -222,6 +222,7 @@
     .shop-workspace .mk-header h1{font-size:18px}.mk-header p,.mk-avatar{display:none}
     .shop-workspace .mk-logo{width:34px;height:34px;border-radius:var(--r-s);background:var(--gr-l);color:var(--gr-d)}
     .shop-workspace .mk-zurueck{color:var(--ink);opacity:1;font-size:14px}
+    .shop-workspace #mk-schliessen{min-height:44px;flex:none}
     .shop-workspace .mk-box{width:100%;max-width:none;min-height:0;overflow:auto;margin:0;padding:12px}
     .shop-workspace .mk-karte{max-width:860px;margin:0 auto 12px;padding:14px;border:1px solid var(--line);box-shadow:none;border-radius:var(--r-m)}
     .shop-workspace .mk-feld label,.shop-workspace .mk-check,.shop-workspace .mk-konto-note,.shop-workspace .mk-mandattext,.shop-workspace .mk-abschnitt-sub,.shop-workspace .mk-hinweis-klein,.shop-workspace .mk-konto-badge{font-size:13px}
@@ -281,6 +282,7 @@
     <p>Eigene Bestellungen auf allen Geräten</p>
   </div>
   <a href="/" class="mk-zurueck" id="mk-zurueck-link" onclick="if(window!==window.parent){event.preventDefault();window.parent.postMessage('closeMittagPopup','*')}">Zur Startseite</a>
+  <button type="button" id="mk-schliessen" hidden>Schließen</button>
 </div>
 <nav class="workspace-tools" aria-label="Kontobereich" id="mk-tabs">
   <button type="button" id="mk-tab-overview" aria-current="page">Übersicht</button>
@@ -288,14 +290,10 @@
   <button type="button" id="mk-tab-profile">Profil</button>
 </nav>
 <script>
-/* Eingebettet uebernimmt das Schliessen-Kreuz des modalen Fensters
-   diese Aufgabe bereits - an derselben Stelle, oben rechts. Beide
-   nebeneinander stehen zu lassen ueberlappte sich sichtbar.
-   Dasselbe Muster wie in mittagstisch-bestellen.html.
-   (Spec konto-modal) */
 if(window!==window.parent){
   var _mkZurueck=document.getElementById('mk-zurueck-link');
   if(_mkZurueck) _mkZurueck.style.display='none';
+  document.getElementById('mk-schliessen').hidden=false;
 }
 </script>
 
@@ -1415,6 +1413,7 @@ if(window!==window.parent){
     if(zeichen()) abmelden();
     else zeigen('mk-anmelden');
   });
+  $('mk-schliessen').addEventListener('click',zurueckZurStartseite);
   window.addEventListener('focus',function(){if(zeichen()&&konto()) shopkontoLaden();});
   document.addEventListener('visibilitychange',function(){
     if(document.visibilityState==='visible'&&zeichen()&&konto()) shopkontoLaden();

@@ -2844,7 +2844,7 @@ function openMittagPopup(url, keinAussenKlick){
   _mtKeinAussenKlick=!!keinAussenKlick;
   var ziel = new URL(url, location.href);
   document.querySelector('#mt-popup-overlay .mt-popup-close').hidden =
-    ziel.origin===location.origin && /^\/mittagstisch-bestellen(?:\.html)?\/?$/.test(ziel.pathname);
+    ziel.origin===location.origin && /^\/(?:mittagstisch-bestellen|mein-konto)(?:\.html)?\/?$/.test(ziel.pathname);
   var sep=url.indexOf('?')>=0?'&':'?';
   _mtSetFrame(url+sep+'_cb='+Date.now());
   document.getElementById('mt-popup-overlay').classList.add('open');

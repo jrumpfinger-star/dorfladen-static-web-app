@@ -108,6 +108,12 @@ Regel-Badges und kombinierte Filter mit Zustands-/Entwurfserhalt ab
 
 ### Korrektur der Schapfl-Kundennummer
 
+Der Konto-Rahmen erhält nach ausdrücklicher Auswahl einen eingebetteten
+Textbutton „Schließen“ statt des schwebenden X (TC-KM-07 in konto-modal).
+Der Button nutzt `zurueckZurStartseite`, der äußere Rahmen erweitert nur
+seine bestehende Ausblendungsregel um Konto-URLs. Andere Popup-Ziele und
+der direkte Kontolink bleiben unverändert; gemeinsame Button-Tokens gelten.
+
 Feldwerte in `.field` bekommen explizit normale Größe/Gewicht aus den
 gemeinsamen Tokens; Labelvererbung darf Textareas nicht verkleinern.
 Die bisherige Karten-Dialogfläche wird unverändert in die Kundenübersicht

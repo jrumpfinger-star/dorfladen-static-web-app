@@ -218,6 +218,21 @@ Lokal bestanden: 36 API-Tests mit 37 Subtests sowie 12 gezielte Browserfälle
 an vier Ansichten. Nummerndialog und direkte Übersichtskarte an allen vier
 Größen als Screenshot geprüft; führende Nullen im Barcode lokal decodiert.
 
+### Konto-Kopf ohne schwebendes X (TC-KM-07)
+
+1. Eigenen Textbutton „Schließen“ nur eingebettet anzeigen und vorhandenen
+   Schließablauf wiederverwenden; äußeres X nur für Konto-URLs ausblenden.
+2. Gemeinsamen Buttonstil, Titelabstand und vier Ansichten in Hell/Dunkel
+   prüfen; direktes Konto, andere Popups und Browser-Zurück erhalten.
+
+Lokal: 12 Button-/Layout-/Direktaufruf-Prüfungen und 12 weitere Konto-
+Regressionen bestanden. Drei vorhandene TC-KM-03d-Außenklickfälle für
+Bestellstatus scheitern; derselbe Desktop-Fall scheitert nachweislich
+auch mit unverändertem HEAD. Kein neuer Fehler des Schließen-Buttons;
+dieses fremde Popup-Verhalten bleibt unverändert. Mobile überspringt
+TC-KM-03d wie bisher wegen fehlender Außenfläche.
+
+
 ### Unausgeführte Betriebsabnahme
 
 Weiter gesperrt bleiben nicht ausdrücklich freigegebene Schemaausführung,

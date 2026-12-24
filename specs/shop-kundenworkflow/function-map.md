@@ -30,6 +30,11 @@ stehen in [spec.md](./spec.md).
 
 ## Kundenkonto: `static-site/mein-konto.html`, `api/auth-*`
 
+Konto schließen: Auf ausdrücklichen Wunsch ersetzt der Kopf-Textbutton
+„Schließen“ das schwebende X nur im eingebetteten Konto (TC-KM-07).
+Der bestehende Schließablauf, direkter Startseitenlink, History und die
+Schließknöpfe anderer Popups bleiben unverändert.
+
 Auf ausdrücklichen Wunsch ersetzt die direkte Übersichtskarte den bisherigen
 „Kundenkarte anzeigen“-Button und den zusätzlichen Kartendialog (TC-F6-05).
 Barcode, Nummer, Warnhinweis, Statusprüfung und Profilkarte bleiben erhalten.

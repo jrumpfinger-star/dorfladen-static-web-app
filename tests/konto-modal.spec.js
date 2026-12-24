@@ -78,15 +78,67 @@ test('TC-KM-01: Ein Klick auf "Anmelden" öffnet das modale Fenster, keine neue 
   expect(iframeSrc).toContain('mein-konto');
 });
 
-test('TC-KM-02: Das Schließen-Kreuz schließt das Fenster wieder', async ({ page }) => {
+test('TC-KM-02: Der Textbutton schließt das Konto ohne Seitenwechsel', async ({ page }) => {
   await mocks(page);
   await startseite(page);
   await kontoKnopf(page).click();
   await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
 
-  await page.click('.mt-popup-close');
+  await expect(page.locator('.mt-popup-close')).toBeHidden();
+  await page.frameLocator('#mt-popup-iframe').getByRole('button', { name: 'Schließen', exact: true }).click();
   await page.waitForTimeout(400);
 
+  await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+  expect(page.url()).toContain(LOKAL ? 'index.html' : BASE);
+});
+
+test('TC-KM-07: Schließen sitzt kompakt im Kopf und funktioniert per Tastatur und Browser-Zurück', async ({ page }, testInfo) => {
+  await mocks(page);
+  await page.addInitScript((customer) => {
+    localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+    localStorage.setItem('dl_shop_user', JSON.stringify(customer));
+  }, KUNDE);
+  await page.route('**/api/shop-account*', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, account: {
+      profil: KUNDE, konto_status: 'aktiv', email_verifiziert: true,
+      shopkonto_status: '', mandatsstatus: 'kein_mandat', einkaufsberechtigt: false,
+    } }),
+  }));
+  await startseite(page);
+  for (const theme of ['light', 'dark']) {
+    await kontoKnopf(page).click();
+    const frame = page.frameLocator('#mt-popup-iframe');
+    const close = frame.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeVisible();
+    await expect(frame.locator('#mk-tabs')).toBeVisible();
+    await frame.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+    await expect(frame.locator('#mk-zurueck-link')).toBeHidden();
+    await expect(page.locator('.mt-popup-close')).toBeHidden();
+    const button = await close.boundingBox();
+    const title = await frame.getByRole('heading', { name: 'Mein Konto', exact: true }).boundingBox();
+    const header = await frame.locator('.mk-header').boundingBox();
+    const tabs = await frame.locator('#mk-tabs').boundingBox();
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.width).toBeLessThan(header.width / 2);
+    expect(button.x).toBeGreaterThanOrEqual(title.x + title.width);
+    expect(button.y).toBeGreaterThanOrEqual(header.y);
+    expect(button.y + button.height).toBeLessThanOrEqual(header.y + header.height + 1);
+    expect(button.y + button.height).toBeLessThanOrEqual(tabs.y + 1);
+    const family = await close.evaluate((el) => getComputedStyle(el).fontFamily === getComputedStyle(el.closest('.mk-header')).fontFamily);
+    expect(family).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`konto-schliessen-${theme}.png`) });
+    await close.focus();
+    await close.press('Enter');
+    await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+    await page.waitForFunction(() => !history.state || !history.state.dlMittagPopup);
+  }
+  await kontoKnopf(page).click();
+  await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
+  await page.goBack();
+  await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+  await page.evaluate(() => window.openMittagPopup('/bestellstatus.html'));
+  await expect(page.locator('.mt-popup-close')).toBeVisible();
+  await page.locator('.mt-popup-close').click();
   await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
 });
 
@@ -113,6 +165,7 @@ test('TC-KM-03b: Direkt aufgerufen (kein Fenster) bleibt "Zur Startseite" sichtb
     { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(500);
   await expect(page.locator('#mk-zurueck-link')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Schließen', exact: true })).toBeHidden();
 });
 
 test('TC-KM-03c: Ein Klick daneben schließt "Mein Konto" nicht', async ({ page }) => {
