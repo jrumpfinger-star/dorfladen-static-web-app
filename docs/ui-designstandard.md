@@ -89,6 +89,13 @@ Zielkontexte und Speicherwege bleiben davon getrennt und vollständig erhalten.
 
 ### 3.1 Hauptarbeitsbereich
 
+Seiten nutzen die gesamte verfügbare Bildschirmbreite und -höhe dynamisch,
+auch nach einer Fenstergrößenänderung, mit kleinen Außenabständen.
+Keine zentrierten, schmalen Seitencontainer mit großen ungenutzten Rändern.
+Listen, Formulare und Detailbereiche werden innerhalb dieser Breite sinnvoll
+aufgeteilt. Diese Vorgabe gilt projektweit; bestehende Seiten werden bei
+gezielten Änderungen angepasst, nicht ungefragt vollständig umgebaut.
+
 Der Hauptarbeitsbereich ist die tatsächlich sichtbare Fläche für
 **Eingabefelder, Datenpflege und Listenbearbeitung**. Eine reine Vorschau
 ist eine Hilfsfläche und zählt nicht als Nachweis für den Eingabe-Arbeitsraum.

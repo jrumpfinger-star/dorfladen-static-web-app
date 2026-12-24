@@ -10,11 +10,11 @@
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/shop-workspace.css">
   <style>
-    body{height:100dvh;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
+    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
     .shop-workspace .workspace-tools input{flex-basis:160px}
-    #message{margin-bottom:12px}
-    .account-content{height:auto;min-height:100%;max-width:none;grid-template-rows:auto auto auto minmax(320px,1fr)}
-    #admin-layout{height:auto;min-height:0;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
+    .shop-workspace .workspace-content{overflow:hidden}
+    .shop-workspace .account-content{height:100%;min-height:0;display:flex;flex-direction:column}
+    #admin-layout{flex:1;height:auto;min-height:0;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
     #admin-layout .admin-list{grid-area:main}
     #admin-layout .admin-detail{grid-area:main}
     .admin-list,.admin-detail{min-height:0;overflow:auto;padding:12px}
@@ -60,27 +60,13 @@
   <nav class="workspace-tools" aria-label="Kundenfilter">
     <button id="pending" class="active">Neue Anträge</button><button id="all">Alle Kunden</button>
     <input id="search" type="search" placeholder="Kunden suchen …" aria-label="Kunden suchen">
+    <button type="button" id="sepa-settings-open" class="icon" aria-label="Lastschrift-Einstellungen öffnen" aria-haspopup="dialog" aria-controls="sepa-dialog" title="Lastschrift-Einstellungen"><i data-lucide="settings"></i></button>
     <button id="reload" class="icon" aria-label="Onlinekonten aktualisieren"><i data-lucide="refresh-cw"></i></button>
   </nav>
   <main class="workspace-content">
     <div class="account-content stack">
       <div id="message" class="notice" role="status" hidden></div>
       <div class="row between"><span id="count" class="chip">Stand wird geladen …</span><small>Kundenfreigabe ≠ Artikelfreigabe</small></div>
-      <details class="group" id="sepa-config">
-        <summary>Lastschrift-Einstellungen <span id="sepa-status" class="chip">wird geladen …</span></summary>
-        <form id="sepa-form" class="stack">
-          <p class="notice info">Diese Angaben sieht der Kunde im Lastschriftantrag. Ohne sie gibt es keinen Antrag und keinen Online-Einkauf. Bitte den Mandatstext vor dem Speichern prüfen.</p>
-          <div class="two">
-            <label class="field" for="sepa-creditor_id">Gläubiger-Identifikationsnummer<input id="sepa-creditor_id" name="creditor_id" autocomplete="off" placeholder="DE98ZZZ09999999999" required></label>
-            <label class="field" for="sepa-creditor_name">Name des Zahlungsempfängers<input id="sepa-creditor_name" name="creditor_name" autocomplete="off" required></label>
-          </div>
-          <label class="field" for="sepa-creditor_address">Anschrift (Straße Hausnummer, PLZ Ort)<input id="sepa-creditor_address" name="creditor_address" autocomplete="off" required></label>
-          <label class="field" for="sepa-text">Mandatstext, wie ihn Kunden lesen und bestätigen<textarea id="sepa-text" name="text" rows="9" required></textarea></label>
-          <div class="row"><button type="button" id="sepa-standard">Standardtext einfügen</button><button type="submit" class="primary" id="sepa-save">Speichern</button></div>
-          <small id="sepa-version" class="muted"></small>
-          <p id="sepa-msg" class="notice" role="status" hidden></p>
-        </form>
-      </details>
       <div class="admin-layout" id="admin-layout" data-pane="list">
         <aside class="admin-list" id="admin-list" aria-label="Kundenliste">
           <details class="group" id="customer-list" open><summary id="list-title">Onlinekunden</summary><div id="customers" class="stack"></div></details>
@@ -94,6 +80,28 @@
     </div>
   </main>
   <footer class="workspace-foot"><small>Gemeinsame Personalsitzung · Schapfl wird ausschließlich manuell abgeglichen.</small></footer>
+  <dialog id="sepa-dialog" aria-labelledby="sepa-title">
+    <form id="sepa-form">
+      <div class="modal-head"><h2 id="sepa-title">Lastschrift-Einstellungen</h2><button class="icon" type="button" id="sepa-close" aria-label="Lastschrift-Einstellungen schließen" autofocus><i data-lucide="x"></i></button></div>
+      <div class="modal-body">
+        <div><span id="sepa-status" class="chip">wird geladen …</span></div>
+        <p class="notice info">Diese Angaben sieht der Kunde im Lastschriftantrag. Ohne sie gibt es keinen Antrag und keinen Online-Einkauf. Bitte den Mandatstext vor dem Speichern prüfen.</p>
+        <fieldset id="sepa-fields" class="stack" disabled>
+          <div class="two">
+            <label class="field" for="sepa-creditor_id">Gläubiger-Identifikationsnummer<input id="sepa-creditor_id" name="creditor_id" autocomplete="off" placeholder="DE98ZZZ09999999999" required></label>
+            <label class="field" for="sepa-creditor_name">Name des Zahlungsempfängers<input id="sepa-creditor_name" name="creditor_name" autocomplete="off" required></label>
+          </div>
+          <label class="field" for="sepa-creditor_address">Anschrift (Straße Hausnummer, PLZ Ort)<input id="sepa-creditor_address" name="creditor_address" autocomplete="off" required></label>
+          <label class="field" for="sepa-text">Mandatstext, wie ihn Kunden lesen und bestätigen<textarea id="sepa-text" name="text" rows="9" required></textarea></label>
+          <button type="button" id="sepa-standard">Standardtext einfügen</button>
+        </fieldset>
+        <small id="sepa-version" class="muted"></small>
+        <p id="sepa-msg" class="notice" role="status" hidden></p>
+        <button type="button" id="sepa-reload" hidden>Erneut laden</button>
+      </div>
+      <div class="modal-foot"><button type="button" id="sepa-cancel">Abbrechen</button><button type="submit" class="primary" id="sepa-save" disabled>Speichern</button></div>
+    </form>
+  </dialog>
   <dialog id="decision-dialog" aria-labelledby="decision-title">
     <form id="decision-form">
       <div class="modal-head"><h2 id="decision-title"></h2><button class="icon" type="button" id="decision-close" aria-label="Dialog schließen"><i data-lucide="x"></i></button></div>
@@ -342,34 +350,45 @@
     $('search').addEventListener('input',function(){if(!dirty) render();});
     $('search').addEventListener('change',function(){change(render);});
     $('reload').addEventListener('click',function(){change(load);});
-    function sepaMessage(text,error){$('sepa-msg').textContent=text;$('sepa-msg').className='notice'+(error?' error':'');$('sepa-msg').hidden=!text;}
+    var sepaLoading=false,sepaSaving=false;
+    function sepaMessage(text,error){$('sepa-msg').textContent=text;$('sepa-msg').className='notice'+(error?' error':'');$('sepa-msg').hidden=!text;$('sepa-msg').setAttribute('role',error?'alert':'status');if(text&&(error||sepaSaving)&&$('sepa-dialog').open) $('sepa-msg').scrollIntoView({block:'nearest'});}
+    function sepaEditable(enabled){$('sepa-fields').disabled=!enabled;$('sepa-save').disabled=!enabled;}
     function sepaFill(data){
       var c=data.config||{};
-      ['creditor_id','creditor_name','creditor_address','text'].forEach(function(key){var el=$('sepa-'+key);if(document.activeElement!==el) el.value=c[key]||'';});
+      ['creditor_id','creditor_name','creditor_address','text'].forEach(function(key){$('sepa-'+key).value=c[key]||'';});
       $('sepa-status').textContent=data.verfuegbar?'Eingerichtet':'Fehlt noch – Antrag gesperrt';
       $('sepa-status').className='chip'+(data.verfuegbar?'':' warn');
       $('sepa-version').textContent=c.version?'Aktuelle Textversion: '+c.version+'. Ein geänderter Text muss von Kunden bei einem neuen Antrag erneut bestätigt werden.':'Noch keine Version gespeichert.';
-      if(!data.verfuegbar) $('sepa-config').open=true;
     }
     function sepaLaden(){
-      return request('/api/shop-account?scope=sepa_config',{cache:'no-store'}).then(sepaFill).catch(function(error){
+      if(sepaLoading) return;
+      sepaLoading=true;sepaEditable(false);$('sepa-reload').hidden=true;sepaMessage('Einstellungen werden geladen …');
+      return request('/api/shop-account?scope=sepa_config',{cache:'no-store'}).then(function(data){
+        sepaFill(data);sepaMessage('');sepaEditable(true);
+      }).catch(function(error){
         console.error('[Onlinekonten] Lastschrift-Einstellungen laden fehlgeschlagen',error);
-        $('sepa-status').textContent='Stand nicht aktuell';sepaMessage(error.message,true);
-      });
+        $('sepa-status').textContent='Stand nicht aktuell';sepaMessage(error.message,true);$('sepa-reload').hidden=false;
+      }).then(function(){sepaLoading=false;});
     }
+    $('sepa-settings-open').addEventListener('click',function(){$('sepa-dialog').showModal();$('sepa-dialog').querySelector('.modal-body').scrollTop=0;sepaLaden();});
+    $('sepa-reload').addEventListener('click',sepaLaden);
+    ['sepa-close','sepa-cancel'].forEach(function(id){$(id).addEventListener('click',function(){if(!sepaSaving) $('sepa-dialog').close();});});
+    $('sepa-dialog').addEventListener('cancel',function(e){if(sepaSaving) e.preventDefault();});
+    $('sepa-dialog').addEventListener('close',function(){$('sepa-form').reset();sepaMessage('');$('sepa-settings-open').focus();});
     $('sepa-standard').addEventListener('click',function(){
       var name=$('sepa-creditor_name').value.trim()||'den Zahlungsempfänger';
       $('sepa-text').value='Ich ermächtige '+name+', Zahlungen von meinem Konto mittels SEPA-Basis-Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von '+name+' auf mein Konto gezogenen Lastschriften einzulösen.\n\nHinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.\n\nDie Lastschriften betreffen meine Online-Bestellungen im Dorfladen. Die Vorabankündigung (Pre-Notification) erfolgt spätestens einen Tag vor dem Einzug; Gläubiger-Identifikationsnummer und Mandatsreferenz werden mir mitgeteilt.';
     });
     $('sepa-form').addEventListener('submit',function(e){
       e.preventDefault();
+      if(sepaLoading||sepaSaving) return;
       var values=Object.fromEntries(new FormData(this));
-      $('sepa-save').disabled=true;sepaMessage('');
+      sepaSaving=true;sepaEditable(false);$('sepa-close').disabled=true;$('sepa-cancel').disabled=true;sepaMessage('');
       request('/api/shop-account',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({action:'save_sepa_config'},values))}).then(function(data){
         sepaFill(data);sepaMessage('Gespeichert. Kunden sehen den Lastschriftantrag jetzt.',false);
-      }).catch(function(error){console.error('[Onlinekonten] Lastschrift-Einstellungen speichern fehlgeschlagen',error);sepaMessage(error.message,true);}).then(function(){$('sepa-save').disabled=false;});
+      }).catch(function(error){console.error('[Onlinekonten] Lastschrift-Einstellungen speichern fehlgeschlagen',error);sepaMessage(error.message,true);}).then(function(){sepaSaving=false;sepaEditable(true);$('sepa-close').disabled=false;$('sepa-cancel').disabled=false;});
     });
-    icons();load();sepaLaden();
+    icons();load();
   })();
 
   </script>

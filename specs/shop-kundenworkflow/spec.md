@@ -224,6 +224,23 @@ Aktion „Zurück zur Kundenliste“. Die Auswahl entfernt oder vereinfacht kein
 bestehende Kontoaktion; jede Aktion erhält in einer passenden Registerkarte
 eine weiterhin auffindbare, beschriftete Stelle.
 
+Die Onlinekontenverwaltung nutzt die volle verfügbare Inhaltsbreite und -höhe
+mit den kleinen Außenabständen des gemeinsamen Arbeitsrahmens und passt sich
+Fenstergrößenänderungen dynamisch an. Keine feste maximale Seitenbreite,
+automatische horizontale Zentrierung oder leere Mindesthöhen-Zeilen;
+Kundenliste und Kontodetail teilen sich den verfügbaren Raum und scrollen
+innerhalb ihrer Spalten. Die Handy-Navigation und sämtliche Kontoaktionen
+bleiben unverändert.
+
+Die selten benötigten Lastschrift-Einstellungen stehen nicht als dauerhafte
+Zeile über der Kundenbearbeitung. Ein beschrifteter Zahnrad-Button öffnet
+einen eigenen modalen Einstellungsdialog im gemeinsamen Design. Gläubiger-ID,
+Name, Anschrift, vollständiger Mandatstext, Standardtext, Verfügbarkeitsstatus
+und Versionshinweis bleiben darin erhalten. Nur „Speichern“ schreibt Daten;
+Schließen, Abbrechen und Escape verwerfen ungespeicherte Dialogeingaben.
+Erfolg und Fehler werden im Dialog sichtbar gemeldet, Fehler erhalten die
+Eingaben. Während des Speicherns bleibt der Dialog geöffnet und gesperrt.
+
 Im Mandatsbereich zeigt Personal den zum Antrag gespeicherten Mandatstext,
 Textversion, Gläubigerdaten, Referenz, Zustimmungszeit und Status, nicht
 nachträglich den aktuellen Einstellungswert. Ein ausdrücklich angeforderter
@@ -292,6 +309,28 @@ Anträge“ bleibt auf Konten mit offenen Vorgängen beschränkt.
   keine Einkaufsfreigabe bedeutet. Unnötige doppelte Profil-/Abmeldeaktionen
   und der Shop-Link im Kontofuß entfallen; der Anmeldeweg für ausgeloggte
   Nutzer bleibt erreichbar.
+- **TC-F5-13:** Bei 375, 768, 1280 und 686 CSS-px füllen Kontoinhalt und
+  Kunden-/Detailaufteilung die verfügbare Breite und Höhe des Inhaltsbereichs
+  bis auf höchstens 1 px Rundungsabweichung. Das gilt nach Kundenauswahl, in
+  allen drei Reitern und nach Fenstergrößenänderungen. Keine breiten
+  zentrierten Außenränder oder Dokumentüberläufe; lange Kundenlisten und
+  Kontodetails bleiben in ihren Spalten vollständig scrollbar. Die mobile
+  Liste-/Detailnavigation bleibt erhalten.
+- **TC-F5-14:** Lastschrift-Einstellungen belegen im normalen Arbeitsbereich
+  keine eigene Zeile. Der zugänglich benannte Zahnrad-Button öffnet einen
+  modal benannten Dialog; alle bisherigen Felder, Standardtext, Status,
+  Versionshinweis und die ausdrückliche Speicheraktion bleiben vorhanden.
+  Schließen/X, Abbrechen und Escape schreiben nichts, verwerfen Entwürfe
+  und geben den Fokus an den Auslöser zurück. Kundenauswahl und Reiter bleiben.
+- **TC-F5-15:** Nach bestätigtem Speichern erscheint die Erfolgsmeldung im
+  Dialog. Bei Speicherfehlern bleiben Dialog und Eingaben erhalten; beim
+  Wiederöffnen wird der gespeicherte Stand geladen. Fehlgeschlagenes Laden
+  sperrt die Bearbeitung und bietet „Erneut laden“. Kein automatisches
+  Öffnen und kein Speichern ohne vollständiges Laden.
+- **TC-F5-16:** Der Einstellungsdialog passt in alle vier Zielansichten,
+  einschließlich Touchbedienung, Tastaturfokus und Escape. Nur sein Inhalt
+  scrollt; die Schließen-/Speicheraktionen bleiben im sichtbaren Fenster.
+  Der gesperrte Hintergrund erhält weder Eingaben noch Seitenüberlauf.
 
 ### F6: Freigabemail und Kundenkarte
 

@@ -26,6 +26,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
       prozess: { status: '', mail_status: '', manual_task: '', ereignisse: [] },
     },
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
+    failSepaLoad: false, failSepaSave: false, sepaSaveGate: null,
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
     staffCustomers: null, mandatePrintRequests: [],
     mandateProof: {
@@ -99,13 +100,17 @@ async function fixtures(context, { loggedIn = true } = {}) {
     if (path === '/api/auth-register') { state.registrations.push(body); return json({ success: true }); }
     if (path === '/api/shop-account') {
       if (url.searchParams.get('scope') === 'config') return json({ success: true, verfuegbar: true, mandat: mandate });
-      if (url.searchParams.get('scope') === 'sepa_config') return json({ success: true, ...state.sepa });
+      if (url.searchParams.get('scope') === 'sepa_config') return state.failSepaLoad
+        ? json({ success: false, error: 'Lastschrift-Einstellungen konnten nicht geladen werden.' }, 503)
+        : json({ success: true, ...state.sepa });
       if (url.searchParams.get('scope') === 'mandate') return json({ success: true, status: 'beantragt', mandat: state.mandateProof });
       if (url.searchParams.get('scope') === 'mandate_print') {
         state.mandatePrintRequests.push(url.searchParams.get('id'));
         return json({ success: true, status: 'beantragt', mandat: { ...state.mandateProof, iban: 'DE89370400440532013000' } });
       }
       if (req.method() === 'PATCH' && body.action === 'save_sepa_config') {
+        if (state.sepaSaveGate) await state.sepaSaveGate;
+        if (state.failSepaSave) return json({ success: false, error: 'Lastschrift-Einstellungen wurden nicht gespeichert.' }, 503);
         state.sepaSaves.push(body);
         state.sepa = { config: { ...body, version: 'v-test' }, verfuegbar: true, gespeichert: true };
         return json({ success: true, ...state.sepa });
@@ -154,6 +159,56 @@ async function fixtures(context, { loggedIn = true } = {}) {
   });
   return state;
 }
+
+test('Onlinekonten nutzt die gesamte verfügbare Breite in allen Reitern', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
+  state.staffCustomers = Array.from({ length: 24 }, (_, index) => ({
+    ...profile, ...state.account, aktiv: true, etag: 'W/"1"',
+    id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+    nachname: `Beispiel ${index + 1}`,
+  }));
+  await page.goto(`${BASE}/shop-konten.html`);
+  const lastCustomer = page.locator('#customers [data-customer]').last();
+  await lastCustomer.scrollIntoViewIfNeeded();
+  await expect(lastCustomer).toBeInViewport();
+  expect(await page.locator('#admin-list').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await page.locator(`[data-customer="${ID}"]`).click();
+  const viewport = page.viewportSize();
+  for (const size of [viewport, { width: viewport.width + 80, height: viewport.height + 80 }]) {
+    await page.setViewportSize(size);
+    for (const name of ['Kundendaten', 'Mandat & Freigabe', 'Verlauf']) {
+      await page.getByRole('tab', { name, exact: true }).click();
+      const geometry = await page.locator('.workspace-content').evaluate((main) => {
+        const style = getComputedStyle(main), bounds = main.getBoundingClientRect();
+        const content = main.querySelector('.account-content').getBoundingClientRect();
+        const layout = main.querySelector('#admin-layout').getBoundingClientRect();
+        return {
+          left: bounds.left + parseFloat(style.paddingLeft),
+          right: bounds.left + main.clientWidth - parseFloat(style.paddingRight),
+          bottom: bounds.top + main.clientHeight - parseFloat(style.paddingBottom),
+          contentLeft: content.left, contentRight: content.right,
+          layoutLeft: layout.left, layoutRight: layout.right, layoutBottom: layout.bottom,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          pageOverflow: document.documentElement.scrollHeight > innerHeight,
+        };
+      });
+      expect(Math.abs(geometry.contentLeft - geometry.left), `${name}: linker Seitenrand`).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.contentRight - geometry.right), `${name}: rechter Seitenrand`).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.layoutLeft - geometry.left), `${name}: Kundenbereich links`).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.layoutRight - geometry.right), `${name}: Kundenbereich rechts`).toBeLessThanOrEqual(1);
+      expect(Math.abs(geometry.layoutBottom - geometry.bottom), `${name}: verfügbare Höhe`).toBeLessThanOrEqual(1);
+      expect(geometry.overflow).toBe(false);
+      expect(geometry.pageOverflow).toBe(false);
+    }
+  }
+  await page.setViewportSize(viewport);
+  await page.getByRole('tab', { name: 'Kundendaten', exact: true }).click();
+  await page.getByRole('button', { name: 'Kundendaten speichern', exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Kundendaten speichern', exact: true })).toBeInViewport();
+  await page.locator('.admin-detail').evaluate((element) => { element.scrollTop = 0; });
+  await page.screenshot({ path: testInfo.outputPath('onlinekonten-full-width.png'), fullPage: true });
+});
 
 test('Onlinekonten Variante A erhält Basiskonten, Tabs und den ausdrücklichen Druckweg', async ({ context, page }) => {
   const state = await fixtures(context);
@@ -505,11 +560,36 @@ test('Kiosk zeigt den Antragsmerker und öffnet dieselben Konto- und Artikeledit
   await expect(editor).toHaveURL(/shop-freigabe/);
 });
 
-test('Personal trägt Gläubiger-ID, Anschrift und Mandatstext selbst im Onlinekonten-Bereich ein', async ({ context, page }) => {
+test('Personal trägt Gläubiger-ID, Anschrift und Mandatstext im Einstellungsdialog ein', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);
   await page.goto(`/shop-konten.html`);
+  const dialog = page.getByRole('dialog', { name: 'Lastschrift-Einstellungen', exact: true });
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.workspace-content #sepa-form')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Lastschrift-Einstellungen öffnen', exact: true }).click();
+  await expect(dialog).toBeVisible();
   await expect(page.locator('#sepa-status')).toContainText('Fehlt noch');
-  await expect(page.locator('#sepa-config')).toHaveAttribute('open', '');
+  await expect(page.locator('#sepa-creditor_id')).toBeEnabled();
+  const geometry = await dialog.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const footer = element.querySelector('.modal-foot').getBoundingClientRect();
+    return {
+      left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+      footerTop: footer.top, footerBottom: footer.bottom, width: innerWidth, height: innerHeight,
+      horizontalOverflow: element.scrollWidth > element.clientWidth,
+    };
+  });
+  expect(geometry.left).toBeGreaterThanOrEqual(0);
+  expect(geometry.top).toBeGreaterThanOrEqual(0);
+  expect(geometry.right).toBeLessThanOrEqual(geometry.width);
+  expect(geometry.bottom).toBeLessThanOrEqual(geometry.height);
+  expect(geometry.footerTop).toBeGreaterThan(geometry.top);
+  expect(geometry.footerBottom).toBeLessThanOrEqual(geometry.height);
+  expect(geometry.horizontalOverflow).toBe(false);
+  await page.screenshot({ path: testInfo.outputPath('lastschrift-einstellungen-light.png') });
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+  await page.screenshot({ path: testInfo.outputPath('lastschrift-einstellungen-dark.png') });
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
   await page.fill('#sepa-creditor_id', 'DE98ZZZ09999999999');
   await page.fill('#sepa-creditor_name', 'Dorfladen Oberornau UG (haftungsbeschränkt)');
   await page.fill('#sepa-creditor_address', 'Hauptstraße 1, 12345 Oberornau');
@@ -521,6 +601,73 @@ test('Personal trägt Gläubiger-ID, Anschrift und Mandatstext selbst im Onlinek
   expect(state.sepaSaves).toHaveLength(1);
   expect(state.sepaSaves[0]).toMatchObject({ action: 'save_sepa_config', creditor_id: 'DE98ZZZ09999999999' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('Lastschrift-Einstellungsdialog verwirft Entwürfe ohne Kundenbearbeitung oder Fokus zu verlieren', async ({ context, page }) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { mandatsstatus: 'beantragt', shopkonto_status: 'beantragt' });
+  state.sepa = { config: { ...mandate }, verfuegbar: true, gespeichert: true };
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.locator(`[data-customer="${ID}"]`).click();
+  await page.locator('#staff-vorname').fill('Anna-Entwurf');
+  const opener = page.getByRole('button', { name: 'Lastschrift-Einstellungen öffnen', exact: true });
+  for (const close of ['escape', 'sepa-close', 'sepa-cancel']) {
+    await opener.click();
+    await expect(page.locator('#sepa-creditor_name')).toBeEnabled();
+    await expect(page.locator('#sepa-creditor_name')).toHaveValue(mandate.creditor_name);
+    await page.locator('#sepa-creditor_name').fill('Ungespeicherter Entwurf');
+    await page.locator('#sepa-close').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#sepa-creditor_id')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('#sepa-close')).toBeFocused();
+    if (close === 'escape') await page.keyboard.press('Escape');
+    else await page.locator(`#${close}`).click();
+    await expect(page.locator('#sepa-dialog')).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(page.locator('#staff-vorname')).toHaveValue('Anna-Entwurf');
+    await expect(page.getByRole('tab', { name: 'Kundendaten', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(new RegExp(`#${ID}$`));
+  }
+  expect(state.sepaSaves).toHaveLength(0);
+  expect(state.decisions).toHaveLength(0);
+});
+
+test('Lastschrift-Einstellungsdialog zeigt Lade- und Speicherfehler und bewahrt die Eingaben', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.sepa = { config: { ...mandate }, verfuegbar: true, gespeichert: true };
+  state.failSepaLoad = true;
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.locator('#sepa-settings-open').click();
+  await expect(page.locator('#sepa-msg')).toHaveText('Lastschrift-Einstellungen konnten nicht geladen werden.');
+  await expect(page.locator('#sepa-creditor_id')).toBeDisabled();
+  await expect(page.locator('#sepa-save')).toBeDisabled();
+  state.failSepaLoad = false;
+  await page.locator('#sepa-reload').click();
+  await expect(page.locator('#sepa-creditor_name')).toBeEnabled();
+  await page.locator('#sepa-creditor_name').fill('Geänderter Testbetrieb');
+  state.failSepaSave = true;
+  await page.locator('#sepa-save').click();
+  await expect(page.locator('#sepa-msg')).toHaveText('Lastschrift-Einstellungen wurden nicht gespeichert.');
+  await expect(page.locator('#sepa-dialog')).toBeVisible();
+  await expect(page.locator('#sepa-creditor_name')).toHaveValue('Geänderter Testbetrieb');
+  expect(state.sepaSaves).toHaveLength(0);
+  state.failSepaSave = false;
+  let releaseSave;
+  state.sepaSaveGate = new Promise((resolve) => { releaseSave = resolve; });
+  await page.locator('#sepa-save').click();
+  await expect(page.locator('#sepa-save')).toBeDisabled();
+  await expect(page.locator('#sepa-close')).toBeDisabled();
+  await expect(page.locator('#sepa-cancel')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sepa-dialog')).toBeVisible();
+  releaseSave();
+  await expect(page.locator('#sepa-msg')).toContainText('Gespeichert');
+  await expect(page.locator('#sepa-save')).toBeEnabled();
+  expect(state.sepaSaves).toHaveLength(1);
+  await page.locator('#sepa-close').click();
+  await page.locator('#sepa-settings-open').click();
+  await expect(page.locator('#sepa-creditor_name')).toHaveValue('Geänderter Testbetrieb');
 });
 
 test('Mein Konto erklärt den Weg zum Online-Einkauf Schritt für Schritt', async ({ context, page }) => {

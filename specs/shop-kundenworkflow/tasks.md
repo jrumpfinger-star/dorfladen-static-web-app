@@ -20,6 +20,9 @@
 | T113 | Mandatssnapshot beim Antrag vervollständigen und geschützte Detail-/Druckabrufe mit getrennter IBAN-Freigabe implementieren | T030 | TC-F5-09..10, TC-F9-06 |
 | T114 | Onlinekonten exakt nach Variante A mit drei Reitern, Desktop-Zweispalten, eigener Handy-Kontoseite und Basiskontenanzeige umsetzen; Kundenprofil-Barcode und eindeutige Kontonavigation ergänzen | T060,T113 | TC-F5-07..08a, TC-F5-11..12 |
 | T115 | API- und Playwright-Regression der neuen Reiter, Druckansicht, Zugriffsschutz, Basiskonten und Bestandsaktionen auf vier Viewports ausführen | T113,T114 | TC-F1-02..03, TC-F5-07..11, TC-F9-06 |
+| T116 | Projektweite Vollbreiten-Vorgabe dokumentieren und die spezifischere 860-px-Begrenzung der Onlinekonten ohne Funktionsänderung beheben | T114 | TC-F5-13 |
+| T117 | Alle Lastschrift-Einstellungen in einen gemeinsamen modalen Dialog mit Zahnrad-Einstieg, verwerfbarem Entwurf und explizitem Speichern verschieben | T114 | TC-F5-14..16 |
+| T118 | Breitengeometrie, Einstellungen, Lade-/Speicherfehler, Fokus und bestehende Variante-A-Abläufe auf vier Ansichten prüfen | T116,T117 | TC-F5-07..08a, TC-F5-10, TC-F5-13..16 |
 
 ## Implementierungsnotizen
 
@@ -86,6 +89,9 @@ Dabei wurden keine echten Kundenanträge übermittelt.
 | T113 | F4,F5,F9 | TC-F5-09..10; TC-F9-06 |
 | T114 | F1,F5,F7 | TC-F1-02..03; TC-F5-07..08a, TC-F5-11..12 |
 | T115 | F1,F5,F9 | TC-F1-02..03; TC-F5-07..12; TC-F9-06 |
+| T116 | F1,F5 | TC-F5-13 |
+| T117 | F1,F5 | TC-F5-14..16 |
+| T118 | F1,F5 | TC-F5-07..08a, TC-F5-10, TC-F5-13..16 |
 
 ## Lokaler Implementierungs- und Prüfnachweis
 
@@ -104,7 +110,16 @@ Shop-Teilstil ist kein Nachweis für diesen Gesamtworkflow.
 | `test_shop_account.py` nach Mandatssnapshot-/Druckabruf | 30 Tests und 16 Unterfälle bestanden | Zahler-Momentaufnahme, maskierter Detailabruf, Druck-only-IBAN und Staff-Auth vor Dataverse |
 | `shop-kundenworkflow.spec.js`, Variante A und Onlinekonto-/Kundenkartenablauf, vier Projekte | 8 bestanden | F5-07..12, F9-06; Basiskonto, Desktop-/Handy-Navigation, Personal-Druckweg und Profilbarcode mit führenden Nullen |
 | `konto-profil-bearbeiten.spec.js` + `mein-konto.spec.js`, Desktop | 26 bestanden | Profilnavigation, gespeicherte Profilfunktionen, Login/Logout und bestehende Kontowege |
+| Vollbreite, Einstellungsdialog und Variante-A-/Freigabeablauf, vier Projekte | 24 bestanden | TC-F5-07..08a, TC-F5-10, TC-F5-13..16; dynamische Breite/Höhe, Fenstergrößenwechsel, lange Kundenliste, erreichbare Detailaktionen, Dialogspeicherung/-abbruch, Fokus und Lade-/Speicherfehler |
 | Snapshot-Sichtprüfung | 36 lokale Screenshots, 52 Snapshot-Artikel, keine JavaScript-Laufzeitfehler | Shop/Konto/Personal/Artikel in Hell/Dunkel auf vier Ansichten; freigegebene Shopreferenz |
+
+T116–T118 sind lokal umgesetzt und mit den 24 genannten Browserfällen
+geprüft. Vor der Korrektur belegte der neue Geometrietest bei 1280 px eine
+zusätzliche linke Einrückung von 198 px durch die 860-px-Begrenzung.
+Nach der Korrektur werden Breite und Höhe bis auf höchstens 1 px
+Rundungsabweichung genutzt. Screenshots von Arbeitsbereich und Dialog
+wurden auf allen vier Zielansichten sowie der Dialog zusätzlich im
+Dunkelmodus geprüft. Alle Schreibwege dieser Tests sind gemockt.
 
 Nach dem letzten Header-/Druckabgleich wurden die 28 betroffenen Shop-,
 Checkout- und Kontonavigationsfälle auf allen vier Ansichten erneut bestanden.

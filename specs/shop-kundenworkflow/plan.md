@@ -230,6 +230,31 @@ abzunehmen.
   Keine sonstigen App-Einstellungen ändern, keine echten Kundenanträge
   als Schreibtest übermitteln und keinen Schlüssel im Repository ablegen.
 
+### Korrektur: volle Breite und separater Einstellungsdialog
+
+- `shop-workspace.css`: Die feste 860-px-Begrenzung samt automatischer
+  Zentrierung an der Quelle entfernen. `shop-konten.html` nutzt den gesamten
+  verfügbaren Inhaltsbereich mit flexibler Höhe; Kundenliste und Detail
+  scrollen innerhalb ihrer Spalten. Keine festen Mindesthöhen oder leeren
+  Rasterzeilen nach dem Entfernen der Einstellungsgruppe.
+- Die bisherige Lastschrift-Einstellungsgruppe vollständig in einen nativen
+  `dialog` mit den vorhandenen `modal-head`-/`modal-body`-/`modal-foot`-
+  Komponenten verschieben. Ein Lucide-Zahnrad in der Werkzeugleiste öffnet
+  ihn. Kein neues visuelles Dialogsystem.
+- Die existierenden Feld-IDs, Prüfungen, Standardtext und authentifizierten
+  Lade-/Speicherendpunkte erhalten. Beim Öffnen gespeicherte Werte laden;
+  bis dahin keine Bearbeitung. Bei Ladefehlern sichtbare Wiederholungsaktion.
+  Abbrechen/Schließen/Escape setzen den Dialogentwurf zurück, niemals
+  Kundenauswahl oder Profilentwurf. Beim Speichern gegen Doppelausführung
+  und Schließen sperren; Erfolg und Fehler bleiben im Dialog sichtbar.
+- `shop-kundenworkflow.spec.js`: zuerst die falsche 860-px-Begrenzung mit
+  tatsächlicher Breitenmessung reproduzieren. Danach Breite in allen Reitern,
+  Dialogablauf, Save-/Load-Fehler, Abbrechen, Fokus und sichtbare Footeraktionen
+  auf allen vier Zielansichten prüfen (TC-F5-13..16).
+- `docs/ui-designstandard.md` hält die ausdrücklich projektweit bestätigte
+  Vorgabe gegen zentrierte, schmale Seiten fest. Keine fachliche Funktion
+  entfällt und es erfolgen keine echten Datenänderungen oder Veröffentlichung.
+
 ### Lokal gebündelter Barcode
 
 Code 128 wird mit **JsBarcode 3.12.3 (MIT)** ausschließlich im Browser
