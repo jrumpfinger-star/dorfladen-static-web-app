@@ -333,7 +333,7 @@ if(window!==window.parent){
               <input id="mk-iban" autocomplete="off" inputmode="text" autocapitalize="characters">
             </div>
           </div>
-          <p class="mk-konto-note">Mandatstext</p>
+          <p class="mk-konto-note">Wortlaut des SEPA-Lastschriftmandats – bitte vor der Zustimmung lesen</p>
           <div class="mk-mandattext" id="mk-mandattext"></div>
           <label class="mk-check">
             <input type="checkbox" id="mk-sepa-zustimmung">
@@ -683,6 +683,7 @@ if(window!==window.parent){
     }).catch(function(error){
       console.error('[Konto] Shopkontostatus laden fehlgeschlagen',error);
       $('mk-shopkonto-badge').textContent='Stand nicht aktuell';
+      $('mk-sepa').hidden=true;$('mk-sepa').open=false;$('mk-widerruf').hidden=true;
       kontoMeldung(esc(error.message||'Der Kontostatus konnte nicht geladen werden.'),true);
       $('mk-karten-dialog').close();
       $('mk-kundennummer').textContent='';

@@ -23,7 +23,7 @@ import requests
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
-from shared.shop_konto import account_can_shop, decode_customer_token
+from shared.shop_konto import account_can_shop, decode_customer_token, get_customer_records
 from shared.shop_pricing import calc_menge_vk, normalize_warengruppe
 
 
@@ -223,7 +223,7 @@ def _load_checkout_customer(user, base_url, headers):
     )
     url = f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})"
     try:
-        response = requests.get(url, params={"$select": fields}, headers=headers, timeout=15)
+        response = get_customer_records(requests, url, headers, params={"$select": fields}, timeout=15)
     except requests.RequestException:
         logging.exception("[shop-order] Customer status lookup failed")
         return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
@@ -249,10 +249,9 @@ def _load_current_customer(user, base_url, headers):
         return None, _json_error("Bitte melden Sie sich erneut an.", 401)
     url = f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})"
     try:
-        response = requests.get(
-            url,
+        response = get_customer_records(requests, 
+            url, headers,
             params={"$select": "dl_shopkundeid,dl_email,dl_aktiv,dl_konto_status"},
-            headers=headers,
             timeout=15,
         )
     except requests.RequestException:

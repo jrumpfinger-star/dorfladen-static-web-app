@@ -74,7 +74,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .shop-card input::-webkit-inner-spin-button{appearance:none}
 .shop-list .shop-card{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 8px}
 .shop-list .shop-card-photo{height:78px;grid-column:1;grid-row:1/4}
-.shop-list .shop-fav-btn{left:8px;right:auto}
+.shop-list .shop-card-name{padding-right:44px}
 .shop-list .shop-card-name{grid-column:2;grid-row:1}
 .shop-list .shop-card-meta{grid-column:2;grid-row:2}
 .shop-list .shop-card-footer{grid-column:2;grid-row:3}
@@ -120,7 +120,7 @@ html[data-theme="dark"] .shop-card-meta,html[data-theme="dark"] .shop-grundpreis
   .shop-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .shop-grid .shop-card{display:grid;grid-template-columns:78px minmax(0,1fr);gap:4px 8px}
   .shop-grid .shop-card-photo{height:78px;grid-column:1;grid-row:1/4}
-  .shop-grid .shop-fav-btn{left:8px;right:auto}
+  .shop-grid .shop-card-name{padding-right:44px}
   .shop-grid .shop-card-name{grid-column:2;grid-row:1}
   .shop-grid .shop-card-meta{grid-column:2;grid-row:2}
   .shop-grid .shop-card-footer{grid-column:2;grid-row:3}

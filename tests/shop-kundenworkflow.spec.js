@@ -401,6 +401,7 @@ test('Antragsfehler erhält Eingaben und ein veralteter Freigabestatus gibt kein
   state.failAccount = true;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.locator('#mk-shopkonto-badge')).toHaveText('Stand nicht aktuell');
+  await expect(page.locator('#mk-sepa')).toBeHidden();
   await expect(page.locator('#mk-kundenkarte')).toBeHidden();
 });
 

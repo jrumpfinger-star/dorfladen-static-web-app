@@ -52,6 +52,10 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
         contentRight: window.innerWidth-document.querySelector('#shop-content').getBoundingClientRect().right,
         headerHeight: document.querySelector('.shop-header').getBoundingClientRect().height,
         photoHeight: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().height,
+        favoritRechtsOben: (() => {
+          const fav = cards[0].querySelector('.shop-fav-btn').getBoundingClientRect(), box = cards[0].getBoundingClientRect(), name = cards[0].querySelector('.shop-card-name').getBoundingClientRect();
+          return box.right - fav.right <= 12 && fav.top - box.top <= 12 && fav.left >= name.left;
+        })(),
         photoBesideText: cards[0].querySelector('.shop-card-photo').getBoundingClientRect().right <= cards[0].querySelector('.shop-card-name').getBoundingClientRect().left,
         cardFont: getComputedStyle(cards[0].querySelector('.shop-card-name')).fontSize,
         headerActions: ['#shop-user-btn', '#shop-history-btn', '#shop-favorites-btn'].map((selector) => {
@@ -65,6 +69,7 @@ test.describe('Shop – kompakter Mockup-Transfer', () => {
     expect(layout.headerHeight).toBe(96);
     expect(layout.photoHeight).toBe(layout.width >= 640 ? 78 : 56);
     if (layout.width >= 640) expect(layout.photoBesideText).toBe(true);
+    if (layout.width >= 640) expect(layout.favoritRechtsOben).toBe(true);
     expect(layout.cardFont).toBe('16px');
     if (layout.width <= 400) {
       expect(layout.columns).toBe(2);

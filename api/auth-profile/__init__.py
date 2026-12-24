@@ -30,6 +30,7 @@ from shared.shop_konto import (
     customer_token_secret_configured,
     decode_customer_token,
     encode_customer_token,
+    get_customer_records,
 )
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -194,9 +195,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     if req.method == "GET":
         try:
-            r = requests.get(
-                f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde['id']})?$select={select}",
-                headers=headers, timeout=30,
+            r = get_customer_records(requests, 
+                f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde['id']})?$select={select}", headers,
             )
         except Exception as e:
             return func.HttpResponse(
@@ -284,10 +284,10 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             )
 
         try:
-            r = requests.get(
+            r = get_customer_records(requests, 
                 f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde['id']})"
                 f"?$select=dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_passwort_hash,dl_aktiv,dl_konto_status",
-                headers=headers, timeout=30,
+                headers,
             )
         except Exception as e:
             return func.HttpResponse(

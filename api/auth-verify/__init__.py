@@ -11,7 +11,7 @@ import msal
 import requests
 import re
 
-from shared.shop_konto import account_can_login
+from shared.shop_konto import account_can_login, get_customer_records
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -120,7 +120,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     )
 
     try:
-        r = requests.get(filter_url, headers=headers, timeout=30)
+        r = get_customer_records(requests, filter_url, headers)
         if r.status_code != 200:
             logging.error(f"[auth-verify] Dataverse error: {r.status_code}")
             return _html_response(

@@ -13,7 +13,7 @@ import logging
 import uuid
 import msal
 import requests
-from shared.shop_konto import account_can_login, decode_customer_token
+from shared.shop_konto import account_can_login, decode_customer_token, get_customer_records
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -95,10 +95,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 json.dumps({"success": False, "error": "Ungültiger Token"}),
                 status_code=401, mimetype="application/json", headers=get_cors_headers()
             )
-        customer_response = requests.get(
-            f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})",
+        customer_response = get_customer_records(requests, 
+            f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})", headers,
             params={"$select": "dl_email,dl_aktiv,dl_konto_status"},
-            headers=headers,
             timeout=15,
         )
         if customer_response.status_code != 200:

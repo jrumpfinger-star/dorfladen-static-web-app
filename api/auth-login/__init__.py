@@ -17,6 +17,7 @@ from shared.shop_konto import (
     customer_token_secret_configured,
     decode_customer_token,
     encode_customer_token,
+    get_customer_records,
 )
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -124,7 +125,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     # Find customer by email
     find_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_email eq '{email}'&$select=dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_passwort_hash,dl_email_verifiziert,dl_aktiv,dl_konto_status"
     try:
-        r = requests.get(find_url, headers=headers, timeout=30)
+        r = get_customer_records(requests, find_url, headers)
         if r.status_code != 200:
             return func.HttpResponse(
                 json.dumps({"success": False, "error": "Server-Fehler bei der Suche"}),

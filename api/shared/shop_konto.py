@@ -80,6 +80,49 @@ def mask_iban(iban):
     return clean[:4] + " **** **** " + clean[-4:]
 
 
+WORKFLOW_COLUMNS = (
+    "dl_konto_status", "dl_shopkonto_status", "dl_schapfl_kundennummer",
+    "dl_shopkonto_prozess_json", "dl_sepa_textversion",
+)
+
+
+def _drop_workflow_columns(select):
+    return ",".join(
+        column for column in str(select).split(",")
+        if column.strip() not in WORKFLOW_COLUMNS
+    )
+
+
+def get_customer_records(http, url, headers, params=None, timeout=30):
+    """GET customer data; tolerate a Dataverse schema without the account-workflow columns.
+
+    Until the additive schema migration has run, requesting the new columns makes
+    Dataverse answer 400 "Could not find a property". Retrying without them keeps
+    login, profile and favourites working; the missing values default to the
+    legacy behaviour and shopping stays gated because no approval can exist yet.
+    """
+    import re
+
+    def fetch(target, query):
+        options = {"headers": headers, "timeout": timeout}
+        if query is not None:
+            options["params"] = query
+        return http.get(target, **options)
+
+    response = fetch(url, params)
+    text = response.text if isinstance(getattr(response, "text", None), str) else ""
+    if response.status_code != 400 or "Could not find a property" not in text:
+        return response
+    if params is not None and "$select" in params:
+        return fetch(url, {**params, "$select": _drop_workflow_columns(params["$select"])})
+    stripped = re.sub(
+        r"(\$select=)([^&]*)",
+        lambda match: match.group(1) + _drop_workflow_columns(match.group(2)),
+        url,
+    )
+    return fetch(stripped, params) if stripped != url else response
+
+
 def account_can_login(customer):
     if customer.get("dl_aktiv") is False:
         return False

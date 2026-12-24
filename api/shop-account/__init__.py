@@ -21,6 +21,7 @@ from shared.shop_konto import (  # noqa: E402
     account_can_shop,
     decode_customer_token,
     encrypt_iban,
+    get_customer_records,
     mask_iban,
 )
 
@@ -120,11 +121,9 @@ def _load_customer(customer_id, base_url, headers):
         return None, _error("Kundenkonto nicht gefunden.", 404)
     url = f"{base_url}/api/data/v9.2/{CUSTOMER_ENTITY_SET}({customer_id})"
     try:
-        response = requests.get(
-            url,
+        response = get_customer_records(requests, 
+            url, headers,
             params={"$select": CUSTOMER_FIELDS},
-            headers=headers,
-            timeout=30,
         )
     except requests.RequestException:
         logging.exception("[shop-account] Customer lookup failed")

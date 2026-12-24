@@ -19,7 +19,7 @@ import requests
 import bcrypt
 from datetime import datetime, timedelta
 
-from shared.shop_konto import account_can_login
+from shared.shop_konto import account_can_login, get_customer_records
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -184,7 +184,7 @@ def _request_reset(body, base_url, headers):
     escaped_email = email.replace("'", "''")
     find_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_email eq '{escaped_email}'&$select=dl_shopkundeid,dl_vorname,dl_nachname,dl_email,dl_aktiv,dl_konto_status"
     try:
-        r = requests.get(find_url, headers=headers, timeout=30)
+        r = get_customer_records(requests, find_url, headers)
         if r.status_code != 200:
             return _reset_error("Der Kontodienst ist gerade nicht verfügbar.", 503)
         customers = r.json().get("value", [])
@@ -265,7 +265,7 @@ def _confirm_reset(body, base_url, headers):
     lookup = f"dl_email eq '{escaped_email}'" if email else f"contains(dl_reset_token,'{token}')"
     find_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter={lookup}&$select=dl_shopkundeid,dl_reset_token,dl_aktiv,dl_konto_status"
     try:
-        r = requests.get(find_url, headers=headers, timeout=30)
+        r = get_customer_records(requests, find_url, headers)
         if r.status_code != 200:
             return func.HttpResponse(
                 json.dumps({"success": False, "error": "Server-Fehler"}, ensure_ascii=False),
@@ -381,9 +381,9 @@ def _admin_reset(body, base_url, headers):
             status_code=400, headers=get_cors_headers(),
         )
     try:
-        lookup = requests.get(
-            f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde_id})",
-            params={"$select": "dl_aktiv,dl_konto_status"}, headers=headers, timeout=30,
+        lookup = get_customer_records(requests, 
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({kunde_id})", headers,
+            params={"$select": "dl_aktiv,dl_konto_status"},
         )
         if lookup.status_code != 200:
             raise RuntimeError(f"Customer lookup returned {lookup.status_code}")
