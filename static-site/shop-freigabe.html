@@ -11,9 +11,9 @@
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/shop-workspace.css">
   <style>
-    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
+    body{height:100dvh;box-sizing:border-box;display:grid;grid-template-rows:48px auto auto minmax(0,1fr) auto;overflow:hidden}
     html.cms-embedded .workspace-head{display:none}
-    html.cms-embedded body{grid-template-rows:auto minmax(0,1fr) auto}
+    html.cms-embedded body{grid-template-rows:auto auto minmax(0,1fr) auto}
     #workspace{min-height:0;min-width:0}
     #message{margin:0 12px}
     #message:not([hidden]){position:fixed;bottom:64px;left:0;right:0;z-index:10;box-shadow:var(--schatten-2)}
@@ -45,9 +45,16 @@
   </header>
   <nav class="workspace-tools" aria-label="Artikelsuche">
     <input id="search" type="search" placeholder="Artikel, Barcode, EDEKA …" aria-label="Artikel suchen" autocomplete="off">
-    <button id="rule-filter-open" type="button" aria-haspopup="dialog" aria-controls="rule-filter-dialog">Filter</button>
     <button id="btn-save" class="primary" type="button" disabled>Speichern</button>
   </nav>
+  <div class="quick-filters" role="group" aria-label="Schnellfilter – alle gewählten Kriterien müssen zutreffen">
+    <button type="button" class="filter-chip" data-rule-filter="new" aria-pressed="false">Neu hinzugefügt</button>
+    <button type="button" class="filter-chip" data-rule-filter="draft" aria-pressed="false">Ungespeicherte Änderungen</button>
+    <button type="button" class="filter-chip" data-rule-filter="short" aria-pressed="false">Nur kurz</button>
+    <button type="button" class="filter-chip" data-rule-filter="date" aria-pressed="false">Mit Ablaufdatum</button>
+    <button type="button" class="filter-chip" data-rule-filter="days" aria-pressed="false">Eingeschränkte Wochentage</button>
+    <button type="button" class="filter-chip filter-reset" id="rule-filter-clear" hidden>Zurücksetzen</button>
+  </div>
   <main id="workspace">
     <div class="admin-layout" id="layout" data-pane="list">
       <div class="tabs" role="tablist" aria-label="Artikelfilter" id="filter-tabs"></div>
@@ -66,18 +73,6 @@
     </div>
   </footer>
   <div id="message" class="notice" role="status" hidden></div>
-  <dialog id="rule-filter-dialog" aria-labelledby="rule-filter-title">
-    <div class="modal-head"><h2 id="rule-filter-title">Artikel filtern</h2><button class="icon" data-close="rule-filter-dialog" aria-label="Artikelfilter schließen"><i data-lucide="x"></i></button></div>
-    <div class="modal-body">
-      <p>Alle gewählten Kriterien müssen zutreffen. Suche und bestehende Reiter gelten zusätzlich.</p>
-      <label class="check"><input type="checkbox" data-rule-filter="new">Neu hinzugefügt</label>
-      <label class="check"><input type="checkbox" data-rule-filter="draft">Ungespeicherte Änderungen</label>
-      <label class="check"><input type="checkbox" data-rule-filter="short">Nur kurz</label>
-      <label class="check"><input type="checkbox" data-rule-filter="date">Mit Ablaufdatum</label>
-      <label class="check"><input type="checkbox" data-rule-filter="days">Eingeschränkte Wochentage</label>
-    </div>
-    <div class="modal-foot"><button id="rule-filter-clear" type="button">Filter zurücksetzen</button><button type="button" data-close="rule-filter-dialog">Fertig</button></div>
-  </dialog>
   <dialog id="batch-dialog" aria-labelledby="batch-title">
     <div class="modal-head"><h2 id="batch-title">Sammelaktion</h2><button class="icon" data-close="batch-dialog" aria-label="Sammelaktion schließen"><i data-lucide="x"></i></button></div>
     <div class="modal-body">

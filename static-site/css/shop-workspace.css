@@ -38,6 +38,10 @@ html[data-theme="dark"] .shop-workspace{--ui-border:#728779;--ui-muted:#bac9c0;-
 .shop-workspace .workspace-head h1{flex:1;min-width:0;overflow-wrap:anywhere}
 .shop-workspace .workspace-tools{min-height:48px;display:flex;align-items:center;gap:8px;padding:2px 12px;background:var(--karte);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .shop-workspace .workspace-tools input{flex:1;min-width:100px;width:0}
+.shop-workspace .quick-filters{display:flex;flex-wrap:nowrap;gap:6px;padding:4px 12px;overflow-x:auto;background:var(--karte);border-bottom:1px solid var(--line)}
+.shop-workspace .filter-chip{flex:none;border-radius:20px;font-weight:500;font-size:14px;padding:4px 12px;white-space:nowrap}
+.shop-workspace .filter-chip[aria-pressed="true"]{background:var(--gr-l);border-color:var(--gr);color:var(--gr-d);font-weight:600}
+.shop-workspace .filter-chip[hidden]{display:none}
 .shop-workspace .workspace-tools select{width:auto;max-width:45%}
 .shop-workspace .workspace-foot{min-height:52px;padding:4px 12px calc(4px + var(--sab));display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--karte);border-top:1px solid var(--line)}
 .shop-workspace .workspace-content{min-height:0;overflow:auto;padding:12px}

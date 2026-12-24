@@ -96,8 +96,9 @@ Speicherablauf verschieben nur diese Artikel zurück. Keine zusätzliche
 Persistenz und kein automatisches Speichern.
 
 Die vorhandene Badge-Funktion wird auch links verwendet und bezeichnet
-Sonderregeln ausdrücklich. Ein nativer Filterdialog verwendet die
-bestehenden modalen Arbeitsrahmen-Komponenten. Ein gemeinsames Prädikat
+Sonderregeln ausdrücklich. Eine einzeilige Schnellfilter-Leiste mit
+umschaltbaren Chips (kein Dialog) ersetzt den Filterdialog; die fünf Kriterien
+bleiben unverändert. Ein gemeinsames Prädikat
 verknüpft die fünf ausgewählten Kriterien mit UND für beide Listen und
 berücksichtigt `current` einschließlich Entwürfen. Filtern, Zurücksetzen,
 Aktivitätszähler und Leerzustände werden ohne Backendänderung ergänzt.

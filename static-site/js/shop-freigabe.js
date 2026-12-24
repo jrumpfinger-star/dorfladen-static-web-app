@@ -86,8 +86,10 @@
     $('discard').disabled=saving||!count;
     $('bulk-open').disabled=saving||!selected.size;
     $('bulk-open').textContent='Sammelaktion ('+selected.size+')';
-    $('rule-filter-open').disabled=saving;
-    $('rule-filter-open').textContent=activeRules.size?'Filter ('+activeRules.size+')':'Filter';
+    document.querySelectorAll('[data-rule-filter]').forEach(function(chip){
+      chip.disabled=saving;chip.setAttribute('aria-pressed',activeRules.has(chip.dataset.ruleFilter)?'true':'false');
+    });
+    $('rule-filter-clear').hidden=!activeRules.size;
     $('stats').textContent=articles.filter(function(a){return current(a.strichcode).aktiv;}).length+' freigegeben / '+articles.length+' Stammartikel';
   }
   /* Alle Warengruppen stehen auf einen Blick untereinander, zugeklappt mit Trefferzahl.
@@ -327,15 +329,14 @@
   }
   $('btn-save').addEventListener('click',save);
   $('search').addEventListener('input',function(){page=0;renderList();renderDetail();icons();});
-  $('rule-filter-open').addEventListener('click',function(){$('rule-filter-dialog').showModal();});
-  $('rule-filter-dialog').addEventListener('change',function(event){
-    var rule=event.target.dataset.ruleFilter;if(!rule) return;
-    if(event.target.checked) activeRules.add(rule);else activeRules.delete(rule);
-    render();
+  document.querySelectorAll('[data-rule-filter]').forEach(function(chip){
+    chip.addEventListener('click',function(){
+      var rule=chip.dataset.ruleFilter;
+      if(activeRules.has(rule)) activeRules.delete(rule);else activeRules.add(rule);
+      render();
+    });
   });
-  $('rule-filter-clear').addEventListener('click',function(){
-    activeRules.clear();$('rule-filter-dialog').querySelectorAll('[data-rule-filter]').forEach(function(input){input.checked=false;});render();
-  });
+  $('rule-filter-clear').addEventListener('click',function(){activeRules.clear();render();});
   $('bulk-open').addEventListener('click',function(){$('batch-title').textContent='Sammelaktion · '+selected.size+' Artikel';$('batch-dialog').showModal();});
   $('batch-enable').addEventListener('click',function(){bulk('enable');});
   $('batch-disable').addEventListener('click',function(){bulk('disable');});

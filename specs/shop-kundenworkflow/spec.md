@@ -509,15 +509,16 @@ Stammpreise/Artikelstamm werden nicht durch Freigabeänderungen verändert.
   links textlich und über bestehende Hinweis-Badges erkennbar, auch bei
   zugeklapptem Artikel-Editor. Neue Artikel und andere Entwürfe bleiben
   unterscheidbar. Nicht ausschließlich Farbe vermittelt den Zustand.
-- **TC-F8-09:** Ein kompakter Filtereinstieg öffnet einen gemeinsamen
-  modalen Filterdialog für „Neu hinzugefügt“, „Ungespeicherte Änderungen“,
+- **TC-F8-09:** Eine direkt sichtbare Schnellfilter-Leiste (umschaltbare
+  Chips mit `aria-pressed`, kein Dialog und keine aufklappbare Box) bietet
+  „Neu hinzugefügt“, „Ungespeicherte Änderungen“,
   „Nur kurz“, „Mit Ablaufdatum“ und „Eingeschränkte Wochentage“. Mehrere
   Kriterien werden wie ausdrücklich gewählt mit UND kombiniert und gelten
   zusätzlich zur Suche bzw. dem bestehenden linken Reiter. Gefiltert wird
   nach dem aktuellen Entwurf, nicht nur nach gespeicherten Werten.
   Aktive Filterzahl, Zurücksetzen und unterscheidbare Leerzustände bleiben
   sichtbar. Filterung oder Gruppierung allein speichert nichts; Auswahl
-  und Entwürfe bleiben erhalten. Dialog/Tastatur/Touch und die bisherigen
+    und Entwürfe bleiben erhalten. Tastatur/Touch und die bisherigen
   Einzel-, Sammel-, Teilfehler- und Bildwege funktionieren auf vier Ansichten.
 - **TC-F8-10:** In der vorhandenen zweispaltigen Artikelansicht ab 1000 px
   lässt sich die Trennleiste zwischen Liste und Freigaben per Maus/Touch und
