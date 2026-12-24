@@ -289,7 +289,13 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertEqual(json.loads(post.call_args.kwargs["json"]["dl_wert"])["creditor_id"], "DE98ZZZ09999999999")
 
     def test_staff_auth_is_required_before_any_dataverse_access(self):
-        for method, params in (("GET", {"scope": "staff"}), ("GET", {"scope": "sepa_config"}), ("PATCH", {})):
+        for method, params in (
+            ("GET", {"scope": "staff"}),
+            ("GET", {"scope": "sepa_config"}),
+            ("GET", {"scope": "mandate", "id": "fixture"}),
+            ("GET", {"scope": "mandate_print", "id": "fixture"}),
+            ("PATCH", {}),
+        ):
             with self.subTest(method=method), patch.dict(os.environ, {"CMS_AUTH_TOKEN": "fixture-staff"}), \
                     patch.object(shop_account, "get_token") as token:
                 response = shop_account.main(func.HttpRequest(
@@ -365,6 +371,7 @@ class ShopAccountWorkflowTests(unittest.TestCase):
 
         customer = self.customer(
             dl_mandatsstatus="widerrufen",
+            dl_vorname="Anna", dl_nachname="Beispiel", dl_email="anna@example.invalid",
             dl_telefon="000", dl_strasse="Fixture 1", dl_plz="00000", dl_ort="Fixture",
         )
         request = func.HttpRequest(
@@ -387,6 +394,99 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertEqual(payload["dl_mandatsstatus"], "beantragt")
         self.assertEqual(payload["dl_shopkonto_status"], "beantragt")
         self.assertNotIn("DE89370400440532013000", json.dumps(payload))
+        mandate = json.loads(payload["dl_sepa_mandat_json"])
+        self.assertEqual(mandate["zahlungspflichtiger_name"], "Anna Beispiel")
+        self.assertEqual(mandate["zahlungspflichtiger_strasse"], "Fixture 1")
+        self.assertEqual(mandate["zahlungspflichtiger_plz"], "00000")
+        self.assertEqual(mandate["zahlungspflichtiger_ort"], "Fixture")
+        self.assertEqual(mandate["zahlungspflichtiger_email"], "anna@example.invalid")
+        self.assertEqual(mandate["zustimmungsart"], "online")
+
+    def test_staff_mandate_detail_is_snapshot_only_and_masks_iban(self):
+        customer = self.customer(
+            dl_shopkonto_status="beantragt", dl_mandatsstatus="beantragt",
+            dl_sepa_mandat_json=json.dumps({
+                "zustimmung_erfasst": True,
+                "mandatsstatus": "beantragt",
+                "zahlungspflichtiger_name": "Historischer Name",
+                "zahlungspflichtiger_strasse": "Damals 1",
+                "zahlungspflichtiger_plz": "12345",
+                "zahlungspflichtiger_ort": "Beispielort",
+                "zahlungspflichtiger_email": "damals@example.invalid",
+                "kontoinhaber": "Historischer Kontoinhaber",
+                "iban_masked": "DE89 **** **** 3000",
+                "mandatstext": "Bestätigter Text",
+            }),
+            dl_vorname="Aktueller Name", dl_strasse="Heute 9",
+            dl_iban_encrypted="ENC2:must-not-leak",
+        )
+        response = shop_account._staff_mandate_record(customer)
+        payload = json.loads(response.get_body())
+        serialized = json.dumps(payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(payload["mandat"]["zahlungspflichtiger_name"], "Historischer Name")
+        self.assertEqual(payload["mandat"]["zahlungspflichtiger_strasse"], "Damals 1")
+        self.assertEqual(payload["mandat"]["status_beim_antrag"], "beantragt")
+        self.assertEqual(payload["mandat"]["iban_maskiert"], "DE89 **** **** 3000")
+        self.assertNotIn("ENC2:", serialized)
+        self.assertNotIn('"iban":', serialized)
+        self.assertNotIn("Aktueller Name", serialized)
+        self.assertNotIn("Heute 9", serialized)
+
+    def test_staff_mandate_print_is_only_path_that_returns_decrypted_iban(self):
+        from cryptography.fernet import Fernet
+        from shared.shop_konto import encrypt_iban
+
+        iban = "DE89370400440532013000"
+        customer = self.customer(
+            dl_shopkonto_status="beantragt", dl_mandatsstatus="beantragt", dl_iban_encrypted="",
+            dl_sepa_mandat_json=json.dumps({
+                "zustimmung_erfasst": True,
+                "iban_masked": "DE89 **** **** 3000",
+                "mandatstext": "Bestätigter Text",
+            }),
+        )
+        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii")}):
+            customer["dl_iban_encrypted"] = encrypt_iban(iban)
+            detail = json.loads(shop_account._staff_mandate_record(customer).get_body())
+            print_record = json.loads(shop_account._staff_mandate_record(customer, include_iban=True).get_body())
+        self.assertNotIn(iban, json.dumps(detail))
+        self.assertEqual(print_record["mandat"]["iban"], iban)
+
+    def test_staff_mandate_routes_authenticate_then_load_requested_customer(self):
+        from cryptography.fernet import Fernet
+        from shared.shop_konto import encrypt_iban
+
+        iban = "DE89370400440532013000"
+        customer = self.customer(
+            dl_shopkonto_status="beantragt", dl_mandatsstatus="beantragt", dl_iban_encrypted="",
+            dl_sepa_mandat_json=json.dumps({
+                "zustimmung_erfasst": True,
+                "iban_masked": "DE89 **** **** 3000",
+                "mandatstext": "Fixture-Beleg",
+            }),
+        )
+        with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii")}), \
+                patch("shared.auth.admin_auth_required", return_value=None), \
+                patch.object(shop_account, "get_token", return_value="fixture-dv"), \
+                patch.object(shop_account, "_refresh_stored_sepa"), \
+                patch.object(shop_account, "_load_customer", return_value=(customer, None)) as load_customer:
+            customer["dl_iban_encrypted"] = encrypt_iban(iban)
+            responses = {}
+            for scope in ("mandate", "mandate_print"):
+                request = func.HttpRequest(
+                    method="GET", url=f"http://localhost/api/shop-account?scope={scope}",
+                    headers={"X-CMS-Auth": "fixture-staff"},
+                    params={"scope": scope, "id": customer["dl_shopkundeid"]}, body=b"",
+                )
+                responses[scope] = shop_account.main(request)
+        details = json.loads(responses["mandate"].get_body())
+        printed = json.loads(responses["mandate_print"].get_body())
+        self.assertEqual(responses["mandate"].status_code, 200)
+        self.assertEqual(responses["mandate_print"].status_code, 200)
+        self.assertNotIn(iban, json.dumps(details))
+        self.assertEqual(printed["mandat"]["iban"], iban)
+        self.assertEqual(load_customer.call_count, 2)
 
     def test_deleted_customer_cannot_be_reactivated_by_profile_update(self):
         customer = self.customer(dl_konto_status="loeschung_beantragt")

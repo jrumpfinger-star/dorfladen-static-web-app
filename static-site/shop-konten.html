@@ -13,12 +13,46 @@
     body{height:100dvh;display:grid;grid-template-rows:48px auto minmax(0,1fr) auto;overflow:hidden}
     .shop-workspace .workspace-tools input{flex-basis:160px}
     #message{margin-bottom:12px}
-    #customers{max-height:240px;overflow:auto}
+    .account-content{height:auto;min-height:100%;max-width:none;grid-template-rows:auto auto auto minmax(320px,1fr)}
+    #admin-layout{height:auto;min-height:0;overflow:hidden;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
+    #admin-layout .admin-list{grid-area:main}
+    #admin-layout .admin-detail{grid-area:main}
+    .admin-list,.admin-detail{min-height:0;overflow:auto;padding:12px}
+    #customers{max-height:none;overflow:visible}
+    #customer-list{margin-top:8px}
     #customers button{width:100%;justify-content:space-between;text-align:left}
+    .admin-detail{display:grid;grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"back" "tabs" "account";align-content:start}
+    #list-back{grid-area:back}
+    #account-tabs{grid-area:tabs}
+    #account{grid-area:account;padding:12px;overflow:visible}
+    #account-tabs{position:sticky;top:0;z-index:1}
+    #list-back{justify-self:start;margin:0 0 8px}
     .customer-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
     .customer-title p{overflow-wrap:anywhere}
     .shop-workspace fieldset{margin:0;padding:0;border:0;min-width:0}
     .shop-workspace .number{font-variant-numeric:tabular-nums;letter-spacing:.04em}
+    #mandate-proof{white-space:pre-wrap;overflow-wrap:anywhere}
+    #print-root{display:none}
+    @media(min-width:600px){
+      #admin-layout{grid-template-columns:minmax(300px,38%) minmax(0,1fr);grid-template-areas:"list detail"}
+      #admin-layout .admin-list{grid-area:list;border-right:1px solid var(--ui-border)}
+      #admin-layout .admin-detail{grid-area:detail}
+      #list-back{display:none}
+      #admin-layout[data-pane] .admin-list,#admin-layout[data-pane] .admin-detail{display:block}
+    }
+    @media(max-width:599px){
+      .admin-list,.admin-detail{padding:10px}
+      #admin-layout[data-pane="detail"] .admin-list{display:none}
+      #admin-layout[data-pane="list"] .admin-detail{display:none}
+    }
+    @media print{
+      body{display:block;height:auto;overflow:visible}
+      body>*:not(#print-root){display:none!important}
+      #print-root{display:block!important;padding:20mm;color:#111;background:#fff;font:12pt/1.45 system-ui,sans-serif}
+      #print-root h1{font-size:18pt}
+      #print-root h2{font-size:14pt}
+      #print-root .print-field{margin:10pt 0;overflow-wrap:anywhere}
+    }
   </style>
 </head>
 <body class="shop-workspace">
@@ -47,8 +81,16 @@
           <p id="sepa-msg" class="notice" role="status" hidden></p>
         </form>
       </details>
-      <details class="group" id="customer-list" open><summary id="list-title">Onlinekunden</summary><div id="customers" class="stack"></div></details>
-      <section id="account" class="stack" aria-label="Ausgewähltes Kundenkonto"></section>
+      <div class="admin-layout" id="admin-layout" data-pane="list">
+        <aside class="admin-list" id="admin-list" aria-label="Kundenliste">
+          <details class="group" id="customer-list" open><summary id="list-title">Onlinekunden</summary><div id="customers" class="stack"></div></details>
+        </aside>
+        <section class="admin-detail" aria-label="Ausgewähltes Kundenkonto">
+          <button type="button" id="list-back" aria-label="Zurück zur Kundenliste"><i data-lucide="arrow-left"></i> Kundenliste</button>
+          <nav id="account-tabs" class="tabs" role="tablist" aria-label="Kontobereiche"></nav>
+          <section id="account" class="stack" role="tabpanel"></section>
+        </section>
+      </div>
     </div>
   </main>
   <footer class="workspace-foot"><small>Gemeinsame Personalsitzung · Schapfl wird ausschließlich manuell abgeglichen.</small></footer>
@@ -59,13 +101,14 @@
       <div class="modal-foot"><button type="button" id="decision-cancel">Abbrechen</button><button type="submit" class="primary" id="decision-submit">Bestätigen</button></div>
     </form>
   </dialog>
+  <section id="print-root" aria-label="SEPA-Mandatsnachweis zum Drucken"></section>
   <script src="/js/admin-auth.js"></script>
   <script src="/js/dl-confirm.js"></script>
   <script>
   (function(){
     'use strict';
     var linkedId=/^#[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(location.hash)?location.hash.slice(1):'';
-    var customers=[],selected=linkedId,onlyPending=!linkedId,dirty=false,profileDirty=false,busy=false,action='';
+    var customers=[],selected=linkedId,onlyPending=!linkedId,dirty=false,profileDirty=false,busy=false,action='',mobilePane=linkedId?'detail':'list';
     var $=function(id){return document.getElementById(id);};
     function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
     function icons(){if(window.lucide) lucide.createIcons();}
@@ -85,31 +128,122 @@
       return '<label class="field" for="staff-'+key+'">'+title+'<input id="staff-'+key+'" name="'+key+'" type="'+(type||'text')+'" value="'+esc(value||'')+'" '+(readonly?'readonly':'')+'></label>';
     }
     function change(next){if(!dirty){next();return;}dlConfirm({title:'Ungespeicherte Kundendaten',msg:'Diese Eingaben verwerfen und den Bereich wechseln?',ok:'Verwerfen'},function(){dirty=false;profileDirty=false;next();});}
+    var activeTab='profile',mandateData=null,mandateError='',mandateLoading=false,listScrollTop=0;
+    var tabNames=[{id:'profile',label:'Kundendaten'},{id:'mandate',label:'Mandat & Freigabe'},{id:'history',label:'Verlauf'}];
+    function currentCustomer(){return customers.find(function(item){return item.id===selected;})||null;}
+    function displayValue(value){return value==null||String(value).trim()===''?'Nicht dokumentiert':String(value);}
+    function mandateField(label,value){
+      return '<div><b>'+esc(label)+':</b> '+esc(displayValue(value))+'</div>';
+    }
+    function profilePanel(c,locked,p){
+      return '<div class="panel stack"><div class="customer-title"><h2>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</h2><span class="chip">'+esc(label(c))+'</span></div><p>'+esc(c.email)+' · '+(c.email_verifiziert?'E-Mail bestätigt':'E-Mail unbestätigt')+'</p>'+
+        (p.fehler?'<p class="notice error" role="alert">'+esc(p.fehler)+'</p>':'')+
+        '<form id="profile-form" class="stack"><fieldset class="stack" '+(locked?'disabled':'')+'><div class="two">'+field('vorname','Vorname',c.vorname)+field('nachname','Nachname',c.nachname)+'</div>'+field('email','E-Mail',c.email,'email')+field('telefon','Telefon',c.telefon,'tel')+field('strasse','Straße und Hausnummer',c.strasse)+'<div class="two">'+field('plz','Postleitzahl',c.plz)+field('ort','Ort',c.ort)+'</div><label class="check"><input name="aktiv" type="checkbox" '+(c.aktiv?'checked':'')+'>Konto aktiv</label><small>Eine geänderte E-Mail muss erneut bestätigt werden. Eine Sperre entzieht den Zugang sofort.</small><div class="row"><button type="submit">Kundendaten speichern</button><button type="button" data-action="reset">Passwort-Reset veranlassen</button></div></fieldset></form></div>';
+    }
+    function historyPanel(p){
+      return '<div class="panel stack"><h2>Vorgangsverlauf</h2>'+((p.ereignisse||[]).map(function(e){return '<p><small>'+esc(e.zeitpunkt)+'</small><br>'+esc(e.typ)+(e.grund?'<br>'+esc(e.grund):'')+'</p>';}).join('')||'<p class="muted">Noch keine Verlaufseinträge.</p>')+'</div>';
+    }
+    function staffActions(c,locked){
+      var p=c.prozess||{};
+      var html='';
+      if(c.mandatsstatus==='beantragt'&&!locked){
+        html+='<section class="stack"><h3>Antrag prüfen</h3><p>Kontoinhaber: '+esc(c.kontoinhaber||'–')+'</p><p>IBAN: '+esc(c.iban_maskiert||'Nicht vorhanden')+'</p><p>Profilanschrift: '+esc([c.strasse,c.plz,c.ort].filter(Boolean).join(', ')||'Unvollständig')+'</p>'+
+          '<form id="approval-form" class="stack"><label class="field">Schapfl-Kundennummer (führende Nullen erhalten)<input name="schapfl_kundennummer" inputmode="numeric" pattern="[0-9]{1,50}" maxlength="50" value="'+esc(c.schapfl_kundennummer||'')+'" required></label><label class="check"><input name="schapfl_bestaetigt" type="checkbox" required>Kunde manuell in Schapfl angelegt oder abgeglichen; Nummer stimmt überein.</label>'+
+          (!c.email_verifiziert?'<p class="notice warn">Ohne bestätigte E-Mail ist keine Freigabe möglich.</p>':'')+'<button type="submit" class="primary" '+(!c.email_verifiziert?'disabled':'')+'>Einkauf freigeben</button></form><button class="danger" data-action="reject">Begründet ablehnen</button></section>';
+      }
+      if(c.schapfl_kundennummer) html+='<p>Schapfl-Kundennummer: <b class="number">'+esc(c.schapfl_kundennummer)+'</b></p>';
+      if(p.mail_status) html+='<p>Bestätigungsmail: '+esc(p.mail_status)+'</p>';
+      if(['fehlgeschlagen','unklar','ausstehend'].includes(p.mail_status)&&!locked) html+='<button data-action="retry_mail">Zustellung prüfen / erneut senden</button>';
+      if(p.manual_task==='schapfl_sperren') html+='<section class="stack"><h3>Manuelle Schapfl-Aufgabe</h3><p class="notice warn">Das Kundenkonto muss separat in Schapfl gesperrt werden. Der Onlinewiderruf ändert Schapfl nicht automatisch.</p><button data-action="complete_schapfl">Schapfl-Sperre bestätigen</button></section>';
+      if(c.konto_status==='loeschung_beantragt') html+='<section class="stack"><h3>Löschung prüfen</h3><p class="notice warn">Onlinezugang, Einkauf und Karte sind gesperrt. Bestellungen wurden nicht storniert. Forderungen, Belege und Aufbewahrung müssen vor der zulässigen Bereinigung dokumentiert geklärt sein.</p><button class="danger" data-action="complete_deletion">Prüfung und zulässige Anonymisierung</button></section>';
+      if(!locked) html+='<button class="danger" data-action="delete_request">Geprüfte Kontolöschung beginnen</button>';
+      return html;
+    }
+    function renderMandate(c,locked){
+      if(!c.mandatsstatus||c.mandatsstatus==='kein_mandat'){
+        return '<div class="panel stack"><h2>Mandat &amp; Freigabe</h2><p class="notice info">Noch kein Lastschriftantrag vorhanden.</p></div>';
+      }
+      if(mandateLoading) return '<div class="panel" role="status">Mandatsnachweis wird geladen …</div>';
+      if(mandateError) return '<div class="panel stack"><h2>Mandat &amp; Freigabe</h2><p class="notice error" role="alert">'+esc(mandateError)+'</p><button type="button" data-action="reload_mandate">Erneut laden</button></div>';
+      if(!mandateData) return '<div class="panel" role="status">Mandatsnachweis wird geladen …</div>';
+      var m=mandateData.mandat||{};
+      var html='<div class="panel stack"><div class="customer-title"><h2>Mandat &amp; Freigabe</h2><span class="chip">'+esc(label(c))+'</span></div><p>Nachweis der online erfassten Zustimmung. Dies ist keine handschriftliche Unterschrift.</p>'+
+        mandateField('Zahlungspflichtige Person',m.zahlungspflichtiger_name)+
+        mandateField('Anschrift',[m.zahlungspflichtiger_strasse,m.zahlungspflichtiger_plz,m.zahlungspflichtiger_ort].filter(Boolean).join(', '))+
+        mandateField('E-Mail zum Antragszeitpunkt',m.zahlungspflichtiger_email)+mandateField('Kontoinhaber',m.kontoinhaber)+
+        mandateField('IBAN',m.iban_maskiert)+mandateField('Mandatsreferenz',m.mandatsreferenz)+
+        mandateField('Mandatsdatum',m.mandatsdatum)+mandateField('Mandatstyp',m.mandatstyp)+
+        mandateField('Gläubiger',m.glaeubiger_name)+mandateField('Gläubigeranschrift',m.glaeubiger_adresse)+
+        mandateField('Gläubiger-ID',m.glaeubiger_id)+mandateField('Textversion',m.text_version)+
+        mandateField('Zustimmungszeitpunkt',m.zustimmung_zeitpunkt)+mandateField('Erfassungsart',m.zustimmungsart)+
+        '<div class="stack"><b>Bestätigter Mandatstext</b><div id="mandate-proof">'+esc(m.mandatstext)+'</div></div>'+
+        '<button type="button" data-action="print_mandate">Vollständigen Mandatsnachweis drucken</button>';
+      var actions=staffActions(c,locked);
+      if(actions) html+='<hr><div class="stack">'+actions+'</div>';
+      return html+'</div>';
+    }
+    function renderAccount(){
+      var c=currentCustomer();
+      $('account-tabs').innerHTML=tabNames.map(function(tab){
+        return '<button type="button" class="tab" id="tab-'+tab.id+'" role="tab" aria-selected="'+(activeTab===tab.id)+'" aria-controls="account" tabindex="'+(activeTab===tab.id?'0':'-1')+'" data-tab="'+tab.id+'">'+tab.label+'</button>';
+      }).join('');
+      $('account').setAttribute('aria-labelledby','tab-'+activeTab);
+      if(!c){$('account').innerHTML='<div class="panel">Keine passenden Konten. Unter „Alle Kunden“ sind auch Basiskonten ohne Lastschriftantrag erreichbar.</div>';return;}
+      var p=c.prozess||{},locked=['loeschung_beantragt','geloescht'].includes(c.konto_status)||!!p.fehler;
+      if(activeTab==='profile') $('account').innerHTML=profilePanel(c,locked,p);
+      else if(activeTab==='history') $('account').innerHTML=historyPanel(p);
+      else $('account').innerHTML=renderMandate(c,locked);
+      icons();
+      if(activeTab==='mandate'&&c.mandatsstatus&&c.mandatsstatus!=='kein_mandat'&&!mandateData&&!mandateLoading&&!mandateError) loadMandate();
+    }
+    function loadMandate(){
+      var id=selected;
+      mandateLoading=true;
+      renderAccount();
+      request('/api/shop-account?scope=mandate&id='+encodeURIComponent(id),{cache:'no-store'}).then(function(data){
+        if(selected!==id) return;
+        mandateData=data;mandateError='';
+      }).catch(function(error){
+        if(selected!==id) return;
+        console.error('[Onlinekonten] Mandatsnachweis laden fehlgeschlagen',error);
+        mandateError=error.message;
+      }).then(function(){
+        if(selected!==id) return;
+        mandateLoading=false;renderAccount();
+      });
+    }
+    function printMandate(){
+      var id=selected;
+      if(!id) return;
+      return request('/api/shop-account?scope=mandate_print&id='+encodeURIComponent(id),{cache:'no-store'}).then(function(data){
+        if(selected!==id) return;
+        var m=data.mandat||{};
+        $('print-root').innerHTML='<h1>SEPA-Lastschriftmandat – Personalnachweis</h1><p>Online erfasste Zustimmung. Dieser Beleg behauptet keine handschriftliche Unterschrift.</p>'+
+          '<h2>Zahlungspflichtige Person</h2>'+[['Name',m.zahlungspflichtiger_name],['Straße',m.zahlungspflichtiger_strasse],['PLZ',m.zahlungspflichtiger_plz],['Ort',m.zahlungspflichtiger_ort],['E-Mail zum Antragszeitpunkt',m.zahlungspflichtiger_email],['Kontoinhaber',m.kontoinhaber],['IBAN',m.iban]].map(function(pair){return '<p class="print-field"><b>'+esc(pair[0])+':</b> '+esc(displayValue(pair[1]))+'</p>';}).join('')+
+          '<h2>Mandat</h2>'+[['Aktueller Status',data.status],['Status bei Antrag',m.status_beim_antrag],['Mandatsreferenz',m.mandatsreferenz],['Mandatsdatum',m.mandatsdatum],['Mandatstyp',m.mandatstyp],['Zustimmungszeitpunkt',m.zustimmung_zeitpunkt],['Erfassungsart',m.zustimmungsart],['Textversion',m.text_version],['Gläubiger',m.glaeubiger_name],['Gläubigeranschrift',m.glaeubiger_adresse],['Gläubiger-ID',m.glaeubiger_id]].map(function(pair){return '<p class="print-field"><b>'+esc(pair[0])+':</b> '+esc(displayValue(pair[1]))+'</p>';}).join('')+
+          '<h2>Bestätigter Mandatstext</h2><p class="print-field">'+esc(displayValue(m.mandatstext))+'</p>';
+        window.print();
+      }).catch(function(error){
+        console.error('[Onlinekonten] Mandatsnachweis drucken fehlgeschlagen',error);
+        message(error.message,true);
+      });
+    }
+    window.addEventListener('afterprint',function(){$('print-root').textContent='';});
     function render(){
       var term=$('search').value.toLocaleLowerCase('de');
       var list=customers.filter(function(c){return (!onlyPending||openTask(c))&&[c.vorname,c.nachname,c.email,c.schapfl_kundennummer].join(' ').toLocaleLowerCase('de').includes(term);});
+      var previous=selected;
       if(!list.some(function(c){return c.id===selected;})) selected=list.length?list[0].id:'';
+      if(previous!==selected){activeTab='profile';mandateData=null;mandateError='';mandateLoading=false;}
       $('count').textContent=customers.filter(function(c){return c.mandatsstatus==='beantragt';}).length+' neue Anträge';
       $('list-title').textContent=list.length+' '+(onlyPending?'offene Vorgänge':'Kunden');
       $('pending').classList.toggle('active',onlyPending);$('all').classList.toggle('active',!onlyPending);
-      $('customers').innerHTML=list.map(function(c){return '<button class="customer-row'+(selected===c.id?' active':'')+'" data-customer="'+esc(c.id)+'"><span>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</span><small>'+esc(label(c))+'</small></button>';}).join('')||'<p class="muted">Keine passenden Onlinekonten.</p>';
-      var c=customers.find(function(item){return item.id===selected;});
-      if(!c){$('account').innerHTML='<div class="panel">Keine offenen Vorgänge. Unter „Alle Kunden“ bleibt die Kontoverwaltung erreichbar.</div>';return;}
-      var p=c.prozess||{},locked=['loeschung_beantragt','geloescht'].includes(c.konto_status)||!!p.fehler;
-      $('account').innerHTML='<div class="panel stack"><div class="customer-title"><h2>'+esc((c.vorname+' '+c.nachname).trim())+'</h2><span class="chip">'+esc(label(c))+'</span></div><p>'+esc(c.email)+' · '+(c.email_verifiziert?'E-Mail bestätigt':'E-Mail unbestätigt')+'</p>'+
-        (p.fehler?'<p class="notice error" role="alert">'+esc(p.fehler)+'</p>':'')+
-        '<details class="group" open><summary>Kundendaten</summary><form id="profile-form" class="stack"><fieldset class="stack" '+(locked?'disabled':'')+'><div class="two">'+field('vorname','Vorname',c.vorname)+field('nachname','Nachname',c.nachname)+'</div>'+field('email','E-Mail',c.email,'email')+field('telefon','Telefon',c.telefon,'tel')+field('strasse','Straße und Hausnummer',c.strasse)+'<div class="two">'+field('plz','Postleitzahl',c.plz)+field('ort','Ort',c.ort)+'</div><label class="check"><input name="aktiv" type="checkbox" '+(c.aktiv?'checked':'')+'>Konto aktiv</label><small>Eine geänderte E-Mail muss erneut bestätigt werden. Eine Sperre entzieht den Zugang sofort.</small><div class="row"><button type="submit">Kundendaten speichern</button><button type="button" data-action="reset">Passwort-Reset veranlassen</button></div></fieldset></form></details>'+
-        (c.mandatsstatus==='beantragt'&&!locked?'<details class="group" open><summary>Lastschriftantrag prüfen</summary><div class="stack"><p>Kontoinhaber: '+esc(c.kontoinhaber||'–')+'</p><p>IBAN: '+esc(c.iban_maskiert||'Nicht vorhanden')+'</p><p>Adresse: '+esc([c.strasse,c.plz,c.ort].filter(Boolean).join(', ')||'Unvollständig')+'</p><p>Telefon: '+esc(c.telefon||'Nicht vorhanden')+'</p>'+
-          '<form id="approval-form" class="stack"><label class="field">Schapfl-Kundennummer (führende Nullen erhalten)<input name="schapfl_kundennummer" inputmode="numeric" pattern="[0-9]{1,50}" maxlength="50" value="'+esc(c.schapfl_kundennummer||'')+'" required></label><label class="check"><input name="schapfl_bestaetigt" type="checkbox" required>Kunde manuell in Schapfl angelegt oder abgeglichen; Nummer stimmt überein.</label>'+
-          (!c.email_verifiziert?'<p class="notice warn">Ohne bestätigte E-Mail ist keine Freigabe möglich.</p>':'')+'<button type="submit" class="primary" '+(!c.email_verifiziert?'disabled':'')+'>Einkauf freigeben</button></form><button class="danger" data-action="reject">Begründet ablehnen</button></div></details>':'')+
-        (c.schapfl_kundennummer?'<p>Schapfl-Kundennummer: <b class="number">'+esc(c.schapfl_kundennummer)+'</b></p>':'')+
-        (p.mail_status?'<p>Bestätigungsmail: '+esc(p.mail_status)+'</p>':'')+
-        (['fehlgeschlagen','unklar','ausstehend'].includes(p.mail_status)&&!locked?'<button data-action="retry_mail">Zustellung prüfen / erneut senden</button>':'')+
-        (p.manual_task==='schapfl_sperren'?'<details class="group" open><summary>Manuelle Schapfl-Aufgabe</summary><div class="stack"><p class="notice warn">Das Kundenkonto muss separat in Schapfl gesperrt werden. Der Onlinewiderruf ändert Schapfl nicht automatisch.</p><button data-action="complete_schapfl">Schapfl-Sperre bestätigen</button></div></details>':'')+
-        (c.konto_status==='loeschung_beantragt'?'<details class="group" open><summary>Löschung prüfen</summary><div class="stack"><p class="notice warn">Onlinezugang, Einkauf und Karte sind gesperrt. Bestellungen wurden nicht storniert. Forderungen, Belege und Aufbewahrung müssen vor der zulässigen Bereinigung dokumentiert geklärt sein.</p><button class="danger" data-action="complete_deletion">Prüfung und zulässige Anonymisierung</button></div></details>':'')+
-        (!locked?'<button class="danger" data-action="delete_request">Geprüfte Kontolöschung beginnen</button>':'')+
-        '<details class="group"><summary>Vorgangsverlauf</summary><div class="stack">'+(p.ereignisse||[]).map(function(e){return '<p><small>'+esc(e.zeitpunkt)+'</small><br>'+esc(e.typ)+(e.grund?'<br>'+esc(e.grund):'')+'</p>';}).join('')+'</div></details></div>';
-      icons();
+      $('customers').innerHTML=list.map(function(c){return '<button class="customer-row'+(selected===c.id?' active':'')+'" data-customer="'+esc(c.id)+'" aria-current="'+(selected===c.id?'true':'false')+'"><span>'+esc((c.vorname+' '+c.nachname).trim()||c.email)+'</span><small>'+esc(label(c))+'</small></button>';}).join('')||'<p class="muted">Keine passenden Onlinekonten.</p>';
+      $('admin-layout').dataset.pane=mobilePane;
+      if(selected) location.hash=selected;
+      else if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+      renderAccount();
+      $('admin-list').scrollTop=listScrollTop;
     }
     function load(){
       $('reload').disabled=true;
@@ -151,7 +285,7 @@
       $('decision-body').innerHTML=html+'<p id="decision-error" class="notice error" role="alert" hidden></p>';
       $('decision-dialog').showModal();
     }
-    $('account').addEventListener('input',function(e){dirty=true;if(e.target.closest('#profile-form')) profileDirty=true;});
+    $('account').addEventListener('input',function(e){if(e.target.closest('#profile-form')){dirty=true;profileDirty=true;}});
     $('account').addEventListener('submit',function(e){
       if(e.target.id==='approval-form'){
         e.preventDefault();
@@ -171,9 +305,31 @@
         dlConfirm({title:'Passwort-Reset veranlassen?',msg:'Ein Link zum selbstständigen Zurücksetzen wird an die hinterlegte Adresse angefordert. Das Personal sieht kein Passwort.',ok:'Link anfordern'},function(){
           request('/api/auth-reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'request',email:c.email})}).then(function(data){message(data.message||'Reset-Link angefordert.');}).catch(function(error){message(error.message,true);});
         });
+      }else if(button.dataset.action==='reload_mandate'){
+        mandateData=null;mandateError='';mandateLoading=false;loadMandate();
+      }else if(button.dataset.action==='print_mandate'){
+        button.disabled=true;printMandate().then(function(){button.disabled=false;});
       }else change(function(){decide(button.dataset.action);});
     });
-    $('customers').addEventListener('click',function(e){var button=e.target.closest('[data-customer]');if(button) change(function(){selected=button.dataset.customer;render();});});
+    $('customers').addEventListener('click',function(e){
+      var button=e.target.closest('[data-customer]');if(!button) return;
+      listScrollTop=$('admin-list').scrollTop;
+      change(function(){selected=button.dataset.customer;activeTab='profile';mandateData=null;mandateError='';mandateLoading=false;mobilePane='detail';render();});
+    });
+    $('account-tabs').addEventListener('click',function(e){
+      var button=e.target.closest('[data-tab]');if(!button) return;
+      change(function(){activeTab=button.dataset.tab;renderAccount();});
+    });
+    $('account-tabs').addEventListener('keydown',function(e){
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+      var index=tabNames.findIndex(function(tab){return tab.id===activeTab;});
+      if(e.key==='Home') index=0;
+      else if(e.key==='End') index=tabNames.length-1;
+      else index=(index+(e.key==='ArrowRight'?1:-1)+tabNames.length)%tabNames.length;
+      e.preventDefault();
+      change(function(){activeTab=tabNames[index].id;renderAccount();$('tab-'+activeTab).focus();});
+    });
+    $('list-back').addEventListener('click',function(){change(function(){mobilePane='list';render();});});
     $('decision-form').addEventListener('submit',function(e){
       e.preventDefault();var values={decision:action};
       new FormData(this).forEach(function(value,key){values[key]=value==='on'?true:value;});

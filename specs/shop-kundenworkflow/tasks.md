@@ -17,6 +17,9 @@
 | T080 | Alte Konto-ohne-Bank-Spezifikation und eng betroffene Benutzer-/Betriebsdoku angleichen | T030,T040 | TC-F3-01, TC-F10-03..04 |
 | T090 | Offline-API-/E2E-/Viewport-Regression ausführen, alle Testfälle mappen, Änderungen nacharbeiten | T020,T030,T040,T050,T060,T070,T080 | TC-F1-01..04 bis TC-F10-01..04 |
 | T100 | Diff/Tests/Gitstatus prüfen und Rollout-Sperren dokumentieren; keine Veröffentlichung oder Dataverse-Ausführung | T090 | TC-F10-02..04 |
+| T113 | Mandatssnapshot beim Antrag vervollständigen und geschützte Detail-/Druckabrufe mit getrennter IBAN-Freigabe implementieren | T030 | TC-F5-09..10, TC-F9-06 |
+| T114 | Onlinekonten exakt nach Variante A mit drei Reitern, Desktop-Zweispalten, eigener Handy-Kontoseite und Basiskontenanzeige umsetzen; Kundenprofil-Barcode und eindeutige Kontonavigation ergänzen | T060,T113 | TC-F5-07..08a, TC-F5-11..12 |
+| T115 | API- und Playwright-Regression der neuen Reiter, Druckansicht, Zugriffsschutz, Basiskonten und Bestandsaktionen auf vier Viewports ausführen | T113,T114 | TC-F1-02..03, TC-F5-07..11, TC-F9-06 |
 
 ## Implementierungsnotizen
 
@@ -35,6 +38,21 @@ beibehalten. T111 ist lokal durch 27 API-Tests mit 14 Unterfällen sowie
 sind erfolgreiche Übermittlung, Fehler beim nachfolgenden Statusabruf,
 Erhalt der Eingaben bei Antragsfehlern und der bestehende Freigabeablauf.
 Dabei wurden keine echten Kundenanträge übermittelt.
+
+### Variante A: Onlinekonten mit Mandatsnachweis
+
+1. **Specify:** `spec.md` legt die desktop-/mobile Struktur,
+   Basiskonten, Mandatssnapshot, Druckausgabe, sensible IBAN-Grenze und
+   Testfälle fest.
+2. **Plan:** `plan.md` begrenzt die Arbeit auf die ausgewählte Variante A,
+   vorhandene API/Kontoaktionen und Offlineprüfung. Keine Änderung an anderen
+   Shop-/Kiosk-Arbeitsabläufen oder Dataverse-Schema.
+3. **Tasks:** T113–T115 liefern getrennte, testbare API-, UI- und
+   Validierungsschritte.
+4. **Implementierung:** Vor dem Code wird `function-map.md` um eine
+   Vorher-/Nachher-Zuordnung jeder Onlinekontenaktion ergänzt. Keine
+   bestehende Profil-, Auth-, Freigabe-, Schapfl-, Mail-, Widerruf- oder
+   Löschfunktion wird aus dem UI entfernt.
 
 - T020 darf Metadatenobjekte beschreiben, aber keine lokale/verbundene
   Dataverse-Umgebung aufrufen. Schemaänderungen bleiben in diesem Auftrag
@@ -65,10 +83,13 @@ Dabei wurden keine echten Kundenanträge übermittelt.
 | T080 | F3,F10 | TC-F3-01; TC-F10-03..04 |
 | T090 | F1..F10 | all spec test cases |
 | T100 | F10 | TC-F10-02..04 |
+| T113 | F4,F5,F9 | TC-F5-09..10; TC-F9-06 |
+| T114 | F1,F5,F7 | TC-F1-02..03; TC-F5-07..08a, TC-F5-11..12 |
+| T115 | F1,F5,F9 | TC-F1-02..03; TC-F5-07..12; TC-F9-06 |
 
 ## Lokaler Implementierungs- und Prüfnachweis
 
-T001–T080 sind lokal umgesetzt. T090/T100 beziehen sich auf die nachfolgend
+T001–T080 und T113–T115 sind lokal umgesetzt. T090/T100 beziehen sich auf die nachfolgend
 benannten isolierten Prüfungen und die dokumentierte Rolloutgrenze, nicht auf
 eine Produktiv- oder rechtliche Freigabe. Der frühere veröffentlichte
 Shop-Teilstil ist kein Nachweis für diesen Gesamtworkflow.
@@ -80,6 +101,9 @@ Shop-Teilstil ist kein Nachweis für diesen Gesamtworkflow.
 | Offline-API-Regressionsauswahl unten | 79 Tests und 49 Unterfälle bestanden | F3–F9; F2-Serverpreise, Slot-/Tageskonflikte, atomarer Checkout; F10-Schemavorbereitung |
 | `shop-kundenworkflow.spec.js` + `shop-redesign.spec.js`, vier Projekte | 64 bestanden | F1/F2-Geometrie und Shopbedienung; F3/F4 Registrierung/Antrag; F5–F8 durchgängiger Kunden-/Personal-/Artikelprozess |
 | Vier bestehende Konto-Testdateien, Desktop | 45 bestanden | bestehende Registrierung, Login-/Dienstausfallbehandlung, Profil, Historie, Nachrichten und Storno |
+| `test_shop_account.py` nach Mandatssnapshot-/Druckabruf | 30 Tests und 16 Unterfälle bestanden | Zahler-Momentaufnahme, maskierter Detailabruf, Druck-only-IBAN und Staff-Auth vor Dataverse |
+| `shop-kundenworkflow.spec.js`, Variante A und Onlinekonto-/Kundenkartenablauf, vier Projekte | 8 bestanden | F5-07..12, F9-06; Basiskonto, Desktop-/Handy-Navigation, Personal-Druckweg und Profilbarcode mit führenden Nullen |
+| `konto-profil-bearbeiten.spec.js` + `mein-konto.spec.js`, Desktop | 26 bestanden | Profilnavigation, gespeicherte Profilfunktionen, Login/Logout und bestehende Kontowege |
 | Snapshot-Sichtprüfung | 36 lokale Screenshots, 52 Snapshot-Artikel, keine JavaScript-Laufzeitfehler | Shop/Konto/Personal/Artikel in Hell/Dunkel auf vier Ansichten; freigegebene Shopreferenz |
 
 Nach dem letzten Header-/Druckabgleich wurden die 28 betroffenen Shop-,

@@ -3,6 +3,7 @@ const { PW_HASH } = require('./_kiosk-angemeldet');
 
 const BASE = process.env.TEST_URL || 'http://127.0.0.1:8099';
 const ID = '00000000-0000-0000-0000-000000000001';
+const BASE_ID = '00000000-0000-0000-0000-000000000002';
 const profile = { vorname: 'Anna', nachname: 'Beispiel', email: 'anna@example.invalid', telefon: '0000 000000', strasse: 'Beispielweg 1', plz: '00000', ort: 'Demodorf' };
 const mandate = { version: 'test-v1', creditor_name: 'Testbetrieb', creditor_id: 'TEST', creditor_address: 'Nur Fixture', text: 'Ausschließlich lokaler Testmandatstext.' };
 const master = [
@@ -26,6 +27,17 @@ async function fixtures(context, { loggedIn = true } = {}) {
     },
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
+    staffCustomers: null, mandatePrintRequests: [],
+    mandateProof: {
+      glaeubiger_name: 'Testbetrieb', glaeubiger_adresse: 'Nur Fixture', glaeubiger_id: 'TEST',
+      zahlungspflichtiger_name: 'Anna Beispiel', zahlungspflichtiger_strasse: 'Beispielweg 1',
+      zahlungspflichtiger_plz: '00000', zahlungspflichtiger_ort: 'Demodorf',
+      zahlungspflichtiger_email: 'anna@example.invalid', kontoinhaber: 'Anna Beispiel',
+      iban_maskiert: 'DE89 **** **** 3000', mandatsreferenz: 'DL-TEST-1',
+      mandatsdatum: '2025-01-01', mandatstyp: 'RCUR', mandatstext: mandate.text,
+      text_version: 'test-v1', status_beim_antrag: 'beantragt', zustimmung_erfasst: true, zustimmungsart: 'online',
+      zustimmung_zeitpunkt: '2025-01-01T10:00:00Z',
+    },
     partial: false, urls: [], failAccount: false, failAccountAfterApply: false, failApply: false, failImage: false, failCheckout: false,
     approvals: [{ strichcode: '80001', aktiv: true, gueltig_bis: '2099-12-31', kurzfristig: false, verfuegbare_tage: '' }],
   };
@@ -88,6 +100,11 @@ async function fixtures(context, { loggedIn = true } = {}) {
     if (path === '/api/shop-account') {
       if (url.searchParams.get('scope') === 'config') return json({ success: true, verfuegbar: true, mandat: mandate });
       if (url.searchParams.get('scope') === 'sepa_config') return json({ success: true, ...state.sepa });
+      if (url.searchParams.get('scope') === 'mandate') return json({ success: true, status: 'beantragt', mandat: state.mandateProof });
+      if (url.searchParams.get('scope') === 'mandate_print') {
+        state.mandatePrintRequests.push(url.searchParams.get('id'));
+        return json({ success: true, status: 'beantragt', mandat: { ...state.mandateProof, iban: 'DE89370400440532013000' } });
+      }
       if (req.method() === 'PATCH' && body.action === 'save_sepa_config') {
         state.sepaSaves.push(body);
         state.sepa = { config: { ...body, version: 'v-test' }, verfuegbar: true, gespeichert: true };
@@ -95,7 +112,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
       }
       if (req.method() === 'GET') {
         if (state.failAccount) return json({ success: false, error: 'Kontodienst nicht verfügbar.' }, 503);
-        if (url.searchParams.get('scope') === 'staff') return json({ success: true, kunden: [{
+        if (url.searchParams.get('scope') === 'staff') return json({ success: true, kunden: state.staffCustomers || [{
           ...account.profil, id: ID, etag: 'W/"1"', aktiv: true, kontoinhaber: 'Anna Beispiel', ...account,
         }] });
         return json({ success: true, account });
@@ -138,6 +155,60 @@ async function fixtures(context, { loggedIn = true } = {}) {
   return state;
 }
 
+test('Onlinekonten Variante A erhält Basiskonten, Tabs und den ausdrücklichen Druckweg', async ({ context, page }) => {
+  const state = await fixtures(context);
+  state.account.mandatsstatus = 'beantragt';
+  state.account.shopkonto_status = 'beantragt';
+  state.account.iban_maskiert = 'DE89 **** **** 3000';
+  state.staffCustomers = [
+    { ...profile, id: ID, etag: 'W/"1"', aktiv: true, kontoinhaber: 'Anna Beispiel', ...state.account },
+    {
+      vorname: 'Berta', nachname: 'Basis', email: 'berta@example.invalid', telefon: '',
+      strasse: '', plz: '', ort: '', id: BASE_ID, etag: 'W/"2"', aktiv: true,
+      email_verifiziert: true, konto_status: 'aktiv', mandatsstatus: 'kein_mandat',
+      shopkonto_status: '', einkaufsberechtigt: false, schapfl_kundennummer: '',
+      iban_maskiert: '', sepa_antrag_verfuegbar: true,
+      prozess: { status: '', mail_status: '', manual_task: '', ereignisse: [] },
+    },
+  ];
+  await context.addInitScript(() => { window.print = () => { window.__printCalled = true; }; });
+  await page.goto(`${BASE}/shop-konten.html`);
+  await expect(page.locator('#admin-layout')).toHaveAttribute('data-pane', 'list');
+  await page.locator('#all').click();
+  await expect(page.locator(`[data-customer="${BASE_ID}"]`)).toBeVisible();
+  await page.locator(`[data-customer="${BASE_ID}"]`).click();
+  await expect(page.getByRole('tab', { name: 'Kundendaten' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Mandat & Freigabe' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Verlauf' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await expect(page.getByText('Noch kein Lastschriftantrag vorhanden.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Vollständigen Mandatsnachweis drucken' })).toHaveCount(0);
+
+  if (page.viewportSize().width < 600) {
+    await expect(page.locator('#list-back')).toBeVisible();
+    await page.locator('#list-back').click();
+    await expect(page.locator('#admin-layout')).toHaveAttribute('data-pane', 'list');
+    await expect(page.locator(`[data-customer="${BASE_ID}"]`)).toBeVisible();
+  } else {
+    const listBox = await page.locator('#admin-list').boundingBox();
+    const detailBox = await page.locator('.admin-detail').boundingBox();
+    expect(detailBox.x).toBeGreaterThanOrEqual(listBox.x + listBox.width - 1);
+  }
+  await page.locator(`[data-customer="${ID}"]`).click();
+  await page.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
+  await expect(page.getByText(mandate.text, { exact: true })).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('DE89370400440532013000');
+  const printResponse = page.waitForResponse((response) => response.url().includes('scope=mandate_print'));
+  await page.getByRole('button', { name: 'Vollständigen Mandatsnachweis drucken' }).click();
+  await printResponse;
+  expect(state.mandatePrintRequests).toEqual([ID]);
+  expect(await page.evaluate(() => window.__printCalled)).toBe(true);
+  await expect(page.locator('#print-root')).toContainText('DE89370400440532013000');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+  await expect(page.locator('#print-root')).not.toContainText('DE89370400440532013000');
+});
+
 test('Registrierung bleibt ohne Bankdaten möglich und das Konto ist unabhängig vom Shop erreichbar', async ({ context, page }) => {
   const state = await fixtures(context, { loggedIn: false });
   await page.goto(`${BASE}/mein-konto.html#neu`);
@@ -169,7 +240,9 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   await expect(page.locator('#mk-widerruf')).toBeVisible();
   const staff = await context.newPage();
   await staff.goto(`${BASE}/shop-konten.html`);
+  if (staff.viewportSize().width < 600) await staff.locator(`[data-customer="${ID}"]`).click();
   await expect(staff.locator('#profile-form')).toBeVisible();
+  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
   await staff.getByRole('button', { name: 'Einkauf freigeben', exact: true }).click();
   expect(state.decisions).toHaveLength(0);
   await staff.locator('[name="schapfl_kundennummer"]').fill('00012345');
@@ -178,10 +251,31 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   await expect(staff.locator('#message')).toContainText('gespeichert');
   expect(state.decisions[0].schapfl_kundennummer).toBe('00012345');
   await page.reload();
+  await page.locator('#mk-tab-profile').click();
+  await expect(page.locator('#pf-kundenkarte')).toBeVisible();
+  await expect(page.locator('#pf-kundennummer')).toContainText('00012345');
+  await expect(page.locator('#pf-kundenkarte-status')).toContainText('Online-Einkauf freigegeben');
+  await expect(page.locator('#mk-footer-auth')).toBeVisible();
+  await expect(page.locator('#mk-footer-auth')).toHaveText('Abmelden');
+  await expect(page.locator('#mk-abmelden')).toBeHidden();
+  await expect(page.locator('#mk-zu-profil')).toHaveCount(0);
+  await expect(page.locator('.workspace-foot a[href="/shop.html"]')).toHaveCount(0);
+  await page.addScriptTag({ url: `${BASE}/js/vendor/zxing-library.min.js` });
+  const profileDecoded = await page.evaluate(() => {
+    const canvas = document.querySelector('#pf-kundenbarcode');
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    const gray = new Uint8ClampedArray(canvas.width * canvas.height);
+    for (let i = 0; i < gray.length; i++) gray[i] = pixels[i * 4];
+    const source = new ZXing.RGBLuminanceSource(gray, canvas.width, canvas.height);
+    return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(source))).getText();
+  });
+  expect(profileDecoded).toBe('00012345');
+  await page.locator('#mk-tab-overview').click();
+  await expect(page.locator('#mk-abmelden')).toBeVisible();
+  await expect(page.locator('#mk-footer-auth')).toBeHidden();
   await page.locator('#mk-karte-zeigen').click();
   await expect(page.locator('#mk-karten-dialog')).toBeVisible();
   await expect(page.locator('#mk-barcode-fehler')).toBeHidden();
-  await page.addScriptTag({ url: `${BASE}/js/vendor/zxing-library.min.js` });
   const decoded = await page.evaluate(() => {
     const canvas = document.querySelector('#mk-kundenbarcode');
     const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -197,13 +291,20 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   await page.locator('#dl-confirm-ok').click();
   await expect(page.locator('#mk-shopkonto-badge')).toContainText('widerrufen');
   await expect(page.locator('#mk-kundenkarte')).toBeHidden();
+  await page.locator('#mk-tab-profile').click();
+  await expect(page.locator('#pf-kundenkarte')).toBeVisible();
+  await expect(page.locator('#pf-kundennummer')).toContainText('00012345');
+  await expect(page.locator('#pf-kundenkarte-status')).toContainText('Online-Einkauf ist derzeit nicht freigegeben');
   await staff.reload();
+  if (staff.viewportSize().width < 600) await staff.locator(`[data-customer="${ID}"]`).click();
+  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
   await staff.getByRole('button', { name: 'Schapfl-Sperre bestätigen', exact: true }).click();
   await staff.locator('[name="schapfl_bestaetigt"]').check();
   await staff.locator('[name="grund"]').fill('Manuell gesperrt, reiner Fixture-Test.');
   await staff.locator('#decision-submit').click();
   await expect(staff.locator('#decision-dialog')).toBeHidden();
   await staff.locator('#all').click();
+  await staff.getByRole('tab', { name: 'Mandat & Freigabe' }).click();
   await staff.getByRole('button', { name: 'Geprüfte Kontolöschung beginnen' }).click();
   await staff.locator('[name="confirm"]').check();
   await staff.locator('[name="grund"]').fill('Test-Löschantrag');

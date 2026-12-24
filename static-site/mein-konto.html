@@ -158,11 +158,9 @@
        Glückssache. Gemessen waren es 24 px — zu wenig, gerade für den,
        der sich auf einem geteilten Gerät wieder abmelden will.
        (Spec bestellung-aendern) */
-    .mk-profil-btn,.mk-abmelden{font-size:12.5px;cursor:pointer;
+    .mk-abmelden{font-size:12.5px;cursor:pointer;
       background:none;border-radius:9px;font-family:inherit;padding:0 11px;
       min-height:40px;flex-shrink:0;display:flex;align-items:center;gap:5px}
-    .mk-profil-btn{color:var(--c-green);border:1px solid #bbd8c6}
-    .mk-profil-btn:hover{background:#f0fdf4}
     .mk-abmelden{color:var(--c-red);border:1px solid #fca5a5}
     .mk-abmelden:hover{background:#fef2f2}
 
@@ -242,6 +240,10 @@
     .shop-workspace .mk-kundenkarte{margin:0;border:0;padding:8px;background:#fff;color:#132a1e}
     .shop-workspace .mk-kundenkarte canvas{max-width:100%;width:100%;height:auto;max-height:120px}
     .shop-workspace .mk-kundennummer{font-size:20px;font-weight:600;letter-spacing:.04em}
+    .shop-workspace #pf-kundenkarte{margin:0 0 12px}
+    .shop-workspace #pf-kundenbarcode{display:block;width:100%;height:auto;max-height:120px;object-fit:contain}
+    .shop-workspace #pf-kundenkarte-info{margin:0 0 12px}
+    .shop-workspace .workspace-foot #mk-footer-auth{margin-left:auto}
     .shop-workspace .mk-kopf-akt{flex-wrap:wrap}
     .shop-workspace #mk-abmelden{min-height:44px}
     .shop-workspace[data-account-view="overview"] #mk-bestellungen,.shop-workspace[data-account-view="orders"] .mk-konto{display:none}
@@ -308,7 +310,6 @@ if(window!==window.parent){
         <small id="mk-mail">—</small>
       </div>
       <div class="mk-kopf-akt">
-        <button class="mk-profil-btn" id="mk-zu-profil">✎ Profil</button>
         <button class="mk-abmelden" id="mk-abmelden">Abmelden</button>
       </div>
     </div>
@@ -463,6 +464,14 @@ if(window!==window.parent){
   <div class="mk-karte" id="mk-profil" style="display:none">
     <h2>Profil bearbeiten</h2>
     <p class="mk-sub">Ihre Angaben — nur Sie sehen diese Seite.</p>
+    <div class="mk-kundenkarte" id="pf-kundenkarte" hidden>
+      <b>Ihre Dorfladen-Kundennummer</b>
+      <canvas id="pf-kundenbarcode" role="img" aria-label="Code 128 der Dorfladenkundennummer"></canvas>
+      <div class="mk-kundennummer" id="pf-kundennummer"></div>
+      <div id="pf-barcode-fehler" class="notice error" role="alert" hidden></div>
+      <p class="mk-konto-note" id="pf-kundenkarte-status"></p>
+    </div>
+    <p class="notice info" id="pf-kundenkarte-info" hidden></p>
 
     <div class="mk-meldung mk-fehler" id="pf-fehler"></div>
     <div class="mk-meldung mk-ok" id="pf-ok"></div>
@@ -545,7 +554,6 @@ if(window!==window.parent){
 </div>
 
 <footer class="workspace-foot">
-  <a class="button" href="/shop.html"><i data-lucide="store" aria-hidden="true"></i>Shop</a>
   <button type="button" id="mk-footer-auth">Anmelden</button>
 </footer>
 <dialog id="mk-karten-dialog" aria-labelledby="mk-karten-titel">
@@ -611,6 +619,7 @@ if(window!==window.parent){
     document.body.dataset.accountLogged=String(logged);
     $('mk-tabs').hidden=!logged;
     $('mk-footer-auth').textContent=logged?'Abmelden':'Anmelden';
+    document.querySelector('body>.workspace-foot').hidden=logged&&welche==='mk-angemeldet';
     if(welche==='mk-profil') kontoAnsicht('profile',false);
   }
   function fehler(id,text){
@@ -726,6 +735,7 @@ if(window!==window.parent){
       if(!response.account) throw new Error('Der Kontodienst hat keinen gültigen Kontostatus geliefert.');
       var a=response.account;
       _aktuellesShopkonto=a;
+      if($('mk-profil').style.display!=='none') profilKundenkarte(a);
       var badge=$('mk-shopkonto-badge');
       var detail=$('mk-shopkonto-detail');
       var hint=$('mk-shopkonto-hinweis');
@@ -768,24 +778,44 @@ if(window!==window.parent){
       kontoMeldung(esc(error.message||'Der Kontostatus konnte nicht geladen werden.'),true);
       $('mk-karten-dialog').close();
       $('mk-kundennummer').textContent='';
+      if($('mk-profil').style.display!=='none') profilKundenkarte(null);
       return null;
     });
   }
 
-  function barcodeZeichnen(nummer){
-    var canvas=$('mk-kundenbarcode');
+  function barcodeZeichnen(nummer,canvasId,errorId){
+    var canvas=$(canvasId||'mk-kundenbarcode');
     try{
       if(!window.JsBarcode) throw new Error('Die lokale Barcode-Funktion ist nicht verfügbar.');
       window.JsBarcode(canvas,nummer,{
         format:'CODE128',displayValue:false,height:80,margin:20,width:2,
         lineColor:'#000',background:'#fff'
       });
-    }catch(error){barcodeFehler(error);}
+    }catch(error){barcodeFehler(error,errorId);}
   }
-  function barcodeFehler(error){
+  function barcodeFehler(error,errorId){
     console.error('[Konto] Barcode konnte nicht erzeugt werden',error);
-    $('mk-barcode-fehler').textContent='Der Barcode konnte nicht angezeigt werden. Bitte nennen Sie die Kundennummer an der Kasse.';
-    $('mk-barcode-fehler').hidden=false;
+    var target=$(errorId||'mk-barcode-fehler');
+    target.textContent='Der Barcode konnte nicht angezeigt werden. Bitte nennen Sie die Kundennummer an der Kasse.';
+    target.hidden=false;
+  }
+  function profilKundenkarte(a){
+    var card=$('pf-kundenkarte'),info=$('pf-kundenkarte-info');
+    var nummer=String(a&&a.schapfl_kundennummer||'');
+    if(!nummer){
+      card.hidden=true;
+      info.textContent=a?'Noch keine Schapfl-Kundennummer zugeordnet.':'Die Kundennummer ist derzeit nicht verfügbar.';
+      info.hidden=false;
+      return;
+    }
+    info.hidden=true;
+    card.hidden=false;
+    $('pf-kundenkarte-status').textContent=a.einkaufsberechtigt
+      ?'Online-Einkauf freigegeben.'
+      :'Die Kundennummer bleibt sichtbar; der Online-Einkauf ist derzeit nicht freigegeben.';
+    $('pf-kundennummer').textContent='Dorfladenkundennummer '+nummer;
+    $('pf-barcode-fehler').hidden=true;
+    barcodeZeichnen(nummer,'pf-kundenbarcode','pf-barcode-fehler');
   }
   function kundenkarteOeffnen(){
     shopkontoLaden().then(function(a){
@@ -793,7 +823,7 @@ if(window!==window.parent){
       $('mk-barcode-fehler').hidden=true;
       $('mk-kundenbarcode').getContext('2d').clearRect(0,0,$('mk-kundenbarcode').width,$('mk-kundenbarcode').height);
       $('mk-karten-dialog').showModal();
-      barcodeZeichnen(String(a.schapfl_kundennummer));
+      barcodeZeichnen(String(a.schapfl_kundennummer),'mk-kundenbarcode','mk-barcode-fehler');
     });
   }
 
@@ -1201,6 +1231,10 @@ if(window!==window.parent){
     $('pf-email').value=k.email||'';
     profilSektionenZuruecksetzen();
     zeigen('mk-profil');
+    $('pf-kundenkarte').hidden=true;
+    $('pf-kundenkarte-info').textContent='Kundennummer wird geladen …';
+    $('pf-kundenkarte-info').hidden=false;
+    shopkontoLaden();
 
     // Das Telefon steht nicht im gespeicherten Konto-Objekt (kam nie
     // vom Server zurueck) - deshalb frisch von dort holen, wenn vorhanden.
@@ -1409,7 +1443,6 @@ if(window!==window.parent){
   $('mk-login-knopf').addEventListener('click',anmelden);
   $('mk-neu-knopf').addEventListener('click',kontoAnlegen);
   $('mk-abmelden').addEventListener('click',abmelden);
-  $('mk-zu-profil').addEventListener('click',profilOeffnen);
   $('pf-speichern').addEventListener('click',profilSpeichern);
   $('pf-email').addEventListener('input',emailFeldGeaendert);
   $('pf-email-speichern').addEventListener('click',emailSpeichern);

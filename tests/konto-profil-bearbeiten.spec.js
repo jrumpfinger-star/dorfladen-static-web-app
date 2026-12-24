@@ -76,7 +76,7 @@ test.describe('Profil bearbeiten', () => {
       await page.route('**/api/auth-profile', (route) =>
         route.fulfill({ status: 503, body: '' }));
       await angemeldetOeffnen(page);
-      await page.click('#mk-zu-profil');
+      await page.click('#mk-tab-profile');
       await expect(page.locator('#pf-fehler')).toContainText('Der Kontodienst ist gerade nicht verf\u00fcgbar.');
       await page.fill('#pf-vorname', 'Anderer Name');
       await page.click('#pf-speichern');
@@ -89,7 +89,7 @@ test.describe('Profil bearbeiten', () => {
     await mockApi(page);
     await angemeldetOeffnen(page);
 
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await expect(page.locator('#mk-profil')).toBeVisible();
     await expect(page.locator('#mk-angemeldet')).toBeHidden();
 
@@ -101,7 +101,7 @@ test.describe('Profil bearbeiten', () => {
   test('Profilfelder nutzen den kleinen Feldradius und stehen mehrspaltig', async ({ page }) => {
     await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     const g = await page.evaluate(() => {
       const r = (id) => document.getElementById(id).getBoundingClientRect();
       const p = r('pf-plz'), o = r('pf-ort'), v = r('pf-vorname'), n = r('pf-nachname'),
@@ -133,7 +133,7 @@ test.describe('Profil bearbeiten', () => {
   test('Passwort ändern folgt dem üblichen Ablauf: aktuell, neu, bestätigen, anzeigen', async ({ page }) => {
     await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     const reihenfolge = await page.evaluate(() => ['pf-akt-pw', 'pf-neu-pw', 'pf-neu-pw2'].map((id) => document.getElementById(id).getBoundingClientRect().top));
     expect(reihenfolge[0]).toBeLessThan(reihenfolge[1]);
     expect(reihenfolge[1]).toBeLessThan(reihenfolge[2]);
@@ -145,7 +145,7 @@ test.describe('Profil bearbeiten', () => {
   test('E-Mail ändern verlangt das Passwort erst, wenn die Adresse geändert wurde', async ({ page }) => {
     await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await expect(page.locator('#pf-email-pw-feld')).toBeHidden();
     await expect(page.locator('#pf-email-speichern')).toBeDisabled();
     await page.fill('#pf-email', 'neu@example.com');
@@ -158,7 +158,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-02: Abbrechen kehrt ohne Speichern zurück', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-vorname', 'Geändert');
     await page.click('#pf-abbrechen');
 
@@ -169,7 +169,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-03: Name und Telefon ändern sich ohne Passwort', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-vorname', 'Anna-Maria');
     await page.fill('#pf-telefon', '08082 123456');
     await page.click('#pf-speichern');
@@ -183,7 +183,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-04: E-Mail ändern ohne aktuelles Passwort wird verständlich gemeldet', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-email', 'neu@example.com');
     await page.click('#pf-email-speichern');
 
@@ -196,7 +196,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-05: E-Mail ändern mit Passwort gelingt und aktualisiert die Kopfzeile', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-email', 'neu@example.com');
     await page.fill('#pf-email-pw', 'geheim123');
     await page.click('#pf-email-speichern');
@@ -214,7 +214,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-06: Neues Passwort ohne Wiederholung wird abgelehnt', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-neu-pw', 'neuesPasswort123');
     await page.fill('#pf-neu-pw2', 'andersHerum123');
     await page.fill('#pf-akt-pw', 'geheim123');
@@ -228,7 +228,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-07: Zu kurzes neues Passwort wird abgelehnt', async ({ page }) => {
     await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-neu-pw', 'kurz');
     await page.fill('#pf-neu-pw2', 'kurz');
     await page.fill('#pf-akt-pw', 'geheim123');
@@ -241,7 +241,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-08: Ein vom Server abgelehntes Passwort wird sichtbar gemeldet', async ({ page }) => {
     await mockApi(page, { serverFehler: 'Das aktuelle Passwort stimmt nicht.', serverFehlerCode: 401 });
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-neu-pw', 'neuesPasswort123');
     await page.fill('#pf-neu-pw2', 'neuesPasswort123');
     await page.fill('#pf-akt-pw', 'falsch');
@@ -255,7 +255,7 @@ test.describe('Profil bearbeiten', () => {
   test('TC-PB-09: Leerer Vorname wird ohne Serveranfrage abgelehnt', async ({ page }) => {
     const g = await mockApi(page);
     await angemeldetOeffnen(page);
-    await page.click('#mk-zu-profil');
+    await page.click('#mk-tab-profile');
     await page.fill('#pf-vorname', '   ');
     await page.click('#pf-speichern');
 

@@ -407,6 +407,16 @@ def _apply_mandate(req, body, customer, base_url, headers):
         "glaeubiger_id": config["creditor_id"],
         "glaeubiger_name": config["creditor_name"],
         "glaeubiger_adresse": config["creditor_address"],
+        "zahlungspflichtiger_name": " ".join(
+            part for part in (
+                str(customer.get("dl_vorname") or "").strip(),
+                str(customer.get("dl_nachname") or "").strip(),
+            ) if part
+        ),
+        "zahlungspflichtiger_strasse": str(customer.get("dl_strasse") or "").strip(),
+        "zahlungspflichtiger_plz": str(customer.get("dl_plz") or "").strip(),
+        "zahlungspflichtiger_ort": str(customer.get("dl_ort") or "").strip(),
+        "zahlungspflichtiger_email": str(customer.get("dl_email") or "").strip(),
         "mandatsreferenz": reference,
         "mandatsdatum": now[:10],
         "mandatstyp": "RCUR",
@@ -416,6 +426,7 @@ def _apply_mandate(req, body, customer, base_url, headers):
         "kontoinhaber": kontoinhaber,
         "iban_masked": mask_iban(iban),
         "zustimmung_erfasst": True,
+        "zustimmungsart": "online",
         "zustimmung_zeitpunkt": now,
     }
     process.update({
@@ -441,6 +452,55 @@ def _apply_mandate(req, body, customer, base_url, headers):
     if error:
         return error
     return _response({"success": True, "status": "beantragt"})
+
+
+def _staff_mandate_record(customer, include_iban=False):
+    try:
+        mandate = json.loads(customer.get("dl_sepa_mandat_json") or "{}")
+    except (TypeError, ValueError):
+        logging.error("[shop-account] Invalid mandate proof data")
+        return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
+    if not isinstance(mandate, dict) or mandate.get("zustimmung_erfasst") is not True:
+        return _error("Für dieses Konto ist kein dokumentierter Lastschriftantrag vorhanden.", 404)
+
+    record = {
+        "status": customer.get("dl_mandatsstatus") or "",
+        "mandat": {
+            "glaeubiger_name": mandate.get("glaeubiger_name"),
+            "glaeubiger_adresse": mandate.get("glaeubiger_adresse"),
+            "glaeubiger_id": mandate.get("glaeubiger_id"),
+            "zahlungspflichtiger_name": mandate.get("zahlungspflichtiger_name"),
+            "zahlungspflichtiger_strasse": mandate.get("zahlungspflichtiger_strasse"),
+            "zahlungspflichtiger_plz": mandate.get("zahlungspflichtiger_plz"),
+            "zahlungspflichtiger_ort": mandate.get("zahlungspflichtiger_ort"),
+            "zahlungspflichtiger_email": mandate.get("zahlungspflichtiger_email"),
+            "kontoinhaber": mandate.get("kontoinhaber"),
+            "iban_maskiert": mandate.get("iban_masked"),
+            "mandatsreferenz": mandate.get("mandatsreferenz") or customer.get("dl_mandatsreferenz"),
+            "mandatsdatum": mandate.get("mandatsdatum") or customer.get("dl_mandatsdatum"),
+            "mandatstyp": mandate.get("mandatstyp") or customer.get("dl_mandatstyp"),
+            "mandatstext": mandate.get("mandatstext"),
+            "text_version": mandate.get("text_version") or customer.get("dl_sepa_textversion"),
+            "status_beim_antrag": mandate.get("mandatsstatus"),
+            "zustimmung_erfasst": True,
+            "zustimmungsart": mandate.get("zustimmungsart"),
+            "zustimmung_zeitpunkt": mandate.get("zustimmung_zeitpunkt"),
+        },
+    }
+    if include_iban:
+        encrypted_iban = customer.get("dl_iban_encrypted") or ""
+        if not encrypted_iban:
+            return _error("Für diesen Antrag ist keine sicher gespeicherte Bankverbindung vorhanden.", 409)
+        try:
+            from shared.shop_konto import decrypt_iban
+            record["mandat"]["iban"] = decrypt_iban(encrypted_iban)
+        except ConfigurationError:
+            logging.exception("[shop-account] IBAN decryption is not configured for mandate printing")
+            return _error("Der Mandatsnachweis ist derzeit nicht verfügbar.", 503)
+        except ValueError:
+            logging.exception("[shop-account] Mandate IBAN could not be decrypted")
+            return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
+    return _response({"success": True, **record})
 
 
 def _withdraw_mandate(body, customer, base_url, headers):
@@ -930,7 +990,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             "success": True, "verfuegbar": all(config.values()),
             "mandat": config if all(config.values()) else None,
         })
-    is_staff = (req.method == "GET" and scope in ("staff", "sepa_config")) or req.method == "PATCH"
+    is_staff = (
+        req.method == "GET" and scope in ("staff", "sepa_config", "mandate", "mandate_print")
+    ) or req.method == "PATCH"
     if is_staff:
         from shared.auth import admin_auth_required
 
@@ -952,6 +1014,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         return _response({"success": True, **_sepa_view()})
     if req.method == "GET" and scope == "staff":
         return _staff_queue(base_url, headers)
+    if req.method == "GET" and scope in ("mandate", "mandate_print"):
+        customer_id = req.params.get("id") or ""
+        customer, error = _load_customer(customer_id, base_url, headers)
+        if error:
+            return error
+        return _staff_mandate_record(customer, include_iban=scope == "mandate_print")
 
     if req.method == "PATCH":
         try:

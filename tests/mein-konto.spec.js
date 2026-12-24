@@ -102,6 +102,8 @@ test.describe('Mein Konto – ohne aktiven Bestellshop', () => {
       await page.goto(seite());
       await expect(page.locator('#mk-anmelden')).toBeVisible();
       await expect(page.locator('#mk-login-knopf')).toBeVisible();
+      await expect(page.locator('#mk-footer-auth')).toBeVisible();
+      await expect(page.locator('#mk-footer-auth')).toHaveText('Anmelden');
     });
 
   test('TC-MK-02: Das Konto entsteht ohne IBAN und ohne Adresse',

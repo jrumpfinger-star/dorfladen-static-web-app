@@ -59,6 +59,22 @@ Dataverse-Aufruf mit Schreibwirkung.
    sie an keinen externen Barcode-Dienst.
 8. Alle API-/Mail-/Dataverse-Tests verwenden lokale Doubles. Playwright
    prüft die vier Viewports, Tastatur-/Touch-Bedienung sowie Bestandsregression.
+9. Die bestehende geschützte Onlinekontenwarteschlange erhält exakt die
+   freigegebene Variante A: Desktop mit stabiler Kundenliste links und
+   Kontodetail rechts, drei funktionierende Reiter (Kundendaten, Mandat &
+   Freigabe, Verlauf), am Telefon eine eigene Detailansicht mit Zurückweg.
+   Die Filter „Neue Anträge“ und „Alle Kunden“ bleiben erhalten; Basiskonten
+   erscheinen unter „Alle Kunden“ und zeigen keinen erfundenen Mandatsbeleg.
+10. Mandatsansicht und Drucknachweis bauen auf dem Antragssnapshot in
+    `dl_sepa_mandat_json` auf. Die Warteschlange bleibt minimiert;
+    `scope=mandate` liefert das autorisierte, maskierte Detail und
+    `scope=mandate_print` nur nach ausdrücklichem Druckaufruf den benötigten
+    Nachweis mit entschlüsselter IBAN. Beide Scopes erfordern vorherige
+    Personalauth. Beim neuen Antrag werden bestehender Mandatssnapshot,
+    Onlinezustimmungszeit, Textversion, Gläubigerwerte und Zahlerdaten
+    unverändert festgehalten. Historische Lücken werden als nicht
+    dokumentiert ausgegeben. Kein Ausdruck wird als handschriftlich
+    unterschrieben oder rechtlich freigegeben bezeichnet.
 
 ## Entscheidungen
 
@@ -72,6 +88,9 @@ Dataverse-Aufruf mit Schreibwirkung.
 | Mailversand | Fachliche Speicherung und Mailstatus trennen; bei unklarem Provider-Ausgang kein automatischer Retry, keine Exactly-once-Behauptung. |
 | Daten-/Rolloutgrenze | Schemaänderung nur als Code vorbereiten, nie ausführen; gemeinsame TEST/PROD-Daten verhindern Testschreibzugriffe. |
 | UI | Bestehende Produkt-/Bestellaktionen erhalten, keine abgeschnittenen Inhalte oder kleineren Touchziele zur Erreichung der Kachelkompaktheit. |
+| Onlinekonten-Detail | Nutzerwahl Variante A exakt: links Kundenliste, rechts ausgewähltes Konto mit Kundendaten / Mandat & Freigabe / Verlauf; Handy mit separater Kontoseite. Kein alternatives Dialog-, Aufgabenlisten- oder Accordion-Layout. Basiskonten bleiben unter Alle Kunden. |
+| Kundenprofil | Schapfl-Nummer beim Öffnen als lokalen Code-128-Barcode samt Nummer zeigen; bei gesperrtem Einkauf Status klar benennen. Doppelte Navigation entfernen, ausgeloggten Anmeldeweg erhalten. |
+| Mandatsnachweis | Volle IBAN ausschließlich nach ausdrücklichem Personal-Druckaufruf; normale Warteschlange und Mandatsanzeige bleiben maskiert. Historischer Antragssnapshot statt aktueller Profil-/SEPA-Einstellungen, keine erfundene Signatur/Rechtswirkung. |
 
 ## Architektur
 
@@ -107,6 +126,7 @@ Spezifikation markiert; alle anderen Funktionen bleiben erhalten.
 | `api/shared/shop_konto.py` | neu | gemeinsame JWT-, Status- und IBAN-Schutzhelfer |
 | `api/shared/shop_pricing.py`, `api/shop-articles/**` | neu/ändern | identische Preis-/Einheitenlogik in Katalog und serverseitigem Checkout |
 | `api/shop-account/**` | neu | Kunden- und Personalworkflow für Onlinekonten |
+| `api/shop-account/__init__.py` | gezielt erweitern | Minimierte Mandatsprojektion, authentifizierte Mandats-/Druckabrufe, beim Antrag dokumentierte Zahler-Momentaufnahme |
 | `api/auth-register/**`, `auth-login/**`, `auth-verify/**`, `auth-profile/**`, `auth-reset/**` | ändern | sichere Registrierungs-/Token-/Verifikations-/Kontoübergänge |
 | `api/shop-order/**`, `shop-admin/**`, `shop-freigabe/**`, `shop-favorites/**` | ändern | Einkaufsrecht, Adminschutz, Artikel- und Favoritenregression |
 | `api/shop-setup/**` | ändern | versionierte, idempotente und geschützte Schemaerweiterung samt Nummernregister/Alternativschlüssel |
@@ -114,6 +134,7 @@ Spezifikation markiert; alle anderen Funktionen bleiben erhalten.
 | `static-site/shop.html`, `static-site/css/shop.css` | ändern/neu | kompakte Mockup-Shopbedienung, Preisangaben, Druck und Checkout-Meldungen |
 | `static-site/mein-konto.html`, `static-site/js/vendor/JsBarcode.all.min.js`, `static-site/js/vendor/JsBarcode.LICENSE.txt` | ändern/neu | Lastschriftprozess, lokale Kundenkarte, Widerruf und Löschantrag; bestehender Konto-API-Helfer unverändert wiederverwendet |
 | `static-site/shop-konten.html` | neu | gemeinsamer Personalworkflow, Suchliste, Profil, Inline-Freigabe und geprüfte Löschung |
+| `static-site/shop-konten.html`, `static-site/mein-konto.html`, `static-site/css/shop-workspace.css` | gezielt ändern | Freigegebene Variante A 1:1: Desktop-Liste links/Detail rechts, drei echte Tabs, Mobile-Liste/Detail-Rückweg, druckbarer Mandatsnachweis; Kundenprofil mit Schapfl-Barcode und eindeutiger Navigation |
 | `static-site/shop-freigabe.html`, `static-site/js/shop-freigabe.js`, `static-site/css/shop-workspace.css`, `static-site/shop-images.js` | ändern/neu | gemeinsamer Artikel-/Bildereditor, Entwürfe und explizite Fehler |
 | `static-site/kiosk*.html`, `static-site/css/kiosk-base.css`, `tools/build-kiosk-neu.js`, `static-site/js/shop-account-badge.js` | ändern/neu | identische Einstiege und sichtbarer Antrags-/Aufgabenmerker |
 | `static-site/cms*.html`, `static-site/cms.js`, `static-site/js/admin-auth.js` | ändern | CMS-Einstiege, Erhalt bisheriger Profil-/Passwortpflege und sichere Personalrequests |
@@ -121,6 +142,7 @@ Spezifikation markiert; alle anderen Funktionen bleiben erhalten.
 | `package.json`, `package-lock.json` | ändern | exakt versionierte lokale Code-128-Bibliothek |
 | `tests/test_shop_account.py`, `tests/test_shop_order_validation.py`, `tests/test_shop_freigabe.py`, `tests/test_shop_setup_schema.py`, `tests/test_auth_runtime.py` | neu/erweitern | Offline-API-, Status-, Verschlüsselungs-, Auth-, Schema- und Konflikttests |
 | `tests/shop-kundenworkflow.spec.js` | neu | Shop-/Konto-/Kiosk-Flows und vier Viewports |
+| `tests/test_shop_account.py`, `tests/shop-kundenworkflow.spec.js` | gezielt erweitern | Staff-Auth und minimierte Payload für Mandatsanzeige/-druck, Basiskonto ohne Mandat, A-Reiter und Handy-Rückkehr, Ausdruck und Funktionserhalt |
 | bestehende Shop-/Konto-/CMS-/Kiosk-Tests | gezielt ändern/erweitern | geänderte Shoppflicht und Regression aller unveränderten Funktionen |
 | `specs/konto-ohne-bankdaten/spec.md` | ändern | Widerspruch zur nun bestätigten Shop-Lastschriftpflicht auflösen |
 
