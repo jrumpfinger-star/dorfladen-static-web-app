@@ -704,7 +704,7 @@ if(window!==window.parent){
       text='Ihr Antrag liegt beim Dorfladen zur Prüfung. Sobald der Einkauf freigeschaltet ist, bekommen Sie eine E-Mail. Sie müssen nichts tun.';
     }else if(!a.sepa_antrag_verfuegbar){
       text=(status==='widerrufen'?'Sie haben die Lastschrift widerrufen. ':status==='abgelehnt'?'Ihr Antrag wurde nicht freigegeben. ':'')
-        +'Ein Antrag ist möglich, sobald der Dorfladen den Lastschrifteinzug eingerichtet hat. Bis dahin können Sie nicht online einkaufen. Sie müssen nichts tun.';
+        +'Der Online-Antrag ist hier noch nicht freigeschaltet, weil der Dorfladen seine Lastschrift-Daten (Gläubiger-ID und Mandatstext) noch nicht hinterlegt hat. Sobald das erledigt ist, erscheint an dieser Stelle der Knopf zum Beantragen.';
     }else{
       var neu=status==='widerrufen'||status==='abgelehnt';
       text=status==='abgelehnt'
