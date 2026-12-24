@@ -37,6 +37,11 @@
   internen Einstiegen angebunden. Fakturiert bleibt im Kundenshop offen;
   Fortschritt, Nachrichten und Stornosperre sind angepasst. Die komplette
   Aufgabe bleibt wegen B001/B050 und der manuellen Abnahme offen.
+- B020 hat einen read-only Vorschau-Endpunkt für Katalog, Preise, Abholslot
+  und Ausschlüsse; Tests: 28 Tests und 58 Untertests bestanden. Das ist kein
+  TC-BF-03/04-Abschluss: Eine verlässliche tagesbezogene Mengenquelle und die
+  Kundenbestätigung im Shop fehlen. Unbekannte Mengen bleiben ausdrücklich
+  ungeprüft; es wird keine Verfügbarkeit erfunden.
 - B070/B080/B090 sowie SEPA-Aufgaben sind durch diesen Teilstand nicht
   abgeschlossen. Keine Freigabe externer Barcode-/Bankprozesse ableiten.
 - B080 ist im Arbeitsstand umgesetzt: der Warenkorb hat einen verstellbaren

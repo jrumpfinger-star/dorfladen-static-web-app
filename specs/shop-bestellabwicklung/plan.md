@@ -60,6 +60,18 @@ oder scheitert der Schapfl-Testscan, wird diese Teilimplementierung angehalten.
 
 ## Architektur und Änderungen
 
+### B020: Wiederbestellvorschau (Teilstand)
+
+`POST /api/shop-order?action=reorder-preview` prüft die angefragten
+Artikelcodes, den Katalog und den gewählten Abholslot und liefert die
+kanonischen Preise sowie katalog-/datumsbedingte Ausschlüsse zurück. Das
+aktuelle Datenmodell enthält keine verlässliche tagesbezogene
+Mengenverfügbarkeit. Deshalb kennzeichnet die Antwort diese Prüfung
+ausdrücklich als nicht durchgeführt und gibt verfügbare Mengen nicht als
+erfolgreich geprüft aus. Die Vorschau erzeugt weder Bestellung noch
+Benachrichtigung. B020 bleibt offen, bis eine maßgebliche Datenquelle für
+Mengenverfügbarkeit und die Kundenbestätigung im Shop angebunden sind.
+
 ### B080: Warenkorbansichten ohne Zustandskopie
 
 Der bestehende Warenkorb bleibt eine einzige DOM-/Zustandsinstanz. Auf breiten

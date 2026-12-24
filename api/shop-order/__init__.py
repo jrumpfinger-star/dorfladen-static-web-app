@@ -2,6 +2,7 @@ from shared.zeit import jetzt_lokal  # noqa: E402
 """
 Shop Order API
 POST: Place a new order (requires JWT)
+POST ?action=reorder-preview: Read-only catalog/pickup-day check (no stock data)
 GET: Fetch orders (customer: own orders; CMS: all orders)
 PATCH: Update order status (CMS only)
 
@@ -236,7 +237,13 @@ def _load_checkout_customer(user, base_url, headers):
         logging.error("[shop-order] Customer status lookup returned %s: %s", response.status_code, response.text[:500])
         return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
 
-    customer = response.json()
+    try:
+        customer = response.json()
+    except ValueError:
+        logging.exception("[shop-order] Invalid customer status response")
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
+    if not isinstance(customer, dict):
+        return None, _json_error("Der Kontostatus kann gerade nicht geprüft werden. Bitte versuchen Sie es erneut.", 503)
     if (customer.get("dl_email") or "").strip().lower() != (user.get("email") or "").strip().lower():
         return None, _json_error("Bitte melden Sie sich erneut an.", 401)
     if not account_can_shop(customer):
@@ -278,8 +285,17 @@ def _fetch_all_dataverse(url, headers, params=None):
         response = requests.get(current_url, params=current_params, headers=headers, timeout=30)
         if response.status_code != 200:
             raise RuntimeError(f"Dataverse returned {response.status_code}: {response.text[:500]}")
-        data = response.json()
-        items.extend(data.get("value", []))
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise RuntimeError("Invalid Dataverse catalog response") from exc
+        if (
+            not isinstance(data, dict)
+            or not isinstance(data.get("value"), list)
+            or any(not isinstance(item, dict) for item in data["value"])
+        ):
+            raise RuntimeError("Invalid Dataverse catalog response")
+        items.extend(data["value"])
         current_url = data.get("@odata.nextLink")
         if not current_url:
             return items
@@ -287,7 +303,7 @@ def _fetch_all_dataverse(url, headers, params=None):
     raise RuntimeError("Dataverse pagination exceeded the supported limit")
 
 
-def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
+def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None, unavailable=None):
     barcodes = []
     for pos in positionen:
         barcode = (pos.get("strichcode") or "").strip() if isinstance(pos, dict) else ""
@@ -319,7 +335,13 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
 
     missing = [barcode for barcode in barcodes if barcode not in freigaben_map]
     if missing:
-        raise ValueError("Mindestens ein Artikel ist nicht mehr für den Shop freigegeben.")
+        if unavailable is None:
+            raise ValueError("Mindestens ein Artikel ist nicht mehr für den Shop freigegeben.")
+        for barcode in missing:
+            unavailable[barcode] = "Der Artikel ist für diesen Abholtag nicht für den Shop freigegeben."
+        barcodes = [barcode for barcode in barcodes if barcode not in unavailable]
+    if not barcodes:
+        return {}
 
     escaped = [f"cr5d4_strichcode eq '{barcode.replace(chr(39), chr(39) * 2)}'" for barcode in barcodes]
     article_select = (
@@ -339,8 +361,14 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
             if barcode in article_map:
                 raise RuntimeError(f"Mehrere Artikelstammsätze für Strichcode {barcode}")
             article_map[barcode] = article
-    if any(barcode not in article_map for barcode in barcodes):
-        raise ValueError("Mindestens ein Artikel ist im aktuellen Artikelstamm nicht verfügbar.")
+    missing = [barcode for barcode in barcodes if barcode not in article_map]
+    if missing:
+        if unavailable is None:
+            raise ValueError("Mindestens ein Artikel ist im aktuellen Artikelstamm nicht verfügbar.")
+        for barcode in missing:
+            unavailable[barcode] = "Der Artikel ist im aktuellen Artikelstamm nicht verfügbar."
+    if not article_map:
+        return {}
 
     offers = _fetch_all_dataverse(
         f"{base_url}/api/data/v9.2/dl_angebotes",
@@ -360,7 +388,7 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
     for barcode, article in article_map.items():
         name = (article.get("cr5d4_artikelbezeichnung") or "").strip()
         base_price = Decimal(str(article.get("cr5d4_vk_dorf") or "0"))
-        if not name or base_price <= 0:
+        if not name or not base_price.is_finite() or base_price <= 0:
             raise ValueError("Mindestens ein Artikel hat keinen gültigen Namen oder Preis.")
 
         warengruppe = normalize_warengruppe(article.get("cr5d4_warengruppebez") or "")
@@ -390,7 +418,7 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
         unit_price = base_price if is_weight else Decimal(str(displayed_price))
         if offer_raw not in (None, ""):
             offer_price = Decimal(str(offer_raw))
-            if offer_price <= 0:
+            if not offer_price.is_finite() or offer_price <= 0:
                 raise ValueError("Ein aktiver Angebotspreis ist ungültig.")
             if is_weight and displayed_unit.strip().lower() == "100 g":
                 offer_price *= 10
@@ -400,7 +428,11 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None):
             js_weekday = str((pickup_date.weekday() + 1) % 7)
             available_days = (freigaben_map[barcode].get("dl_verfuegbare_tage") or "").strip()
             if available_days and js_weekday not in [day.strip() for day in available_days.split(",")]:
-                raise ValueError(f"{name} ist am gewählten Abholtag nicht verfügbar.")
+                message = f"{name} ist am gewählten Abholtag nicht verfügbar."
+                if unavailable is None:
+                    raise ValueError(message)
+                unavailable[barcode] = message
+                continue
 
         result[barcode] = {
             "artikelnummer": article_number,
@@ -457,6 +489,92 @@ def _clean_order_positions(positionen, catalog):
             "gepackt_menge": 0,
         })
     return clean, total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _handle_reorder_preview(req, base_url, headers):
+    """Check orderability only; the catalog does not contain stock quantities."""
+    user = _verify_jwt(req)
+    if not user:
+        return _json_error("Bitte melden Sie sich an.", 401)
+    _, customer_error = _load_checkout_customer(user, base_url, headers)
+    if customer_error:
+        return customer_error
+    try:
+        body = req.get_json()
+    except ValueError:
+        return _json_error("Die Anfrage konnte nicht gelesen werden. Bitte versuchen Sie es erneut.", 400)
+    if not isinstance(body, dict):
+        return _json_error("Bitte wählen Sie Artikel und einen Abholtermin.", 400)
+    positionen = body.get("positionen")
+    if not isinstance(positionen, list) or not positionen or len(positionen) > 100:
+        return _json_error("Bitte wählen Sie zwischen einem und 100 Artikeln.", 400)
+    if not isinstance(body.get("abholslot"), dict) or not body["abholslot"].get("datum"):
+        return _json_error("Bitte wählen Sie einen gültigen Abholtermin.", 400)
+
+    requested = []
+    seen = set()
+    try:
+        for pos in positionen:
+            if not isinstance(pos, dict):
+                raise ValueError("Ein Warenkorb-Artikel ist ungültig.")
+            barcode = pos.get("strichcode")
+            if not isinstance(barcode, str) or not barcode.strip() or len(barcode.strip()) > 100:
+                raise ValueError("Für einen Warenkorb-Artikel fehlt ein gültiger Strichcode.")
+            barcode = barcode.strip()
+            if barcode in seen:
+                raise ValueError("Ein Artikel darf im Warenkorb nur einmal vorkommen.")
+            seen.add(barcode)
+            try:
+                quantity = Decimal(str(pos.get("menge", "")))
+            except InvalidOperation:
+                raise ValueError("Eine Warenkorb-Menge ist ungültig.")
+            if not quantity.is_finite() or quantity <= 0 or quantity > 99:
+                raise ValueError("Eine Warenkorb-Menge ist ungültig.")
+            requested.append({"strichcode": barcode, "menge": float(quantity)})
+
+        settings = _load_checkout_settings(base_url, headers)
+        pickup_date, slot = _resolve_pickup_slot(body["abholslot"], settings, base_url, headers)
+        unavailable = {}
+        catalog = _load_checkout_catalog(requested, base_url, headers, pickup_date, unavailable)
+        positions = []
+        total = Decimal("0.00")
+        for pos in requested:
+            barcode = pos["strichcode"]
+            result = {
+                "strichcode": barcode,
+                "angeforderte_menge": pos["menge"],
+                "katalog_bestellbar": barcode in catalog,
+                "verfuegbare_menge": None if barcode in catalog else 0,
+                "grund": unavailable.get(barcode),
+            }
+            if barcode in catalog:
+                clean, line_total = _clean_order_positions([pos], catalog)
+                result.update({
+                    key: clean[0][key]
+                    for key in ("artikelnummer", "bezeichnung", "einheit", "einzelpreis")
+                })
+                result["angefragter_positionspreis"] = float(line_total)
+                total += line_total
+            positions.append(result)
+    except ValueError as exc:
+        return _json_error(str(exc), 400)
+    except Exception:
+        logging.exception("[shop-order] Reorder catalog preview failed")
+        return _json_error("Artikel und Abholzeiten können gerade nicht geprüft werden. Ihr Warenkorb bleibt unverändert. Bitte versuchen Sie es erneut.", 503)
+
+    return func.HttpResponse(
+        json.dumps({
+            "success": True,
+            "pruefumfang": "katalog_und_abholtag",
+            "mengenverfuegbarkeit_geprueft": False,
+            "hinweis": "Geprüft sind Katalog und Abholtag. Verfügbare Mengen können noch nicht geprüft werden; es wurden keine Artikel übernommen.",
+            "abholslot": slot,
+            "positionen": positions,
+            "angefragter_katalogwert": float(total),
+            "mindestbestellwert": float(settings["shop_mindestbestellwert"]),
+        }, ensure_ascii=False),
+        status_code=200, headers=get_cors_headers(),
+    )
 
 
 
@@ -1241,6 +1359,11 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     headers = _headers(dv_token)
 
     if req.method == "POST":
+        action = req.params.get("action", "")
+        if action == "reorder-preview":
+            return _handle_reorder_preview(req, base_url, headers)
+        if action:
+            return _json_error("Diese Bestellaktion ist nicht verfügbar.", 400)
         return _handle_post(req, dv_token, base_url, headers)
     elif req.method == "GET":
         return _handle_get(req, dv_token, base_url, headers)
