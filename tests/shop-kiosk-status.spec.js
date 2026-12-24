@@ -232,6 +232,8 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.evaluate(() => window.K.switchTab('abhol'));
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
     await shared.locator('[data-id="gs1-print"]').click();
+    await expect(shared.locator('.item-barcode svg[data-schapfl-code]')).toHaveCount(2);
+    await expect(shared.locator('[data-barcode-index="2"]')).toBeHidden();
     // Isolate printing from the existing change-triggered draft autosave.
     await shared.locator('[data-qty-index="0"]:visible').evaluate(el => { el.value = '3'; });
     await shared.locator('[data-qty-index="1"]:visible').evaluate(el => { el.value = '599'; });
