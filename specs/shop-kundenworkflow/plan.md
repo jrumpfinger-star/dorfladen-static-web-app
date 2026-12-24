@@ -106,6 +106,24 @@ Tests decken Nachbearbeitung, Sammelfreigaben, Teil-/Gesamtfehler,
 Regel-Badges und kombinierte Filter mit Zustands-/Entwurfserhalt ab
 (TC-F8-07..09).
 
+### Korrektur der Schapfl-Kundennummer
+
+Feldwerte in `.field` bekommen explizit normale Größe/Gewicht aus den
+gemeinsamen Tokens; Labelvererbung darf Textareas nicht verkleinern.
+Die bisherige Karten-Dialogfläche wird unverändert in die Kundenübersicht
+verschoben und beim erfolgreichen Kontostatusabruf lokal gezeichnet.
+Der zusätzliche Anzeige-/Schließweg entfällt auf ausdrücklichen Wunsch,
+Profilkarte und Berechtigungsprüfung bleiben erhalten (TC-F5-29, TC-F6-05).
+
+Der bestehende Entscheidungsdialog und `mutate` erhalten die Personalaktion
+`change_number`. Serverseitig greifen Authentisierung, ETag und Löschsperre.
+Vor dem bedingten Kunden-PATCH reserviert `_reserve_number` alte und neue
+Nummer für denselben Kunden. Reservierungen werden auch bei fehlgeschlagenem
+PATCH nicht gelöscht; Wiederholung durch denselben Kunden bleibt möglich.
+Das Payload enthält nur Nummer und erweiterten Prozessverlauf; es ruft weder
+Freigabe noch Mailversand erneut auf. TC-F5-26..28 werden mit API-Mocks und
+Playwright an vier Ansichten abgedeckt.
+
 ### Verstellbare Artikelspalten
 
 Die Artikelseite ergänzt zwischen Liste und Freigaben einen benannten

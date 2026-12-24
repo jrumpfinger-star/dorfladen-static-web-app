@@ -331,7 +331,11 @@ if(window!==window.parent){
       </div>
       <div id="mk-email-status" class="notice warn" hidden><p>Bitte bestätigen Sie Ihre E-Mail-Adresse, bevor der Dorfladen den Einkauf freigeben kann.</p><button type="button" id="mk-verify-resend">Bestätigungslink erneut senden</button></div>
       <div class="mk-kundenkarte" id="mk-kundenkarte" hidden>
-        <button type="button" class="primary" id="mk-karte-zeigen"><i data-lucide="scan-barcode" aria-hidden="true"></i>Kundenkarte anzeigen</button>
+        <h2>Ihre Dorfladen-Kundenkarte</h2>
+        <canvas id="mk-kundenbarcode" role="img" aria-label="Code 128 der Dorfladenkundennummer"></canvas>
+        <div class="mk-kundennummer" id="mk-kundennummer"></div>
+        <p class="mk-konto-note">Die Karte identifiziert Ihr Konto, sie ist kein Zahlungsnachweis. Ein gespeicherter Screenshot kann nach einem Widerruf nicht zurückgerufen werden.</p>
+        <div id="mk-barcode-fehler" class="notice error" role="alert" hidden></div>
       </div>
       <div class="mk-konto-actions">
         <button type="button" id="mk-widerruf" class="mk-danger" hidden>Lastschrift widerrufen</button>
@@ -556,14 +560,6 @@ if(window!==window.parent){
 <footer class="workspace-foot">
   <button type="button" id="mk-footer-auth">Anmelden</button>
 </footer>
-<dialog id="mk-karten-dialog" aria-labelledby="mk-karten-titel">
-  <div class="modal-head"><h2 id="mk-karten-titel">Ihre Dorfladen-Kundenkarte</h2><button type="button" class="icon" id="mk-karte-schliessen" aria-label="Kundenkarte schließen"><i data-lucide="x" aria-hidden="true"></i></button></div>
-  <div class="modal-body">
-    <div class="mk-kundenkarte"><canvas id="mk-kundenbarcode" role="img" aria-label="Code 128 der Dorfladenkundennummer"></canvas><div class="mk-kundennummer" id="mk-kundennummer"></div></div>
-    <p class="notice warn">Die Karte identifiziert Ihr Konto, sie ist kein Zahlungsnachweis. Ein gespeicherter Screenshot kann nach einem Widerruf nicht zurückgerufen werden.</p>
-    <div id="mk-barcode-fehler" class="notice error" role="alert" hidden></div>
-  </div>
-</dialog>
 
 <!-- Storno-Rückfrage. Der Grund ist Pflicht — die Küche plant nach
      Bestellungen ein, und eine Absage ohne Wort lässt sie rätseln.
@@ -728,9 +724,11 @@ if(window!==window.parent){
   }
   function shopkontoLaden(){
     var editing=$('mk-sepa').open;
-    if($('mk-karten-dialog').open) $('mk-karten-dialog').close();
     _aktuellesShopkonto=null;
     $('mk-kundenkarte').hidden=true;
+    $('mk-kundennummer').textContent='';
+    $('mk-barcode-fehler').hidden=true;
+    $('mk-kundenbarcode').getContext('2d').clearRect(0,0,$('mk-kundenbarcode').width,$('mk-kundenbarcode').height);
     return kontoAnfrage('GET').then(function(response){
       if(!response.account) throw new Error('Der Kontodienst hat keinen gültigen Kontostatus geliefert.');
       var a=response.account;
@@ -768,6 +766,7 @@ if(window!==window.parent){
       $('mk-kundenkarte').hidden=!a.einkaufsberechtigt || !a.schapfl_kundennummer;
       if(!$('mk-kundenkarte').hidden){
         $('mk-kundennummer').textContent='Dorfladenkundennummer '+a.schapfl_kundennummer;
+        barcodeZeichnen(String(a.schapfl_kundennummer),'mk-kundenbarcode','mk-barcode-fehler');
       }
       kontoMeldung('');
       return a;
@@ -776,7 +775,6 @@ if(window!==window.parent){
       $('mk-shopkonto-badge').textContent='Stand nicht aktuell';
       $('mk-sepa').hidden=true;$('mk-sepa').open=false;$('mk-widerruf').hidden=true;
       kontoMeldung(esc(error.message||'Der Kontostatus konnte nicht geladen werden.'),true);
-      $('mk-karten-dialog').close();
       $('mk-kundennummer').textContent='';
       if($('mk-profil').style.display!=='none') profilKundenkarte(null);
       return null;
@@ -816,15 +814,6 @@ if(window!==window.parent){
     $('pf-kundennummer').textContent='Dorfladenkundennummer '+nummer;
     $('pf-barcode-fehler').hidden=true;
     barcodeZeichnen(nummer,'pf-kundenbarcode','pf-barcode-fehler');
-  }
-  function kundenkarteOeffnen(){
-    shopkontoLaden().then(function(a){
-      if(!a||!a.einkaufsberechtigt||!a.schapfl_kundennummer) return;
-      $('mk-barcode-fehler').hidden=true;
-      $('mk-kundenbarcode').getContext('2d').clearRect(0,0,$('mk-kundenbarcode').width,$('mk-kundenbarcode').height);
-      $('mk-karten-dialog').showModal();
-      barcodeZeichnen(String(a.schapfl_kundennummer),'mk-kundenbarcode','mk-barcode-fehler');
-    });
   }
 
   function neuerIdempotenzSchluessel(){
@@ -1413,14 +1402,12 @@ if(window!==window.parent){
   $('mk-jetzt-aktion').addEventListener('click',function(){var s=$('mk-sepa');s.hidden=false;s.open=true;s.scrollIntoView({block:'nearest'});var f=$('mk-sepa-telefon');if(f) f.focus();});
   $('mk-widerruf').addEventListener('click',lastschriftWiderrufen);
   $('mk-konto-loeschen').addEventListener('click',kontoLoeschenBeantragen);
-  $('mk-karte-zeigen').addEventListener('click',kundenkarteOeffnen);
   $('mk-verify-resend').addEventListener('click',function(){
     var button=this;button.disabled=true;
     kontoAnfrage('POST',{action:'resend_verification'}).then(function(){
       kontoMeldung('Ein neuer Bestätigungslink wurde versendet.');
     }).catch(function(error){kontoMeldung(esc(error.message),true);}).then(function(){button.disabled=false;});
   });
-  $('mk-karte-schliessen').addEventListener('click',function(){$('mk-karten-dialog').close();});
   ['overview','orders','profile'].forEach(function(view){
     $('mk-tab-'+view).addEventListener('click',function(){kontoAnsicht(view);});
   });

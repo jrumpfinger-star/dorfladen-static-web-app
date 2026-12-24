@@ -160,6 +160,12 @@ async function fixtures(context, { loggedIn = true } = {}) {
         return json({ success: true });
       }
       state.decisions.push(body);
+      if (body.decision === 'change_number') {
+        if (state.failNumberChange) return json({ success: false, error: 'Diese Schapfl-Kundennummer ist bereits einem anderen Konto zugeordnet.' }, 409);
+        const old = account.schapfl_kundennummer;
+        account.schapfl_kundennummer = body.schapfl_kundennummer;
+        account.prozess.ereignisse = [{ typ: 'schapfl_kundennummer_geaendert', alte_nummer: old, neue_nummer: body.schapfl_kundennummer, grund: body.grund }];
+      }
       if (body.decision === 'approve') Object.assign(account, {
         shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true,
         schapfl_kundennummer: body.schapfl_kundennummer,
@@ -186,6 +192,53 @@ async function fixtures(context, { loggedIn = true } = {}) {
   });
   return state;
 }
+
+test('Schapfl-Kundennummer lässt sich bestätigt ändern und behält bei Fehlern die Eingaben', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context);
+  Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', schapfl_kundennummer: '00012345' });
+  await page.goto(`${BASE}/shop-konten.html`);
+  await page.locator('#all').click();
+  await expect(page.locator('[data-customer]')).toBeVisible();
+  if (!await page.locator('#tab-approval').isVisible()) await page.locator('[data-customer]').click();
+  await page.locator('#tab-approval').click();
+  await page.getByRole('button', { name: 'Schapfl-Kundennummer ändern', exact: true }).click();
+  const dialog = page.locator('#decision-dialog');
+  await expect(dialog).toContainText('Sie bleibt für diesen Kunden reserviert');
+  await page.locator('#decision-cancel').click();
+  expect(state.decisions).toEqual([]);
+  await page.getByRole('button', { name: 'Schapfl-Kundennummer ändern', exact: true }).click();
+  await dialog.getByLabel('Neue Schapfl-Kundennummer', { exact: true }).fill('00054321');
+  await dialog.locator('[name="schapfl_bestaetigt"]').check();
+  await dialog.locator('[name="grund"]').fill('Zuordnung manuell geprüft');
+  const typography = await dialog.evaluate((el) => {
+    const body = getComputedStyle(el.querySelector('.modal-body p'));
+    return Array.from(el.querySelectorAll('input:not([type="checkbox"]),textarea')).map((field) => {
+      const style = getComputedStyle(field);
+      return { family: style.fontFamily === body.fontFamily, size: style.fontSize === body.fontSize, weight: style.fontWeight };
+    });
+  });
+  expect(typography.every((field) => field.family && field.size && field.weight === '400')).toBe(true);
+  const bounds = await dialog.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize().width + 1);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+  await page.screenshot({ path: testInfo.outputPath('schapfl-nummer-aendern.png') });
+  state.failNumberChange = true;
+  await page.locator('#decision-submit').click();
+  await expect(page.locator('#decision-error')).toContainText('bereits einem anderen Konto');
+  await expect(dialog.getByLabel('Neue Schapfl-Kundennummer', { exact: true })).toHaveValue('00054321');
+  await expect(page.locator('.approval-panel .number')).toHaveText('00012345');
+  state.failNumberChange = false;
+  await page.locator('#decision-submit').click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page.locator('.approval-panel .number')).toHaveText('00054321');
+  expect(state.decisions.at(-1)).toMatchObject({ decision: 'change_number', etag: 'W/"1"', schapfl_kundennummer: '00054321', schapfl_bestaetigt: true, grund: 'Zuordnung manuell geprüft' });
+  expect(state.account.shopkonto_status).toBe('freigegeben');
+  expect(state.account.mandatsstatus).toBe('aktiv');
+  await page.locator('#tab-history').click();
+  await expect(page.locator('#account')).toContainText('00012345 → 00054321');
+});
 
 test('Onlinekonten nutzt die gesamte verfügbare Breite in allen Reitern', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);
@@ -523,7 +576,7 @@ test('Registrierung bleibt ohne Bankdaten möglich und das Konto ist unabhängig
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle Löschprüfung verwenden denselben Zustand', async ({ context, page }) => {
+test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle Löschprüfung verwenden denselben Zustand', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);
   await page.goto(`${BASE}/mein-konto.html?von=shop`);
   await expect(page.locator('#mk-shopkonto-badge')).toContainText('nicht freigeschaltet');
@@ -570,8 +623,9 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   await page.locator('#mk-tab-overview').click();
   await expect(page.locator('#mk-abmelden')).toBeVisible();
   await expect(page.locator('#mk-footer-auth')).toBeHidden();
-  await page.locator('#mk-karte-zeigen').click();
-  await expect(page.locator('#mk-karten-dialog')).toBeVisible();
+  await expect(page.locator('#mk-kundenkarte')).toBeVisible();
+  await expect(page.locator('#mk-karten-dialog')).toHaveCount(0);
+  await expect(page.locator('#mk-karte-zeigen')).toHaveCount(0);
   await expect(page.locator('#mk-barcode-fehler')).toBeHidden();
   const decoded = await page.evaluate(() => {
     const canvas = document.querySelector('#mk-kundenbarcode');
@@ -583,7 +637,8 @@ test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle L�
   });
   expect(decoded).toBe('00012345');
   expect(state.urls.filter((url) => url.includes('00012345'))).toEqual([]);
-  await page.locator('#mk-karte-schliessen').click();
+  await page.locator('#mk-kundenkarte').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('kundenkarte-direkt.png') });
   await page.locator('#mk-widerruf').click();
   await page.locator('#dl-confirm-ok').click();
   await expect(page.locator('#mk-shopkonto-badge')).toContainText('widerrufen');

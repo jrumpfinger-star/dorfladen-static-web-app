@@ -30,6 +30,76 @@ class Response:
 
 
 class ShopAccountWorkflowTests(unittest.TestCase):
+    def test_number_change_preserves_reservations_and_only_saves_number_and_audit(self):
+        customer = self.customer()
+        with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                patch.object(shop_account, "_reserve_number", return_value=None) as reserve, \
+                patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": 204})()) as save, \
+                patch.object(shop_account.requests, "delete") as delete, \
+                patch.object(shop_account, "_send_decision_email") as send:
+            response = shop_account._staff_decision({
+                "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                "decision": "change_number", "schapfl_kundennummer": "00054321",
+                "schapfl_bestaetigt": True, "grund": "Zuordnung geprüft",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([call.args[0] for call in reserve.call_args_list], ["00012345", "00054321"])
+        payload = save.call_args.kwargs["json"]
+        self.assertEqual(set(payload), {"dl_schapfl_kundennummer", "dl_shopkonto_prozess_json"})
+        self.assertEqual(payload["dl_schapfl_kundennummer"], "00054321")
+        self.assertEqual(save.call_args.kwargs["headers"]["If-Match"], customer["@odata.etag"])
+        process = json.loads(payload["dl_shopkonto_prozess_json"])
+        self.assertEqual(process["status"], "freigegeben")
+        self.assertEqual(process["ereignisse"][-1]["alte_nummer"], "00012345")
+        self.assertEqual(process["ereignisse"][-1]["neue_nummer"], "00054321")
+        self.assertEqual(process["ereignisse"][-1]["grund"], "Zuordnung geprüft")
+        delete.assert_not_called()
+        send.assert_not_called()
+
+    def test_number_change_invalid_or_locked_requests_never_reserve_or_save(self):
+        cases = [
+            ({}, {"schapfl_kundennummer": value}) for value in ("", "abc", "1" * 51, "00012345")
+        ] + [
+            ({}, {"schapfl_bestaetigt": False}), ({}, {"grund": ""}),
+            ({}, {"etag": 'W/"stale"'}),
+            ({"dl_konto_status": "loeschung_beantragt"}, {}),
+            ({"dl_konto_status": "geloescht"}, {}),
+            ({"dl_schapfl_kundennummer": ""}, {}),
+        ]
+        for overrides, body in cases:
+            customer = self.customer(**overrides)
+            with self.subTest(overrides=overrides, body=body), \
+                    patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                    patch.object(shop_account, "_reserve_number") as reserve, \
+                    patch.object(shop_account, "_save_customer") as save:
+                response = shop_account._staff_decision({
+                    "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                    "decision": "change_number", "schapfl_kundennummer": "00054321",
+                    "schapfl_bestaetigt": True, "grund": "Geprüft", **body,
+                }, "https://dataverse.invalid", {})
+            self.assertIn(response.status_code, (400, 409))
+            reserve.assert_not_called()
+            save.assert_not_called()
+
+    def test_number_change_reservation_and_save_errors_are_returned_without_email(self):
+        for old_error, new_error, save_error in ((409, None, None), (None, 409, None), (None, 503, None), (None, None, 409)):
+            customer = self.customer()
+            error = lambda status: shop_account._error("Fixture: Änderung nicht gespeichert.", status) if status else None
+            with self.subTest(old_error=old_error, new_error=new_error, save_error=save_error), \
+                    patch.object(shop_account, "_load_customer", return_value=(customer, None)), \
+                    patch.object(shop_account, "_reserve_number", side_effect=[error(old_error), error(new_error)]), \
+                    patch.object(shop_account, "_save_customer", return_value=error(save_error)) as save, \
+                    patch.object(shop_account, "_send_decision_email") as send:
+                response = shop_account._staff_decision({
+                    "id": customer["dl_shopkundeid"], "etag": customer["@odata.etag"],
+                    "decision": "change_number", "schapfl_kundennummer": "00054321",
+                    "schapfl_bestaetigt": True, "grund": "Geprüft",
+                }, "https://dataverse.invalid", {})
+            self.assertEqual(response.status_code, old_error or new_error or save_error)
+            if old_error or new_error:
+                save.assert_not_called()
+            send.assert_not_called()
+
     def number_metadata(self):
         return Response({"Keys": [{"KeyAttributes": ["dl_nummer"], "EntityKeyIndexStatus": "Active"}]})
 

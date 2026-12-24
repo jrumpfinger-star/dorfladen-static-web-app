@@ -817,6 +817,32 @@ def _staff_task(body, customer, base_url, headers):
     if decision == "delete_request":
         return _request_deletion(body, customer, base_url, headers)
 
+    if decision == "change_number":
+        if customer.get("dl_konto_status") in ("loeschung_beantragt", "geloescht"):
+            return _error("Bei einem Löschvorgang darf die Kundennummer nicht geändert werden.", 409)
+        old_number = str(customer.get("dl_schapfl_kundennummer") or "")
+        number = str(body.get("schapfl_kundennummer") or "").strip()
+        if not old_number:
+            return _error("Die erste Kundennummer muss über die Einkaufsfreigabe zugeordnet werden.", 409)
+        if body.get("schapfl_bestaetigt") is not True or not re.fullmatch(r"[0-9]{1,50}", number):
+            return _error("Bestätigen Sie den manuellen Schapfl-Abgleich und geben Sie eine gültige Nummer ein.", 400)
+        if number == old_number:
+            return _error("Bitte geben Sie eine andere Kundennummer ein.", 400)
+        for reserved_number in (old_number, number):
+            error = _reserve_number(reserved_number, customer["dl_shopkundeid"], base_url, headers)
+            if error:
+                return error
+        _add_event(process, "schapfl_kundennummer_geaendert", {
+            "grund": reason, "alte_nummer": old_number, "neue_nummer": number,
+        })
+        error = _save_customer(customer, {
+            "dl_schapfl_kundennummer": number,
+            "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False),
+        }, base_url, headers)
+        if error:
+            return error
+        return _response({"success": True, "status": "kundennummer_gespeichert"})
+
     if decision == "complete_schapfl":
         if process.get("manual_task") != "schapfl_sperren":
             return _error("Es liegt keine offene Schapfl-Sperraufgabe vor.", 409)
@@ -894,7 +920,7 @@ def _staff_decision(body, base_url, headers):
     customer_id = str(body.get("id") or "")
     expected_etag = str(body.get("etag") or "")
     decision = str(body.get("decision") or "").strip().lower()
-    if decision not in ("approve", "reject", "profile", "delete_request", "complete_schapfl", "complete_deletion", "retry_mail") or not expected_etag:
+    if decision not in ("approve", "reject", "profile", "change_number", "delete_request", "complete_schapfl", "complete_deletion", "retry_mail") or not expected_etag:
         return _error("Entscheidung und aktuelle Versionskennung sind erforderlich.", 400)
     customer, error = _load_customer(customer_id, base_url, headers)
     if error:

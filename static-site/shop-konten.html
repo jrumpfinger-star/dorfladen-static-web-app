@@ -186,7 +186,7 @@
         '<form id="profile-form" class="stack"><fieldset class="stack" '+(locked?'disabled':'')+'><div class="two">'+field('vorname','Vorname',c.vorname)+field('nachname','Nachname',c.nachname)+'</div>'+field('email','E-Mail',c.email,'email',false,c.email_verifiziert?'bestätigt':'unbestätigt')+'<div class="two">'+field('telefon','Telefon',c.telefon,'tel')+'<label class="check"><input name="aktiv" type="checkbox" '+(c.aktiv?'checked':'')+'>Konto aktiv</label></div>'+field('strasse','Straße und Hausnummer',c.strasse)+'<div class="two profile-address">'+field('plz','Postleitzahl',c.plz)+field('ort','Ort',c.ort)+'</div><small>Neue E-Mail: erneut bestätigen. Sperre wirkt sofort.</small><div class="row"><button type="submit" class="primary">Kundendaten speichern</button><button type="button" data-action="reset">Reset-Link senden</button></div></fieldset></form></div>';
     }
     function historyPanel(p){
-      return '<div class="panel stack"><h2>Vorgangsverlauf</h2>'+((p.ereignisse||[]).map(function(e){return '<p><small>'+esc(e.zeitpunkt)+'</small><br>'+esc(e.typ)+(e.grund?'<br>'+esc(e.grund):'')+'</p>';}).join('')||'<p class="muted">Noch keine Verlaufseinträge.</p>')+'</div>';
+      return '<div class="panel stack"><h2>Vorgangsverlauf</h2>'+((p.ereignisse||[]).map(function(e){return '<p><small>'+esc(e.zeitpunkt)+'</small><br>'+esc(e.typ==='schapfl_kundennummer_geaendert'?'Schapfl-Kundennummer geändert':e.typ)+(e.alte_nummer&&e.neue_nummer?'<br>'+esc(e.alte_nummer)+' → '+esc(e.neue_nummer):'')+(e.grund?'<br>'+esc(e.grund):'')+'</p>';}).join('')||'<p class="muted">Noch keine Verlaufseinträge.</p>')+'</div>';
     }
     function staffActions(c,locked){
       var p=c.prozess||{};
@@ -196,7 +196,7 @@
           '<form id="approval-form" class="stack"><label class="field">Schapfl-Kundennummer (führende Nullen erhalten)<input name="schapfl_kundennummer" inputmode="numeric" pattern="[0-9]{1,50}" maxlength="50" value="'+esc(c.schapfl_kundennummer||'')+'" required></label><label class="check"><input name="schapfl_bestaetigt" type="checkbox" required>Kunde manuell in Schapfl angelegt oder abgeglichen; Nummer stimmt überein.</label>'+
           (!c.email_verifiziert?'<p class="notice warn">Ohne bestätigte E-Mail ist keine Freigabe möglich.</p>':'')+'<button type="submit" class="primary" '+(!c.email_verifiziert?'disabled':'')+'>Einkauf freigeben</button></form><button class="danger" data-action="reject">Begründet ablehnen</button></section>';
       }
-      if(c.schapfl_kundennummer) html+='<p>Schapfl-Kundennummer: <b class="number">'+esc(c.schapfl_kundennummer)+'</b></p>';
+      if(c.schapfl_kundennummer) html+='<div class="row"><span>Schapfl-Kundennummer: <b class="number">'+esc(c.schapfl_kundennummer)+'</b></span>'+(!locked?'<button type="button" data-action="change_number" aria-label="Schapfl-Kundennummer ändern">Ändern</button>':'')+'</div>';
       if(p.mail_status) html+='<p>Bestätigungsmail: '+esc(p.mail_status)+'</p>';
       if(['fehlgeschlagen','unklar','ausstehend'].includes(p.mail_status)&&!locked) html+='<button data-action="retry_mail">Zustellung prüfen / erneut senden</button>';
       if(p.manual_task==='schapfl_sperren') html+='<section class="stack"><h3>Manuelle Schapfl-Aufgabe</h3><p class="notice warn">Das Kundenkonto muss separat in Schapfl gesperrt werden. Der Onlinewiderruf ändert Schapfl nicht automatisch.</p><button data-action="complete_schapfl">Schapfl-Sperre bestätigen</button></section>';
@@ -347,9 +347,10 @@
       var c=customers.find(function(item){return item.id===selected;});
       action=type;
       var check=function(key,text){return '<label class="check"><input type="checkbox" name="'+key+'" required>'+text+'</label>';};
-      var title={reject:'Antrag begründet ablehnen',retry_mail:'Zustellung prüfen',complete_schapfl:'Schapfl-Sperre bestätigen',complete_deletion:'Zulässige Anonymisierung',delete_request:'Kontolöschung beginnen'};
+      var title={change_number:'Schapfl-Kundennummer ändern',reject:'Antrag begründet ablehnen',retry_mail:'Zustellung prüfen',complete_schapfl:'Schapfl-Sperre bestätigen',complete_deletion:'Zulässige Anonymisierung',delete_request:'Kontolöschung beginnen'};
       $('decision-title').textContent=title[type];
       var html='<p>'+esc(c.vorname+' '+c.nachname)+' · '+esc(c.email)+'</p>';
+      if(type==='change_number') html+='<p>Bisherige Nummer: <b class="number">'+esc(c.schapfl_kundennummer)+'</b>. Sie bleibt für diesen Kunden reserviert.</p><label class="field">Neue Schapfl-Kundennummer<input name="schapfl_kundennummer" inputmode="numeric" pattern="[0-9]{1,50}" maxlength="50" required></label>'+check('schapfl_bestaetigt','Neue Nummer manuell mit Schapfl abgeglichen; Zuordnung stimmt.')+'<small>Freigabe und Mandat bleiben unverändert. Keine neue Bestätigungsmail.</small>';
       if(type==='complete_schapfl') html+=check('schapfl_bestaetigt','Kundenkonto tatsächlich manuell in Schapfl gesperrt.');
       if(type==='complete_deletion') html+='<p class="notice warn">Nur nach tatsächlicher fachlicher Prüfung fortfahren. Aufbewahrungspflichtige Belege bleiben getrennt erhalten; sie werden nicht gelöscht.</p>'+check('forderungen_geklaert','Offene Forderungen und Bestellungen sind geklärt.')+check('aufbewahrung_geklaert','Gesetzliche Aufbewahrung ist dokumentiert geklärt.')+check('daten_loeschbar','Die zu bereinigenden Konto- und Mandatsdaten dürfen gelöscht werden; erforderliche Nachweise sind rechtmäßig getrennt aufbewahrt.')+check('schapfl_bestaetigt','Schapfl-Sperre bzw. zulässige Bereinigung ist manuell abgeschlossen.');
       if(type==='retry_mail') html+='<p class="notice warn">Kein automatischer Neuversand bei unklarem Ausgang. Vor erneutem Versand die tatsächliche Zustellung beim Maildienst prüfen.</p>'+check('zustellung_geprueft','Zustellung geprüft: erneuter Versand ist erforderlich und freigegeben.');

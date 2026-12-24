@@ -202,6 +202,22 @@ sämtliche historischen Dialoge pixelweise abgenommen zu haben. API-Schreib-,
 Mail- und Pushwege sind gemockt; echte Kunden-, Bank- und Bestelldaten werden
 nicht für Schreibtests verwendet.
 
+### Schapfl-Nummer korrigieren (TC-F5-26..28)
+
+Zusatzaufgaben: Vererbungsfehler der Feldtypografie korrigieren (TC-F5-29);
+Kundenkarte direkt in Übersicht mit Fehler-/Widerrufsprüfung und lokal
+decodierbarem Barcode darstellen (TC-F6-05).
+
+1. Personalaktion mit ETag, Löschsperre, Nummernvalidierung, bestehenden
+   Reservierungen und isoliertem Audit-PATCH ergänzen.
+2. „Ändern“ und vorhandenen Entscheidungsdialog inklusive Prüfvermerk anbinden.
+3. API-Fehler-/Nebenwirkungsprüfungen und vier responsive UI-Prüfungen ausführen.
+   Keine echten Kundenänderungen oder Nummernreservierungen zu Testzwecken.
+
+Lokal bestanden: 36 API-Tests mit 37 Subtests sowie 12 gezielte Browserfälle
+an vier Ansichten. Nummerndialog und direkte Übersichtskarte an allen vier
+Größen als Screenshot geprüft; führende Nullen im Barcode lokal decodiert.
+
 ### Unausgeführte Betriebsabnahme
 
 Weiter gesperrt bleiben nicht ausdrücklich freigegebene Schemaausführung,

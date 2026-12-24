@@ -30,6 +30,11 @@ stehen in [spec.md](./spec.md).
 
 ## Kundenkonto: `static-site/mein-konto.html`, `api/auth-*`
 
+Auf ausdrücklichen Wunsch ersetzt die direkte Übersichtskarte den bisherigen
+„Kundenkarte anzeigen“-Button und den zusätzlichen Kartendialog (TC-F6-05).
+Barcode, Nummer, Warnhinweis, Statusprüfung und Profilkarte bleiben erhalten.
+Feldwerte verwenden normale Systemschrift statt kleiner Labelschrift.
+
 | Bestehender Bereich/Funktion | Vorher | Nachher | Regression / Spezifikation |
 |---|---|---|---|
 | Basiskonto | Ohne Bankdaten registrieren, E-Mail bestätigen und eigene Bestellungen ansehen | Beibehalten; kein Mandat und kein Shop-Checkoutrecht | TC-F3-01, TC-F10-03 |
@@ -39,10 +44,15 @@ stehen in [spec.md](./spec.md).
 | Antragsrückmeldung | Erfolgstext unter dem Formular ohne Fokus; fehlende Bankdatenspeicherung nur allgemein gemeldet | Bestehende Übermittlung erhalten; Erfolg sichtbar fokussieren, Eingaben nur nach bestätigter Speicherung leeren und nachträglichen Statusladefehler getrennt erklären | TC-F4-06..08 |
 | Widerruf/Löschung | Kein geführter Ablauf; bestehender Admin-DELETE konnte direkt löschen | Neu: sofortige Berechtigungssperre, offene manuelle Aufgabe und spätere geprüfte Bereinigung | TC-F7-01..05 |
 | Kundenkarte | Keine Kundennummer/Barcode | Neu: nur bei frischer aktiver Freigabe; Nummer unverändert als lokaler Code 128 | TC-F6-03..04 |
-| Kundenkonto-Profil: Schapfl-Nummer | Profilbearbeitung ohne direkt sichtbare Kundenkarte; aktive Karte separat über Dialog | Bei Profilaufruf wird eine vorhandene Schapfl-Nummer direkt als lokaler Code 128 gezeigt; bei gesperrtem Einkauf mit klarer Statuswarnung. Der bisherige Dialogzugang im Überblick bleibt erhalten. | TC-F5-12, TC-F6-04 |
+| Kundenkonto-Profil: Schapfl-Nummer | Profilbearbeitung ohne direkt sichtbare Kundenkarte; aktive Karte separat über Dialog | Bei Profilaufruf wird eine vorhandene Schapfl-Nummer direkt als lokaler Code 128 gezeigt; bei gesperrtem Einkauf mit klarer Statuswarnung. Die Übersicht zeigt die berechtigte Karte ebenfalls direkt, ohne zusätzlichen Kartendialog. | TC-F5-12, TC-F6-04..05 |
 | Profilnavigation und Kontofuß | Profilknopf zusätzlich zum Profilreiter; Abmelden zusätzlich im Kopf und Fuß; Fuß-Link zum Shop | Profilreiter bleibt einziger Profilwechsel; genau ein sichtbarer Abmeldeknopf pro Kontoansicht (im Fuß bleibt Abmelden im Profil bzw. Anmelden ausgeloggt); redundanter Shop-Link entfällt | TC-F5-12 |
 
 ## Personal-Shop und Artikelfreigabe
+
+Schapfl-Kundennummer: bisher nach Freigabe nur lesbar; künftig zusätzlicher
+„Ändern“-Dialog (TC-F5-26..28). Bestehende Erstfreigabe, Nummernanzeige,
+Reservierungen, Mailzustände, Mandat und Löschfunktionen bleiben erhalten.
+Alte Nummern werden ausdrücklich nicht zur Wiedervergabe freigegeben.
 
 | Bestehender Bereich/Funktion | Vorher | Nachher | Regression / Spezifikation |
 |---|---|---|---|

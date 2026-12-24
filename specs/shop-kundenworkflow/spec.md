@@ -413,7 +413,30 @@ Mandatsänderung oder Testdatenanlage ist damit erlaubt.
   Sicherheitsinformation entfällt. Info öffnen/schließen erhält Entwürfe
   und Fokus; alle Reiter, Aktualisierung und Einstellungen bleiben erreichbar.
 
+- **TC-F5-26:** Eine vorhandene Schapfl-Kundennummer lässt sich im Reiter
+  Freigabe über „Ändern“ korrigieren. Der bestehende Entscheidungsdialog zeigt
+  die bisherige Nummer, eine neue Nummer, manuellen Schapfl-Abgleich und
+  Prüfvermerk. Führende Nullen bleiben erhalten; leer, unverändert oder
+  nicht numerisch wird abgewiesen. Abbrechen schreibt nichts.
+- **TC-F5-27:** Nur Personal mit aktueller ETag darf ändern. Löschgesperrte
+  Konten sind ausgeschlossen. Alte und neue Nummer bleiben beim selben Kunden
+  reserviert (ausdrücklich gewählt); fremde Reservierungen verhindern das
+  Speichern. Bei Dienst-/Speicherfehler bleibt die Eingabe erhalten.
+- **TC-F5-28:** Nur Nummer und dokumentierter Verlauf werden aktualisiert.
+  Freigabe, Mandat, Mailstatus und Bankdaten bleiben unverändert; kein Mail-
+  oder Schapfl-Schreibaufruf. Der Verlauf zeigt alte/neue Nummer und Prüfvermerk.
+  Bedienung und Dialog passen an allen vier Zielansichten.
+- **TC-F5-29:** Feldwerte in Personal- und Kundendialogen verwenden dieselbe
+  normale Systemschrift wie Fließtext, nicht die kleine halbfette
+  Beschriftungsschrift. Labels, Titel und Buttons behalten ihre Schema-Rollen.
+
 ### F6: Freigabemail und Kundenkarte
+
+- **TC-F6-05:** Die Kundenübersicht zeigt die freigegebene Kundenkarte sofort
+  als lokalen Code 128 samt Kundennummer und bestehendem Sicherheitshinweis,
+  ohne zusätzlichen Karten-Dialog oder Anzeige-Button. Profilkarte bleibt
+  erhalten. Beim Laden, Dienstfehler oder Berechtigungsverlust wird die
+  Übersichtskarte verborgen; führende Nullen bleiben im Barcode erhalten.
 
 Freigabe und ausstehender Mailversand sind getrennte, nachvollziehbare
 Zustände. Kunden sehen ihre aktuelle Einkaufsberechtigung und können die
