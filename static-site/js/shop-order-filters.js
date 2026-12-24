@@ -146,7 +146,7 @@
       $('#staff-nav-root').setAttribute('aria-label', 'Online-Shop: ' + totals.current + ' aktuell offen, ' + totals.pack + ' zu packen. Schichtübersicht öffnen.');
       var nav = $('#staff-shifts'), focused = nav.contains(document.activeElement) ? document.activeElement.dataset.shift : null;
       nav.innerHTML = '<p class="nav-caption">Abholschichten · offen / zu packen</p>' + shifts(source, now).map(function (shift) {
-        return '<button class="shift-link" data-shift="' + shift.day + '_' + shift.period + '" data-shift-day="' + shift.day + '" data-shift-period="' + shift.period + '" aria-pressed="' + String(!state.history && state.day === shift.day && state.period === shift.period) +
+        return '<button class="shift-link' + (shift.current ? ' current' : '') + '" data-shift="' + shift.day + '_' + shift.period + '" data-shift-day="' + shift.day + '" data-shift-period="' + shift.period + '" aria-pressed="' + String(!state.history && state.day === shift.day && state.period === shift.period) +
           '" aria-label="' + escape(shift.label) + ': ' + shift.open + ' offen, ' + shift.pack + ' zu packen"><span>' + escape(shift.label) + '</span>' +
           (shift.current ? '<small>Aktuelles Abholfenster</small>' : '') + '<span class="menu-badges">' + badges(shift.open, shift.pack) + '</span></button>';
       }).join('');

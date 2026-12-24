@@ -10,26 +10,37 @@
     frame.className = 'dl-shop-frame';
     frame.title = 'Gemeinsame Shop-Bestellverwaltung';
     frame.src = '/shop-admin.html?embed=orders&context='+(context==='kiosk'?'kiosk':'cms');
-    frame.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999';
+    frame.style.cssText = 'position:static';
     frame.allow = 'camera';
     var latest = [], ready = false, expanded=false, pendingOpen=null, pendingFilter=null, docked=false, pendingPrint=false;
     var focused = false, baseStyle = frame.style.cssText, bodyOverflow;
+    var focusHeight = 0, backdrop = null;
     function fitFocusedFrame() {
       if (docked && !focused) return;
-      var banner = document.getElementById('env-banner');
-      var top = banner ? banner.getBoundingClientRect().height : 0;
-      frame.style.top = top + 'px';
-      frame.style.height = 'calc(100dvh - ' + top + 'px)';
+      if (focused) {
+        frame.style.width = 'min(1100px, calc(100vw - 16px))';
+        frame.style.height = 'min(calc(100dvh - 24px), 860px)';
+        return;
+      }
+      var top = Math.max(0, frame.getBoundingClientRect().top);
+      frame.style.height = Math.max(480, window.innerHeight - top) + 'px';
     }
     function focusOrder(value) {
       if (focused === value) return;
+      if (value) focusHeight = frame.getBoundingClientRect().height;
       focused = value;
       if (focused) {
         bodyOverflow = document.body.style.overflow;
         document.body.style.overflow = 'hidden';
-        frame.style.cssText = baseStyle + ';position:fixed;left:0;bottom:0;z-index:10010;min-height:0';
+        host.style.minHeight = focusHeight + 'px';
+        backdrop = document.createElement('div');
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:10009;background:rgba(0,0,0,.45)';
+        document.body.append(backdrop);
+        frame.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10010;min-height:0;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.35);background:var(--karte,#fff)';
         fitFocusedFrame();
       } else {
+        if (backdrop) { backdrop.remove(); backdrop = null; }
+        host.style.minHeight = '';
         frame.style.cssText = docked ? 'height:600px;position:static' : baseStyle;
         fitFocusedFrame();
         document.body.style.overflow = bodyOverflow;
@@ -38,7 +49,7 @@
     window.addEventListener('resize', fitFocusedFrame);
     var banner = document.getElementById('env-banner');
     if (banner && window.ResizeObserver) new ResizeObserver(fitFocusedFrame).observe(banner);
-    fitFocusedFrame();
+    setTimeout(fitFocusedFrame, 0); setTimeout(fitFocusedFrame, 600);
     function renderMenuBadges() {
       var api = window.dlShopOrderFilters, counts = api.counts(latest, new Date());
       var kiosk = document.getElementById('badges-abhol');

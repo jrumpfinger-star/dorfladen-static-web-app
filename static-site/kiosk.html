@@ -3800,7 +3800,7 @@ var K = (function(){
   }
 
   function renderShopOrders(){
-    if(!_sharedShopOrders) _sharedShopOrders=window.dlMountShopOrders(document.getElementById('abhol-orders'),loadShopOrders,'kiosk');
+    if(!_sharedShopOrders){ _sharedShopOrders=window.dlMountShopOrders(document.getElementById('abhol-orders'),loadShopOrders,'kiosk'); document.getElementById('panel-abhol').classList.add('shared-shop'); }
     _sharedShopOrders.update(_allShopOrders);
     _renderSparkline();
   }

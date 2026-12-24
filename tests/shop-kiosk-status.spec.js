@@ -452,6 +452,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await shared.locator('.order[data-id="print-order"]').click();
     const frame=page.locator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
     await expect(frame).toHaveCSS('position','fixed');
+    await expect(page.locator('.k-tab').first()).toBeVisible();
     const workHeight=await shared.locator('.order-workspace:visible .order-work').evaluate(el=>el.getBoundingClientRect().height);
     expect(workHeight/page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
     await expect(shared.getByRole('button',{name:'Beipackzettel',exact:true})).toBeInViewport({ratio:1});
@@ -491,7 +492,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(popup.locator('img')).toHaveCount(0);
     await popup.close();
     await shared.getByRole('button',{name:'Bestellauswahl',exact:true}).click();
-    await expect(frame).toHaveCSS('position','fixed');
+    await expect(frame).toHaveCSS('position','static');
   });
 
   test('Persistierter unklarer Versand bleibt nach Reload sichtbar und verlangt bestätigten versionsgebundenen Neuversand', async ({ page },testInfo) => {

@@ -104,12 +104,24 @@ html.shop-admin-embedded[data-theme="dark"] { --dl-muted:#b0bcb5; --on-gr:#132a1
 .shop-host-dialog button { min-height:44px; border:1px solid var(--line-strong); border-radius:8px; padding:8px 12px; background:var(--karte); color:var(--ink); font:inherit; cursor:pointer; }
 .shop-host-links { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:6px; padding-top:10px; }
 .dl-shop-frame { display:block; width:100%; min-width:0; grid-column:1/-1; border:0; }
+#panel-abhol.shared-shop > :is(.k-filter-bar,.k-hist-bar,.k-stats) { display:none!important; }
 .shop-orders-card > .cms-card-header,.shop-orders-card > .cms-card-body > :not(#cms-orders-list) { display:none!important; }
 .shop-menu-totals { display:inline-flex; gap:3px; flex-wrap:wrap; align-items:center; }
 .shop-menu-totals .menu-badge { font-size:11px; }
 html[data-theme="dark"] #badges-abhol,html[data-theme="dark"] .shop-menu-totals { --on-gr:#132a1e; }
 body:has(#panel-abhol.active) .k-modal-bg { z-index:10020; }
 body:has(#panel-abhol.active) .k-toast { z-index:10030; }
+@media(min-width:901px) {
+  .staff-shell { grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }
+  .staff-nav { display:flex; align-items:center; gap:8px; padding:6px 10px; border-right:0; border-bottom:1px solid var(--line-strong); overflow:hidden; }
+  .staff-shell .nav-root { width:auto; flex:none; flex-direction:row; align-items:center; gap:10px; padding:4px 10px; min-height:44px; }
+  .shift-links { display:flex; flex:1; min-width:0; gap:6px; margin:0; overflow-x:auto; scrollbar-width:thin; }
+  .nav-caption,.nav-help { display:none; }
+  .staff-shell .shift-link { width:auto; flex:none; display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-color:var(--line-strong); white-space:nowrap; }
+  .shift-link small { display:none; }
+  .shift-link.current > span:first-child::before { content:''; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--gr); }
+  .shift-link .menu-badges { grid-row:auto; grid-column:auto; flex-wrap:nowrap; }
+}
 @media(max-width:900px) {
   .staff-shell { grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }
   .staff-nav { padding:4px 8px; border-right:0; border-bottom:1px solid var(--line-strong); z-index:4; overflow:visible; }
