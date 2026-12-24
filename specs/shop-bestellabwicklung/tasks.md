@@ -199,8 +199,15 @@ kein neuer manueller Theme-Modus. Kiosk-Hilfe und Bereichswechsel bleiben
 über Weitere bedienbar. JavaScript-/Inline-Syntax und Diff-Prüfung bestanden.
 Tests verwenden ausschließlich Beispielaufträge und abgefangene APIs;
 keine echte Bestellung, Nachricht oder Schapfl-Buchung wird ausgelöst.
-B162: TEST-Bereitstellung und anschließende Live-Datei-/UI-Prüfung stehen
-vor der Veröffentlichung noch aus; Produktion bleibt ausgeschlossen.
+B162 abgeschlossen: Commit `f6036e73` wurde auf `dev` veröffentlicht.
+TEST-Workflow `51681628609` war erfolgreich. Neun ausgelieferte HTML-/CSS-/
+JS-Dateien stimmen nach Cache-Bypass exakt mit der Implementierung überein.
+28 weitere gezielte Tests gegen die ausgelieferte TEST-Seite bestehen auf
+allen vier Zielansichten einschließlich sichtbarem TEST-Banner; die acht
+Hell-/Dunkel-Screenshots wurden angesehen. Auch dort verwenden die Tests
+ausschließlich abgefangene Beispiel-APIs. Kein echter Bestell-/Versand-/
+Hardwaretest und keine Produktionsbereitstellung. Fremde Arbeitsänderungen
+blieben unveröffentlicht.
 
 | Spec | Aufgabe(n) |
 |---|---|
