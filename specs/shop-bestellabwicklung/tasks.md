@@ -70,13 +70,16 @@
 - B150: Der Nutzer hat nun den abgegrenzten TEST-Deploy freigegeben;
   fremde Änderungen, Produktionsbereitstellungen und Dataverse-Setup bleiben
   ausgeschlossen.
-  Die neuen lokalen Preis-/Tablet-Korrekturen sind noch nicht committed oder
-  bereitgestellt. Für eine eigene Testbestellung mit direktem Storno liegt
-  eine konkrete Freigabe vor. Der einmalige native Absendeversuch auf TEST
-  zeigte keine Bestellbestätigung; Warenkorb unverändert, Historie mit null
-  Bestellungen. Der Backendzustand ist damit nicht sicher nachgewiesen:
-  keinen blinden Wiederholungsversuch auslösen. Echte Bestellung, Storno und
-  Nachrichtenzustellung sind weiterhin nicht abgenommen.
+  Die Preis-/Tablet-Korrekturen sind mit Commit `c67030ee` auf `dev`
+  veröffentlicht; der TEST-Workflow 51615929801 war erfolgreich und beide
+  ausgelieferten Änderungen wurden per cache-bypass HTTP geprüft. Fremde
+  Arbeitsänderungen blieben unangetastet. Für eine eigene Testbestellung mit
+  direktem Storno liegt eine konkrete Freigabe vor. Der einmalige native
+  Absendeversuch auf TEST zeigte keine Bestellbestätigung; Warenkorb
+  unverändert, Historie mit null Bestellungen. Der Backendzustand ist damit
+  nicht sicher nachgewiesen: keinen blinden Wiederholungsversuch auslösen.
+  Echte Bestellung, Storno und Nachrichtenzustellung sind weiterhin nicht
+  abgenommen.
 
 - B001 ist vor dem dynamischen Barcodecode zwingend. Keine Ableitung von
   Präfix, Stellen, Prüfziffer oder Gewicht-/Preisfeld aus einem allgemeinen
