@@ -20,6 +20,15 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .shop-slot-chev{width:16px;height:16px;margin:0}
 .shop-login-banner{display:none!important}
 .shop-search{height:48px;padding:2px 12px;border-bottom:1px solid var(--line)}
+.shop-cat-bar{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;overflow-x:auto;overflow-y:hidden;border-bottom:1px solid var(--line);background:var(--karte);scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+.shop-cat-bar::-webkit-scrollbar{display:none}
+.shop-cat-bar .shop-cat-pill{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:4px 10px;border:1px solid var(--shop-control-border);border-radius:var(--r-s);background:var(--karte);color:var(--ink);font:inherit;font-size:15px;font-weight:600;white-space:nowrap;cursor:pointer}
+.shop-cat-bar .shop-cat-pill.active{background:var(--gr);border-color:var(--gr);color:var(--shop-action-text)}
+.shop-cat-bar .shop-cat-pill svg{width:16px;height:16px}
+.shop-cat-bar .cat-count{font-weight:400;opacity:.8;font-size:13px}
+html[data-theme="dark"] .shop-cat-bar .shop-cat-pill{background:var(--karte);border-color:var(--shop-control-border);color:var(--ink)}
+html[data-theme="dark"] .shop-cat-bar .shop-cat-pill.active{background:var(--gr);border-color:var(--gr);color:var(--shop-action-text)}
+@media(min-width:1000px){.shop-cat-bar{padding:0 20px}}
 .shop-search-row{height:100%;gap:8px}
 .shop-search-input{height:44px;min-height:44px;padding:8px 10px;background:var(--karte);border-color:var(--shop-control-border);font-size:16px;border-radius:var(--r-s)}
 .shop-search-input::placeholder{color:var(--shop-muted);opacity:1}

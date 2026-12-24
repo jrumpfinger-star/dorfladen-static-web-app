@@ -245,6 +245,9 @@
     .shop-workspace .mk-abschnitt-sub{font-size:13px;margin-bottom:8px}
     .shop-workspace .mk-akt-reihe{justify-content:flex-end;margin-top:8px}
     .shop-workspace .mk-akt-reihe .mk-knopf,.shop-workspace .mk-akt-reihe .mk-knopf.zweit{flex:0 1 auto;min-width:130px}
+    .shop-workspace .mk-profil-sektionen{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 16px;align-items:start}
+    .shop-workspace .mk-profil-sektionen .mk-abschnitt{min-width:0}
+    .shop-workspace .mk-profil-sektionen .mk-meldung{margin-bottom:8px}
     .shop-workspace #mk-anmelden,.shop-workspace #mk-neu{max-width:560px}
     @media(min-width:640px){
       .shop-workspace .mk-raster{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -472,33 +475,51 @@ if(window!==window.parent){
       </div>
     </div>
 
-    <div class="mk-abschnitt">
-      <h3><i data-lucide="key-round" aria-hidden="true"></i> E-Mail und Passwort ändern</h3>
-      <p class="mk-abschnitt-sub">Eine neue E-Mail-Adresse bestätigen Sie per Link. Passwortfelder leer lassen, wenn Sie es nicht ändern möchten.</p>
-      <div class="mk-raster">
-        <div class="mk-feld voll">
+    <div class="mk-akt-reihe">
+      <button class="mk-knopf" id="pf-speichern">Speichern</button>
+    </div>
+
+    <div class="mk-profil-sektionen">
+      <section class="mk-abschnitt" aria-labelledby="pf-email-titel">
+        <h3 id="pf-email-titel"><i data-lucide="mail" aria-hidden="true"></i> E-Mail-Adresse ändern</h3>
+        <p class="mk-abschnitt-sub">Wir senden einen Bestätigungslink an die neue Adresse.</p>
+        <div class="mk-meldung mk-fehler" id="pf-email-fehler"></div>
+        <div class="mk-meldung mk-ok" id="pf-email-ok"></div>
+        <div class="mk-feld">
           <label for="pf-email">E-Mail</label>
           <input type="email" id="pf-email" autocomplete="email">
         </div>
-        <div class="mk-feld">
-          <label for="pf-neu-pw">Neues Passwort (min. 8 Zeichen)</label>
-          <input type="password" id="pf-neu-pw" autocomplete="new-password">
+        <div class="mk-feld" id="pf-email-pw-feld" hidden>
+          <label for="pf-email-pw">Aktuelles Passwort zur Bestätigung</label>
+          <input type="password" id="pf-email-pw" autocomplete="current-password">
         </div>
+        <div class="mk-akt-reihe"><button class="mk-knopf" id="pf-email-speichern" disabled>E-Mail ändern</button></div>
+      </section>
+
+      <section class="mk-abschnitt" aria-labelledby="pf-pw-titel">
+        <h3 id="pf-pw-titel"><i data-lucide="key-round" aria-hidden="true"></i> Passwort ändern</h3>
+        <p class="mk-abschnitt-sub">Mindestens 8 Zeichen.</p>
+        <div class="mk-meldung mk-fehler" id="pf-pw-fehler"></div>
+        <div class="mk-meldung mk-ok" id="pf-pw-ok"></div>
         <div class="mk-feld">
-          <label for="pf-neu-pw2">Neues Passwort wiederholen</label>
-          <input type="password" id="pf-neu-pw2" autocomplete="new-password">
-        </div>
-        <div class="mk-feld voll">
           <label for="pf-akt-pw">Aktuelles Passwort</label>
           <input type="password" id="pf-akt-pw" autocomplete="current-password">
         </div>
-        <div class="mk-hinweis-klein voll b4">Nur nötig, wenn Sie die E-Mail-Adresse oder das Passwort ändern.</div>
-      </div>
+        <div class="mk-feld">
+          <label for="pf-neu-pw">Neues Passwort</label>
+          <input type="password" id="pf-neu-pw" autocomplete="new-password">
+        </div>
+        <div class="mk-feld">
+          <label for="pf-neu-pw2">Neues Passwort bestätigen</label>
+          <input type="password" id="pf-neu-pw2" autocomplete="new-password">
+        </div>
+        <label class="mk-check"><input type="checkbox" id="pf-pw-zeigen"><span>Passwörter anzeigen</span></label>
+        <div class="mk-akt-reihe"><button class="mk-knopf" id="pf-pw-speichern">Passwort ändern</button></div>
+      </section>
     </div>
 
     <div class="mk-akt-reihe">
-      <button class="mk-knopf zweit" id="pf-abbrechen">Abbrechen</button>
-      <button class="mk-knopf" id="pf-speichern">Änderungen speichern</button>
+      <button class="mk-knopf zweit" id="pf-abbrechen">Zurück zur Übersicht</button>
     </div>
   </div>
 
@@ -1112,8 +1133,7 @@ if(window!==window.parent){
     $('pf-plz').value=k.plz||'';
     $('pf-ort').value=k.ort||'';
     $('pf-email').value=k.email||'';
-    $('pf-neu-pw').value=''; $('pf-neu-pw2').value=''; $('pf-akt-pw').value='';
-    fehler('pf-fehler',''); fehler('pf-ok','');
+    profilSektionenZuruecksetzen();
     zeigen('mk-profil');
 
     // Das Telefon steht nicht im gespeicherten Konto-Objekt (kam nie
@@ -1132,52 +1152,30 @@ if(window!==window.parent){
       .catch(function(e){console.error('[Konto] Profil laden fehlgeschlagen',e);fehler('pf-fehler',esc(dlKontoFehlertext(e)));});
   }
 
-  function profilSpeichern(){
-    var vorname=$('pf-vorname').value.trim();
-    var nachname=$('pf-nachname').value.trim();
-    var telefon=$('pf-telefon').value.trim();
-    var strasse=$('pf-strasse').value.trim();
-    var plz=$('pf-plz').value.trim();
-    var ort=$('pf-ort').value.trim();
-    var email=$('pf-email').value.trim().toLowerCase();
-    var neuPw=$('pf-neu-pw').value;
-    var neuPw2=$('pf-neu-pw2').value;
-    var aktPw=$('pf-akt-pw').value;
-    var k=konto()||{};
+  function profilSektionenZuruecksetzen(){
+    ['pf-neu-pw','pf-neu-pw2','pf-akt-pw','pf-email-pw'].forEach(function(id){$(id).value='';$(id).type='password';});
+    $('pf-pw-zeigen').checked=false;
+    $('pf-email-pw-feld').hidden=true;
+    $('pf-email-speichern').disabled=true;
+    ['pf-fehler','pf-ok','pf-email-fehler','pf-email-ok','pf-pw-fehler','pf-pw-ok'].forEach(function(id){fehler(id,'');});
+  }
 
-    if(!vorname || !nachname){
-      fehler('pf-fehler','Vorname und Nachname dürfen nicht leer sein.'); return;
-    }
-    var emailGeaendert = email !== (k.email||'');
-    var pwGeaendert = !!neuPw;
-    if(pwGeaendert && neuPw.length<8){
-      fehler('pf-fehler','Das neue Passwort muss mindestens 8 Zeichen lang sein.'); return;
-    }
-    if(pwGeaendert && neuPw!==neuPw2){
-      fehler('pf-fehler','Die beiden neuen Passwörter stimmen nicht überein.'); return;
-    }
-    if((emailGeaendert || pwGeaendert) && !aktPw){
-      fehler('pf-fehler','Bitte geben Sie Ihr aktuelles Passwort ein, um E-Mail oder Passwort zu ändern.');
-      return;
-    }
-
-    var body={vorname:vorname, nachname:nachname, telefon:telefon,
-      strasse:strasse, plz:plz, ort:ort};
-    if(emailGeaendert) body.email=email;
-    if(pwGeaendert) body.neues_passwort=neuPw;
-    if(emailGeaendert || pwGeaendert) body.aktuelles_passwort=aktPw;
-
-    var knopf=$('pf-speichern');
+  /* Drei getrennte Abläufe wie bei üblichen Konten: Persönliche Daten,
+     E-Mail ändern und Passwort ändern. Jeder sendet nur seine Felder;
+     der Server verlangt das aktuelle Passwort weiterhin für E-Mail und
+     Passwort. */
+  function profilSenden(abschnitt,body,knopf,beschriftung,beiErfolg){
+    var fehlerId=abschnitt?'pf-'+abschnitt+'-fehler':'pf-fehler';
+    var okId=abschnitt?'pf-'+abschnitt+'-ok':'pf-ok';
+    fehler(fehlerId,''); fehler(okId,'');
     knopf.disabled=true; knopf.textContent='Wird gespeichert …';
-    fehler('pf-fehler',''); fehler('pf-ok','');
-
-    dlKontoAnfrage(API+'/auth-profile',{
+    return dlKontoAnfrage(API+'/auth-profile',{
       method:'PATCH',
       headers:{'Content-Type':'application/json','X-Shop-Token':zeichen()},
       body:JSON.stringify(body)
     })
       .then(function(res){
-        knopf.disabled=false; knopf.textContent='Änderungen speichern';
+        knopf.disabled=false; knopf.textContent=beschriftung;
         if(res && res.success){
           try{
             if(res.token) localStorage.setItem('dl_shop_token', res.token);
@@ -1189,23 +1187,67 @@ if(window!==window.parent){
           $('mk-mail').textContent=k2.email||'';
           var initialen=((k2.vorname||' ')[0]||'')+((k2.nachname||' ')[0]||'');
           $('mk-initialen').textContent=(initialen.trim()||'?').toUpperCase();
-
-          var text='Gespeichert.';
-          if(res.email_bestaetigung_gesendet) text+=' Ein Bestätigungslink wurde an die neue Adresse geschickt.';
-          fehler('pf-ok', text);
-          $('pf-neu-pw').value=''; $('pf-neu-pw2').value=''; $('pf-akt-pw').value='';
+          beiErfolg(res);
           return;
         }
-        fehler('pf-fehler',
+        fehler(fehlerId,
           esc((res && ((res.errors||[]).join(' ') || res.error)) || 'Änderung nicht möglich.'));
       })
       .catch(function(e){
         console.error('[Konto] Profil speichern fehlgeschlagen',e);
-        knopf.disabled=false; knopf.textContent='Änderungen speichern';
-        fehler('pf-fehler',esc(dlKontoFehlertext(e)));
+        knopf.disabled=false; knopf.textContent=beschriftung;
+        fehler(fehlerId,esc(dlKontoFehlertext(e)));
       });
   }
 
+  function profilSpeichern(){
+    var vorname=$('pf-vorname').value.trim();
+    var nachname=$('pf-nachname').value.trim();
+    if(!vorname || !nachname){
+      fehler('pf-fehler','Vorname und Nachname dürfen nicht leer sein.'); return;
+    }
+    profilSenden('',{vorname:vorname, nachname:nachname, telefon:$('pf-telefon').value.trim(),
+      strasse:$('pf-strasse').value.trim(), plz:$('pf-plz').value.trim(), ort:$('pf-ort').value.trim()},
+      $('pf-speichern'),'Speichern',function(){fehler('pf-ok','Gespeichert.');});
+  }
+
+  function emailFeldGeaendert(){
+    var neu=$('pf-email').value.trim().toLowerCase();
+    var geaendert=neu!==((konto()||{}).email||'').toLowerCase();
+    $('pf-email-pw-feld').hidden=!geaendert;
+    $('pf-email-speichern').disabled=!geaendert;
+    if(!geaendert) $('pf-email-pw').value='';
+  }
+
+  function emailSpeichern(){
+    var email=$('pf-email').value.trim().toLowerCase();
+    var passwort=$('pf-email-pw').value;
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){
+      fehler('pf-email-fehler','Bitte geben Sie eine gültige E-Mail-Adresse ein.'); return;
+    }
+    if(!passwort){
+      fehler('pf-email-fehler','Bitte geben Sie zur Bestätigung Ihr aktuelles Passwort ein.'); return;
+    }
+    profilSenden('email',{email:email, aktuelles_passwort:passwort},$('pf-email-speichern'),'E-Mail ändern',function(res){
+      $('pf-email-pw').value='';
+      emailFeldGeaendert();
+      fehler('pf-email-ok','E-Mail-Adresse geändert.'+(res.email_bestaetigung_gesendet?' Ein Bestätigungslink wurde an die neue Adresse geschickt.':''));
+    });
+  }
+
+  function passwortSpeichern(){
+    var aktuell=$('pf-akt-pw').value;
+    var neu=$('pf-neu-pw').value;
+    var bestaetigung=$('pf-neu-pw2').value;
+    if(!aktuell){ fehler('pf-pw-fehler','Bitte geben Sie Ihr aktuelles Passwort ein.'); return; }
+    if(neu.length<8){ fehler('pf-pw-fehler','Das neue Passwort muss mindestens 8 Zeichen lang sein.'); return; }
+    if(neu!==bestaetigung){ fehler('pf-pw-fehler','Die beiden neuen Passwörter stimmen nicht überein.'); return; }
+    if(neu===aktuell){ fehler('pf-pw-fehler','Das neue Passwort muss sich vom aktuellen unterscheiden.'); return; }
+    profilSenden('pw',{neues_passwort:neu, aktuelles_passwort:aktuell},$('pf-pw-speichern'),'Passwort ändern',function(){
+      ['pf-akt-pw','pf-neu-pw','pf-neu-pw2'].forEach(function(id){$(id).value='';});
+      fehler('pf-pw-ok','Passwort geändert.');
+    });
+  }
   /* ── Stornieren ──
      Der Weg ist derselbe wie auf der Bestellstatus-Seite:
      PATCH mit kunde_storno und einem Grund. Der Server laesst das nur
@@ -1302,6 +1344,10 @@ if(window!==window.parent){
   $('mk-abmelden').addEventListener('click',abmelden);
   $('mk-zu-profil').addEventListener('click',profilOeffnen);
   $('pf-speichern').addEventListener('click',profilSpeichern);
+  $('pf-email').addEventListener('input',emailFeldGeaendert);
+  $('pf-email-speichern').addEventListener('click',emailSpeichern);
+  $('pf-pw-speichern').addEventListener('click',passwortSpeichern);
+  $('pf-pw-zeigen').addEventListener('change',function(){['pf-akt-pw','pf-neu-pw','pf-neu-pw2'].forEach(function(id){$(id).type=$('pf-pw-zeigen').checked?'text':'password';});});
   $('pf-abbrechen').addEventListener('click',function(){kontoAnsicht('overview');});
   $('mk-zu-konto').addEventListener('click',function(){ fehler('mk-neu-fehler',''); zeigen('mk-neu'); });
   $('mk-zu-anmelden').addEventListener('click',function(){ fehler('mk-anmelde-fehler',''); zeigen('mk-anmelden'); });

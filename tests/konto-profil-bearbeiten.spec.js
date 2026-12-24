@@ -105,7 +105,7 @@ test.describe('Profil bearbeiten', () => {
     const g = await page.evaluate(() => {
       const r = (id) => document.getElementById(id).getBoundingClientRect();
       const p = r('pf-plz'), o = r('pf-ort'), v = r('pf-vorname'), n = r('pf-nachname'),
-        t = r('pf-telefon'), s = r('pf-strasse'), e = r('pf-email'), pw = r('pf-neu-pw'), pw2 = r('pf-neu-pw2');
+        t = r('pf-telefon'), s = r('pf-strasse'), e = r('pf-email'), pw = r('pf-akt-pw');
       return {
         radius: getComputedStyle(document.getElementById('pf-vorname')).borderTopLeftRadius,
         overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -114,20 +114,45 @@ test.describe('Profil bearbeiten', () => {
         wide: window.innerWidth >= 640,
         telefonNebenName: Math.abs(v.top - t.top) < 2,
         strasseNebenPlz: Math.abs(s.top - p.top) < 2,
-        passwoerterNebeneinander: Math.abs(pw.top - pw2.top) < 2 && pw.right <= pw2.left,
-        emailNebenPasswort: Math.abs(e.top - pw.top) < 2,
+        emailNebenPasswort: Math.abs(e.top - pw.top) < 2 && e.right <= pw.left,
+        emailPasswortFeldVersteckt: document.getElementById('pf-email-pw-feld').hidden,
       };
     });
     expect(g.radius).toBe('6px');
     expect(g.overflow).toBeLessThanOrEqual(0);
     expect(g.vornameNebenNachname).toBe(true);
     expect(g.plzNebenOrt).toBe(true);
-    expect(g.passwoerterNebeneinander).toBe(true);
+    expect(g.emailPasswortFeldVersteckt).toBe(true);
     if (g.wide) {
       expect(g.telefonNebenName).toBe(true);
       expect(g.strasseNebenPlz).toBe(true);
-      expect(g.emailNebenPasswort).toBe(true);
     }
+    if (await page.evaluate(() => window.innerWidth >= 1000)) expect(g.emailNebenPasswort).toBe(true);
+  });
+
+  test('Passwort ändern folgt dem üblichen Ablauf: aktuell, neu, bestätigen, anzeigen', async ({ page }) => {
+    await mockApi(page);
+    await angemeldetOeffnen(page);
+    await page.click('#mk-zu-profil');
+    const reihenfolge = await page.evaluate(() => ['pf-akt-pw', 'pf-neu-pw', 'pf-neu-pw2'].map((id) => document.getElementById(id).getBoundingClientRect().top));
+    expect(reihenfolge[0]).toBeLessThan(reihenfolge[1]);
+    expect(reihenfolge[1]).toBeLessThan(reihenfolge[2]);
+    await expect(page.locator('#pf-akt-pw')).toHaveAttribute('type', 'password');
+    await page.check('#pf-pw-zeigen');
+    for (const id of ['pf-akt-pw', 'pf-neu-pw', 'pf-neu-pw2']) await expect(page.locator('#' + id)).toHaveAttribute('type', 'text');
+  });
+
+  test('E-Mail ändern verlangt das Passwort erst, wenn die Adresse geändert wurde', async ({ page }) => {
+    await mockApi(page);
+    await angemeldetOeffnen(page);
+    await page.click('#mk-zu-profil');
+    await expect(page.locator('#pf-email-pw-feld')).toBeHidden();
+    await expect(page.locator('#pf-email-speichern')).toBeDisabled();
+    await page.fill('#pf-email', 'neu@example.com');
+    await expect(page.locator('#pf-email-pw-feld')).toBeVisible();
+    await expect(page.locator('#pf-email-speichern')).toBeEnabled();
+    await page.fill('#pf-email', 'anna@example.com');
+    await expect(page.locator('#pf-email-pw-feld')).toBeHidden();
   });
 
   test('TC-PB-02: Abbrechen kehrt ohne Speichern zurück', async ({ page }) => {
@@ -160,11 +185,11 @@ test.describe('Profil bearbeiten', () => {
     await angemeldetOeffnen(page);
     await page.click('#mk-zu-profil');
     await page.fill('#pf-email', 'neu@example.com');
-    await page.click('#pf-speichern');
+    await page.click('#pf-email-speichern');
 
-    await expect(page.locator('#pf-fehler'), 'Die Fehlermeldung bleibt unsichtbar')
+    await expect(page.locator('#pf-email-fehler'), 'Die Fehlermeldung bleibt unsichtbar')
       .toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#pf-fehler')).toContainText('aktuelles Passwort');
+    await expect(page.locator('#pf-email-fehler')).toContainText('aktuelles Passwort');
     expect(g.profilPatch.length, 'Es wurde trotz fehlendem Passwort gesendet').toBe(0);
   });
 
@@ -173,11 +198,11 @@ test.describe('Profil bearbeiten', () => {
     await angemeldetOeffnen(page);
     await page.click('#mk-zu-profil');
     await page.fill('#pf-email', 'neu@example.com');
-    await page.fill('#pf-akt-pw', 'geheim123');
-    await page.click('#pf-speichern');
+    await page.fill('#pf-email-pw', 'geheim123');
+    await page.click('#pf-email-speichern');
 
-    await expect(page.locator('#pf-ok'), 'Kein Erfolg gemeldet').toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#pf-ok')).toContainText('Bestätigungslink');
+    await expect(page.locator('#pf-email-ok'), 'Kein Erfolg gemeldet').toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#pf-email-ok')).toContainText('Bestätigungslink');
     await expect(page.locator('#mk-mail')).toHaveText('neu@example.com');
     expect(g.profilPatch[0].email).toBe('neu@example.com');
     expect(g.profilPatch[0].aktuelles_passwort).toBe('geheim123');
@@ -193,10 +218,10 @@ test.describe('Profil bearbeiten', () => {
     await page.fill('#pf-neu-pw', 'neuesPasswort123');
     await page.fill('#pf-neu-pw2', 'andersHerum123');
     await page.fill('#pf-akt-pw', 'geheim123');
-    await page.click('#pf-speichern');
+    await page.click('#pf-pw-speichern');
 
-    await expect(page.locator('#pf-fehler')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#pf-fehler')).toContainText('stimmen nicht überein');
+    await expect(page.locator('#pf-pw-fehler')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#pf-pw-fehler')).toContainText('stimmen nicht überein');
     expect(g.profilPatch.length).toBe(0);
   });
 
@@ -207,10 +232,10 @@ test.describe('Profil bearbeiten', () => {
     await page.fill('#pf-neu-pw', 'kurz');
     await page.fill('#pf-neu-pw2', 'kurz');
     await page.fill('#pf-akt-pw', 'geheim123');
-    await page.click('#pf-speichern');
+    await page.click('#pf-pw-speichern');
 
-    await expect(page.locator('#pf-fehler')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#pf-fehler')).toContainText('8 Zeichen');
+    await expect(page.locator('#pf-pw-fehler')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('#pf-pw-fehler')).toContainText('8 Zeichen');
   });
 
   test('TC-PB-08: Ein vom Server abgelehntes Passwort wird sichtbar gemeldet', async ({ page }) => {
@@ -220,11 +245,11 @@ test.describe('Profil bearbeiten', () => {
     await page.fill('#pf-neu-pw', 'neuesPasswort123');
     await page.fill('#pf-neu-pw2', 'neuesPasswort123');
     await page.fill('#pf-akt-pw', 'falsch');
-    await page.click('#pf-speichern');
+    await page.click('#pf-pw-speichern');
 
-    await expect(page.locator('#pf-fehler'), 'Die Serverfehlermeldung bleibt unsichtbar')
+    await expect(page.locator('#pf-pw-fehler'), 'Die Serverfehlermeldung bleibt unsichtbar')
       .toBeVisible({ timeout: 5000 });
-    await expect(page.locator('#pf-fehler')).toContainText('stimmt nicht');
+    await expect(page.locator('#pf-pw-fehler')).toContainText('stimmt nicht');
   });
 
   test('TC-PB-09: Leerer Vorname wird ohne Serveranfrage abgelehnt', async ({ page }) => {

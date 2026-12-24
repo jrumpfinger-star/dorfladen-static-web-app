@@ -824,6 +824,7 @@
 
 <!-- ── Search ── -->
 <div class="shop-search" id="shop-search-wrap"></div>
+<div class="shop-cat-bar" id="shop-cat-bar" role="group" aria-label="Warengruppen"></div>
 
 <!-- ── Category Nav ── -->
 <div class="shop-cats" id="shop-cats" aria-label="Sortiment und Warengruppen">
@@ -1177,12 +1178,12 @@
     if(activeCat==='favorites'&&viewMode==='articles') showArticles();
   }
   function updateFavPill(){
-    var pill=document.querySelector('[data-cat="favorites"]');
-    if(pill){
-      var cnt=favorites.length;
-      pill.querySelector('.cat-count').textContent=cnt;
+    var cnt=favorites.length;
+    document.querySelectorAll('[data-cat="favorites"]').forEach(function(pill){
+      var counter=pill.querySelector('.cat-count');
+      if(counter) counter.textContent=cnt;
       pill.style.display=cnt?'':'none';
-    }
+    });
   }
   function _syncFavsToServer(){
     if(!isLoggedIn()||_favSyncing) return;
@@ -2556,6 +2557,8 @@
     // Update nav state: pills + dropdown
     var isPillCat=['bestseller','favorites','previous'].indexOf(activeCat)!==-1;
     document.querySelectorAll('.shop-cat-pill').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-cat')===activeCat);});
+    var activeBarPill=document.querySelector('#shop-cat-bar .shop-cat-pill.active');
+    if(activeBarPill) activeBarPill.scrollIntoView({block:'nearest',inline:'center'});
     var ddBtn=document.getElementById('shop-cat-dd-btn');
     if(ddBtn){
       if(!isPillCat&&activeCat!=='all'){ddBtn.classList.add('active');ddBtn.innerHTML=lucideHtml(getCatLucideName(activeCat),14)+' '+esc(activeCat);}
@@ -3069,6 +3072,8 @@
         dtCats.appendChild(allPill);
       }
 
+      buildCategoryBar();
+
       // Custom dropdown toggle
       var ddBtn=document.getElementById('shop-cat-dd-btn');
       ddBtn.addEventListener('click',function(e){
@@ -3464,6 +3469,30 @@
   });
   // Auto-open reset confirm form if URL has reset_token
   (function(){var p=new URLSearchParams(location.search);if(p.get('reset_token')){showAuth('reset-confirm');}else if(p.get('aktion')==='passwort'){showAuth('reset-request');}})();
+
+  // Dauerhaft sichtbare Warengruppen-Zeile unter der Suche: ein Tipp wechselt sofort.
+  function buildCategoryBar(){
+    var bar=document.getElementById('shop-cat-bar');
+    if(!bar) return;
+    var entries=[['bestseller','flame','Beliebt'],['offers','tag','Angebote'],['favorites','heart','Favoriten'],['short','clock','Nur kurz']];
+    categories.forEach(function(cat){if(countByCat(cat)) entries.push([cat,getCatLucideName(cat),cat]);});
+    entries.push(['all','shopping-cart','Alle']);
+    bar.innerHTML=entries.map(function(entry){
+      var count=entry[0]==='favorites'?' <span class="cat-count">'+favorites.length+'</span>':'';
+      var hidden=entry[0]==='favorites'&&!favorites.length?' style="display:none"':'';
+      return '<button type="button" class="shop-cat-pill" data-cat="'+esc(entry[0])+'"'+hidden+'>'+lucideHtml(entry[1],14)+' '+esc(entry[2])+count+'</button>';
+    }).join('');
+    document.querySelectorAll('.shop-cat-pill').forEach(function(p){p.classList.toggle('active',p.getAttribute('data-cat')===activeCat);});
+    if(window.lucide) lucide.createIcons();
+  }
+  document.getElementById('shop-cat-bar').addEventListener('click',function(e){
+    var pill=e.target.closest('.shop-cat-pill');
+    if(!pill) return;
+    activeCat=pill.getAttribute('data-cat');
+    var ddBtn=document.getElementById('shop-cat-dd-btn');if(ddBtn){ddBtn.classList.remove('active');ddBtn.innerHTML=lucideHtml('layout-grid',14)+' Alle Warengruppen';}
+    showArticles();
+    document.getElementById('shop-content').scrollTop=0;
+  });
 
   // Category selector
   document.getElementById('shop-cats').addEventListener('click',function(e){
