@@ -703,12 +703,16 @@ if(window!==window.parent){
     }else if(beantragt){
       text='Ihr Antrag liegt beim Dorfladen zur Prüfung. Sobald der Einkauf freigeschaltet ist, bekommen Sie eine E-Mail. Sie müssen nichts tun.';
     }else if(!a.sepa_antrag_verfuegbar){
-      text='Der Lastschriftantrag wird gerade vom Dorfladen vorbereitet. Sie müssen nichts tun; hier erscheint der Antrag, sobald er freigeschaltet ist.';
+      text=(status==='widerrufen'?'Sie haben die Lastschrift widerrufen. ':status==='abgelehnt'?'Ihr Antrag wurde nicht freigegeben. ':'')
+        +'Ein Antrag ist möglich, sobald der Dorfladen den Lastschrifteinzug eingerichtet hat. Bis dahin können Sie nicht online einkaufen. Sie müssen nichts tun.';
     }else{
+      var neu=status==='widerrufen'||status==='abgelehnt';
       text=status==='abgelehnt'
         ?'Der Dorfladen konnte Ihren Antrag nicht freigeben. Sie können einen neuen Antrag stellen oder im Dorfladen nachfragen.'
+        :status==='widerrufen'
+        ?'Sie haben die Lastschrift widerrufen. Für den Online-Einkauf brauchen Sie einen neuen Antrag.'
         :'Nächster Schritt: Beantragen Sie den Lastschrifteinzug. Danach prüft der Dorfladen Ihren Antrag und schaltet den Einkauf frei.';
-      aktion.textContent=status==='abgelehnt'?'Neuen Antrag stellen':'Lastschrift beantragen';
+      aktion.textContent=neu?'Neuen Antrag stellen':'Lastschrift beantragen';
       aktion.hidden=false;
     }
     return text;
@@ -731,12 +735,12 @@ if(window!==window.parent){
         freigegeben:'Shopkauf freigeschaltet',
         beantragt:'Lastschriftantrag wird geprüft',
         abgelehnt:'Antrag abgelehnt',
-        widerrufen:'Lastschrift widerrufen',
+        widerrufen:'Lastschrift widerrufen – Online-Einkauf nicht möglich',
         loeschung_beantragt:'Löschantrag eingegangen'
       };
       badge.textContent=a.einkaufsberechtigt?'Einkauf freigegeben':status==='freigegeben'?'Einkauf gesperrt – Voraussetzungen prüfen':texte[status]||'Shopkauf noch nicht freigeschaltet';
       $('mk-email-status').hidden=!!a.email_verifiziert;
-      detail.textContent=a.iban_maskiert?'IBAN '+a.iban_maskiert:'';
+      detail.textContent=a.iban_maskiert&&(mandate==='beantragt'||mandate==='aktiv')?'Hinterlegte IBAN: '+a.iban_maskiert:'';
       hint.textContent=schrittAnzeigen(a,status,mandate);
 
       $('mk-widerruf').hidden=mandate!=='aktiv'&&mandate!=='beantragt';

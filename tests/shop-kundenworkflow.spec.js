@@ -410,6 +410,13 @@ test('Mein Konto erklärt den Weg zum Online-Einkauf Schritt für Schritt', asyn
   await expect(page.locator('#mk-schritte li.aktuell')).toHaveAttribute('data-step', 'pruefung');
   await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('Sie müssen nichts tun');
   await expect(page.locator('#mk-jetzt-aktion')).toBeHidden();
+  Object.assign(state.account, { shopkonto_status: 'widerrufen', mandatsstatus: 'widerrufen', iban_maskiert: 'DE64 **** 1169' });
+  await page.reload();
+  await expect(page.locator('#mk-shopkonto-badge')).toContainText('widerrufen');
+  await expect(page.locator('#mk-shopkonto-hinweis')).toContainText('neuen Antrag');
+  await expect(page.locator('#mk-shopkonto-hinweis')).not.toContainText('vorbereitet');
+  await expect(page.locator('#mk-shopkonto-detail')).not.toContainText('IBAN');
+  await expect(page.locator('#mk-jetzt-aktion')).toHaveText('Neuen Antrag stellen');
   Object.assign(state.account, { shopkonto_status: 'freigegeben', mandatsstatus: 'aktiv', einkaufsberechtigt: true, schapfl_kundennummer: '00012345' });
   await page.reload();
   await expect(page.locator('#mk-schritte li.erledigt')).toHaveCount(5);
