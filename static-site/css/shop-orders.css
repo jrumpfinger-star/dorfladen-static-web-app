@@ -147,8 +147,8 @@ body:has(#panel-abhol.active) .k-toast { z-index:10030; }
   .staff-header .header-actions { gap:4px; }
   .staff-header .button-label,.staff-header .menu-label { display:none; }
   .staff-header button { width:44px; padding:0; }
-  .staff-filters { gap:2px; }
-  .staff-context { font-size:12px; padding:0 2px 2px; }
+  .staff-filters { gap:0; padding-bottom:0; }
+  .staff-context { display:none; }
   #sort-label { display:none; }
   .staff-shell .order { padding:8px 10px; gap:4px 8px; }
   .staff-shell .order-action button { min-width:100px; padding:8px; }
