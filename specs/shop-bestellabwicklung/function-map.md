@@ -21,6 +21,7 @@ werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 | Abholtag erscheint mit kleinem Zeitfenstertext | Vollständiger Wochentag/Datum prominent; andere Headerdaten und Packfläche erhalten | TC-BF-32 |
 | Keine Kundenwahl der Bestellnachrichtenkanäle | Persistente E-Mail/Push/beides-Wahl, separate bewusste Browserfreigabe; Mandats-/Kontomails erhalten | TC-BF-33 |
 | Keine schichtbezogene Aufbackliste; erster Einstieg unter Weitere | Dauerhaft beschrifteter Button in der Kopfleiste öffnet Popup und Druck: Backwaren aus 0/1 einer gewählten Schicht nach Artikel/Einheit summiert, mit Bestellnummern; kein Schreibzugriff. Andere Weitere-Aktionen bleiben erhalten | TC-BF-34 |
+| Scan/Aktualisieren und Aufbackliste erzwingen auf schmaler Breite eine zusätzliche Kopfzeile; TEST-Listenfläche unterschreitet 50 Prozent | Vorhandene Scan-/Aktualisieren-Nodes stehen bei schmaler Arbeitsbreite direkt in der Suchzeile, sonst im Kopf; Aufbackliste bleibt beschriftet im Kopf. Labels, Listener, Suchwert und andere Funktionen erhalten, Resize ohne Schreibzugriff | TC-BF-34 |
 
 ## Freigegebene Schichtansicht: Funktionserhalt
 

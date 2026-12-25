@@ -198,6 +198,11 @@ Bestehende Pack-, Fakturierungs-, Storno- und Druckfunktionen bleiben erhalten.
   Leere Schicht, Kalender-/Katalogfehler, gemischte Einheiten und mehrere
   Bestellungen werden gezielt getestet. Popup bleibt per Tastatur/Touch
   auf allen vier Zielansichten bedienbar.
+  Abholscan und Aktualisieren bleiben direkte Buttons. Bei schmaler
+  Arbeitsbreite dürfen sie in die Suchzeile wechseln; keine Funktion
+  wird entfernt oder im Menü versteckt. Die Listenfläche bleibt auch mit
+  TEST-Banner mindestens 50 Prozent der Fensterhöhe. Resize erhält
+  Suchwert, Auswahl und bestehende Aktionen.
 - **TC-BF-35 — Artikelstrichcode in der Packliste:** Bei markierten
   gepackten Positionen zeigt die Packliste den hinterlegten `strichcode`
   unverändert in scanbarer Größe. Nicht markierte Positionen zeigen keinen

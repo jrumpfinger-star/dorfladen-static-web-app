@@ -94,7 +94,12 @@
    Push-Aktivierung und authentisierte Gerätezuordnung wiederverwenden;
    Browserfreigabe getrennt anzeigen. Mandats-/Kontomails bleiben unberührt.
 6. **Aufbackliste.** Gemeinsamer Popup-/Druckweg in `shop-admin.html`
-   mit bewusster Schichtwahl. Auswahl unabhängig von Suche/Statusband,
+   mit bewusster Schichtwahl und direkt beschriftetem Kopfbutton.
+   Bei schmaler Arbeitsbreite werden vorhandene Scan-/Aktualisieren-Nodes
+   in die bestehende Suchzeile versetzt; bei Resize zurück in den Kopf.
+   Beschriftung, Listener, Suchzustand und übrige Aktionen bleiben erhalten.
+   Der lokale Geometrietest verwendet auch das echte TEST-Bannerskript.
+   Auswahl unabhängig von Suche/Statusband,
    ausdrücklich nur Bestellstatus 0/1. Serverseitig validierte
    Warengruppe künftig in Positionssnapshots erhalten; für Altbestellungen
    verlässliche Klassifikation aus vorhandener Artikelquelle nachladen.

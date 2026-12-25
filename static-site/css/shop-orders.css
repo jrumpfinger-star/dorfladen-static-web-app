@@ -144,12 +144,14 @@ body:has(#panel-abhol.active) .k-toast { z-index:10030; }
 @media(max-width:640px) {
   .staff-app { padding:0 8px 8px; }
   .staff-header { min-height:44px; gap:4px; }
-  .staff-header > div:first-child { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; }
+  .staff-header > div:first-child { display:flex; flex-direction:column; align-items:flex-start; gap:0; }
   .staff-header h1 { font-size:18px; }
   .staff-header .subtitle { margin:0; }
   .staff-header .header-actions { gap:4px; }
   .staff-header .button-label,.staff-header .menu-label { display:none; }
   .staff-header button { width:44px; padding:0; }
+  .staff-shell .search-line .staff-scan,.staff-shell .search-line .icon-button { width:44px; padding:0; flex:none; }
+  .staff-shell .search-line .staff-scan { color:var(--gr); }
   .staff-filters { gap:0; padding-bottom:0; }
   .staff-context { display:none; }
   #sort-label { display:none; }

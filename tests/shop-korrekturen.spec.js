@@ -48,6 +48,13 @@ test('TC-BF-34: Aufbacksummen erhalten Bestellmengen, Einheiten und unklare Alta
 
 test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Schicht', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(new Date(2026, 11, 24, 10));
+  await page.route('**/js/env-banner.js*', async route => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const source = await response.text();
+    expect(source).toContain('var h=location.hostname;');
+    await route.fulfill({ response, body: source.replace('var h=location.hostname;', 'var h="proud-dune-fixture";') });
+  });
   const writes = [], errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const make = (id, status, quantity, day = '24', period = 'vm') => ({
@@ -76,6 +83,7 @@ test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Sch
     await route.fulfill({ json: data });
   });
   await page.goto(BASE + '/kiosk.html');
+  await expect(page.locator('#env-banner')).toBeVisible();
   await page.evaluate(() => window.K.switchTab('abhol'));
   const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
   await expect(shared.locator('#staff-root-badges')).toContainText('2 zu packen');
@@ -84,9 +92,26 @@ test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Sch
   await expect(shared.locator('.staff-header #staff-bakery')).toBeVisible();
   expect((await bakeryButton.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await expect(shared.locator('.staff-menu')).not.toHaveAttribute('open', '');
+  for (const name of ['Abholscan', 'Aktualisieren']) {
+    const control = shared.getByRole('button', { name, exact: true });
+    await expect(control).toBeInViewport({ ratio: 1 });
+    expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  }
   const listHeight = await shared.locator('#orders').evaluate(el => el.getBoundingClientRect().height);
   expect(listHeight / page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
   expect(await shared.locator('body').evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
+  if (page.viewportSize().width <= 640) {
+    const viewport = page.viewportSize();
+    await shared.getByRole('textbox', { name: 'Name oder Bestellnummer suchen' }).fill('Fixture');
+    await expect(shared.locator('.search-line #scan-btn')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(shared.locator('.header-actions #scan-btn')).toBeVisible();
+    await page.setViewportSize(viewport);
+    await expect(shared.locator('.search-line #scan-btn')).toBeVisible();
+    await expect(shared.getByRole('textbox', { name: 'Name oder Bestellnummer suchen' })).toHaveValue('Fixture');
+    expect(await shared.locator('#orders').evaluate(el => el.getBoundingClientRect().height) / viewport.height).toBeGreaterThanOrEqual(0.5);
+  }
+  await page.screenshot({ path: testInfo.outputPath('bestellauswahl.png') });
   await shared.locator('[data-id="A"]').click();
   await expect(shared.getByRole('button', { name: 'Bestellung annehmen', exact: true })).toBeVisible();
   await expect(shared.locator('.order-pickup-date')).toContainText('Donnerstag');

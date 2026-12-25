@@ -149,7 +149,12 @@
     scan.className = 'staff-scan'; scan.setAttribute('aria-label', 'Abholscan');
     refresh.className = 'icon-button'; refresh.setAttribute('aria-label', 'Aktualisieren');
     refresh.querySelector('.btn-label').remove();
-    actions.prepend(scan, refresh);
+    var compactHeader = window.matchMedia('(max-width:640px)');
+    function placeHeaderActions() {
+      (compactHeader.matches ? $('.search-line') : actions).prepend(scan, refresh);
+    }
+    placeHeaderActions();
+    compactHeader.addEventListener('change', placeHeaderActions);
     csv.textContent = 'CSV der sichtbaren Auswahl'; menu.prepend(csv);
     search.placeholder = 'Name oder Bestellnummer'; search.setAttribute('aria-label', 'Name oder Bestellnummer suchen');
     $('.searchbox').append(search); app.append(list);

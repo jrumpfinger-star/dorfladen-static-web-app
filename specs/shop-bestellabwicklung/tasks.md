@@ -34,6 +34,16 @@ freigegeben. Nach-Deploy-Prüfungen der vier Zielansichten laufen im
 Hintergrund. Ein größerer Packlisten-Layoutumbau bleibt
 außerhalb dieses freigegebenen Umfangs.
 
+Die erste Hintergrundprüfung auf TEST bestand mit sieben von acht Fällen;
+die mobile Bestellauswahl unterschritt mit TEST-Banner die 50-Prozent-Grenze
+(46,72 Prozent). Die eng gekoppelte Korrektur ordnet vorhandene Scan-/
+Aktualisieren-Buttons bei schmaler Arbeitsbreite in die Suchzeile um.
+Keine Aktion wurde entfernt oder zusammengeführt. Vier gezielte lokale
+Prüfungen mit dem echten TEST-Bannerskript bestehen nun, einschließlich
+Listenbudget, Bedienmaßen, Popup/Druck und Suchwerterhalt bei Resize.
+Aktuelle Bestellauswahl-Screenshots aller vier Ansichten sind gesichtet.
+Der abschließende Live-Nachweis läuft separat im Hintergrund.
+
 ## Neue abgestimmte Nachbesserungen — implementiert und lokal geprüft
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |
