@@ -35,12 +35,13 @@ html.shop-admin-embedded[data-theme="dark"] { --dl-muted:#b0bcb5; --on-gr:#132a1
 .shift-link .menu-badges { grid-row:1/3; grid-column:2; align-self:center; }
 .shift-link small { font-size:11px; color:var(--dl-muted); }
 .nav-help { font-size:12px; color:var(--dl-muted); margin:10px 4px; }
-.staff-header { display:flex; align-items:center; gap:8px; min-height:58px; flex-shrink:0; }
+.staff-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-height:58px; flex-shrink:0; }
 .staff-header h1 { font-size:20px; line-height:1.3; margin:0; font-weight:600; }
 .staff-header .subtitle { color:var(--dl-muted); font-size:12px; margin:2px 0 0; }
 .staff-header .header-actions { margin-left:auto; display:flex; gap:6px; align-items:center; }
 .staff-header .icon-button { width:44px; padding:0; }
 .staff-header .staff-scan { color:var(--gr); }
+.staff-header #staff-bakery { width:auto; padding:8px 12px; color:var(--gr); flex:none; }
 .staff-menu { position:relative; }
 .staff-menu > summary { list-style:none; border:1px solid var(--line-strong); border-radius:10px; min-height:44px; min-width:44px; display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; background:var(--karte); }
 .staff-menu > summary::-webkit-details-marker { display:none; }
@@ -143,7 +144,9 @@ body:has(#panel-abhol.active) .k-toast { z-index:10030; }
 @media(max-width:640px) {
   .staff-app { padding:0 8px 8px; }
   .staff-header { min-height:44px; gap:4px; }
+  .staff-header > div:first-child { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 8px; }
   .staff-header h1 { font-size:18px; }
+  .staff-header .subtitle { margin:0; }
   .staff-header .header-actions { gap:4px; }
   .staff-header .button-label,.staff-header .menu-label { display:none; }
   .staff-header button { width:44px; padding:0; }

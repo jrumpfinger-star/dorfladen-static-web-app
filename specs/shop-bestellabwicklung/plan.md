@@ -3,6 +3,51 @@
 **Spec:** [spec.md](./spec.md)
 **Funktionsmapping:** [function-map.md](./function-map.md)
 
+## Liefergründe und Kundeninformationen (TC-BF-36..40)
+
+1. `shared/shop_order_workflow.py` validiert Liefergründe beim Finalisieren,
+   normalisiert ursprüngliche Mengen/Einheiten aus dem gespeicherten Auftrag
+   und erlaubt begründetes Mehrgewicht. Der Vergleich verwendet `Decimal`;
+   Stückgrenzen bleiben bestehen. Entwurfsspeicherung bleibt ohne
+   Abschluss-Pflichtprüfung. Bestehende finale Altaufträge werden nicht
+   erneut finalisiert.
+2. Beide Personal-PATCH-Wege in `shop-order` und `shop-admin` übergeben
+   die ausdrücklich bestätigte kombinierte Fakturierungs-/Abholaktion.
+   Erst nach vorhandener Schapfl-Prüfung werden Fakturierungsnachweis,
+   Abholbereitschaft und Nachricht gemeinsam gespeichert. Bestehende
+   direkte Aufrufe und alte Status-5-Aufträge behalten ihren Vertrag.
+3. `shared/shop_outbox.py` erkennt jede tatsächliche Mengenänderung
+   statt nur Reduktionen. Ein gemeinsamer Helfer beschreibt ursprüngliche
+   und finale Mengen sowie gespeicherte Gründe. Bestehender Ereignistyp,
+   Changeset, Kanalwahl, Identität und bewusste Retry-Regeln werden
+   wiederverwendet; keine zusätzliche Browser-Versandquelle.
+4. `shop-admin.html` erhält bedarfsabhängige beschriftete Grundfelder,
+   vollständiges Speichern im vorhandenen Pack-JSON und die Pflichtprüfung
+   unmittelbar vor dem Packabschluss. Der vorhandene Pack-Builder wird
+   für beide Ansichten gemeinsam verwendet. Die Browserprüfung skaliert
+   Dezimalmengen mit `BigInt`, damit die inklusive Grenze und die
+   kg-/Grammumrechnung nicht durch binäre Rundung abweichen.
+   Nach dem Paketieren werden
+   Lieferabweichungen einschließlich entfallener Positionen lesbar erhalten;
+   Barcode, Mengen, Gesamtbetrag, Notiz und Druck bleiben bedienbar.
+5. `shop-notify` verwendet für die fünf freigegebenen Shopnachrichten
+   einen kompakten, tabellenbasierten HTML-Rahmen ohne SVG-Abhängigkeit.
+   Der bisherige gemeinsame Mailrahmen für andere Versandwege bleibt
+   unverändert. Texte/HTML werden aus gespeicherten Daten erzeugt und
+   escaped; E-Mail und Push nennen Abweichungs-/Stornogründe. Keine
+   ungeprüfte Abrechnungs- oder Rückzahlungsbehauptung.
+   Lange Pushtexte werden mit einem eindeutigen Details-Verweis begrenzt.
+   Der authentisierte Kundenabruf liefert nur lesbare Lieferabweichungen
+   und Stornogründe, keine internen Packmetadaten. `mein-konto.html` zeigt
+   diese im vorhandenen Bestellungenbereich; Push öffnet diesen Bereich.
+6. Vorhandene Workflow-/Outbox-/Versandtests decken Pflichtgründe,
+   exakte 10-Prozent-Grenzen, Mehrgewicht, Entwürfe, Legacy-Fakturierung,
+   kombinierte Speicherung, Kanalwahl, Stornierung und Wiederholung ab.
+   Ein fokussierter Playwrightfall prüft Grundfelder und kombinierte
+   Bestätigung; lokale gerenderte E-Mails werden über vier Zielansichten
+   geprüft. Kein echter Geschäftsdatenschreibtest oder Kundenversand.
+   Veröffentlichung auf TEST verlangt eine gesonderte Freigabe.
+
 ## Nachbesserungen und Aufbackliste (TC-BF-27..35)
 
 ### Architektur und Änderungsumfang

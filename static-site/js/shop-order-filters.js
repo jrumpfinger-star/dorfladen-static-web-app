@@ -131,8 +131,9 @@
       '<button class="nav-root" id="staff-nav-root" aria-expanded="false"><strong><i data-lucide="shopping-cart"></i>Online-Shop</strong><span class="menu-badges" id="staff-root-badges"></span></button>' +
       '<nav class="shift-links" id="staff-shifts" aria-label="Abholschichten"></nav><p class="nav-help">Offen = noch nicht abgeholt.<br>Zu packen = Neu / In Bearbeitung.</p></aside>' +
       '<div class="staff-app"><header class="staff-header"><div><h1>Shop-Bestellungen</h1><p class="subtitle">Abholungen für deine Schicht</p></div><div class="header-actions">' +
+      '<button type="button" id="staff-bakery"><i data-lucide="croissant"></i>Aufbackliste</button>' +
       '<details class="staff-menu"><summary title="Weitere Aktionen" aria-label="Weitere Aktionen"><i data-lucide="ellipsis"></i><span class="menu-label">Weitere</span></summary><div class="menu-content">' +
-      '<button id="staff-bakery">Aufbackliste</button><button id="staff-print">Kommissionierliste</button><button id="staff-expand">Alle aufklappen</button><button id="staff-collapse">Alle zuklappen</button>' +
+      '<button id="staff-print">Kommissionierliste</button><button id="staff-expand">Alle aufklappen</button><button id="staff-collapse">Alle zuklappen</button>' +
       '<button id="staff-groups" aria-pressed="false">Tagesgruppen anzeigen</button><button id="staff-theme"><i data-lucide="moon"></i>Hell / Dunkel (System)</button>' +
       '<button id="staff-host-menu">Bereiche / Einstellungen</button></div></details></div></header>' +
       '<section class="staff-filters" aria-label="Bestellungen filtern"><div class="filter-line"><div class="band" id="day-band" role="group" aria-label="Abholtag"></div><span class="separator" aria-hidden="true"></span>' +

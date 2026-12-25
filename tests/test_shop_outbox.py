@@ -151,6 +151,45 @@ class AtomicOrderOutboxTests(unittest.TestCase):
         self.assertEqual(json.loads(pending["dl_payload_json"])["notification_preferences"], {"email": True, "push": False})
         self.assertEqual(json.loads(pending["dl_delivery_json"])["channels"]["push"]["status"], "skipped")
 
+    def test_both_status_apis_combine_invoice_ready_with_one_atomic_intent(self):
+        admin = load_api("shop_combined_admin_test", "shop-admin")
+        before = {
+            "dl_shopbestellungid": ORDER_ID, "dl_status": 6, "dl_bestellnummer": "TEST-1",
+            "dl_kunde_email": "fixture@example.invalid", "dl_gesamtsumme": 3,
+            "dl_positionen_json": '[{"artikelnummer":"1","menge":1}]',
+            "dl_pack_json": '{"finalisiert":true,"items":[{"gepackt":true}]}',
+            "@odata.etag": 'W/"25"',
+        }
+        for api in (order_api, admin):
+            with self.subTest(api=api.__name__), patch(
+                "requests.get", return_value=response(200, before),
+            ) as get, patch(
+                "shared.shop_outbox.write_changeset", return_value=response(200),
+            ) as transaction, patch(
+                "requests.patch", return_value=response(204),
+            ) as direct, patch.dict(sys.modules, {"shop-notify": notify}), patch.object(
+                notify, "dispatch_saved_order", return_value={"notification": {"status": "accepted"}},
+            ) as send:
+                req = func.HttpRequest(method="PATCH", url="https://example.test/api/shop-order",
+                    body=json.dumps({"id": ORDER_ID, "status": 5, "schapfl_erfasst_bestaetigt": True,
+                                     "abholbereit_nach_fakturierung": True}).encode())
+                call = lambda: (api._handle_patch(req, "fixture", "https://example.test", {})
+                                if api is order_api else api._patch_order(req, "https://example.test", {}))
+                self.assertEqual(call().status_code, 200)
+                operations = transaction.call_args.args[2]
+                self.assertEqual(len(operations), 2)
+                self.assertEqual(operations[0][2]["dl_status"], 2)
+                proof = json.loads(operations[0][2]["dl_pack_json"])
+                self.assertTrue(proof["schapfl_erfasst_bestaetigt"])
+                self.assertEqual(proof["fakturiert_um"], proof["abholbereit_um"])
+                self.assertEqual(json.loads(operations[1][2]["dl_payload_json"])["type"], "ready")
+                get.return_value = response(200, {**before, **operations[0][2]})
+                self.assertEqual(call().status_code, 200)
+                transaction.assert_called_once()
+                direct.assert_called_once()
+                send.assert_called_once()
+                self.assertEqual(send.call_args.args[3], "ready")
+
     def test_both_status_apis_accept_once_without_duplicate_dispatch(self):
         admin = load_api("shop_acceptance_admin_test", "shop-admin")
         before = {
@@ -455,7 +494,7 @@ class ShopOutboxTests(unittest.TestCase):
         })
 
     def test_persists_saved_snapshot_before_any_provider_and_ignores_browser_values(self):
-        def email(*args):
+        def email(*args, **kwargs):
             row = next(iter(self.dv.rows.values()))
             state = json.loads(row["dl_delivery_json"])
             self.assertEqual(state["channels"]["email"]["status"], "sending")
@@ -478,6 +517,36 @@ class ShopOutboxTests(unittest.TestCase):
         code, _ = self.send()
         self.assertEqual(code, 200)
         self.assertIn("Brot (Teilmenge)", self.email.call_args.args[3])
+
+    def test_weight_changes_in_both_directions_notify_once_with_saved_reason(self):
+        for grams, reason in ((549, ""), (550, "Zuschnitt"), (451, ""), (450, "Nur diese Menge verfügbar")):
+            with self.subTest(grams=grams):
+                self.dv.rows.clear()
+                self.email.reset_mock()
+                self.push.reset_mock()
+                original = [{"artikelnummer": "1", "bezeichnung": "Käse", "menge": 0.5, "einheit": "kg"}]
+                final = [{**original[0], "menge": grams / 1000, "einzelpreis": 3, "positionspreis": 3 * grams / 1000}]
+                self.order.update({
+                    "dl_status": 6, "dl_positionen_json": json.dumps(final),
+                    "dl_gesamtsumme": 3 * grams / 1000,
+                    "dl_pack_json": json.dumps({"finalisiert": True, "items": [
+                        {"artikelnummer": "1", "bezeichnung": "Käse", "bestellt_menge": 0.5,
+                         "einheit": "kg", "gepackt": True, "gepackt_menge": grams,
+                         "gepackt_menge_einheit": "g", "liefergrund": reason},
+                    ]}),
+                })
+                self.assertEqual(status_notification_type(
+                    {"dl_status": 1, "dl_positionen_json": json.dumps(original)},
+                    {"dl_status": 6, "dl_positionen_json": json.dumps(final)},
+                ), "missing_items")
+                self.assertEqual(self.send()[0], 200)
+                self.assertIn("bestellt 0,5 kg → geliefert", self.email.call_args.args[3])
+                if reason:
+                    self.assertIn(reason, self.email.call_args.args[3])
+                    self.assertIn(reason, self.push.call_args.kwargs["message"])
+                self.assertEqual(self.send()[0], 200)
+                self.assertEqual(self.email.call_count, 1)
+                self.assertEqual(self.push.call_count, 1)
 
     def test_partial_quantity_does_not_depend_on_browser_hint_flag(self):
         self.order["dl_pack_json"] = json.dumps({"finalisiert": True, "items": [
@@ -623,7 +692,7 @@ class ShopOutboxTests(unittest.TestCase):
         self.push.assert_not_called()
 
     def test_duplicate_request_while_provider_active_cannot_send(self):
-        def during_provider(*args):
+        def during_provider(*args, **kwargs):
             code, result = self.send()
             self.assertEqual(code, 409)
             self.assertEqual(result["code"], "outbox_busy")
@@ -640,7 +709,7 @@ class ShopOutboxTests(unittest.TestCase):
         self.assertEqual(self.email.call_count, 1)
 
     def test_unconfirmed_result_save_exposes_unknown_after_lease_and_never_blind_replays(self):
-        def email(*args):
+        def email(*args, **kwargs):
             self.dv.fail_next_write = True
             return True, "sent"
         self.email.side_effect = email
@@ -839,7 +908,7 @@ class ShopOutboxTests(unittest.TestCase):
         committed = {"dl_status": 6, "dl_positionen_json": self.order["dl_positionen_json"]}
         summary = self.committed_notification(previous, committed)
         self.assertEqual(summary["status"], "accepted")
-        self.assertIn("Brot (Teilmenge)", self.email.call_args.args[3])
+        self.assertIn("Brot: bestellt 2 Stk → geliefert 1 Stk", self.email.call_args.args[3])
         self.order["dl_pack_json"] = json.dumps({"finalisiert": True, "items": [
             {"artikelnummer": "1", "bezeichnung": "Anderes UI-Label", "teilmenge": True},
         ]})

@@ -319,6 +319,7 @@ def _patch_order(req, base_url, headers):
                 storno_grund=body.get("storno_grund", ""),
                 schapfl_erfasst_bestaetigt=body.get("schapfl_erfasst_bestaetigt") is True,
                 schapfl_storno_bestaetigt=body.get("schapfl_storno_bestaetigt") is True,
+                abholbereit_nach_fakturierung=body.get("abholbereit_nach_fakturierung", False),
             )
         except ValueError as exc:
             return func.HttpResponse(

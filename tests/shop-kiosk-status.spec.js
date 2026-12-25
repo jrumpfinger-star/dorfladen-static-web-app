@@ -355,7 +355,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     expect(order.status).toBe(1);
   });
 
-  test('Packabschluss meldet Teilmengen erst nach dem Speichern mit den Serverwerten', async ({ page }) => {
+  test('Packabschluss nutzt die gespeicherte Outbox statt einer zweiten Browsernachricht', async ({ page }) => {
     const events = [], notifications = [];
     const savedPositions = [{ artikelnummer: 'A-1', bezeichnung: 'Testbrot', menge: 1, einzelpreis: 3.15, positionspreis: 3.15 }];
     const order = {
@@ -375,7 +375,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
           events.push('save');
           expect(request.postDataJSON()).toMatchObject({ status: 6, pack_json: { items: [{ teilmenge: true }] } });
           expect(request.postDataJSON()).not.toHaveProperty('schapfl_erfasst_bestaetigt');
-          body = { success: true, positionen: savedPositions, gesamtsumme: 3.15 };
+          body = { success: true, positionen: savedPositions, gesamtsumme: 3.15, notification: { status: 'accepted', persisted: true } };
           Object.assign(order, { status: 6, positionen: savedPositions, gesamtsumme: 3.15,
             pack_data: { ...order.pack_data, finalisiert: true, paketiert_um: '2026-12-24T18:30:00+00:00' } });
         } else body = url.includes('mode=pack') || url.includes('action=order&') ? { success: true, order } : { success: true, orders: [order] };
@@ -395,14 +395,13 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await shared.locator('.order[data-id="order-partial"]').click();
     await expect(shared.locator('[data-pack-index="0"]:visible')).toBeChecked();
     await expect(shared.locator('[data-qty-index="0"]:visible')).toHaveValue('1');
+    await shared.getByLabel('Liefergrund Testbrot', { exact: true }).fill('Nur ein Brot verfügbar');
     await shared.locator('#finish-pack:visible').click();
     expect(events).toEqual([]);
     await shared.getByRole('button',{name:'Als paketiert speichern'}).click();
-    await expect.poll(() => notifications.length).toBe(1);
-    expect(events).toEqual(['save', 'notify']);
-    expect(notifications[0]).toMatchObject({
-      bestellnummer: 'DL-PARTIAL-1', type: 'missing_items',
-    });
+    await expect.poll(() => events.length).toBe(1);
+    expect(events).toEqual(['save']);
+    expect(notifications).toEqual([]);
     await expect(shared.locator('.schapfl-entry-proof')).toHaveCount(0);
     await expect(shared.locator('[data-status="5"]:visible')).toHaveText('Fakturierung bestätigen');
     await page.reload();
@@ -410,7 +409,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await shared.locator('.order[data-id="order-partial"]').click();
     await expect(shared.locator('[data-status="5"]:visible')).toHaveText('Fakturierung bestätigen');
     await expect(shared.locator('[data-status="2"]:visible')).toHaveCount(0);
-    expect(events).toEqual(['save', 'notify']);
+    expect(events).toEqual(['save']);
   });
 
   test('Fakturiert bietet Abholbereit als nächsten Schritt an', async ({ page }) => {

@@ -1117,6 +1117,8 @@ if(window!==window.parent){
       list.innerHTML=data.orders.length?data.orders.map(function(order){
         return '<div class="mk-best"><div class="mk-best-kopf"><b>'+esc(order.bestellnummer)+'</b><span>'+esc(labels[order.status]||'Status unklar')+'</span></div>'+
           '<p><strong>Abholung '+esc(datumDe(String(order.abholdatum||'').slice(0,10)))+'</strong></p><p>'+esc((order.positionen||[]).length)+' Artikel · '+Number(order.gesamtsumme||0).toLocaleString('de-DE',{style:'currency',currency:'EUR'})+'</p>'+
+          (Array.isArray(order.lieferabweichungen)&&order.lieferabweichungen.length?'<details><summary>Lieferabweichungen</summary>'+order.lieferabweichungen.map(function(change){return '<p>'+esc(change)+'</p>';}).join('')+'</details>':'')+
+          (order.status===4&&order.storno_grund?'<p><strong>Stornierungsgrund:</strong> '+esc(order.storno_grund)+'</p>':'')+
           '<a href="/shop.html#bestellungen" data-shop-order>Details und Nachrichten im Shop öffnen</a></div>';
       }).join(''):'<div class="mk-leer">Zurzeit keine Shopbestellung.</div>';
       list.querySelectorAll('[data-shop-order]').forEach(function(link){link.addEventListener('click',function(event){

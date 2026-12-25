@@ -51,6 +51,35 @@ class EntityResponse:
 
 
 class ShopOrderValidationTests(unittest.TestCase):
+    def test_customer_receives_delivery_reasons_without_internal_pack_metadata(self):
+        order = {
+            "dl_status": 6, "dl_bestellnummer": "TEST-1", "dl_gesamtsumme": 3,
+            "dl_positionen_json": json.dumps([{"artikelnummer": "1", "bezeichnung": "Brot", "menge": 1, "einheit": "Stk"}]),
+            "dl_pack_json": json.dumps({"finalisiert": True, "gepackt_von": "internal-fixture", "items": [
+                {"artikelnummer": "1", "bezeichnung": "Brot", "bestellt_menge": 2,
+                 "einheit": "Stk", "gepackt_menge": 1, "liefergrund": "Nur ein Brot verfügbar"},
+            ]}),
+        }
+        req = func.HttpRequest(method="GET", url="https://example.invalid/api/shop-order", params={"mode": "customer"}, body=b"")
+        with patch.object(shop_order, "_verify_jwt", return_value={"email": "fixture@example.invalid"}), \
+                patch.object(shop_order, "_load_current_customer", return_value=({}, None)), \
+                patch.object(shop_order.requests, "get", return_value=DataverseResponse([order])):
+            response = shop_order._handle_get(req, "fixture", "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        result = json.loads(response.get_body())["orders"][0]
+        self.assertEqual(result["lieferabweichungen"], ["Brot: bestellt 2 Stk → geliefert 1 Stk; Grund: Nur ein Brot verfügbar"])
+        self.assertIsNone(result["pack_data"])
+        self.assertNotIn("internal-fixture", str(result))
+
+    def test_corrupted_customer_pack_details_are_reported_instead_of_hidden(self):
+        req = func.HttpRequest(method="GET", url="https://example.invalid/api/shop-order", params={"mode": "customer"}, body=b"")
+        with patch.object(shop_order, "_verify_jwt", return_value={"email": "fixture@example.invalid"}), \
+                patch.object(shop_order, "_load_current_customer", return_value=({}, None)), \
+                patch.object(shop_order.requests, "get", return_value=DataverseResponse([{"dl_pack_json": "broken"}])):
+            response = shop_order._handle_get(req, "fixture", "https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(json.loads(response.get_body())["success"])
+
     def test_bakery_catalog_classifies_old_positions_without_writes(self):
         with patch.object(shop_admin, "fetch_all_records", return_value=[{
             "cr5d4_artikelnummeredeka": "0004711", "cr5d4_strichcode": "00080001", "cr5d4_warengruppebez": "Backwaren",

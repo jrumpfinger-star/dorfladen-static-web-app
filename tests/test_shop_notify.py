@@ -31,6 +31,44 @@ def request(payload):
 
 
 class ShopNotifyTests(unittest.TestCase):
+    def test_long_push_reason_is_bounded_and_directs_to_complete_account_details(self):
+        with patch.object(shop_notify_api, "get_contact_info", return_value=self.contact):
+            message = shop_notify_api._render_notification({
+                "type": "cancelled", "bestellnummer": "TEST-1",
+                "storno_grund": "Lieferung ausgeblieben. " * 30,
+            })
+        self.assertLessEqual(len(message["push"]["body"]), 420)
+        self.assertIn("Details im Kundenkonto", message["push"]["body"])
+        self.assertIn("Lieferung ausgeblieben.", message["push"]["body"])
+
+    def test_shop_templates_escape_customer_data_and_work_without_svg_icons(self):
+        with patch.object(shop_notify_api, "get_contact_info", return_value=self.contact):
+            message = shop_notify_api._render_notification({
+                "type": "missing_items", "bestellnummer": "TEST-1", "kunde_name": "<Kunde>",
+                "delivery_changes": ["Brot: bestellt 5 → geliefert 3; Grund: <nicht verfügbar>"],
+                "positionen": [{"bezeichnung": "<Brot>", "menge": 3, "einheit": "Stk", "positionspreis": 6}],
+                "gesamtsumme": 6,
+            })
+            html = shop_notify_api.build_shop_email_html(message)
+        self.assertIn("&lt;Kunde&gt;", html)
+        self.assertIn("&lt;Brot&gt;", html)
+        self.assertIn("&lt;nicht verfügbar&gt;", html)
+        self.assertNotIn("<svg", html)
+        self.assertNotIn("display:flex", html)
+        self.assertIn("6,00 €", html)
+        self.assertIn('href="https://example.test/shop"', html)
+        self.assertIn("Grund:", message["push"]["body"])
+
+    def test_cancelled_message_includes_reason_without_unverified_refund_claim(self):
+        with patch.object(shop_notify_api, "get_contact_info", return_value=self.contact):
+            message = shop_notify_api._render_notification({
+                "type": "cancelled", "bestellnummer": "TEST-2", "storno_grund": "Lieferung ausgeblieben",
+            })
+        self.assertIn("Lieferung ausgeblieben", message["body"])
+        self.assertIn("Lieferung ausgeblieben", message["push"]["body"])
+        self.assertNotIn("nichts berechnet", message["body"])
+        self.assertIn("nicht mehr erforderlich", message["body"])
+
     def test_acceptance_is_distinct_from_checkout_receipt(self):
         with patch.object(shop_notify_api, "get_contact_info", return_value=self.contact):
             receipt = shop_notify_api._render_notification({"type": "confirmation", "bestellnummer": "TEST-1"})

@@ -75,6 +75,7 @@ def finalize_packed_positions(order_positions, pack_data):
         raise ValueError("Packdaten stimmen nicht mit den Bestellpositionen überein.")
 
     final_positions = []
+    normalized_items = []
     total = Decimal("0.00")
     for index, (order_item, packed_item) in enumerate(zip(order_positions, packed_items)):
         if not isinstance(order_item, dict) or not isinstance(packed_item, dict):
@@ -93,9 +94,6 @@ def finalize_packed_positions(order_positions, pack_data):
         unavailable = packed_item.get("nicht_lieferbar")
         if not isinstance(packed, bool) or not isinstance(unavailable, bool) or packed == unavailable:
             raise ValueError(f"Packposition {index + 1} braucht einen eindeutigen Lieferstatus.")
-        if not packed:
-            continue
-
         ordered_quantity = _decimal(order_item.get("menge"), "Bestellmenge ist ungültig.")
         unit_price = _decimal(order_item.get("einzelpreis"), "Artikelpreis ist ungültig.")
         if ordered_quantity <= 0 or unit_price < 0:
@@ -106,16 +104,14 @@ def finalize_packed_positions(order_positions, pack_data):
         ).strip().lower() == "kg"
         packed_quantity = _decimal(
             packed_item.get("gepackt_menge"), "Gepackte Menge ist ungültig."
-        )
-        if packed_quantity <= 0:
+        ) if packed else Decimal(0)
+        if packed and packed_quantity <= 0:
             raise ValueError(f"Gepackte Menge für Position {index + 1} muss größer als null sein.")
 
         if is_weight:
-            if str(packed_item.get("gepackt_menge_einheit") or "").strip().lower() != "g":
+            if packed and str(packed_item.get("gepackt_menge_einheit") or "").strip().lower() != "g":
                 raise ValueError(f"Gewichtsposition {index + 1} muss in Gramm angegeben sein.")
             actual_quantity = packed_quantity / Decimal("1000")
-            if actual_quantity > ordered_quantity:
-                raise ValueError(f"Gepackte Menge für Position {index + 1} übersteigt die Bestellung.")
         else:
             if packed_quantity != packed_quantity.to_integral_value():
                 raise ValueError(f"Stückzahl für Position {index + 1} muss ganzzahlig sein.")
@@ -123,7 +119,36 @@ def finalize_packed_positions(order_positions, pack_data):
                 raise ValueError(f"Gepackte Stückzahl für Position {index + 1} ist ungültig.")
             actual_quantity = packed_quantity
 
-        line_total = (unit_price * actual_quantity).quantize(_CENT, rounding=ROUND_HALF_UP)
+        reason = packed_item.get("liefergrund", "")
+        if not isinstance(reason, str) or len(reason) > 500:
+            raise ValueError(f"Liefergrund für Position {index + 1} ist ungültig (maximal 500 Zeichen).")
+        reason = reason.strip()
+        reason_required = (
+            not packed
+            or (not is_weight and actual_quantity < ordered_quantity)
+            or (is_weight and abs(actual_quantity - ordered_quantity) * 10 >= ordered_quantity)
+        )
+        if reason_required and not reason:
+            raise ValueError(f"Liefergrund für Position {index + 1} ist erforderlich.")
+        normalized_item = dict(packed_item)
+        normalized_item.update({
+            "bezeichnung": order_item.get("bezeichnung") or order_key,
+            "bestellt_menge": float(ordered_quantity),
+            "einheit": "kg" if is_weight else order_item.get("einheit") or "Stk",
+            "gewichtsware": is_weight,
+            "gepackt_menge": float(packed_quantity),
+            "gepackt_menge_einheit": "g" if is_weight else "Stk",
+            "teilmenge": packed and actual_quantity < ordered_quantity,
+            "liefergrund": reason,
+        })
+        normalized_items.append(normalized_item)
+        if not packed:
+            continue
+
+        try:
+            line_total = (unit_price * actual_quantity).quantize(_CENT, rounding=ROUND_HALF_UP)
+        except InvalidOperation as exc:
+            raise ValueError(f"Menge oder Betrag für Position {index + 1} ist zu groß.") from exc
         final_item = dict(order_item)
         final_item.update({
             "menge": float(actual_quantity),
@@ -134,9 +159,13 @@ def finalize_packed_positions(order_positions, pack_data):
         final_positions.append(final_item)
         total += line_total
 
-    pack["items"] = [dict(item) for item in packed_items]
+    pack["items"] = normalized_items
     pack["finalisiert"] = True
-    return final_positions, total.quantize(_CENT, rounding=ROUND_HALF_UP), pack
+    try:
+        final_total = total.quantize(_CENT, rounding=ROUND_HALF_UP)
+    except InvalidOperation as exc:
+        raise ValueError("Der Gesamtbetrag ist zu groß.") from exc
+    return final_positions, final_total, pack
 
 
 def validate_status_transition(
@@ -209,9 +238,12 @@ def prepare_admin_order_patch(
     storno_grund="",
     schapfl_erfasst_bestaetigt=False,
     schapfl_storno_bestaetigt=False,
+    abholbereit_nach_fakturierung=False,
 ):
     """Build an atomic Dataverse patch for an authenticated staff update."""
     current_status = _status_number(order.get("dl_status", STATUS_NEU))
+    if not isinstance(abholbereit_nach_fakturierung, bool):
+        raise ValueError("Die kombinierte Abholbereitschaft muss ausdrücklich bestätigt werden.")
     if new_status is None and pack_data is None:
         raise ValueError("Keine Bestellstatus- oder Packänderung übergeben.")
 
@@ -227,6 +259,13 @@ def prepare_admin_order_patch(
         return patch, {"status": current_status}
 
     target_status = _status_number(new_status)
+    if abholbereit_nach_fakturierung and target_status != STATUS_FAKTURIERT:
+        raise ValueError("Die kombinierte Abholbereitschaft ist nur mit der Fakturierung möglich.")
+    if abholbereit_nach_fakturierung and current_status == STATUS_ABHOLBEREIT:
+        saved_pack = _decode_pack(order.get("dl_pack_json"))
+        if schapfl_erfasst_bestaetigt is not True or saved_pack.get("schapfl_erfasst_bestaetigt") is not True:
+            raise ValueError("Der gespeicherte Schapfl-Nachweis fehlt.")
+        return {"dl_status": STATUS_ABHOLBEREIT}, {"status": STATUS_ABHOLBEREIT}
 
     if target_status == STATUS_PAKETIERT and current_status == STATUS_IN_BEARBEITUNG:
         source_pack = decoded_pack if decoded_pack is not None else order.get("dl_pack_json")
@@ -265,6 +304,10 @@ def prepare_admin_order_patch(
             "schapfl_erfasst_bestaetigt": True,
             "schapfl_erfasst_bestaetigt_um": confirmed_at,
         })
+        if abholbereit_nach_fakturierung:
+            validate_status_transition(STATUS_FAKTURIERT, STATUS_ABHOLBEREIT)
+            target_status = STATUS_ABHOLBEREIT
+            saved_pack["abholbereit_um"] = confirmed_at
         patch.update({
             "dl_status": target_status,
             "dl_pack_json": json.dumps(saved_pack, ensure_ascii=False),

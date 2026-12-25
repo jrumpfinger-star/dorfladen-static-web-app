@@ -111,6 +111,57 @@ def reduced_position_names(previous, final):
         for key, quantity in original.items() if quantity > remaining.get(key, Decimal(0))
     ]
 
+def changed_position_details(previous, final, packed_items):
+    original, remaining = _quantities(previous), _quantities(final)
+    if isinstance(previous, str):
+        previous = json.loads(previous)
+    details = []
+    for key, quantity in original.items():
+        actual = remaining.get(key, Decimal(0))
+        if actual == quantity:
+            continue
+        source = next(item for item in previous if str(
+            item.get("artikelnummer") or item.get("strichcode") or ""
+        ) == key)
+        name = str(source.get("bezeichnung") or key)
+        unit = "kg" if source.get("gewichtsware") else str(source.get("einheit") or "Stk")
+        ordered_label = format(quantity.normalize(), "f").replace(".", ",")
+        actual_label = format(actual.normalize(), "f").replace(".", ",")
+        reasons = list(dict.fromkeys(
+            item["liefergrund"].strip() for item in packed_items
+            if str(item.get("artikelnummer") or item.get("strichcode") or "") == key
+            and isinstance(item.get("liefergrund"), str) and item["liefergrund"].strip()
+        ))
+        detail = f"{name}: bestellt {ordered_label} {unit} → geliefert {actual_label} {unit}"
+        if reasons:
+            detail += "; Grund: " + "; ".join(reasons)
+        details.append(detail)
+    return details
+
+def saved_delivery_changes(pack, positions):
+    if pack is None:
+        return []
+    if not isinstance(pack, dict):
+        raise ValueError("Gespeicherte Packdaten sind ungültig.")
+    if not pack.get("finalisiert"):
+        return []
+    items = pack.get("items")
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise ValueError("Gespeicherte Packpositionen sind ungültig.")
+    if all(item.get("bestellt_menge", item.get("menge")) is not None for item in items):
+        original = [
+            {**item, "menge": item.get("bestellt_menge", item.get("menge"))}
+            for item in items
+        ]
+        return changed_position_details(original, positions, items)
+    return [
+        str(item.get("bezeichnung") or item.get("artikelnummer") or "Artikel")
+        + (" (Nicht lieferbar)" if item.get("nicht_lieferbar") else " (Teilmenge)")
+        + " – ursprüngliche Menge nicht hinterlegt"
+        + ("; Grund: " + item["liefergrund"] if isinstance(item.get("liefergrund"), str) and item["liefergrund"].strip() else "")
+        for item in items if item.get("nicht_lieferbar") or item.get("teilmenge")
+    ]
+
 
 def status_notification_type(before, committed_patch):
     if not before or "dl_status" not in committed_patch:
@@ -124,9 +175,9 @@ def status_notification_type(before, committed_patch):
         return "ready"
     if target == 4:
         return "cancelled"
-    if previous == 1 and target == 6 and reduced_position_names(
-        before["dl_positionen_json"], committed_patch["dl_positionen_json"],
-    ):
+    if previous == 1 and target == 6 and _quantities(
+        before["dl_positionen_json"]
+    ) != _quantities(committed_patch["dl_positionen_json"]):
         return "missing_items"
     return None
 
@@ -212,7 +263,7 @@ def dispatch_status_notification(req, base_url, headers, order_id, before, commi
         return None
     try:
         if notify_type == "missing_items":
-            if not reduced_position_names(before["dl_positionen_json"], committed_patch["dl_positionen_json"]):
+            if _quantities(before["dl_positionen_json"]) == _quantities(committed_patch["dl_positionen_json"]):
                 return None
         response = requests.get(
             base_url.rstrip("/") + "/api/data/v9.2/dl_shopbestellungs(" + _guid(order_id) + ")",
@@ -298,6 +349,7 @@ class DataverseOutbox:
             # Descriptive labels may come from the trusted pre-save snapshot
             # or legacy pack data. They are not a second notification event.
             identity_snapshot.pop("missing_items", None)
+            identity_snapshot.pop("delivery_changes", None)
         identity = _json([order_id, message_type, identity_snapshot])
         record_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "dorfladen:shop-outbox:" + identity))
         preferences = notification_preferences({

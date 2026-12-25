@@ -105,6 +105,7 @@ class FinalizePackedPositionsTests(unittest.TestCase):
             "nicht_lieferbar": not packed if unavailable is None else unavailable,
             "gepackt_menge": amount,
             "gepackt_menge_einheit": unit,
+            "liefergrund": "Fixture: Teilmenge oder nicht verfügbar",
         }
 
     def test_rebuilds_actual_units_and_weighted_amount_from_saved_order_prices(self):
@@ -164,6 +165,51 @@ class FinalizePackedPositionsTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "eindeutigen Lieferstatus"):
             finalize_packed_positions(self.positions, pack)
+
+    def test_weight_reason_boundary_is_inclusive_in_both_directions(self):
+        position = {**self.positions[1], "menge": 0.5}
+        for grams, required in ((449, True), (450, True), (451, False), (549, False), (550, True), (551, True)):
+            with self.subTest(grams=grams):
+                item = self.pack_item("A-2", "1002", True, grams, "g")
+                item["liefergrund"] = "  "
+                item["bestellt_menge"] = 99
+                if required:
+                    with self.assertRaisesRegex(ValueError, "Liefergrund"):
+                        finalize_packed_positions([position], {"items": [item]})
+                    item["liefergrund"] = " Zuschnitt "
+                final, _, pack = finalize_packed_positions([position], {"items": [item]})
+                self.assertEqual(final[0]["menge"], grams / 1000)
+                self.assertEqual(pack["items"][0]["bestellt_menge"], 0.5)
+                self.assertEqual(pack["items"][0]["liefergrund"], "Zuschnitt" if required else "")
+
+    def test_unavailable_and_reduced_piece_positions_require_a_reason(self):
+        for packed, quantity in ((False, 2), (True, 1)):
+            with self.subTest(packed=packed):
+                item = self.pack_item("A-1", "1001", packed, quantity, "Stk")
+                item.pop("liefergrund")
+                with self.assertRaisesRegex(ValueError, "Liefergrund"):
+                    finalize_packed_positions(self.positions[:1], {"items": [item]})
+
+    def test_decimal_weight_reason_boundaries_use_the_original_quantity(self):
+        for ordered, amounts in ((1.001, (900.9, 1101.1)), (0.4999, (449.91, 549.89))):
+            for grams in amounts:
+                with self.subTest(ordered=ordered, grams=grams):
+                    item = self.pack_item("A-2", "1002", True, grams, "g")
+                    item["liefergrund"] = ""
+                    position = {**self.positions[1], "menge": ordered}
+                    with self.assertRaisesRegex(ValueError, "Liefergrund"):
+                        finalize_packed_positions([position], {"items": [item]})
+
+    def test_unrepresentable_weight_is_rejected_as_an_input_error(self):
+        item = self.pack_item("A-2", "1002", True, "1e100", "g")
+        with self.assertRaisesRegex(ValueError, "zu groß"):
+            finalize_packed_positions(self.positions[1:], {"items": [item]})
+
+    def test_unrepresentable_total_is_rejected_as_an_input_error(self):
+        positions = [{**self.positions[1], "artikelnummer": article, "einzelpreis": 1} for article in ("A-2", "A-3")]
+        items = [self.pack_item(position["artikelnummer"], "1002", True, "9e28", "g") for position in positions]
+        with self.assertRaisesRegex(ValueError, "Gesamtbetrag ist zu groß"):
+            finalize_packed_positions(positions, {"items": items})
 
 
 class StatusTransitionTests(unittest.TestCase):
@@ -254,6 +300,7 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
                     "nicht_lieferbar": False,
                     "gepackt_menge": 1,
                     "gepackt_menge_einheit": "Stk",
+                    "liefergrund": "Nur eine Position verfügbar",
                 },
                 {
                     "artikelnummer": "A-2",
@@ -262,6 +309,7 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
                     "nicht_lieferbar": True,
                     "gepackt_menge": 1000,
                     "gepackt_menge_einheit": "g",
+                    "liefergrund": "Lieferung ausgeblieben",
                 },
             ],
         }
@@ -311,6 +359,31 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
         self.assertEqual(cancelled["dl_status"], STATUS_STORNIERT)
         self.assertNotIn("dl_pack_json", cancelled)
 
+    def test_combined_invoice_ready_preserves_proof_and_requires_confirmation(self):
+        packed, _ = prepare_admin_order_patch(self.order, new_status=STATUS_PAKETIERT, pack_data=self.pack)
+        order = {**self.order, **packed}
+        with self.assertRaisesRegex(ValueError, "Schapfl"):
+            prepare_admin_order_patch(order, new_status=STATUS_FAKTURIERT, abholbereit_nach_fakturierung=True)
+        saved, result = prepare_admin_order_patch(
+            order, new_status=STATUS_FAKTURIERT, schapfl_erfasst_bestaetigt=True,
+            abholbereit_nach_fakturierung=True,
+        )
+        proof = json.loads(saved["dl_pack_json"])
+        self.assertEqual(saved["dl_status"], STATUS_ABHOLBEREIT)
+        self.assertEqual(result["status"], STATUS_ABHOLBEREIT)
+        self.assertEqual(proof["fakturiert_um"], proof["abholbereit_um"])
+        self.assertEqual(proof["items"], json.loads(packed["dl_pack_json"])["items"])
+        self.assertTrue(proof["schapfl_erfasst_bestaetigt"])
+        self.assertNotIn("dl_positionen_json", saved)
+
+    def test_incomplete_reason_can_be_saved_as_draft_but_not_finalized(self):
+        for item in self.pack["items"]:
+            item.pop("liefergrund", None)
+        saved, _ = prepare_admin_order_patch(self.order, pack_data=self.pack)
+        self.assertEqual(json.loads(saved["dl_pack_json"])["items"], self.pack["items"])
+        with self.assertRaisesRegex(ValueError, "Liefergrund"):
+            prepare_admin_order_patch(self.order, new_status=STATUS_PAKETIERT, pack_data=self.pack)
+
     def test_all_unavailable_order_is_stored_as_cancelled_with_zero_total(self):
         pack = {
             "items": [
@@ -321,6 +394,7 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
                     "nicht_lieferbar": True,
                     "gepackt_menge": 2,
                     "gepackt_menge_einheit": "Stk",
+                    "liefergrund": "Nicht verfügbar",
                 },
                 {
                     "artikelnummer": "A-2",
@@ -329,6 +403,7 @@ class PrepareAdminOrderPatchTests(unittest.TestCase):
                     "nicht_lieferbar": True,
                     "gepackt_menge": 1000,
                     "gepackt_menge_einheit": "g",
+                    "liefergrund": "Nicht verfügbar",
                 },
             ],
         }
@@ -429,6 +504,7 @@ class StatusApiTests(unittest.TestCase):
             "nicht_lieferbar": False,
             "gepackt_menge": 1,
             "gepackt_menge_einheit": "Stk",
+            "liefergrund": "Nur ein Stück verfügbar",
         }],
     }
 

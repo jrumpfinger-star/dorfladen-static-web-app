@@ -8,6 +8,11 @@ werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 
 | Vorher | Freigegebenes Nachher | Nachweis |
 |---|---|---|
+| Nichtlieferung/Teilmenge ohne Positionsgrund, Mehrgewicht gesperrt | Pflichtgrund bei Nichtlieferung, reduzierter Stückzahl und Gewicht ab ±10 Prozent; Mehrgewicht erlaubt, Entwurf und gespeicherte Gründe erhalten | TC-BF-36 |
+| Fehlmengennachricht nennt reduzierte Artikelnamen | Nachricht bei jeder Mengenänderung, mit bestellt/gepackt/Einheit/Grund und aktualisierter Summe; kurze Pushtexte mit vollständigen Details im eigenen Konto, ohne Personalmetadaten; atomare Outbox, Kanalwahl und Retry bleiben erhalten | TC-BF-37 |
+| Fakturierung und Abholbereit separat im gemeinsamen Dialog | Ausdrücklich kombinierte Bestätigung mit gespeicherter Fakturierungszeit und Schapfl-Nachweis, Status 2 und atomarer Abholnachricht; Altstatus 5 bleibt bedienbar | TC-BF-38 |
+| Stornierung mit separatem Browser-Versandaufruf | Bestehende gespeicherte Stornierungs-Outbox ist Versandquelle; Gründe in E-Mail/Push, kein Doppelversand oder ungeprüfter Rückzahlungsanspruch | TC-BF-39 |
+| Hoher Mailkopf und leere SVG-Icon-Kacheln | Freigegebener kompakter Shop-Mailrahmen und kurze Pushtexte; Logo, Kontakt-/Shoplinks, Zahlung, Hinweise, Notiz, Artikel und Summe erhalten; andere Mails unverändert | TC-BF-40 |
 | Kunden-/Positionsbarcodes erscheinen im Detail sehr klein; Packposition verwendet Lieferantennummer | Scanbare Geometrie mit Ruhezonen; gepackte Packlistenposition verwendet unveränderten Artikelstrichcode, Menge separat; Beipackzettel-Lieferantencode erhalten | TC-BF-27,35 |
 | „Bearbeitung starten“ führt 0→1 ohne Annahmenachricht aus | „Bestellung annehmen“ führt bewusst 0→1 aus, mit atomarer zusätzlicher Nachricht; Öffnen bleibt ohne Schreiben | TC-BF-28 |
 | Haupt-Packbadge zählt 0/1 unabhängig vom Abholdatum | Nur heutige Bestellungen in 0/1; zukünftige Schichtzähler und separate Überfälligkeit/Nachrichten erhalten | TC-BF-29 |
@@ -15,7 +20,7 @@ werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 | Kontoreiter lädt Mittagstisch; Shop nur verlinkt, Shopabruf meldet Fehler | Eigene Shop- und Mittagstischbestellungen erkennbar anzeigen, Abruffehler nicht als Leerbestand behandeln; bestehende Detailwege erhalten | TC-BF-31 |
 | Abholtag erscheint mit kleinem Zeitfenstertext | Vollständiger Wochentag/Datum prominent; andere Headerdaten und Packfläche erhalten | TC-BF-32 |
 | Keine Kundenwahl der Bestellnachrichtenkanäle | Persistente E-Mail/Push/beides-Wahl, separate bewusste Browserfreigabe; Mandats-/Kontomails erhalten | TC-BF-33 |
-| Keine schichtbezogene Aufbackliste | Popup und Druck: Backwaren aus 0/1 einer gewählten Schicht nach Artikel/Einheit summiert, mit Bestellnummern; kein Schreibzugriff | TC-BF-34 |
+| Keine schichtbezogene Aufbackliste; erster Einstieg unter Weitere | Dauerhaft beschrifteter Button in der Kopfleiste öffnet Popup und Druck: Backwaren aus 0/1 einer gewählten Schicht nach Artikel/Einheit summiert, mit Bestellnummern; kein Schreibzugriff. Andere Weitere-Aktionen bleiben erhalten | TC-BF-34 |
 
 ## Freigegebene Schichtansicht: Funktionserhalt
 

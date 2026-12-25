@@ -2,6 +2,38 @@
 
 **Spec:** [spec.md](./spec.md) · **Plan:** [plan.md](./plan.md) · **Mapping:** [function-map.md](./function-map.md)
 
+## Freigegebene Liefergründe und Nachrichten — implementiert und lokal geprüft
+
+| ID | Aufgabe | Abhängigkeit | Abnahme |
+|---|---|---|---|
+| B180 | Positionsgründe und genaue ±10-Prozent-Regel beim Packabschluss serverseitig validieren; Mehrgewicht zulassen, Entwürfe und Altaufträge erhalten | — | TC-BF-36 |
+| B181 | Kombinierte Fakturierungs-/Abholaktion mit Schapfl-Nachweis in beiden APIs ergänzen | — | TC-BF-38 |
+| B182 | Mengenänderungen beider Richtungen mit Gründen aus gespeicherten Daten beschreiben; bestehende atomare Outbox und Kanalwahl wiederverwenden | B180,B181 | TC-BF-37,38,39 |
+| B183 | Positionsgrundfelder, gemeinsamen Pack-Builder und kombinierte Fakturierungsbestätigung im gemeinsamen Dialog anbinden | B180,B181 | TC-BF-36,38 |
+| B184 | Freigegebenen kompakten Rahmen und passende Texte für die fünf Shopnachrichten umsetzen; kurze Pushtexte mit vollständigen lesbaren Details im eigenen Konto, ohne Personalmetadaten; andere Mailwege unverändert lassen | B182 | TC-BF-37,39,40 |
+| B185 | Gezielt Backendgrenzen, atomare Nachrichten und UI/Maildarstellung prüfen; Funktionserhalt und Nachweise dokumentieren | B180,B181,B182,B183,B184 | TC-BF-36..40 |
+
+B180..B184 sind umgesetzt. B185: 120 gezielte Backendtests bestehen,
+einschließlich Pflichtgründen, exakten Dezimalgrenzen, Mehrgewicht,
+Entwurfsspeicherung, beider atomarer Status-APIs, wiederholter Fakturierung,
+Kanalwahl, HTML-Escaping und kundeneigenen Details ohne Personalmetadaten.
+Nicht darstellbare Gewichts-/Gesamtbeträge werden ausdrücklich abgelehnt.
+
+17 gezielte UI-Prüfungen bestehen in getrennten Läufen: direkter
+Aufbacklistenbutton, bestehender Packabschluss, Grundfelder/Fakturierung
+und fünf Python-generierte Mailtypen jeweils auf vier Zielansichten sowie
+der bestehende Kundenkonto-/Kanalwahlfall auf Desktop. Die abschließende
+Grundprüfung umfasst auch Dezimalgrenzen; ein zunächst reproduzierter
+Browser-Rundungsfehler ist behoben. Aktuelle Grundfeld- und Mailansichten
+wurden auf allen vier Ansichten gesichtet. Gespeicherte Versandvorgänge
+werden erkennbar gezählt, ohne eine tatsächliche Zustellung zu behaupten.
+
+Keine echten Bestellungen, Kundennachrichten oder Schapfl-Buchungen.
+Die TEST-Veröffentlichung dieser Folgeänderungen ist ausdrücklich
+freigegeben. Nach-Deploy-Prüfungen der vier Zielansichten laufen im
+Hintergrund. Ein größerer Packlisten-Layoutumbau bleibt
+außerhalb dieses freigegebenen Umfangs.
+
 ## Neue abgestimmte Nachbesserungen — implementiert und lokal geprüft
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |

@@ -234,6 +234,10 @@
     .scan-code{min-width:0;max-width:100%;overflow:auto;background:#fff}
     .order-workspace .scan-code svg{display:block;max-width:none;flex:none;background:#fff}
     .order-workspace .item-barcode{padding:4px 0;min-width:0;background:transparent}
+    .item-delivery-reason{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0}
+    .item-delivery-reason[hidden]{display:none}
+    .item-delivery-reason label{font-size:13px;flex:none}
+    .item-delivery-reason input{flex:1;min-width:0;min-height:44px;font:inherit;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--card);color:var(--text)}
     .order-pickup-date{margin:6px 0 0;padding:4px 8px;border-left:3px solid var(--green);background:var(--tint);font-size:17px!important;font-weight:600}
     .scan-dialog,.bakery-dialog{width:min(900px,calc(100% - 16px));max-height:calc(100dvh - 24px);border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);padding:12px}
     .scan-dialog::backdrop,.bakery-dialog::backdrop{background:#0007}
@@ -999,6 +1003,13 @@
         var cur=parseFloat(qtyInp.value)||0;
         if(cur<best-0.5) tag.innerHTML='<span class="pack-tag pack-tag-orange">Teilmenge</span>';
       }
+      var reason=q('[data-reason-index="'+idx+'"]');
+      var reasonRow=q('[data-reason-row="'+idx+'"]');
+      if(reason&&reasonRow){
+        var needed=packReasonRequired(!!(cb&&cb.checked),Number(qtyInp.value),Number(items[Number(idx)].menge),qtyInp.getAttribute('data-is-kg')==='1');
+        reason.required=isEditable&&needed;
+        reasonRow.hidden=!(isEditable&&needed)&&!reason.value.trim();
+      }
     }
     function recalcPackTotal(){
       var total=0;
@@ -1014,19 +1025,7 @@
       if(sumEl) sumEl.textContent='Gepackt: '+money(total);
     }
     function scopedBuildPackJson(){
-      var cnt=0;
-      var packItems=items.map(function(p,i){
-        var cb=q('[data-pack-index="'+i+'"]');
-        var checked=cb?cb.checked:false;
-        if(checked) cnt++;
-        var qtyInp=q('[data-qty-index="'+i+'"]');
-        var isKg=qtyInp?qtyInp.getAttribute('data-is-kg')==='1':false;
-        var rawVal=qtyInp?parseFloat(qtyInp.value)||0:(isKg?Math.round((p.menge||0)*1000):(p.menge||0));
-        var bestVal=isKg?Math.round((p.menge||0)*1000):(p.menge||0);
-        var teilmenge=checked&&rawVal<bestVal-0.5;
-        return {artikelnummer:p.artikelnummer||p.strichcode||'',strichcode:p.strichcode||'',bezeichnung:p.bezeichnung,gepackt:checked,nicht_lieferbar:!checked,teilmenge:teilmenge,gepackt_menge:rawVal,bestellt_menge:p.menge,menge:p.menge,einheit:p.einheit||'',einzelpreis:p.einzelpreis||0,gewichtsware:isKg,gepackt_menge_einheit:isKg?'g':'Stk',scan_zeit:checked?new Date().toISOString():''};
-      });
-      return {pack:{gepackt_von:'shop-admin',gepackt_um:new Date().toISOString(),items:packItems,alle_gepackt:cnt===items.length},packedCount:cnt};
+      return buildPackJson(items,scope);
     }
     qa('[data-qty-index]').forEach(function(inp){
       inp.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();});
@@ -1051,6 +1050,9 @@
         autoSavePack();
       });
     });
+    qa('[data-reason-index]').forEach(function(inp){
+      inp.addEventListener('input',autoSavePack);
+    });
     items.forEach(function(p,i){updatePackTag(String(i));});
     var _autoSaveTimer=null;
     var _autoSaveIndicator=null;
@@ -1065,7 +1067,7 @@
         var data={status:1,pack_json:r.pack};
         var noteEl=q('#note')||q('[id="note"]');
         if(noteEl) data.anmerkungen=noteEl.value;
-        var selId=selected.id;data.id=selId;
+        var selId=o.id;data.id=selId;
         fetch(API,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
           .then(function(r2){return r2.json();})
           .then(function(res){
@@ -1082,32 +1084,33 @@
     if(finishBtn){finishBtn.addEventListener('click',function(){
       if(_autoSaveTimer) clearTimeout(_autoSaveTimer);
       var r=scopedBuildPackJson();
+      if(r.missingReasons.length){
+        toast('Bitte einen Liefergrund für '+r.missingReasons.map(function(p){return p.name;}).join(', ')+' angeben.');
+        q('[data-reason-index="'+r.missingReasons[0].index+'"]').focus();
+        return;
+      }
       var missing=[];
       r.pack.items.forEach(function(p){
-        if(!p.gepackt||p.teilmenge) missing.push(p.bezeichnung+(p.teilmenge?' (Teilmenge)':''));
+        var actual=p.gepackt?(p.gewichtsware?p.gepackt_menge/1000:p.gepackt_menge):0;
+        if(actual!==p.bestellt_menge) missing.push(p.bezeichnung+': '+p.bestellt_menge+' → '+actual+' '+(p.einheit||'Stk')+(p.liefergrund?' · '+p.liefergrund:''));
       });
       if(r.packedCount===0){
         var emptyBody='<p>Keine Position ist verfügbar. Die Bestellung wird ohne Lieferschein storniert und der Kunde wird nach dem Speichern informiert.</p>'
           +'<div style="background:#fef2f2;border-radius:8px;padding:8px 12px">'+missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('')+'</div>';
         showConfirm('Keine Ware verfügbar',emptyBody,'Bestellung stornieren',function(){
-          updateOrder({status:4,pack_json:r.pack},function(){
-            sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'cancelled',storno_grund:'Keine Positionen nach der Packprüfung verfügbar'});
-          });
+          updateOrder({status:4,pack_json:r.pack});
         },'#dc2626');
         return;
       }
       var bodyHtml=missing.length
-        ?'<div style="font-weight:600;margin-bottom:8px">Diese Positionen werden reduziert oder entfernt:</div><div style="background:#fef2f2;border-radius:8px;padding:8px 12px;margin-bottom:10px">'+missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('')+'</div>'
+        ?'<div style="font-weight:600;margin-bottom:8px">Diese Mengen weichen von der Bestellung ab:</div><div style="background:#fef2f2;border-radius:8px;padding:8px 12px;margin-bottom:10px">'+missing.map(function(m){return '<div style="padding:3px 0">'+luc('alert-triangle',13)+' '+esc(m)+'</div>';}).join('')+'</div>'
         :'<p>Alle Positionen sind gepackt.</p>';
       bodyHtml+='<p>Die Bestellung wird als paketiert gespeichert. Die Fakturierung in Schapfl folgt als eigener Schritt.</p>';
       showConfirm('Packen abschließen',bodyHtml,'Als paketiert speichern',function(){
         var data={status:6,pack_json:r.pack};
         var noteEl=q('#note')||q('[id="note"]');
         if(noteEl) data.anmerkungen=noteEl.value;
-        updateOrder(data,function(saved){
-          if(!missing.length) return;
-          sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'missing_items',missing_items:missing,positionen:saved.positionen,gesamtsumme:saved.gesamtsumme});
-        });
+        updateOrder(data);
       });
     });}
     var printBtn=q('#print-slip')||q('[id="print-slip"]');
@@ -1130,8 +1133,8 @@
         return;
       }
       if(newStatus===5){
-        showConfirm('Fakturierung bestätigen','<p>Wurden die endgültigen Positionen des paketierten Auftrags als Lieferschein in Schapfl erfasst?</p>','Ja, in Schapfl erfasst',function(){
-          updateOrder({status:5,schapfl_erfasst_bestaetigt:true});
+        showConfirm('Fakturierung bestätigen','<p>Wurden die endgültigen Positionen des paketierten Auftrags als Lieferschein in Schapfl erfasst?</p><p>Nach der Bestätigung ist die Bestellung abholbereit. Der Kunde wird über seine gewählten Kanäle informiert.</p>','Ja, in Schapfl erfasst',function(){
+          updateOrder({status:5,schapfl_erfasst_bestaetigt:true,abholbereit_nach_fakturierung:true});
         });
         return;
       }
@@ -1176,9 +1179,7 @@
           var noteEl=q('#note')||q('[id="note"]');
           if(noteEl) data.anmerkungen=noteEl.value;
           var saveCancellation=function(){
-            updateOrder(data,function(){
-              sendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',type:'cancelled',storno_grund:grund});
-            });
+            updateOrder(data);
           };
           if(needsSchapflConfirmation){
             showConfirm('Schapfl-Korrektur bestätigen','Bitte erst den Lieferschein in Schapfl stornieren oder korrigieren. Die Bestellung wird nur mit dieser bestätigten Korrektur storniert.','Korrektur ist erfolgt',saveCancellation,'#dc2626');
@@ -1189,10 +1190,7 @@
         return;
       }
       if(newStatus===2){
-        var readyNotification={bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name,abholdatum:o.abholdatum||'',abhol_zeitslot:o.abhol_zeitslot||{},type:'ready',
-          positionen:items.map(function(p){return{bezeichnung:p.bezeichnung,menge:p.menge,einheit:p.einheit,einzelpreis:p.einzelpreis,positionspreis:p.positionspreis};}),
-          gesamtsumme:o.gesamtsumme,anmerkungen:o.anmerkungen||''};
-        updateOrder({status:newStatus},function(){sendShopNotification(readyNotification);});
+        updateOrder({status:newStatus});
         return;
       }
       if(newStatus===3&&packedCount<items.length){
@@ -1214,20 +1212,43 @@
     var printBtn2=q('#print-slip-detail')||q('[id="print-slip-detail"]');
     if(printBtn2){printBtn2.addEventListener('click',function(){printBeipackzettel(o,items);});}
   }
-  function buildPackJson(items){
-    var cnt=0;
+  function packReasonRequired(checked,quantity,ordered,isWeight){
+    if(!checked) return true;
+    if(!isWeight) return quantity<ordered;
+    if(!Number.isFinite(quantity)||!Number.isFinite(ordered)){
+      console.error('Liefergrundpflicht konnte wegen einer ungültigen Menge nicht geprüft werden.');
+      toast('Die Menge ist ungültig. Bitte Eingabe und Bestellung prüfen.');
+      return true;
+    }
+    function decimalParts(value){
+      var parts=String(value).split('e');
+      return {digits:BigInt(parts[0].replace('.','')),scale:(parts[0].split('.')[1]||'').length-Number(parts[1]||0)};
+    }
+    var actual=decimalParts(quantity),expected=decimalParts(ordered);
+    var scale=Math.max(actual.scale,expected.scale);
+    // Dezimal skalieren, damit die inklusive 10-%-Grenze exakt bleibt.
+    var grams=actual.digits*10n**BigInt(scale-actual.scale);
+    var orderedGrams=expected.digits*10n**BigInt(scale-expected.scale)*1000n;
+    return grams*10n<=orderedGrams*9n||grams*10n>=orderedGrams*11n;
+  }
+  function buildPackJson(items,scope){
+    var q=(scope||document).querySelector.bind(scope||document);
+    var cnt=0,missingReasons=[];
     var packItems=items.map(function(p,i){
-      var cb=document.querySelector('[data-pack-index="'+i+'"]');
+      var cb=q('[data-pack-index="'+i+'"]');
       var checked=cb?cb.checked:false;
       if(checked) cnt++;
-      var qtyInp=document.querySelector('[data-qty-index="'+i+'"]');
+      var qtyInp=q('[data-qty-index="'+i+'"]');
       var isKg=qtyInp?qtyInp.getAttribute('data-is-kg')==='1':false;
       var rawVal=qtyInp?parseFloat(qtyInp.value)||0:(isKg?Math.round((p.menge||0)*1000):(p.menge||0));
       var bestVal=isKg?Math.round((p.menge||0)*1000):(p.menge||0);
-      var teilmenge=checked&&rawVal<bestVal-0.5;
-      return {artikelnummer:p.artikelnummer||p.strichcode||'',strichcode:p.strichcode||'',bezeichnung:p.bezeichnung,gepackt:checked,nicht_lieferbar:!checked,teilmenge:teilmenge,gepackt_menge:rawVal,bestellt_menge:p.menge,menge:p.menge,einheit:p.einheit||'',einzelpreis:p.einzelpreis||0,gewichtsware:isKg,gepackt_menge_einheit:isKg?'g':'Stk',scan_zeit:checked?new Date().toISOString():''};
+      var teilmenge=checked&&rawVal<bestVal;
+      var reasonInp=q('[data-reason-index="'+i+'"]');
+      var reason=reasonInp?reasonInp.value.trim():'';
+      if(packReasonRequired(checked,rawVal,Number(p.menge),isKg)&&!reason) missingReasons.push({index:i,name:p.bezeichnung});
+      return {artikelnummer:p.artikelnummer||p.strichcode||'',strichcode:p.strichcode||'',bezeichnung:p.bezeichnung,gepackt:checked,nicht_lieferbar:!checked,teilmenge:teilmenge,gepackt_menge:rawVal,bestellt_menge:p.menge,menge:p.menge,einheit:p.einheit||'',einzelpreis:p.einzelpreis||0,gewichtsware:isKg,gepackt_menge_einheit:isKg?'g':'Stk',liefergrund:reason,scan_zeit:checked?new Date().toISOString():''};
     });
-    return {pack:{gepackt_von:'shop-admin',gepackt_um:new Date().toISOString(),items:packItems,alle_gepackt:cnt===items.length},packedCount:cnt};
+    return {pack:{gepackt_von:'shop-admin',gepackt_um:new Date().toISOString(),items:packItems,alle_gepackt:cnt===items.length},packedCount:cnt,missingReasons:missingReasons};
   }
   function printBeipackzettel(o,items){
     var fmtP=function(v){return(+v).toFixed(2).replace('.',',');};
@@ -1424,22 +1445,32 @@
       var pk=packFor(p);var checked=pk.gepackt?' checked':'';var cls=pk.gepackt?' packed':'';
       var ep=p.einzelpreis||0;
       var isKg=p.einheit==='kg'||p.gewichtsware;
-      var bestMenge=p.menge||0;
+      var originalMenge=isEditable||pk.bestellt_menge==null?p.menge:pk.bestellt_menge;
+      var bestMenge=originalMenge||0;
       if(isKg){bestMenge=Math.round(bestMenge*1000);}
       var packMenge=(pk.gepackt_menge!=null&&(pk.gepackt||pk.gepackt_menge>0))?pk.gepackt_menge:(isKg?bestMenge:(p.menge||0));
       var gp=isKg?ep*(packMenge/1000):ep*packMenge;if(pk.gepackt)summe+=gp;
       var disabled=isEditable?'':' disabled';
       var bc=p.strichcode||p.artikelnummer||'';
-      var step=isKg?'10':'1';var unit=isKg?'g':'Stk';var min=isKg?'0':'0';
-      var bestLabel=isKg?((p.menge||0)+'<span class="item-unit">kg</span>'):(bestMenge+'<span class="item-unit">'+esc(unit)+'</span>');
-      html+='<div class="item'+cls+'" data-item-row="'+i+'"><label class="pack-check"><input type="checkbox" aria-label="'+esc(p.bezeichnung)+' gepackt" data-pack-index="'+i+'"'+checked+disabled+'></label><div class="item-description"><div class="item-name">'+esc(p.bezeichnung)+'</div><div class="item-code">'+esc(bc)+' · '+money(ep)+' / '+esc(p.einheit||'Stk')+'</div><div data-tag-index="'+i+'"></div></div><div class="item-best">Bestellt: '+bestLabel+'</div><div class="item-quantity"><input type="number" aria-label="Gepackte Menge '+esc(p.bezeichnung)+' in '+esc(unit)+'" class="pack-qty" data-qty-index="'+i+'" data-is-kg="'+(isKg?1:0)+'" data-ep="'+ep+'" data-best="'+bestMenge+'" value="'+packMenge+'" min="'+min+'" step="'+step+'"'+disabled+' onfocus="this.select()"><span class="item-unit">'+esc(unit)+'</span></div><div class="item-price"><b data-price-index="'+i+'">'+money(gp)+'</b></div><div class="item-barcode" data-barcode-index="'+i+'" hidden></div></div>';
+      var step='1';var unit=isKg?'g':'Stk';var min='0';
+      var bestLabel=isKg?((originalMenge||0)+'<span class="item-unit">kg</span>'):(bestMenge+'<span class="item-unit">'+esc(unit)+'</span>');
+      html+='<div class="item'+cls+'" data-item-row="'+i+'"><label class="pack-check"><input type="checkbox" aria-label="'+esc(p.bezeichnung)+' gepackt" data-pack-index="'+i+'"'+checked+disabled+'></label><div class="item-description"><div class="item-name">'+esc(p.bezeichnung)+'</div><div class="item-code">'+esc(bc)+' · '+money(ep)+' / '+esc(p.einheit||'Stk')+'</div><div data-tag-index="'+i+'"></div></div><div class="item-best">Bestellt: '+bestLabel+'</div><div class="item-quantity"><input type="number" aria-label="Gepackte Menge '+esc(p.bezeichnung)+' in '+esc(unit)+'" class="pack-qty" data-qty-index="'+i+'" data-is-kg="'+(isKg?1:0)+'" data-ep="'+ep+'" data-best="'+bestMenge+'" value="'+packMenge+'" min="'+min+'" step="'+step+'"'+disabled+' onfocus="this.select()"><span class="item-unit">'+esc(unit)+'</span></div><div class="item-price"><b data-price-index="'+i+'">'+money(gp)+'</b></div><div class="item-barcode" data-barcode-index="'+i+'" hidden></div>';
+      html+='<div class="item-delivery-reason" data-reason-row="'+i+'" hidden><label for="liefergrund-'+i+'">Liefergrund</label><input type="text" id="liefergrund-'+i+'" aria-label="Liefergrund '+esc(p.bezeichnung)+'" data-reason-index="'+i+'" maxlength="500" value="'+esc(pk.liefergrund||'')+'"'+disabled+'></div></div>';
     });
     html+='</div>';
-    html+='<p class="order-help">Mengen können bei Gewichtsware geringfügig abweichen. Berechnet wird die tatsächlich gepackte Menge.</p>';
+    if(!isEditable&&packItems.some(function(p){return p.nicht_lieferbar||p.teilmenge||p.liefergrund;})){
+      html+='<details class="order-extra"><summary>Lieferabweichungen</summary>';
+      packItems.forEach(function(p){
+        var actual=p.gepackt?(p.gewichtsware?p.gepackt_menge/1000:p.gepackt_menge):0;
+        if(p.nicht_lieferbar||actual!==p.bestellt_menge) html+='<p>'+esc(p.bezeichnung)+': '+esc(p.bestellt_menge)+' → '+esc(actual)+' '+esc(p.einheit||'Stk')+(p.liefergrund?' · '+esc(p.liefergrund):'')+'</p>';
+      });html+='</details>';
+    }
+    html+='<p class="order-help">Berechnet wird die tatsächlich gepackte Menge. Bei Nichtlieferung, weniger Stück oder Gewicht ab ±10 % ist ein Liefergrund erforderlich.</p>';
     html+='<details class="order-extra"><summary>Benachrichtigungen <span data-outbox-summary>Wird geladen</span></summary><section class="notification-outbox" data-outbox-order="'+esc(o.bestellnummer)+'" aria-label="Versandstatus"><h3>Benachrichtigungen</h3><p>Versandstatus wird geladen…</p></section></details>';
     html+='<details class="order-extra"><summary>Kunde &amp; Bestellung</summary><dl class="order-data"><dt>Bestellnummer</dt><dd>'+esc(o.bestellnummer)+'</dd><dt>Kunde</dt><dd>'+esc(o.kunde_name)+'</dd><dt>E-Mail</dt><dd>'+esc(o.kunde_email)+'</dd><dt>Kundenkarte</dt><dd>'+esc(o.schapfl_kundennummer||'Nicht zugeordnet')+'</dd><dt>Bestellt</dt><dd>'+esc(fmtDateTimeFull(o.bestelldatum))+'</dd><dt>Positionen</dt><dd>'+items.length+'</dd><dt>Auftragssumme</dt><dd>'+money(o.gesamtsumme)+'</dd></dl></details>';
     html+='<details class="order-extra"><summary>Verlauf &amp; Schapfl</summary>'+_buildTimeline(o.status,o.id);
     if(o.pack_data&&o.pack_data.paketiert_um) html+='<p>Paketiert: '+esc(fmtDateTimeFull(o.pack_data.paketiert_um))+'</p>';
+    if(o.pack_data&&o.pack_data.fakturiert_um) html+='<p>Fakturiert: '+esc(fmtDateTimeFull(o.pack_data.fakturiert_um))+'</p>';
     if(o.pack_data&&o.pack_data.schapfl_erfasst_bestaetigt===true&&o.pack_data.schapfl_erfasst_bestaetigt_um) html+='<p class="schapfl-entry-proof">Schapfl-Erfassung vom Personal bestätigt: '+esc(fmtDateTimeFull(o.pack_data.schapfl_erfasst_bestaetigt_um))+'</p>';
     if(o.pack_data&&o.pack_data.schapfl_storno_bestaetigt) html+='<p>Schapfl-Korrektur bestätigt: '+esc(fmtDateTimeFull(o.pack_data.schapfl_storno_bestaetigt_um))+' · '+esc(o.pack_data.schapfl_storno_grund||'')+'</p>';
     html+='</details>';
@@ -1483,7 +1514,7 @@
           var group=host.closest('details');
           var failed=records.some(function(record){return Object.values(record.channels).some(function(channel){return channel.status==='failed'||channel.status==='unknown';});});
           var summary=group&&group.querySelector('[data-outbox-summary]');
-          if(summary) summary.textContent=failed?'Fehler prüfen':records.some(function(record){return record.retryable||record.busy;})?'Versuch offen':'Keine Zustellung offen';
+          if(summary) summary.textContent=failed?'Fehler prüfen':records.some(function(record){return record.retryable||record.busy;})?'Versuch offen':records.length===1?'1 Versandvorgang':records.length?records.length+' Versandvorgänge':'Keine Versandvorgänge';
           if(group&&failed) group.open=true;
           if(!records.length){var empty=document.createElement('p');empty.textContent='Keine gespeicherten Versandvorgänge.';host.appendChild(empty);}
           var current=selected&&selected.bestellnummer===order.bestellnummer?selected:order;
@@ -1491,7 +1522,7 @@
           if((current.status===6||current.status===5)&&current.pack_data&&Array.isArray(current.pack_data.items)&&current.pack_data.items.some(function(item){
             var ordered=Number(item.bestellt_menge==null?item.menge:item.bestellt_menge),actual=item.gepackt_menge==null?NaN:Number(item.gepackt_menge);
             if(String(item.gepackt_menge_einheit).toLowerCase()==='g')actual/=1000;
-            return item.nicht_lieferbar||item.teilmenge||(Number.isFinite(ordered)&&ordered>0&&Number.isFinite(actual)&&actual>=0&&actual<ordered);
+            return item.nicht_lieferbar||item.teilmenge||(Number.isFinite(ordered)&&ordered>0&&Number.isFinite(actual)&&actual>=0&&actual!==ordered);
           }))expectedType='missing_items';
           if(expectedType&&!records.some(function(record){return record.type===expectedType;})){
             var recovery=document.createElement('button');recovery.type='button';recovery.className='btn small';

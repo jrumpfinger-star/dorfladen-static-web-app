@@ -9,6 +9,72 @@
 > Bestellung streichen und den Kunden informieren; eine gemeinsame interne
 > Bestellansicht für CMS und Kiosk.
 
+## Freigegebene Liefergründe und Kundeninformationen (TC-BF-36..40)
+
+Die folgenden Ergänzungen sind ausdrücklich freigegeben. Sie ersetzen die
+bisherige getrennte Personal-Aktion für Fakturierung und Abholbereitschaft
+im gemeinsamen Shop-Dialog, nicht die Dokumentation der Fakturierung.
+Der kompakte Nachrichtenentwurf ist freigegeben. Ein größerer Umbau der
+Packlisten-Anordnung ist nicht Teil dieser Ergänzung.
+
+- **TC-BF-36 — Liefergrund je Position:** Beim Paketieren ist ein
+  begründender Text Pflicht, wenn eine Position nicht geliefert wird oder
+  die gelieferte Stückzahl geringer als bestellt ist. Bei Gewichtsware gilt
+  dies ab einschließlich 10 Prozent Abweichung in beide Richtungen,
+  bezogen auf die ursprüngliche Bestellmenge. Bei 500 g sind 450 g und
+  550 g begründungspflichtig, 451 g und 549 g nicht. Mehrgewicht ist
+  ausdrücklich zugelassen und wird zum gespeicherten Artikelpreis
+  berechnet; zusätzliche Stückzahlen bleiben unzulässig. Nichtlieferung
+  braucht immer einen Grund. Das positionsbezogene Feld erscheint bei
+  Bedarf, behält seine Eingabe bei Mengenänderungen und wird im
+  vorhandenen Pack-JSON gespeichert. Unvollständige Entwürfe dürfen
+  automatisch gespeichert werden; erst der Packabschluss verlangt
+  vollständige Gründe. Beide APIs validieren serverseitig denselben
+  Vertrag. Bereits paketierte Altaufträge werden nicht nachträglich
+  wegen fehlender Gründe gesperrt.
+  Die Grenze gilt ebenso für Dezimalmengen ohne Rundung der Bestellung:
+  1,001 kg → 900,9 g / 1101,1 g und 0,4999 kg → 449,91 g / 549,89 g
+  verlangen jeweils einen Grund.
+- **TC-BF-37 — Geänderte Lieferung:** Jede tatsächliche Mengenabweichung
+  beim erfolgreich gespeicherten Packabschluss erzeugt genau einen
+  dauerhaften Versandvorgang auf den gewählten E-Mail-/Push-Kanälen.
+  Dies gilt auch für Gewichtsabweichungen unter 10 Prozent. Die Grenze
+  betrifft nur die Begründung. Die Nachricht nennt betroffene Artikel,
+  bestellte und gelieferte Mengen mit Einheit sowie vorhandene Gründe.
+  E-Mail enthält die aktualisierte Artikelübersicht und Gesamtsumme.
+  Push bleibt kurz und öffnet die eigenen Bestellungen im Kundenkonto,
+  wo vollständige Lieferabweichungen und Stornogründe lesbar sind. Dafür
+  werden keine internen Pack-/Personalmetadaten an den Kunden ausgegeben.
+  Unveränderte Aufträge und Entwurfsspeicherung lösen keine solche
+  Nachricht aus. Fehlgeschlagene Speicherung löst keinen Versand aus.
+- **TC-BF-38 — Fakturiert und abholbereit:** Die bestätigte Fakturierung
+  des paketierten Auftrags setzt im gemeinsamen Dialog zugleich
+  Abholbereit=2 und erzeugt atomar die Abholnachricht auf den gewählten
+  Kanälen. Der Aufruf bestätigt ausdrücklich die Schapfl-Erfassung und
+  die kombinierte Aktion. Finale Positionen, Summe, Fakturierungszeit
+  und Schapfl-Nachweis bleiben erhalten. Alte Fakturiert=5-Aufträge
+  behalten den vorhandenen Weg nach Abholbereit. Kein übersprungener
+  Packabschluss, keine implizite Schapfl-Buchung und keine Nachricht
+  vor bestätigter Speicherung oder bei bloßem Öffnen/Abbrechen.
+- **TC-BF-39 — Stornierung:** Jede erfolgreich gespeicherte Stornierung,
+  einschließlich vollständig nicht lieferbarer Bestellungen, erzeugt
+  die bestehende dauerhafte Stornierungsnachricht auf den gewählten
+  Kanälen. Der Grund wird in E-Mail und Push genannt. Speicherung und
+  Versandvorgang bleiben atomar, Wiederholungen versenden nicht erneut.
+  Eine bereits fakturierte Bestellung verlangt weiterhin die bestätigte
+  Schapfl-Korrektur. Die Nachricht behauptet keine ungeprüfte Rückzahlung.
+- **TC-BF-40 — Kompakte Shop-Nachrichten:** Eingang, Annahme, geänderte
+  Lieferung, Abholbereitschaft und Stornierung folgen dem freigegebenen
+  gemeinsamen Entwurf: klare Überschrift, kompakte beschriftete Datenzeilen,
+  deutlich sichtbare Änderungen/Gründe, lesbare Artikelübersicht und
+  Summe sowie kurze passende Pushtexte. Kein Layout mit leeren
+  SVG-Icon-Kacheln. Logo/Branding, Shoplink, Kontaktlinks, Abholtermin,
+  Zahlungsart/maskierte IBAN, Anmerkungen und der bestehende Hinweis zu
+  nicht abgeholter verderblicher Ware bleiben erhalten. Nur diese fünf
+  Shop-Nachrichten werden überarbeitet; sonstige Konto-, Mandats- und
+  Lieferantennachrichten bleiben unverändert. Darstellung auf vier
+  Zielansichten wird mit lokalen Beispielen geprüft, nicht mit echtem Versand.
+
 ## Freigegebene Schichtauswahl (TC-BF-23..26)
 
 Der Nutzer hat das bedienbare Schicht-Mockup mit „implementiere es und
@@ -114,8 +180,10 @@ Bestehende Pack-, Fakturierungs-, Storno- und Druckfunktionen bleiben erhalten.
   Push-only. Kanalfehler bleiben in der Outbox sichtbar. Mandatskopien
   und andere verpflichtende Kontonachrichten sind nicht Teil dieser Wahl.
 - **TC-BF-34 — Aufbackliste:** Im gemeinsamen Shop-Bestellbereich ist
-  „Aufbackliste“ als Popup mit auswählbarem Abholdatum und Zeitfenster
-  erreichbar. Sie zählt ausschließlich Positionen der Warengruppe
+  „Aufbackliste“ als dauerhaft sichtbarer, beschrifteter Button in der
+  Kopfleiste erreichbar, ohne zuvor „Weitere“ öffnen zu müssen. Er öffnet
+  das Popup mit auswählbarem Abholdatum und Zeitfenster. Sie zählt
+  ausschließlich Positionen der Warengruppe
   Backwaren aus Bestellungen in Neu=0 oder In Bearbeitung=1 dieser
   Schicht; Paketiert/Fakturiert/Abholbereit/Abgeholt/Storniert zählen nicht.
   Gleiche Artikel werden nach stabiler Artikelkennung und Einheit

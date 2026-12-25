@@ -273,7 +273,13 @@ test('TC-BF-31,33: Konto lädt eigene Shopbestellungen zusätzlich und speichert
     Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
     Notification.requestPermission = () => Promise.resolve('denied');
   });
-  state.shopOrders = [{ bestellnummer: 'DL-KONTO-1', status: 1, abholdatum: '2099-12-30', gesamtsumme: 3, positionen: [{ menge: 2 }] }];
+  state.shopOrders = [
+    { bestellnummer: 'DL-KONTO-1', status: 1, abholdatum: '2099-12-30', gesamtsumme: 3, positionen: [{ menge: 2 }] },
+    { bestellnummer: 'DL-KONTO-2', status: 6, abholdatum: '2099-12-30', gesamtsumme: 3, positionen: [{ menge: 1 }],
+      lieferabweichungen: ['Brot: bestellt 2 Stk → geliefert 1 Stk; Grund: Nur ein Brot verfügbar'] },
+    { bestellnummer: 'DL-KONTO-3', status: 4, abholdatum: '2099-12-30', gesamtsumme: 0, positionen: [],
+      storno_grund: 'Lieferung ausgeblieben' },
+  ];
   await page.goto(BASE + '/mein-konto.html');
   await expect(page.locator('#mk-shop-liste')).toContainText('DL-KONTO-1');
   await expect(page.locator('#mk-shop-liste')).toContainText('Angenommen');
@@ -289,6 +295,9 @@ test('TC-BF-31,33: Konto lädt eigene Shopbestellungen zusätzlich und speichert
   await page.reload();
   await expect(page.getByLabel('Nachrichten erhalten über')).toHaveValue('push');
   await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
+  await page.getByText('Lieferabweichungen', { exact: true }).click();
+  await expect(page.getByText('Brot: bestellt 2 Stk → geliefert 1 Stk; Grund: Nur ein Brot verfügbar', { exact: true })).toBeVisible();
+  await expect(page.getByText('Lieferung ausgeblieben', { exact: false })).toBeVisible();
   state.failShopOrders = true;
   await page.getByRole('button', { name: 'Bestellungen erneut laden' }).click();
   await expect(page.locator('#mk-shop-liste')).toContainText('konnten nicht geladen werden');

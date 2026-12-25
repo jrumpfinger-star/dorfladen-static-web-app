@@ -79,6 +79,14 @@ test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Sch
   await page.evaluate(() => window.K.switchTab('abhol'));
   const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
   await expect(shared.locator('#staff-root-badges')).toContainText('2 zu packen');
+  const bakeryButton = shared.getByRole('button', { name: 'Aufbackliste', exact: true });
+  await expect(bakeryButton).toBeInViewport({ ratio: 1 });
+  await expect(shared.locator('.staff-header #staff-bakery')).toBeVisible();
+  expect((await bakeryButton.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expect(shared.locator('.staff-menu')).not.toHaveAttribute('open', '');
+  const listHeight = await shared.locator('#orders').evaluate(el => el.getBoundingClientRect().height);
+  expect(listHeight / page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
+  expect(await shared.locator('body').evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
   await shared.locator('[data-id="A"]').click();
   await expect(shared.getByRole('button', { name: 'Bestellung annehmen', exact: true })).toBeVisible();
   await expect(shared.locator('.order-pickup-date')).toContainText('Donnerstag');
@@ -87,8 +95,7 @@ test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Sch
   expect(writes).toEqual([]);
   await shared.getByRole('button', { name: 'Abbrechen', exact: true }).click();
   await shared.getByRole('button', { name: 'Bestellauswahl', exact: true }).click();
-  await shared.getByLabel('Weitere Aktionen', { exact: true }).click();
-  await shared.locator('#staff-bakery').click();
+  await bakeryButton.click();
   const dialog = shared.locator('dialog.bakery-dialog');
   await expect(dialog).toBeVisible();
   await expect(page.locator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]')).toHaveCSS('position', 'fixed');
@@ -119,4 +126,154 @@ test('TC-BF-28,34: Aufbackliste öffnet schreibfrei als Popup und druckt die Sch
   await dialog.getByRole('button', { name: 'Schließen' }).click();
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('TC-BF-36,38: Liefergründe, Gewichtsschwelle und kombinierte Fakturierung', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 10));
+  const patches = [], browserMessages = [], errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const order = {
+    id: 'reason-fixture', status: 1, bestellnummer: 'DL-REASON-1', kunde_name: 'Fixture',
+    kunde_email: 'fixture@example.invalid', abholdatum: '2026-12-24',
+    abhol_zeitslot: { period: 'vm', von: '09:00', bis: '12:00' },
+    gesamtsumme: 15, schapfl_kundennummer: '10254',
+    positionen: [
+      { artikelnummer: '1', strichcode: '1001', bezeichnung: 'Gewichtsartikel', menge: 0.5, einheit: 'kg', einzelpreis: 20 },
+      { artikelnummer: '2', strichcode: '1002', bezeichnung: 'Stückartikel', menge: 5, einheit: 'Stk', einzelpreis: 1 },
+    ],
+    pack_data: { items: [
+      { artikelnummer: '1', gepackt: true, gepackt_menge: 500 },
+      { artikelnummer: '2', gepackt: true, gepackt_menge: 5 },
+    ] },
+  };
+  await page.route('**/api/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    let data = { success: true, data: [] };
+    if (url.pathname === '/api/hours') data.data = hours;
+    if (url.pathname === '/api/cms-config') data.data = { feature_flags: { kiosk_shop: true, kiosk_mittag: true, dark_mode: true } };
+    if (url.pathname === '/api/shop-order' || url.pathname === '/api/shop-admin') {
+      data = { success: true, orders: [order] };
+      if (url.searchParams.get('action') === 'order') data = { success: true, order };
+      if (request.method() === 'PATCH') {
+        const body = request.postDataJSON();
+        patches.push(body);
+        if (body.pack_json) order.pack_data = body.pack_json;
+        if (body.status === 6) {
+          order.status = 6;
+          order.positionen = [{ ...order.positionen[0], menge: 0.55, positionspreis: 11 }];
+          order.gesamtsumme = 11;
+          order.pack_data.finalisiert = true;
+        }
+        if (body.status === 5) {
+          expect(body).toMatchObject({ schapfl_erfasst_bestaetigt: true, abholbereit_nach_fakturierung: true });
+          order.status = 2;
+          Object.assign(order.pack_data, { schapfl_erfasst_bestaetigt: true, fakturiert_um: '2026-12-24T10:00:00Z', schapfl_erfasst_bestaetigt_um: '2026-12-24T10:00:00Z' });
+        }
+        data = { success: true, updated: { dl_status: order.status }, notification: { status: 'accepted', persisted: true } };
+      }
+    }
+    if (url.pathname === '/api/shop-notify') {
+      if (request.method() === 'POST') browserMessages.push(request.postDataJSON());
+      data = { success: true, outbox: order.status === 2 ? [{
+        id: 'ready-fixture', type: 'ready', channels: { email: { status: 'accepted', attempts: 1 }, push: { status: 'skipped', attempts: 0 } },
+      }] : [] };
+    }
+    await route.fulfill({ json: data });
+  });
+  const open = async () => {
+    await page.goto(BASE + '/kiosk.html');
+    await page.evaluate(() => window.K.switchTab('abhol'));
+    const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+    await shared.locator('[data-id="reason-fixture"]').click();
+    return shared;
+  };
+  let shared = await open();
+  const weight = shared.getByLabel('Gepackte Menge Gewichtsartikel in g', { exact: true });
+  const reason = shared.getByLabel('Liefergrund Gewichtsartikel', { exact: true });
+  for (const [ordered, amounts] of [
+    [0.5, [[451, false], [450, true], [549, false], [550, true]]],
+    [1.001, [[900.9, true], [1101.1, true]]],
+    [0.4999, [[449.91, true], [449.911, false], [549.89, true], [549.889, false]]],
+  ]) {
+    order.positionen[0].menge = ordered;
+    shared = await open();
+    for (const [grams, required] of amounts) {
+      await weight.fill(String(grams));
+      await weight.press('Tab');
+      if (required) {
+        await expect(reason).toBeVisible();
+        await expect(reason).toHaveAttribute('required', '');
+      } else await expect(reason).toBeHidden();
+    }
+  }
+  order.positionen[0].menge = 0.5;
+  shared = await open();
+  await weight.fill('550');
+  await weight.press('Tab');
+  await shared.getByLabel('Gepackte Menge Stückartikel in Stk', { exact: true }).fill('4');
+  await shared.getByLabel('Gepackte Menge Stückartikel in Stk', { exact: true }).press('Tab');
+  await expect(shared.getByLabel('Liefergrund Stückartikel', { exact: true })).toHaveAttribute('required', '');
+  await shared.getByLabel('Stückartikel gepackt', { exact: true }).uncheck();
+  await shared.getByRole('button', { name: 'Packen abschließen – Paketiert', exact: true }).click();
+  expect(patches.some(body => body.status === 6)).toBe(false);
+  await reason.fill('Zuschnitt');
+  await shared.getByLabel('Liefergrund Stückartikel', { exact: true }).fill('Lieferung ausgeblieben');
+  await expect.poll(() => patches.some(body => body.status === 1 && body.pack_json.items[1].liefergrund === 'Lieferung ausgeblieben')).toBe(true);
+  shared = await open();
+  await expect(shared.getByLabel('Liefergrund Gewichtsartikel', { exact: true })).toHaveValue('Zuschnitt');
+  await expect(shared.getByLabel('Liefergrund Stückartikel', { exact: true })).toHaveValue('Lieferung ausgeblieben');
+  await expect(shared.getByLabel('Gepackte Menge Gewichtsartikel in g', { exact: true })).toHaveValue('550');
+  await page.screenshot({ path: testInfo.outputPath('liefergruende.png') });
+  await shared.getByRole('button', { name: 'Packen abschließen – Paketiert', exact: true }).click();
+  await shared.getByRole('button', { name: 'Als paketiert speichern', exact: true }).click();
+  await expect(shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true })).toBeVisible();
+  await shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true }).click();
+  await expect(shared.getByRole('dialog')).toContainText('abholbereit');
+  await shared.getByRole('button', { name: 'Abbrechen', exact: true }).click();
+  expect(patches.some(body => body.status === 5)).toBe(false);
+  await shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true }).click();
+  await shared.getByRole('button', { name: 'Ja, in Schapfl erfasst', exact: true }).click();
+  await expect(shared.getByRole('button', { name: 'Abgeholt', exact: true })).toBeVisible();
+  await expect(shared.getByText('1 Versandvorgang', { exact: true })).toBeVisible();
+  await shared.getByText('Verlauf & Schapfl', { exact: true }).click();
+  await expect(shared.locator('.schapfl-entry-proof')).toBeVisible();
+  expect(patches.filter(body => body.status === 6)).toHaveLength(1);
+  expect(patches.filter(body => body.status === 5)).toHaveLength(1);
+  expect(browserMessages).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('TC-BF-40: fünf kompakte Shop-Mails bleiben ohne Icons lesbar', async ({ page }, testInfo) => {
+  const script = `
+import importlib.util, json, sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, str(Path.cwd().joinpath("api")))
+spec = importlib.util.spec_from_file_location("mail_preview", Path.cwd().joinpath("api", "shop-notify", "__init__.py"))
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+body = {"bestellnummer":"DL-TEST-42","kunde_name":"Fixture","abholdatum":"2026-12-28",
+"abhol_zeitslot":{"period":"nm","von":"17:30","bis":"19:00"},"zahlungsart":"Lastschrift",
+"iban_masked":"DE**1234","storno_grund":"Lieferung ausgeblieben","delivery_changes":["Baguette: bestellt 5 Stk → geliefert 3 Stk; Grund: Nur drei Stück verfügbar"],
+"positionen":[{"bezeichnung":"Baguette","menge":3,"einheit":"Stk","positionspreis":10.5}],"gesamtsumme":10.5}
+with patch.object(module, "get_contact_info", return_value={**module.CONTACT_DEFAULTS, "logo_url":"https://fixture.invalid/logo.png"}):
+ print(json.dumps({kind:module.build_shop_email_html(module._render_notification({**body,"type":kind})) for kind in ("confirmation","accepted","missing_items","ready","cancelled")}))
+`;
+  const messages = JSON.parse(require('child_process').execFileSync('python', ['-c', script], { encoding: 'utf8' }));
+  await page.route('**/*', route => route.abort());
+  for (const [type, html] of Object.entries(messages)) {
+    await page.setContent(html);
+    await expect(page.locator('h1')).toBeVisible();
+    await expect(page.locator('body')).toContainText('DL-TEST-42');
+    await expect(page.getByRole('link', { name: 'Zum Dorfladen-Shop', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+    if (type === 'confirmation') {
+      await expect(page.locator('body')).toContainText('DE**1234');
+      await expect(page.locator('body')).toContainText('Verderbliche Ware');
+    }
+    if (type === 'missing_items' || type === 'cancelled') {
+      await expect(page.locator('body')).toContainText(type === 'cancelled' ? 'Lieferung ausgeblieben' : 'Nur drei Stück verfügbar');
+      await page.screenshot({ path: testInfo.outputPath(`shop-mail-${type}.png`) });
+    }
+  }
 });

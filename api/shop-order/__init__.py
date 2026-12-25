@@ -843,7 +843,7 @@ def _handle_get(req, dv_token, base_url, headers):
         if customer_error:
             return customer_error
         email = user["email"]
-        url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_kunde_email eq '{email}'&$select=dl_shopbestellungid,dl_bestellnummer,dl_bestelldatum,dl_abholdatum,dl_abhol_zeitslot,dl_status,dl_gesamtsumme,dl_anmerkungen,dl_positionen_json,dl_kunde_kommentar,dl_personal_antwort,dl_kommentar_gelesen&$orderby=createdon desc&$top=50"
+        url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_kunde_email eq '{email}'&$select=dl_shopbestellungid,dl_bestellnummer,dl_bestelldatum,dl_abholdatum,dl_abhol_zeitslot,dl_status,dl_gesamtsumme,dl_anmerkungen,dl_positionen_json,dl_pack_json,dl_storno_grund,dl_kunde_kommentar,dl_personal_antwort,dl_kommentar_gelesen&$orderby=createdon desc&$top=50"
     else:
         return func.HttpResponse(
             json.dumps({"success": False, "error": "Bitte melden Sie sich an."}),
@@ -855,19 +855,23 @@ def _handle_get(req, dv_token, base_url, headers):
         if r.status_code == 200:
             items = r.json().get("value", [])
             orders = []
+            from shared.shop_outbox import saved_delivery_changes
             for item in items:
                 positionen = []
                 try:
                     positionen = json.loads(item.get("dl_positionen_json", "[]"))
-                except:
-                    pass
+                except (ValueError, TypeError) as exc:
+                    if user and mode != "cms":
+                        raise ValueError("Gespeicherte Bestellpositionen sind ungültig.") from exc
                 pack_data = None
                 try:
                     raw = item.get("dl_pack_json")
                     if raw:
                         pack_data = json.loads(raw)
-                except:
-                    pass
+                except (ValueError, TypeError) as exc:
+                    if user and mode != "cms":
+                        raise ValueError("Gespeicherte Packdaten sind ungültig.") from exc
+                delivery_changes = saved_delivery_changes(pack_data, positionen) if user and mode != "cms" else []
                 orders.append({
                     "id": item.get("dl_shopbestellungid", ""),
                     "bestellnummer": item.get("dl_bestellnummer", ""),
@@ -881,8 +885,10 @@ def _handle_get(req, dv_token, base_url, headers):
                     "gesamtsumme": item.get("dl_gesamtsumme", 0),
                     "anmerkungen": item.get("dl_anmerkungen", ""),
                     "positionen": positionen,
-                    "pack_data": pack_data,
-                    "gepackt": bool(pack_data),
+                    "pack_data": pack_data if mode == "cms" else None,
+                    "lieferabweichungen": delivery_changes,
+                    "storno_grund": item.get("dl_storno_grund") or "",
+                    "gepackt": bool(pack_data) if mode == "cms" else False,
                     "kunde_kommentar": item.get("dl_kunde_kommentar", ""),
                     "personal_antwort": item.get("dl_personal_antwort", ""),
                     "kommentar_gelesen": item.get("dl_kommentar_gelesen", False)
@@ -1072,6 +1078,7 @@ def _handle_patch(req, dv_token, base_url, headers):
                 storno_grund=storno_grund,
                 schapfl_erfasst_bestaetigt=body.get("schapfl_erfasst_bestaetigt") is True,
                 schapfl_storno_bestaetigt=schapfl_storno_bestaetigt,
+                abholbereit_nach_fakturierung=body.get("abholbereit_nach_fakturierung", False),
             )
         except ValueError as exc:
             return _json_error(str(exc), 400)
