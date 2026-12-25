@@ -30,6 +30,96 @@ class Response:
 
 
 class ShopAccountWorkflowTests(unittest.TestCase):
+    def preferences_request(self, body=None, etag=None):
+        return func.HttpRequest(
+            method="POST" if body is not None else "GET",
+            url="https://example.test/api/shop-account",
+            headers={"X-Shop-Token": "fixture", **({"If-Match": etag} if etag else {})},
+            params={"action": "notification_preferences"},
+            body=json.dumps(body).encode() if body is not None else b"",
+        )
+
+    def test_notification_preferences_authenticated_read_defaults_and_saved_choice(self):
+        for choice in (None, {"email": False, "push": True}):
+            process = {"version": 1, "ereignisse": []}
+            if choice is not None:
+                process["notification_preferences"] = choice
+            customer = self.customer(
+                dl_email="kunde@example.test", dl_shopkonto_prozess_json=json.dumps(process),
+            )
+            with patch.object(shop_account, "_customer_claims", return_value={
+                "sub": customer["dl_shopkundeid"], "email": customer["dl_email"],
+            }), patch.object(shop_account, "get_token", return_value="fixture"), \
+                    patch.object(shop_account, "_refresh_stored_sepa"), \
+                    patch.object(shop_account, "_load_customer", return_value=(customer, None)):
+                result = shop_account.main(self.preferences_request())
+            self.assertEqual(result.status_code, 200)
+            account = json.loads(result.get_body())["account"]
+            self.assertEqual(account["notification_preferences"], choice or {"email": True, "push": True})
+            self.assertEqual(account["etag"], customer["@odata.etag"])
+        with patch.object(shop_account, "_customer_claims", return_value=None), \
+                patch.object(shop_account, "get_token") as token:
+            self.assertEqual(shop_account.main(self.preferences_request()).status_code, 401)
+        token.assert_not_called()
+
+    def test_notification_preferences_save_preserves_process_and_uses_etag(self):
+        original = {
+            "version": 7, "ereignisse": [{"typ": "fixture"}], "status": "freigegeben",
+            "mandate_operation": {"phase": "committed", "copy": {"status": "accepted"}},
+            "other": {"nested": [1, 2]},
+        }
+        customer = self.customer(dl_shopkonto_prozess_json=json.dumps(original))
+        choice = {"email": False, "push": True}
+        saved = {**customer, "@odata.etag": 'W/"2"',
+                 "dl_shopkonto_prozess_json": json.dumps({**original, "notification_preferences": choice})}
+        with patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": 204})()) as save, \
+                patch.object(shop_account, "_load_customer", return_value=(saved, None)), \
+                patch.object(shop_account, "_send_decision_email") as send:
+            result = shop_account._save_notification_preferences(
+                self.preferences_request({}, customer["@odata.etag"]),
+                {"notification_preferences": choice}, customer, "https://dataverse.invalid", {},
+            )
+        self.assertEqual(result.status_code, 200)
+        payload = save.call_args.kwargs["json"]
+        self.assertEqual(set(payload), {"dl_shopkonto_prozess_json"})
+        self.assertEqual(json.loads(payload["dl_shopkonto_prozess_json"]), {**original, "notification_preferences": choice})
+        self.assertEqual(save.call_args.kwargs["headers"]["If-Match"], customer["@odata.etag"])
+        self.assertEqual(json.loads(result.get_body())["account"]["etag"], 'W/"2"')
+        send.assert_not_called()
+
+    def test_notification_preferences_reject_invalid_values_and_stale_version(self):
+        for choice in (None, {}, {"email": False, "push": False}, {"email": 1, "push": False},
+                       {"email": True, "push": "false"}, {"email": True}, {"email": True, "push": True, "extra": True}):
+            with self.subTest(choice=choice), patch.object(shop_account.requests, "patch") as save:
+                result = shop_account._save_notification_preferences(
+                    self.preferences_request({}), {"notification_preferences": choice},
+                    self.customer(), "https://dataverse.invalid", {},
+                )
+            self.assertEqual(result.status_code, 400)
+            save.assert_not_called()
+        with patch.object(shop_account.requests, "patch") as save:
+            result = shop_account._save_notification_preferences(
+                self.preferences_request({}, 'W/"stale"'),
+                {"notification_preferences": {"email": True, "push": False}},
+                self.customer(), "https://dataverse.invalid", {},
+            )
+        self.assertEqual(result.status_code, 409)
+        save.assert_not_called()
+
+    def test_notification_preferences_storage_conflicts_and_failures_never_claim_success(self):
+        for customer, status, expected in ((self.customer(), 412, 409), (self.customer(), 500, 503),
+                                            (self.customer(**{"@odata.etag": ""}), 204, 503),
+                                            (self.customer(dl_shopkonto_prozess_json="[]"), 204, 503)):
+            with self.subTest(expected=expected), \
+                    patch.object(shop_account.requests, "patch", return_value=type("Saved", (), {"status_code": status})()), \
+                    patch.object(shop_account, "_load_customer") as reload:
+                result = shop_account._save_notification_preferences(
+                    self.preferences_request({}), {"notification_preferences": {"email": True, "push": False}},
+                    customer, "https://dataverse.invalid", {},
+                )
+            self.assertEqual(result.status_code, expected)
+            reload.assert_not_called()
+
     def test_number_change_preserves_reservations_and_only_saves_number_and_audit(self):
         customer = self.customer()
         with patch.object(shop_account, "_load_customer", return_value=(customer, None)), \

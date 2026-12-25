@@ -384,12 +384,28 @@ if(window!==window.parent){
         </div>
       </details>
       <div class="mk-meldung mk-ok mk-konto-msg" id="mk-konto-meldung" role="status" tabindex="-1" hidden></div>
+      <details id="mk-notifications">
+        <summary>Benachrichtigungen zu Shopbestellungen</summary>
+        <label for="mk-notification-channel">Nachrichten erhalten über</label>
+        <select id="mk-notification-channel" class="mk-knopf" disabled>
+          <option value="both">E-Mail und Push</option><option value="email">Nur E-Mail</option><option value="push">Nur Push</option>
+        </select>
+        <button type="button" class="mk-knopf" id="mk-notification-save" disabled>Auswahl speichern</button>
+        <p id="mk-notification-status" role="status">Einstellungen werden geladen …</p>
+        <button type="button" class="mk-knopf" id="mk-order-push">Push auf diesem Gerät aktivieren</button>
+        <p id="mk-push-status" role="status"></p>
+        <p class="mk-sub">Die Kanalwahl gilt für Ihr Konto. Push benötigt zusätzlich die Freigabe auf jedem Gerät. Mandats- und verpflichtende Kontonachrichten erhalten Sie weiterhin per E-Mail.</p>
+      </details>
     </section>
     <section id="mk-bestellungen">
     <h2>Meine Bestellungen</h2>
     <p class="mk-sub"><a href="/shop.html#bestellungen" onclick="if(window!==window.parent&&new URLSearchParams(location.search).get('von')==='shop'){event.preventDefault();window.parent.postMessage('dlShopBestellungen',location.origin)}">Shopbestellungen mit Wiederbestellung und Nachrichten öffnen</a></p>
     <p class="mk-sub">Alles, was heute oder später ansteht — auf jedem Gerät,
        an dem Sie angemeldet sind.</p>
+    <button type="button" class="mk-knopf" id="mk-orders-refresh">Bestellungen erneut laden</button>
+    <h3>Online-Shop</h3>
+    <div id="mk-shop-liste"><div class="mk-leer">Wird geladen …</div></div>
+    <h3>Mittagstisch</h3>
     <div id="mk-liste">
       <div class="mk-leer">Wird geladen …</div>
     </div>
@@ -755,6 +771,15 @@ if(window!==window.parent){
       if(!response.account) throw new Error('Der Kontodienst hat keinen gültigen Kontostatus geliefert.');
       var a=response.account;
       _aktuellesShopkonto=a;
+      var channels=a.notification_preferences;
+      if(channels&&typeof channels.email==='boolean'&&typeof channels.push==='boolean'){
+        $('mk-notification-channel').value=channels.email&&channels.push?'both':channels.email?'email':'push';
+        $('mk-notification-channel').disabled=false;$('mk-notification-save').disabled=false;
+        $('mk-notification-status').textContent='Gespeicherte Auswahl für Ihr Konto.';
+      }else{
+        $('mk-notification-status').textContent='Benachrichtigungseinstellungen konnten nicht geladen werden.';
+      }
+      updateOrderPushStatus();
       var wiederaufnahme=a.prozess&&a.prozess.wiederholungsschluessel;
       _mandatWiederaufnahmeSchluessel=typeof wiederaufnahme==='string'&&wiederaufnahme.length<=120?wiederaufnahme:'';
       if(_mandatWiederaufnahmeSchluessel) _mandatIdempotencyKey=_mandatWiederaufnahmeSchluessel;
@@ -972,14 +997,16 @@ if(window!==window.parent){
   function bestellungenLaden(offenLassen){
     var z=zeichen();
     if(!z) return;
+    shopBestellungenLaden(z);
     fetch(API+'/lunch-order?mode=my',{headers:{'X-Shop-Token':z}})
-      .then(function(r){ return r.json(); })
+      .then(function(r){if(!r.ok)throw new Error('Mittagstischbestellungen konnten nicht geladen werden.'); return r.json(); })
       .then(function(res){
+        if(!res.success||!Array.isArray(res.orders))throw new Error('Mittagstischbestellungen konnten nicht geladen werden.');
         var liste=$('mk-liste');
         if(!liste) return;
         var b=(res && res.orders)||[];
         if(!b.length){
-          liste.innerHTML='<div class="mk-leer">Zurzeit keine Bestellung.<br>'
+          liste.innerHTML='<div class="mk-leer">Zurzeit keine Mittagstischbestellung.<br>'
             +'Sobald Sie etwas bestellen, steht es hier — auf jedem Gerät.</div>';
           return;
         }
@@ -1072,12 +1099,70 @@ if(window!==window.parent){
           }
         }
       })
-      .catch(function(){
+      .catch(function(error){
+        console.error('[Konto] Mittagstischbestellungen laden fehlgeschlagen',error);
         var liste=$('mk-liste');
         if(liste) liste.innerHTML='<div class="mk-leer">Die Bestellungen konnten '
           +'gerade nicht geladen werden. Bitte später noch einmal versuchen.</div>';
       });
   }
+
+  function shopBestellungenLaden(token){
+    var list=$('mk-shop-liste');list.textContent='Shopbestellungen werden geladen …';
+    fetch(API+'/shop-order?mode=customer',{headers:{'X-Shop-Token':token}}).then(function(response){
+      if(!response.ok)throw new Error('Shopbestellungen konnten nicht geladen werden.');return response.json();
+    }).then(function(data){
+      if(!data.success||!Array.isArray(data.orders))throw new Error('Shopbestellungen konnten nicht geladen werden.');
+      var labels={0:'Eingegangen – noch nicht angenommen',1:'Angenommen / In Bearbeitung',6:'Paketiert',5:'Fakturiert',2:'Abholbereit',3:'Abgeholt',4:'Storniert'};
+      list.innerHTML=data.orders.length?data.orders.map(function(order){
+        return '<div class="mk-best"><div class="mk-best-kopf"><b>'+esc(order.bestellnummer)+'</b><span>'+esc(labels[order.status]||'Status unklar')+'</span></div>'+
+          '<p><strong>Abholung '+esc(datumDe(String(order.abholdatum||'').slice(0,10)))+'</strong></p><p>'+esc((order.positionen||[]).length)+' Artikel · '+Number(order.gesamtsumme||0).toLocaleString('de-DE',{style:'currency',currency:'EUR'})+'</p>'+
+          '<a href="/shop.html#bestellungen" data-shop-order>Details und Nachrichten im Shop öffnen</a></div>';
+      }).join(''):'<div class="mk-leer">Zurzeit keine Shopbestellung.</div>';
+      list.querySelectorAll('[data-shop-order]').forEach(function(link){link.addEventListener('click',function(event){
+        if(window!==window.parent&&new URLSearchParams(location.search).get('von')==='shop'){event.preventDefault();window.parent.postMessage('dlShopBestellungen',location.origin);}
+      });});
+    }).catch(function(error){console.error('[Konto] Shopbestellungen laden fehlgeschlagen',error);list.textContent='Shopbestellungen konnten nicht geladen werden. Bitte erneut laden.';});
+  }
+  function updateOrderPushStatus(){
+    var status=$('mk-push-status');
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){status.textContent='Push wird auf diesem Gerät nicht unterstützt. Öffnen Sie gegebenenfalls die installierte Dorfladen-App.';return;}
+    if(Notification.permission==='denied'){status.textContent='Push ist im Browser gesperrt. Bitte in den Browser-Einstellungen erlauben.';return;}
+    if(Notification.permission!=='granted'){status.textContent='Push ist auf diesem Gerät noch nicht freigegeben.';return;}
+    navigator.serviceWorker.getRegistration().then(function(reg){return reg?reg.pushManager.getSubscription():null;}).then(function(sub){
+      status.textContent=sub?'Push-Freigabe vorhanden. Für Bestellnachrichten dieses Gerät über die Aktion mit Ihrem Konto verbinden.':'Noch kein Push-Abo auf diesem Gerät. Bitte aktivieren.';
+    }).catch(function(error){console.error('[Konto] Pushstatus konnte nicht gelesen werden',error);status.textContent='Pushstatus konnte nicht geprüft werden.';});
+  }
+  $('mk-orders-refresh').addEventListener('click',function(){bestellungenLaden();});
+  $('mk-notification-save').addEventListener('click',function(){
+    var value=$('mk-notification-channel').value,button=this;button.disabled=true;
+    kontoAnfrage('POST',{action:'save_notification_preferences',etag:_aktuellesShopkonto.etag,notification_preferences:{email:value!=='push',push:value!=='email'}}).then(function(){
+      $('mk-notification-status').textContent='Benachrichtigungsauswahl gespeichert.';return shopkontoLaden();
+    }).catch(function(error){console.error('[Konto] Kanalwahl konnte nicht gespeichert werden',error);$('mk-notification-status').textContent=error.message||'Die Auswahl konnte nicht gespeichert werden.';button.disabled=false;});
+  });
+  $('mk-order-push').addEventListener('click',function(){
+    var button=this;button.disabled=true;
+    if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window)){updateOrderPushStatus();button.disabled=false;return;}
+    Notification.requestPermission().then(function(permission){
+      if(permission!=='granted')throw new Error('Push wurde nicht freigegeben. Bitte die Browser-Einstellungen prüfen.');
+      return navigator.serviceWorker.register('/sw.js');
+    }).then(function(){return navigator.serviceWorker.ready;}).then(function(reg){
+      return reg.pushManager.getSubscription().then(function(sub){
+        if(sub)return sub;
+        return fetch('/api/push-vapid-key').then(function(response){if(!response.ok)throw new Error('Push konnte nicht eingerichtet werden.');return response.json();}).then(function(data){
+          var key=data.publicKey||data.public_key||data.key;
+          if(typeof key!=='string'||!key)throw new Error('Push konnte nicht eingerichtet werden.');
+          var raw=atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4));
+          return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(raw,function(char){return char.charCodeAt(0);})});
+        });
+      });
+    }).then(function(sub){
+      return fetch('/api/push-subscribe',{method:'POST',headers:{'Content-Type':'application/json','X-Shop-Token':zeichen()},body:JSON.stringify({subscription:sub.toJSON(),categories:['bestellung'],merge:true,device_id:window.dlPushDeviceId?window.dlPushDeviceId():''})});
+    }).then(function(response){if(!response.ok)throw new Error('Das Gerät konnte nicht mit Ihrem Konto verbunden werden.');return response.json();}).then(function(data){
+      if(!data.success)throw new Error('Das Gerät konnte nicht mit Ihrem Konto verbunden werden.');
+      $('mk-push-status').textContent='Dieses Gerät ist für Bestellnachrichten mit Ihrem Konto verbunden.';
+    }).catch(function(error){console.error('[Konto] Bestellpush aktivieren fehlgeschlagen',error);$('mk-push-status').textContent=error.message||'Push konnte nicht aktiviert werden.';}).finally(function(){button.disabled=false;});
+  });
 
   function angemeldetZeigen(){
     var k=konto();

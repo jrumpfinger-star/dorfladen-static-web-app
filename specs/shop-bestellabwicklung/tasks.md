@@ -2,6 +2,60 @@
 
 **Spec:** [spec.md](./spec.md) · **Plan:** [plan.md](./plan.md) · **Mapping:** [function-map.md](./function-map.md)
 
+## Neue abgestimmte Nachbesserungen — implementiert und lokal geprüft
+
+| ID | Aufgabe | Abhängigkeit | Abnahme |
+|---|---|---|---|
+| B170 | Shop-Kundenabruf an tatsächlicher Fehlerantwort nachvollziehen; Konto-Shopliste ergänzen und Teilabruffehler sichtbar halten | — | TC-BF-31 |
+| B171 | Echte Barcodegeometrie, Packlisten-Artikelstrichcode und prominentes vollständiges Abholdatum umsetzen; Beleg-Lieferantencode erhalten | — | TC-BF-27,32,35 |
+| B172 | Gemeinsame Öffnungs-/Feiertagsquelle anbinden; heutiges Haupt-Packbadge und Ausnahme-Schichten umsetzen | — | TC-BF-29,30 |
+| B173 | Authentisierte persistente E-Mail-/Push-Kanalwahl und Gerätefreigabe im Konto, Versandvertrag und Outbox ergänzen | — | TC-BF-33 |
+| B174 | Explizite Bestellung annehmen 0→1 mit atomarer zusätzlicher Annahmenachricht in beiden APIs und gemeinsamen UI-Aktionen | B173 | TC-BF-28,33 |
+| B175 | Verlässliche Backwarenklassifikation, schichtbezogene Aggregation und Aufbacklisten-Popup mit identischem Druckinhalt | B172 | TC-BF-34 |
+| B176 | Gezielte API- und Vier-Viewporttests für die neuen Verträge ausführen; vorhandene Pack-/Druck-/Kontofunktionen erhalten | B170,B171,B172,B173,B174,B175 | TC-BF-27..35 |
+| B177 | Scope/Diff und Betriebsgrenzen dokumentieren; nur nach ausdrücklicher Freigabe auf TEST veröffentlichen | B176 | Keine Fremdänderungen, kein realer Kundenversand oder Produktionsdeploy |
+
+B170..B175 sind umgesetzt. Der Kundenabruf hatte einen fehlenden Import der
+bestehenden Kontosperrprüfung; eigene Shopaufträge werden zusätzlich zum
+Mittagstisch im Konto angezeigt. Kanalwahl wird versionsgeschützt im
+vorhandenen Konto-Prozess gespeichert, neue Versandabsichten frieren diese
+Auswahl ein. Gerätezuordnung verwendet die authentisierte Konto-E-Mail,
+erhält bestehende Pushkategorien und verlangt eine bewusste Browserfreigabe.
+Neu→In Bearbeitung erzeugt atomar einen getrennten Annahmevorgang.
+
+Die Packliste codiert nur den unveränderten Artikelstrichcode einer markierten
+Position. Kundenbarcode, Nummer und separate Packmenge bleiben erhalten;
+die Balken sind tatsächlich mindestens 64 CSS-Pixel hoch und 2 CSS-Pixel
+breit, mit mindestens 20 CSS-Pixeln Ruhezone je Seite. Große Barcodeansicht
+und vollständiger Abholtag bleiben erreichbar. Kompakte Symbolaktionen
+behalten ihre zugänglichen Namen. Der Beipackzettel behält den
+Lieferanten-Code128 und zeigt den Artikelstrichcode zusätzlich als Klartext.
+
+Gemeinsamer Kalender und Feiertagsprüfung ersetzen pauschale Schichten und
+Shop-Öffnungsdefaults. Kalenderfehler bleiben sichtbar; bestehende Aufträge
+außerhalb einer Öffnungsschicht bleiben als Ausnahme erreichbar. Haupt-
+Packbadge zählt ausschließlich heutige Aufträge in 0/1. Die Aufbackliste
+summiert unveränderte Bestellmengen nach Artikel/Einheit, ordnet Altpositionen
+lesend über den Artikelstamm zu und zeigt unklare Zuordnungen ausdrücklich.
+Popup und Druck ändern keine Auftragsdaten; Theme-/Listenaktualisierungen
+schließen den Popup-Arbeitsraum nicht. Drucken bleibt bei Unklarheiten gesperrt.
+
+B176: 149 gezielte Backendtests und 135 Untertests bestanden. Zusätzlich
+bestehen 16 bestehende Push-Targetingprüfungen. Alle 54 Kundenworkflowfälle
+sind nach gezielten Wiederholungen der sechs zunächst fehlgeschlagenen
+Abhol-/Checkoutfälle grün. 42 Personalprüfungen auf vier Zielansichten
+einschließlich der beiden viewportunabhängigen Aggregations-/Kalenderfälle
+sind grün. Aufbacklisten werden mit echten scrollbaren Beispieldaten in
+Hell/Dunkel geprüft; Barcodegeometrie, mindestens 50 Prozent Arbeitsfläche,
+erreichbare Aktionen und schreibfreies Öffnen/Abbrechen/Drucken sind gemessen.
+Screenshots aller vier Aufbacklistenansichten wurden gesichtet.
+
+B177: TEST-Veröffentlichung ist durch den Nutzer freigegeben und folgt nach
+Scope-/Diff-Prüfung. Keine Produktionsbereitstellung, keine echte Bestellung,
+Schapfl-Buchung, Bankaktion oder reale Testnachricht. Hardware-Scanannahme und
+tatsächliche Zustellung bleiben externe Abnahmen; Providerannahme ist kein
+Zustellnachweis. Fremde Arbeitsänderungen werden nicht mit veröffentlicht.
+
 ## Reihenfolge und Abhängigkeiten
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |

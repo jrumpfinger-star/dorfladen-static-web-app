@@ -28,6 +28,47 @@ class OutboxError(RuntimeError):
         self.code = code
 
 
+def notification_preferences(customer):
+    """Read the additive account setting without changing mandatory messages."""
+    try:
+        process = json.loads(customer.get("dl_shopkonto_prozess_json") or "{}")
+        if not isinstance(process, dict):
+            raise ValueError()
+        preferences = process.get("notification_preferences", {"email": True, "push": True})
+        if (
+            not isinstance(preferences, dict)
+            or set(preferences) != {"email", "push"}
+            or any(type(value) is not bool for value in preferences.values())
+            or not any(preferences.values())
+        ):
+            raise ValueError()
+        return dict(preferences)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise OutboxError("Gespeicherte Benachrichtigungseinstellungen sind ungültig; kein Versand.") from exc
+
+
+def load_notification_preferences(base_url, headers, email):
+    try:
+        response = requests.get(
+            base_url.rstrip("/") + "/api/data/v9.2/dl_shopkundes",
+            headers=headers, timeout=30, params={
+                "$filter": "dl_email eq '" + str(email).strip().lower().replace("'", "''") + "'",
+                "$select": "dl_shopkonto_prozess_json", "$top": 2,
+            },
+        )
+    except requests.RequestException as exc:
+        raise OutboxError("Benachrichtigungseinstellungen konnten nicht geladen werden; kein Versand.") from exc
+    if response.status_code != 200:
+        raise OutboxError("Benachrichtigungseinstellungen konnten nicht geladen werden; kein Versand.")
+    try:
+        rows = response.json().get("value")
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise OutboxError("Benachrichtigungseinstellungen konnten nicht gelesen werden; kein Versand.") from exc
+    if not isinstance(rows, list) or len(rows) > 1:
+        raise OutboxError("Benachrichtigungseinstellungen sind nicht eindeutig; kein Versand.")
+    return notification_preferences(rows[0] if rows else {})
+
+
 def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
@@ -77,6 +118,8 @@ def status_notification_type(before, committed_patch):
     previous, target = before.get("dl_status"), committed_patch["dl_status"]
     if previous == target:
         return None
+    if previous == 0 and target == 1:
+        return "accepted"
     if target == 2:
         return "ready"
     if target == 4:
@@ -147,6 +190,9 @@ def store_order_patch(url, *, headers, json, before):
         previous_positions=before["dl_positionen_json"] if notify_type == "missing_items" else None,
     )
     root, resource = url.rsplit("/api/data/v9.2/", 1)
+    snapshot["notification_preferences"] = load_notification_preferences(
+        root, headers, snapshot["kunde_email"],
+    )
     order_id = resource.rsplit("(", 1)[1].rstrip(")")
     record_id, payload = DataverseOutbox.prepare(order_id, notify_type, snapshot)
     return write_changeset(root, headers, [
@@ -246,14 +292,25 @@ class DataverseOutbox:
     def prepare(order_id, message_type, snapshot):
         order_id = _guid(order_id)
         identity_snapshot = dict(snapshot)
+        # Channel changes must never turn an existing intent into another event.
+        identity_snapshot.pop("notification_preferences", None)
         if message_type == "missing_items":
             # Descriptive labels may come from the trusted pre-save snapshot
             # or legacy pack data. They are not a second notification event.
             identity_snapshot.pop("missing_items", None)
         identity = _json([order_id, message_type, identity_snapshot])
         record_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "dorfladen:shop-outbox:" + identity))
+        preferences = notification_preferences({
+            "dl_shopkonto_prozess_json": _json({
+                "notification_preferences": snapshot.get("notification_preferences", {"email": True, "push": True}),
+            }),
+        })
         state = {"channels": {
-            channel: {"status": "pending", "attempts": 0, "error": "", "history": []}
+            channel: {
+                "status": "pending" if preferences[channel] else "skipped",
+                "attempts": 0, "error": "", "history": [],
+                **({"reason": "not_selected"} if not preferences[channel] else {}),
+            }
             for channel in ("email", "push")
         }}
         payload = {

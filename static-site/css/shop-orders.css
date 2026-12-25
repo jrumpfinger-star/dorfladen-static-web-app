@@ -20,7 +20,7 @@ html.shop-admin-embedded[data-theme="dark"] { --dl-muted:#b0bcb5; --on-gr:#132a1
 .staff-shell button { color:inherit; min-height:44px; border:1px solid var(--line-strong); border-radius:10px; background:var(--karte); padding:8px 12px; font-weight:600; display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; }
 .staff-shell button:hover,.staff-shell summary:hover { background:var(--gr-l); }
 .staff-shell button:focus-visible,.staff-shell summary:focus-visible,.staff-shell input:focus-visible { outline:3px solid var(--gr); outline-offset:2px; }
-.staff-shell svg { width:18px; height:18px; flex:none; }
+.staff-shell svg[data-lucide] { width:18px; height:18px; flex:none; }
 .staff-app { min-width:0; min-height:0; display:flex; flex-direction:column; padding:0 10px 10px; }
 .staff-nav { padding:10px 8px; border-right:1px solid var(--line-strong); background:var(--karte); position:relative; min-height:0; overflow:auto; }
 .staff-shell .nav-root { width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:6px; white-space:normal; text-align:left; background:var(--gr-l); border-color:transparent; padding:10px; }

@@ -31,6 +31,16 @@ def request(payload):
 
 
 class ShopNotifyTests(unittest.TestCase):
+    def test_acceptance_is_distinct_from_checkout_receipt(self):
+        with patch.object(shop_notify_api, "get_contact_info", return_value=self.contact):
+            receipt = shop_notify_api._render_notification({"type": "confirmation", "bestellnummer": "TEST-1"})
+            accepted = shop_notify_api._render_notification({"type": "accepted", "bestellnummer": "TEST-1"})
+        self.assertIn("separat", receipt["body"])
+        self.assertNotIn("beginnen in Kürze", receipt["body"])
+        self.assertIn("angenommen", accepted["subject"])
+        self.assertIn("unser Team", accepted["body"])
+        self.assertNotEqual(receipt["push"]["title"], accepted["push"]["title"])
+
     def setUp(self):
         self.contact = {
             "name": "Dorfladen Test",

@@ -41,6 +41,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
       schapfl_kundennummer: '', iban_maskiert: '', sepa_antrag_verfuegbar: true,
       sepa_textversion: mandate.version, sepa_mandatstext: mandate.text,
       prozess: { status: '', mail_status: '', manual_task: '', ereignisse: [] },
+      notification_preferences: { email: true, push: true }, etag: 'W/"1"',
     },
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     failSepaLoad: false, failSepaSave: false, sepaSaveGate: null,
@@ -130,6 +131,7 @@ async function fixtures(context, { loggedIn = true } = {}) {
         ? json({ success: false, error: 'Der Abholslot wurde geändert. Bitte neu wählen.' }, 409)
         : json({ success: true, bestellnummer: 'FIXTURE-02', gesamtsumme: 12.3, abholdatum: body.abholslot.datum, notification: state.checkoutNotification });
     }
+    if (path === '/api/shop-order' && state.failShopOrders) return json({ success: false, error: 'Shopbestellungen konnten nicht geladen werden.' }, 503);
     if (path === '/api/shop-order') return json({ success: true, orders: state.shopOrders || [{
       bestellnummer: 'ALT-01', status: 3, gesamtsumme: 4.1, createdon: '2025-01-01',
       positionen: [{ artikelnummer: '80001', bezeichnung: 'Bauernbrot', menge: 1 }],
@@ -166,6 +168,11 @@ async function fixtures(context, { loggedIn = true } = {}) {
         return json({ success: true, account });
       }
       if (req.method() === 'POST') {
+        if (body.action === 'save_notification_preferences') {
+          account.notification_preferences = { ...body.notification_preferences };
+          state.savedPreferences = body;
+          return json({ success: true, account });
+        }
         if (body.action === 'apply' && state.reserveApplyThenFail) {
           state.reserveApplyThenFail = false;
           account.prozess.wiederholungsschluessel = req.headers()['idempotency-key'];
@@ -258,6 +265,37 @@ test('Fakturierte Shopbestellungen bleiben offen und zeigen den richtigen Fortsc
   await expect(cards).toHaveCount(5);
   await expect(page.locator('.shop-order-card.s3 .soc-label.active')).toHaveText('Abgeholt');
   await expect(page.locator('.shop-order-card.s4 .soc-label.cancel')).toHaveText('Storniert');
+});
+
+test('TC-BF-31,33: Konto lädt eigene Shopbestellungen zusätzlich und speichert die Kanalwahl @ohne-layout', async ({ context, page }) => {
+  const state = await fixtures(context);
+  await context.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => 'denied' });
+    Notification.requestPermission = () => Promise.resolve('denied');
+  });
+  state.shopOrders = [{ bestellnummer: 'DL-KONTO-1', status: 1, abholdatum: '2099-12-30', gesamtsumme: 3, positionen: [{ menge: 2 }] }];
+  await page.goto(BASE + '/mein-konto.html');
+  await expect(page.locator('#mk-shop-liste')).toContainText('DL-KONTO-1');
+  await expect(page.locator('#mk-shop-liste')).toContainText('Angenommen');
+  await expect(page.locator('#mk-liste')).toContainText('keine Mittagstischbestellung');
+  await page.locator('#mk-notifications summary').click();
+  await expect(page.locator('#mk-push-status')).toContainText('gesperrt');
+  await page.getByRole('button', { name: 'Push auf diesem Gerät aktivieren' }).click();
+  await expect(page.locator('#mk-push-status')).toContainText('nicht freigegeben');
+  await page.getByLabel('Nachrichten erhalten über').selectOption('push');
+  await page.getByRole('button', { name: 'Auswahl speichern', exact: true }).click();
+  await expect.poll(() => state.savedPreferences).toMatchObject({ action: 'save_notification_preferences', etag: 'W/"1"', notification_preferences: { email: false, push: true } });
+  await expect(page.locator('#mk-push-status')).not.toHaveText('');
+  await page.reload();
+  await expect(page.getByLabel('Nachrichten erhalten über')).toHaveValue('push');
+  await page.getByRole('button', { name: 'Bestellungen', exact: true }).click();
+  state.failShopOrders = true;
+  await page.getByRole('button', { name: 'Bestellungen erneut laden' }).click();
+  await expect(page.locator('#mk-shop-liste')).toContainText('konnten nicht geladen werden');
+  await expect(page.locator('#mk-liste')).toContainText('keine Mittagstischbestellung');
+  state.failShopOrders = false;
+  await page.getByRole('button', { name: 'Bestellungen erneut laden' }).click();
+  await expect(page.locator('#mk-shop-liste')).toContainText('DL-KONTO-1');
 });
 
 test('Schapfl-Kundennummer lässt sich bestätigt ändern und behält bei Fehlern die Eingaben', async ({ context, page }, testInfo) => {

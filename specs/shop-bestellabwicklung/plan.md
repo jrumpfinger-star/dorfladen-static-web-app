@@ -3,6 +3,94 @@
 **Spec:** [spec.md](./spec.md)
 **Funktionsmapping:** [function-map.md](./function-map.md)
 
+## Nachbesserungen und Aufbackliste (TC-BF-27..35)
+
+### Architektur und Änderungsumfang
+
+1. **Bestellabruf zuerst nachvollziehen.** Die eigene Shopliste verwendet
+   `api/shop-order?mode=customer`; der Kontoreiter ruft bislang nur
+   `api/lunch-order?mode=my` auf. API-Antwort, Kundenprüfung und Schemafehler
+   gezielt prüfen, bevor eine Backendursache behauptet oder verändert wird.
+   Keine Tokens in Dateien/Logs übernehmen. Kontrollierte Fehlerfälle in
+   vorhandenen Backendtests abdecken; kein erfolgreicher Leerlisten-Fallback.
+2. **Gemeinsamer Kalender.** Die tatsächlichen Shop-Öffnungszeiten und
+   Feiertagsregeln aus der vorhandenen Abholauswahl für Shop und Personal
+   gemeinsam nutzbar machen. `shop-order-filters.js` erhält verlässliche
+   Kalenderdaten; `shop-order-embed.js` überträgt sie zusätzlich in die
+   bestehende ursprungs-/fenstergeprüfte Kommunikation. CMS und Kiosk bleiben
+   auf derselben Quelle. Schichten mit Ausnahmebestellungen bleiben sichtbar,
+   aber nicht als reguläre Öffnungsschichten. Haupt-Packzähler begrenzt auf
+   heutiges lokales Abholdatum; schichtbezogene zukünftige Zähler bleiben.
+3. **Auftragskopf.** In `shop-admin.html` Barcode-SVG ausdrücklich vom
+   Icon-Stil abgrenzen, echte Balkenmaße und Ruhezonen erhalten. Vergrößerung
+   für lange Nummern ohne Verzerrung. Abholtag mit vollständigem Datum
+   hervorheben, bestehende Headerdaten erhalten; Packfläche erneut messen.
+   Packliste verwendet bei markierten Positionen ausschließlich den
+   hinterlegten `strichcode`; keine Ersatznummer und keine Mengen-Codierung.
+   EAN-Symbologie bei verifizierbar gültigem EAN-Code, sonst passende
+   CODE128-Darstellung ohne Änderung des Quellwerts. Ungültige Codes bleiben
+   sichtbar. Der Lieferantencode im Beipackzettel bleibt separat erhalten.
+4. **Bewusste Annahme.** Dieselbe Transition 0→1 in beiden Order-APIs
+   nutzen; `shop_outbox.py` ergänzt die Annahmenachricht atomar zum
+   Statuswechsel. `shop-notify` erhält getrennte Texte und Pushinhalt für
+   Eingang und Annahme sowie idempotente Behandlung. Keine Statusänderung
+   beim Öffnen; keine Änderung späterer Statuswerte oder Packfinalisierung.
+5. **Kundenkonto und Kanäle.** `mein-konto.html` bindet eigene
+   Shopbestellungen neben den bestehenden Mittagstischaufträgen ein.
+   Unterschiedliche Bestellarten/Statusverträge bleiben erkennbar.
+   `shop-account` ergänzt ein authentisiertes Lesen/Speichern der Kanalwahl
+   im bestehenden Prozess-JSON, mit ETag-Konfliktprüfung und Erhalt aller
+   anderen Prozessdaten; keine neue Dataverse-Spalte. Falls der vorhandene
+   Datenvertrag diese additive Speicherung nicht erlaubt, vor Umsetzung
+   abgleichen statt auf einen unfreigegebenen Ersatzspeicher auszuweichen.
+   `shop-notify` beachtet die gespeicherte Wahl bei neuen Versandabsichten;
+   ein nicht gewählter Kanal wird als übersprungen geführt. Bestehende
+   Versandabsichten behalten ihren eingefrorenen Vertrag. Vorhandene
+   Push-Aktivierung und authentisierte Gerätezuordnung wiederverwenden;
+   Browserfreigabe getrennt anzeigen. Mandats-/Kontomails bleiben unberührt.
+6. **Aufbackliste.** Gemeinsamer Popup-/Druckweg in `shop-admin.html`
+   mit bewusster Schichtwahl. Auswahl unabhängig von Suche/Statusband,
+   ausdrücklich nur Bestellstatus 0/1. Serverseitig validierte
+   Warengruppe künftig in Positionssnapshots erhalten; für Altbestellungen
+   verlässliche Klassifikation aus vorhandener Artikelquelle nachladen.
+   Aggregation nach Kennung und Einheit, Bestellnummern deduplizieren,
+   unbekannte Klassifikation sichtbar melden. Keine neue Backstatus-
+   Verwaltung, Lagerlogik oder automatische Bestellung.
+
+### Direkt betroffene Dateien
+
+- Frontend: `static-site/shop-admin.html`, `static-site/shop.html`,
+  `static-site/mein-konto.html`, `static-site/js/shop-order-filters.js`,
+  `static-site/js/shop-order-embed.js`, `static-site/js/shop-calendar.js`,
+  `static-site/css/shop-orders.css`;
+  tatsächliche CMS-/Kiosk-Kalendercall-sites konsistent anbinden.
+- API: `api/shop-order/__init__.py`, `api/shop-admin/__init__.py`,
+  `api/shop-account/__init__.py`, `api/shop-notify/__init__.py`,
+  `api/shared/shop_outbox.py`, `api/push-subscribe/__init__.py`;
+  vorhandene Kalender-/Katalog-/Pushhelfer
+  wiederverwenden statt paralleler Regeln.
+- Tests: vorhandene Shop-Kundenworkflow-, Kiosk-/CMS-Status- und APItests
+  für Abruf, Konto, Statusworkflow, Outbox, Versand und Validierung;
+  `tests/shop-korrekturen.spec.js` und `tests/test_shop_device_push.py`
+  für Aufbackliste/Kalender und authentisierte Gerätezuordnung.
+- Dokumentation: Spezifikation, dieser Plan, Aufgaben und Funktionsmapping.
+
+### Nachweis und Grenzen
+
+Gezielte Backendtests für Annahmeatomizität, doppelte Anfragen,
+Kanalwahl/Konflikte, eigene Bestellungen und Klassifikation. Wenige gezielte
+Playwrightfälle prüfen echte Barcodegeometrie, vollständigen Abholtag,
+heutige Badges, Feiertag/Sonntag/Halbtag, Ausnahmebestellungen, Konto-
+Teilabruffehler und Popup-/Drucksummen auf allen vier Zielgrößen.
+Kein realer Kundenversand, Hardware-Scan oder Geschäftsdatenschreibtest.
+TEST-Deployment ist ein gesonderter, ausdrücklich freizugebender Schritt;
+danach Viewportprüfungen wie gewünscht im Hintergrund. Fremdänderungen
+bleiben unangetastet. Kein Produktionsdeploy.
+
+Die Aufbackliste ist eine schichtbezogene Mengenübersicht. Der neu
+freigegebene Artikelstrichcode betrifft die Packliste je Bestellung;
+für die Aufbackliste wurde bislang kein zusätzlicher Barcodeauftrag erteilt.
+
 ### Freigegebenes Schicht-Mockup (TC-BF-23..26)
 
 Die gemeinsame Embed-Ansicht in `shop-admin.html` erhält den Aufbau des

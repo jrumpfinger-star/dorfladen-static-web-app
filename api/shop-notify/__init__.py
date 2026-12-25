@@ -523,11 +523,11 @@ def _render_notification(body):
 
     if notify_type == "confirmation":
         # ── Bestellbestätigung nach Aufgabe ──
-        email_subject = f"{laden_name} – Bestellbestätigung {bestellnummer}"
+        email_subject = f"{laden_name} – Eingangsbestätigung {bestellnummer}"
         email_body = (
             f"{anrede},\n\n"
-            f"vielen Dank für Ihre Bestellung! Wir haben folgende Bestellung erhalten "
-            f"und beginnen in Kürze mit der Zusammenstellung.\n\n"
+            f"vielen Dank für Ihre Bestellung! Wir haben folgende Bestellung erhalten. "
+            f"Die Annahme durch unser Team bestätigen wir Ihnen separat.\n\n"
             f"[info:clipboard-list] Bestellnummer: {bestellnummer}\n"
             f"[info:calendar] Abholung: {abholdatum}, {slot_display}\n"
             f"[info:map-pin] Ort: {laden_name}, {ci['adresse']}\n"
@@ -540,7 +540,7 @@ def _render_notification(body):
         if body.get("anmerkungen"):
             email_body += f"\n[info:message-square] Ihre Anmerkung: {body['anmerkungen']}\n"
         email_body += (
-            f"\nSie erhalten eine weitere E-Mail, sobald Ihre Bestellung zur "
+            f"\nSie erhalten eine weitere Nachricht, sobald Ihre Bestellung zur "
             f"Abholung bereitsteht.\n\n"
             f"[warn] Bitte holen Sie Ihre Bestellung zum gewählten Abholtermin ab. "
             f"Verderbliche Ware, die nicht abgeholt wird und nicht mehr verkaufbar ist, "
@@ -549,6 +549,17 @@ def _render_notification(body):
             f"per E-Mail an {ci['email']}.\n\n"
             f"Herzliche Grüße\n"
             f"Ihr {laden_name}-Team"
+        )
+
+    elif notify_type == "accepted":
+        email_subject = f"{laden_name} – Bestellung {bestellnummer} angenommen"
+        email_body = (
+            f"{anrede},\n\n"
+            f"unser Team hat Ihre Bestellung {bestellnummer} angenommen "
+            f"und beginnt mit der Zusammenstellung.\n\n"
+            f"[info:calendar] Abholung: {abholdatum}, {slot_display}\n\n"
+            f"Sie erhalten eine weitere Nachricht, sobald Ihre Bestellung abholbereit ist.\n\n"
+            f"Herzliche Grüße\nIhr {laden_name}-Team"
         )
 
     elif notify_type == "cancelled":
@@ -613,8 +624,12 @@ def _render_notification(body):
     # ── Compose push; dispatch happens only after the durable claim ──
     push_messages = {
         "confirmation": {
-            "title": "✅ Bestellung bestätigt",
-            "body": f"Ihre Bestellung {bestellnummer} wurde aufgenommen. Abholung: {abholdatum}.",
+            "title": "Bestellung eingegangen",
+            "body": f"Ihre Bestellung {bestellnummer} ist eingegangen. Die Annahme durch unser Team folgt separat.",
+        },
+        "accepted": {
+            "title": "Bestellung angenommen",
+            "body": f"Unser Team hat Ihre Bestellung {bestellnummer} angenommen und beginnt mit der Zusammenstellung.",
         },
         "ready": {
             "title": "🏪 Bestellung abholbereit!",
@@ -709,7 +724,7 @@ def _load_saved_order(bestellnummer, base_url, headers):
 
 def _saved_snapshot(order, notify_type, previous_positions=None):
     from shared.shop_outbox import OutboxError
-    if notify_type not in ("confirmation", "ready", "cancelled", "missing_items"):
+    if notify_type not in ("confirmation", "accepted", "ready", "cancelled", "missing_items"):
         raise OutboxError("Ungültiger Benachrichtigungstyp.", 400, "invalid_type")
     try:
         positions = json.loads(order["dl_positionen_json"])
@@ -732,6 +747,8 @@ def _saved_snapshot(order, notify_type, previous_positions=None):
     except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
         raise OutboxError("Gespeicherte Bestelldaten sind ungültig; kein Versand.", 409, "invalid_snapshot") from exc
     status = order.get("dl_status")
+    if notify_type == "accepted" and status != 1:
+        raise OutboxError("Bestellung ist nicht gespeichert angenommen.", 409, "order_not_saved")
     if notify_type == "ready" and status != 2:
         raise OutboxError("Bestellung ist nicht gespeichert abholbereit.", 409, "order_not_saved")
     if notify_type == "cancelled" and status != 4:
@@ -851,11 +868,24 @@ def dispatch_saved_order(base_url, headers, bestellnummer, notify_type, origin="
     previous_positions is trusted pre-commit server context for reductions;
     it is never accepted from the public notification request body.
     """
-    from shared.shop_outbox import DataverseOutbox
+    from shared.shop_outbox import DataverseOutbox, load_notification_preferences
     order = _load_saved_order(bestellnummer, base_url, headers)
-    snapshot = _saved_snapshot(order, notify_type, previous_positions=previous_positions)
     outbox = DataverseOutbox(base_url, headers)
-    record = outbox.ensure(order["dl_shopbestellungid"], notify_type, snapshot)
+    existing = outbox.list_for_order(order["dl_shopbestellungid"])
+    snapshot = None
+    if notify_type in ("accepted", "confirmation"):
+        record = next((item for item in existing if item["type"] == notify_type), None)
+    else:
+        snapshot = _saved_snapshot(order, notify_type, previous_positions=previous_positions)
+        record_id, _ = outbox.prepare(order["dl_shopbestellungid"], notify_type, snapshot)
+        record = next((item for item in existing if item["id"] == record_id), None)
+    if record is None:
+        if snapshot is None:
+            snapshot = _saved_snapshot(order, notify_type, previous_positions=previous_positions)
+        snapshot["notification_preferences"] = load_notification_preferences(
+            base_url, headers, snapshot["kunde_email"],
+        )
+        record = outbox.ensure(order["dl_shopbestellungid"], notify_type, snapshot)
     record = outbox.dispatch(record, {
         "email": _email_provider, "push": lambda saved: _push_provider(saved, origin),
     })

@@ -10,6 +10,7 @@
   <script src="/js/admin-auth.js"></script>
   <script src="/js/dl-confirm.js"></script>
   <script src="/js/vendor/JsBarcode.all.min.js"></script>
+  <script src="/js/shop-calendar.js"></script>
   <script src="/js/shop-order-filters.js"></script>
   <link rel="stylesheet" href="/css/dl-design.css">
   <link rel="stylesheet" href="/css/admin-dark.css">
@@ -226,8 +227,28 @@
     .order-context-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .order-context h2{flex:1;min-width:0;margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
     .order-context p{margin:4px 0 0;font-size:14px}
-    .order-customer-barcode{display:flex;align-items:center;gap:8px;min-width:0;margin-top:4px;color:var(--muted);font-size:12px}
-    .order-customer-barcode svg{display:block;width:auto;height:34px;max-width:100%;background:#fff}
+    .order-customer-barcode{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px 8px;min-width:0;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.2}
+    .order-customer-barcode>span{grid-column:1}
+    .order-customer-barcode>.scan-code{grid-column:1}
+    .order-customer-barcode>[data-customer-zoom]{grid-column:2;grid-row:1/3;justify-content:center;align-self:center;min-height:44px;padding:5px}
+    .scan-code{min-width:0;max-width:100%;overflow:auto;background:#fff}
+    .order-workspace .scan-code svg{display:block;max-width:none;flex:none;background:#fff}
+    .order-workspace .item-barcode{padding:4px 0;min-width:0;background:transparent}
+    .order-pickup-date{margin:6px 0 0;padding:4px 8px;border-left:3px solid var(--green);background:var(--tint);font-size:17px!important;font-weight:600}
+    .scan-dialog,.bakery-dialog{width:min(900px,calc(100% - 16px));max-height:calc(100dvh - 24px);border:1px solid var(--border);border-radius:10px;background:var(--card);color:var(--text);padding:12px}
+    .scan-dialog::backdrop,.bakery-dialog::backdrop{background:#0007}
+    .scan-dialog header,.bakery-dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .scan-dialog h2,.bakery-dialog h2{margin:0;font-size:18px}
+    .scan-dialog button,.bakery-dialog button{min-height:44px}
+    .bakery-dialog label{display:block;margin:8px 0}
+    .bakery-dialog select{max-width:100%;min-height:44px;font:inherit}
+    .bakery-dialog table{width:100%;border-collapse:collapse}
+    .bakery-dialog th,.bakery-dialog td{padding:6px;text-align:left;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+    .bakery-content{max-height:60dvh;overflow:auto}
+    .bakery-dialog[open]{display:flex;flex-direction:column;height:calc(100dvh - 24px)}
+    .bakery-dialog>header,.bakery-dialog>label,.bakery-dialog>p,.bakery-dialog>button{flex:none}
+    .bakery-dialog>.bakery-content{flex:1;min-height:0;max-height:none}
+    .bakery-dialog>[data-print]{align-self:flex-start}
     .order-customer-barcode-error{color:#991b1b;font-weight:600}
     .order-workspace .order-back{display:none}
     .shop-admin-embedded .order-workspace .order-back{display:inline-flex}
@@ -288,7 +309,10 @@
       .order-workspace .item-name{font-size:16px}
     }
     @media(max-width:599px){
-      .order-context-title h2{flex-basis:65%}
+      .order-context{padding:4px 12px}
+      .order-context-title h2{flex-basis:0}
+      .order-context .order-pickup-date{font-size:15px!important;line-height:1.2;padding:2px 8px}
+      .order-footer{padding:4px 12px}
       .order-context .status{font-size:13px}
       .order-context-title .order-back{margin-left:auto}
       .order-workspace .item{grid-template-columns:44px minmax(0,1fr) 108px;grid-template-areas:"check name quantity" "check ordered price" "barcode barcode barcode";gap:4px 6px}
@@ -298,7 +322,7 @@
       .order-footer-main>strong{font-size:15px;white-space:normal;flex-basis:110px}
       .order-footer .pack-actions{flex:1}
       .order-footer .pack-actions .btn{text-align:left}
-      .order-footer #pack-autosave{flex-basis:100%}
+      .order-footer #pack-autosave{flex-basis:auto}
       .order-workspace .btn.small{font-size:14px}
     }
   </style>
@@ -456,6 +480,7 @@
     staffView=window.dlShopOrderFilters.mount(document.querySelector('#panel-shop>.panel'),{
       onChange:function(){loadOrders();},
       onPrint:printKommissionierliste,
+      onBakery:openBakeryList,
       onUngroup:function(){closedOrderGroups={};renderOrders();},
       onExpand:function(value){bulkExpanded=value;selectedCollapsed=!value;if(value)closedOrderGroups={};window.parent.postMessage({type:'dl-shop-orders-expansion',expanded:value},location.origin);renderOrders();}
     });
@@ -474,6 +499,10 @@
         if(event.data.theme==='dark'||event.data.theme==='light') document.documentElement.dataset.theme=event.data.theme;
         setStats({count:orders.length,open:orders.filter(function(o){return o.status===0||o.status===1||o.status===6||o.status===5;}).length,ready:orders.filter(function(o){return o.status===2;}).length});
         staffView.update(embeddedSource);
+        if(event.data.calendar)staffView.calendar(event.data.calendar);
+      }
+      if(event.data.type==='dl-shop-calendar-error'){
+        toast('Öffnungszeiten konnten nicht geladen werden. Schichten sind nur als Ausnahmen sichtbar.');
       }
       if(event.data.type==='dl-shop-orders-filter'&&event.data.filter) staffView.select(event.data.filter);
       if(event.data.type==='dl-shop-orders-print') printKommissionierliste();
@@ -555,6 +584,65 @@
   }
   var orders=[];var selected=null;var activeStatFilter='all';var historyMode=false;var statusLabels={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert',6:'Paketiert'};
   function luc(name,size){return '<i data-lucide="'+name+'" style="width:'+(size||14)+'px;height:'+(size||14)+'px"></i>';}
+  function fullPickupDay(raw){
+    var date=String(raw||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return 'Abholdatum fehlt';
+    return new Date(date+'T12:00:00').toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
+  }
+  function drawScanBarcode(svg,code,attribute,label){
+    var format='CODE128';
+    if(attribute==='data-article-code'&&/^(?:\d{8}|\d{13})$/.test(code)){
+      var sum=0;for(var n=code.length-2,weight=3;n>=0;n--,weight=weight===3?1:3)sum+=Number(code[n])*weight;
+      if((10-sum%10)%10===Number(code[code.length-1]))format=code.length===13?'EAN13':'EAN8';
+    }
+    JsBarcode(svg,code,{format:format,height:64,width:2,margin:20,marginTop:4,marginBottom:4,displayValue:true,fontSize:14,lineColor:'#000',background:'#fff'});
+    svg.setAttribute(attribute,code);svg.setAttribute('role','img');svg.setAttribute('aria-label',label+' '+code);
+    svg.style.width=parseFloat(svg.getAttribute('width'))+'px';svg.style.height=parseFloat(svg.getAttribute('height'))+'px';
+  }
+  function showScanBarcode(svg,label){
+    var dialog=document.createElement('dialog');dialog.className='scan-dialog';
+    dialog.innerHTML='<header><h2>'+esc(label)+'</h2><button type="button" class="btn">Schließen</button></header><p>Menge manuell in Schapfl erfassen.</p><div class="scan-code"></div>';
+    dialog.querySelector('.scan-code').append(svg.cloneNode(true));
+    dialog.querySelector('button').onclick=function(){dialog.close();};
+    dialog.addEventListener('close',function(){dialog.remove();});
+    document.body.append(dialog);dialog.showModal();
+  }
+  function openBakeryList(selection,source,calendar){
+    var api=window.dlShopOrderFilters;
+    var shifts=api.shifts(source,new Date(),calendar);
+    var dialog=document.createElement('dialog');dialog.className='bakery-dialog';
+    dialog.innerHTML='<header><h2>Aufbackliste</h2><button type="button" class="btn" data-close>Schließen</button></header><label>Abholschicht <select class="select" aria-label="Abholschicht"></select></label><p>Backwaren aus neuen und angenommenen Bestellungen. Mengen manuell erfassen.</p><div class="bakery-content" role="status"></div><button type="button" class="btn" data-print disabled>Aufbackliste drucken</button>';
+    var select=dialog.querySelector('select'),content=dialog.querySelector('.bakery-content'),print=dialog.querySelector('[data-print]'),catalog=null;
+    shifts.forEach(function(shift){var option=document.createElement('option');option.value=shift.day+'_'+shift.period;option.textContent=fullPickupDay(shift.day)+' · '+(shift.period==='nm'?'Nachmittag':shift.period==='vm'?'Vormittag':'Ohne Abholfenster')+(shift.exception?' · Ausnahme':'');select.append(option);});
+    var initial=shifts.find(function(shift){return (selection.day===shift.day||selection.day==='today'&&shift.day===todayStr()||selection.day==='tomorrow'&&shift.day===tomorrowStr())&&(selection.period==='all'||selection.period===shift.period);});
+    if(initial)select.value=initial.day+'_'+initial.period;
+    function render(){
+      print.disabled=true;
+      if(!shifts.length){content.textContent='Keine Abholschichten vorhanden.';return;}
+      if(!catalog){content.textContent='Artikelzuordnung wird geladen …';return;}
+      var chosen=shifts.find(function(shift){return shift.day+'_'+shift.period===select.value;});
+      var result=api.bakery(source,chosen.day,chosen.period,catalog);
+      content.innerHTML='<h3>'+esc(select.selectedOptions[0].textContent)+'</h3>'+
+        (result.rows.length?'<table><thead><tr><th>Artikel</th><th>Menge</th><th>Bestellungen</th></tr></thead><tbody>'+result.rows.map(function(row){return '<tr><td><strong>'+esc(row.name)+'</strong><br>'+esc(row.code)+'</td><td>'+esc(row.quantity.toLocaleString('de-DE',{maximumFractionDigits:3}))+' '+esc(row.unit)+'</td><td>'+row.orders.map(esc).join(', ')+'</td></tr>';}).join('')+'</tbody></table>':'<p>Keine Backwaren zum Aufbacken in dieser Schicht.</p>')+
+        (result.unclear.length?'<p role="alert">Zuordnung oder Menge unklar – Liste nicht vollständig:</p><ul>'+result.unclear.map(function(item){return '<li>'+esc(item.name)+' · '+esc(item.order)+'</li>';}).join('')+'</ul>':'');
+      print.disabled=result.unclear.length>0||!result.rows.length;
+    }
+    select.addEventListener('change',render);
+    dialog.querySelector('[data-close]').onclick=function(){dialog.close();};
+    if(embeddedOrders)window.parent.postMessage({type:'dl-shop-orders-focus',focused:true,modal:true},location.origin);
+    dialog.addEventListener('close',function(){dialog.remove();if(embeddedOrders)window.parent.postMessage({type:'dl-shop-orders-focus',focused:false,modal:true},location.origin);});
+    print.onclick=function(){
+      var popup=window.open('','_blank','width=800,height=900');
+      if(!popup){toast('Bitte Pop-ups zulassen, um die Aufbackliste zu drucken.');return;}
+      popup.document.write('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Aufbackliste</title><style>body{font:16px system-ui;padding:16px}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:left;border-bottom:1px solid #999}@media print{button{display:none}}</style></head><body><h1>Aufbackliste</h1>'+content.innerHTML+'<button onclick="window.print()">Aufbackliste drucken</button></body></html>');
+      popup.document.close();
+    };
+    document.body.append(dialog);dialog.showModal();render();
+    fetch(API+'?action=bakery-catalog').then(function(response){if(!response.ok)throw new Error('Artikelzuordnung konnte nicht geladen werden.');return response.json();}).then(function(data){
+      if(!data.success||!Array.isArray(data.articles))throw new Error('Artikelzuordnung konnte nicht geladen werden.');
+      catalog=data.articles;render();
+    }).catch(function(error){console.error('Aufbackliste fehlgeschlagen',error);content.textContent='Die Artikelzuordnung konnte nicht geladen werden. Bitte schließen und erneut öffnen.';print.disabled=true;});
+  }
   function _buildTimeline(status, orderId){
     var steps=[{s:0,icon:'circle-dot',label:'Neu'},{s:1,icon:'clipboard-list',label:'In Bearbeitung'},{s:6,icon:'package-check',label:'Paketiert'},{s:5,icon:'file-check-2',label:'Fakturiert'},{s:2,icon:'check-circle',label:'Abholbereit'},{s:3,icon:'package-check',label:'Abgeholt'}];
     var order=[0,1,6,5,2,3];
@@ -588,6 +676,7 @@
   function showConfirm(title,bodyHtml,confirmText,onConfirm,btnColor){
     btnColor=btnColor||'var(--green)';
     var ov=document.createElement('div');
+    ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label',title);
     ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:999;display:grid;place-items:center;padding:16px';
     var m=document.createElement('div');
     m.style.cssText='background:#fff;border-radius:14px;padding:20px 24px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.2)';
@@ -749,7 +838,7 @@
           var slot=o.abhol_zeitslot||{},period=window.dlShopOrderFilters.periodOf(o);
           var actionLabels={0:'Packen',1:'Weiterpacken',6:'Fakturieren',5:'Bereitstellen',2:'Abholen',3:'Ansehen',4:'Ansehen'};
           html+='<article class="order-card"><div class="order '+(isActive?'active':'')+'" data-id="'+esc(o.id)+'">';
-          html+='<div class="pickup">'+esc(slot.von&&slot.bis?slot.von+'–'+slot.bis:'Noch offen')+'<small>'+esc(window.dlShopOrderFilters.dayName(String(o.abholdatum||'').slice(0,10),new Date()))+(period==='unset'?'':' · '+esc(period==='nm'?'Nachmittag':'Vormittag'))+'</small></div>';
+          html+='<div class="pickup">'+esc(fullPickupDay(o.abholdatum))+'<small>'+esc(slot.von&&slot.bis?slot.von+'–'+slot.bis:'Noch offen')+(period==='unset'?'':' · '+esc(period==='nm'?'Nachmittag':'Vormittag'))+'</small></div>';
           html+='<div class="order-customer"><div class="order-title">'+esc(o.kunde_name||o.kunde_email)+'</div><div class="order-nr">'+esc(shortNr)+' · '+posCount+' Positionen · '+money(o.gesamtsumme)+(period==='unset'?' · Abholfenster offen':'')+'</div>';
           if(o.anmerkungen||o.kunde_kommentar)html+='<div class="hint">'+luc('message-square',14)+'Kundenhinweis vorhanden</div>';
           html+='</div><div class="order-status">'+statusBadge(o.status)+(window.dlShopOrderFilters.overdue(o,new Date())?'<div class="overdue">Abholung überfällig</div>':'')+'</div>';
@@ -878,18 +967,18 @@
       box.hidden=false;
       try{
         if(!window.JsBarcode) throw new Error('Die lokale Barcodebibliothek konnte nicht geladen werden. Bitte die Seite neu laden.');
-        var supplierNumber=items[idx]&&items[idx].artikelnummer!=null?String(items[idx].artikelnummer).trim():'';
-        if(!/^[\x20-\x7e]{1,64}$/.test(supplierNumber)) throw new Error('Die Lieferantennummer fehlt oder ist ungültig.');
+        var articleCode=items[idx]&&items[idx].strichcode!=null?String(items[idx].strichcode):'';
+        if(!/^[\x21-\x7e]{1,64}$/.test(articleCode)) throw new Error('Der Artikelstrichcode fehlt oder ist ungültig.');
         var svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        JsBarcode(svg,supplierNumber,{format:'CODE128',height:42,width:1.5,margin:6,displayValue:true,fontSize:12});
-        svg.setAttribute('data-supplier-code',supplierNumber);
-        svg.setAttribute('role','img');
-        svg.setAttribute('aria-label','Lieferantennummer als Barcode '+supplierNumber);
-        box.append(svg);
+        drawScanBarcode(svg,articleCode,'data-article-code','Artikelbarcode');
+        var holder=document.createElement('div');holder.className='scan-code';holder.append(svg);box.append(holder);
+        var enlarge=document.createElement('button');enlarge.type='button';enlarge.className='btn small';enlarge.textContent='Barcode vergrößern';enlarge.setAttribute('aria-label','Artikelbarcode vergrößern');
+        enlarge.addEventListener('click',function(){showScanBarcode(svg,'Artikelbarcode');});box.append(enlarge);
       }catch(err){
         var msg=document.createElement('span');
         msg.className='barcode-error';
-        msg.textContent='Kein Lieferantenbarcode: '+err.message;
+        console.error('Artikelbarcode konnte nicht erstellt werden',err);
+        msg.textContent=err.message;
         box.append(msg);
       }
     }
@@ -1028,12 +1117,18 @@
     var q=scope.querySelector?scope.querySelector.bind(scope):document.querySelector.bind(document);
     var qa=scope.querySelectorAll?scope.querySelectorAll.bind(scope):document.querySelectorAll.bind(document);
     var back=q('[data-order-back]');
+    var customerZoom=q('[data-customer-zoom]');
+    if(customerZoom)customerZoom.addEventListener('click',function(){showScanBarcode(q('[data-schapfl-code]'),'Schapfl-Kundennummer');});
     if(back) back.addEventListener('click',function(){
       var row=document.querySelector('.order[data-id="'+CSS.escape(o.id)+'"]');
       if(row) row.click();
     });
     qa('[data-status]').forEach(function(b){b.addEventListener('click',function(){
       var newStatus=Number(b.getAttribute('data-status'));
+      if(newStatus===1){
+        showConfirm('Bestellung annehmen','Die Bestellung wird angenommen. Der Kunde erhält die Annahmenachricht über seine gewählten Kanäle.','Bestellung annehmen',function(){updateOrder({status:1});});
+        return;
+      }
       if(newStatus===5){
         showConfirm('Fakturierung bestätigen','<p>Wurden die endgültigen Positionen des paketierten Auftrags als Lieferschein in Schapfl erfasst?</p>','Ja, in Schapfl erfasst',function(){
           updateOrder({status:5,schapfl_erfasst_bestaetigt:true});
@@ -1221,7 +1316,7 @@
       if(checked){
         if(Number.isFinite(gp))total+=gp;
         html+='<td><b>'+esc(p.bezeichnung)+'</b>'+(abweichung?'<br><span style="color:#b45309;font-size:10px;font-weight:700">Menge abweichend</span>':'')+'</td>';
-        html+='<td>'+esc(p.artikelnummer||'')+'</td>';
+        html+='<td>'+esc(p.artikelnummer||'')+(p.strichcode?'<span class="barcode-source">Artikelstrichcode: '+esc(p.strichcode)+'</span>':'')+'</td>';
         var barcodeHtml;
         try{
           if(!window.JsBarcode)throw new Error('Die lokale Barcodebibliothek konnte nicht geladen werden. Bitte die Seite neu laden.');
@@ -1304,11 +1399,8 @@
     if(typeof customerNumber==='string'&&/^[\x20-\x7e]{1,64}$/.test(customerNumber)){
       try{
         var customerBarcode=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        JsBarcode(customerBarcode,customerNumber,{format:'CODE128',height:34,width:1.5,margin:4,displayValue:true,fontSize:11});
-        customerBarcode.setAttribute('data-schapfl-code',customerNumber);
-        customerBarcode.setAttribute('role','img');
-        customerBarcode.setAttribute('aria-label','Schapfl-Kundenbarcode '+customerNumber);
-        customerBarcodeHtml=customerBarcode.outerHTML;
+        drawScanBarcode(customerBarcode,customerNumber,'data-schapfl-code','Schapfl-Kundenbarcode');
+        customerBarcodeHtml='<div class="scan-code">'+customerBarcode.outerHTML+'</div><button type="button" class="btn small" data-customer-zoom aria-label="Kundenbarcode vergrößern" title="Kundenbarcode vergrößern">'+luc('scan-barcode',18)+'</button>';
       }catch(customerBarcodeError){
         console.error('Kundenbarcode im Auftragskopf konnte nicht erstellt werden',customerBarcodeError);
         customerBarcodeHtml='<span class="order-customer-barcode-error">Kundenbarcode konnte nicht erstellt werden.</span>';
@@ -1317,9 +1409,9 @@
       customerBarcodeHtml='<span class="order-customer-barcode-error">'+(customerNumber?'Ungültige Schapfl-Kundennummer.':'Schapfl-Kundennummer fehlt.')+'</span>';
     }
     var html='<section class="order-workspace" aria-label="Ausgewählte Bestellung"><header class="order-context">';
-    html+='<div class="order-context-title"><h2>'+esc(shortNr)+' · '+esc(o.kunde_name||o.kunde_email)+'</h2>'+statusBadge(o.status)+'<button class="btn small order-back" data-order-back>Bestellauswahl</button></div>';
+    html+='<div class="order-context-title"><h2>'+esc(shortNr)+' · '+esc(o.kunde_name||o.kunde_email)+'</h2>'+statusBadge(o.status)+'<button class="btn small order-back" data-order-back aria-label="Bestellauswahl" title="Bestellauswahl">'+luc('arrow-left',18)+'</button></div>';
     html+='<div class="order-customer-barcode"><span>Schapfl-Kundennummer</span>'+customerBarcodeHtml+'</div>';
-    html+='<p><strong>Abholung '+esc(abholDay)+' · '+esc(periodLabel)+esc(timeRange)+'</strong>'+(urg?' · <strong>Jetzt packen</strong>':'')+'</p></header>';
+    html+='<p class="order-pickup-date"><strong>Abholung '+esc(fullPickupDay(o.abholdatum))+' · '+esc(periodLabel)+esc(timeRange)+'</strong>'+(urg?' · <strong>Jetzt packen</strong>':'')+'</p></header>';
     html+='<div class="order-work">';
     if(o.anmerkungen) html+='<p class="order-customer-note"><strong>Kundenhinweis:</strong> '+esc(o.anmerkungen)+'</p>';
     // ── Pack progress bar ──
@@ -1356,7 +1448,7 @@
     // ── Actions ──
     html+='<div class="pack-actions">';
     if(isEditable) html+='<button class="btn primary" id="finish-pack">'+luc('package-check',15)+' Packen abschließen – Paketiert</button>';
-    if(o.status===0) html+='<button class="btn primary" data-status="1">'+luc('clipboard-list',15)+' Bearbeitung starten</button>';
+    if(o.status===0) html+='<button class="btn primary" data-status="1">'+luc('clipboard-list',15)+' Bestellung annehmen</button>';
     if(o.status===6) html+='<button class="btn primary" data-status="5">'+luc('file-check-2',15)+' Fakturierung bestätigen</button>';
     if(o.status===5) html+='<button class="btn primary" data-status="2">'+luc('bell-ring',15)+' Abholbereit setzen</button>';
     if(o.status===2) html+='<button class="btn primary" data-status="3">'+luc('package-check',15)+' Abgeholt</button>';
@@ -1395,7 +1487,7 @@
           if(group&&failed) group.open=true;
           if(!records.length){var empty=document.createElement('p');empty.textContent='Keine gespeicherten Versandvorgänge.';host.appendChild(empty);}
           var current=selected&&selected.bestellnummer===order.bestellnummer?selected:order;
-          var expectedType=current.status===0||current.status===1?'confirmation':current.status===2?'ready':current.status===4?'cancelled':null;
+          var expectedType=current.status===0?'confirmation':current.status===1?'accepted':current.status===2?'ready':current.status===4?'cancelled':null;
           if((current.status===6||current.status===5)&&current.pack_data&&Array.isArray(current.pack_data.items)&&current.pack_data.items.some(function(item){
             var ordered=Number(item.bestellt_menge==null?item.menge:item.bestellt_menge),actual=item.gepackt_menge==null?NaN:Number(item.gepackt_menge);
             if(String(item.gepackt_menge_einheit).toLowerCase()==='g')actual/=1000;
@@ -1414,7 +1506,7 @@
           }
           records.forEach(function(record){
             var line=document.createElement('div');line.className='outbox-entry';
-            var label=document.createElement('strong');label.textContent=({ready:'Abholbereit',cancelled:'Stornierung',missing_items:'Geänderte Lieferung',confirmation:'Bestellbestätigung'})[record.type]||'Kundeninformation';line.appendChild(label);
+            var label=document.createElement('strong');label.textContent=({ready:'Abholbereit',cancelled:'Stornierung',missing_items:'Geänderte Lieferung',confirmation:'Bestellbestätigung',accepted:'Bestellung angenommen'})[record.type]||'Kundeninformation';line.appendChild(label);
             Object.keys(record.channels).forEach(function(name){
               var channel=record.channels[name],text=document.createElement('p');
               var status={pending:'Vorgemerkt',sending:'Versand läuft',accepted:'Vom Versanddienst angenommen',skipped:'Nicht erforderlich / nicht eingerichtet',failed:'Fehlgeschlagen',unknown:'Ausgang unbekannt'}[channel.status]||'Unbekannter Zustand';

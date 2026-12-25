@@ -5,6 +5,7 @@
   else root.dlShopOrderFilters = api;
 })(typeof window !== 'undefined' ? window : this, function () {
   'use strict';
+  var calendarApi = typeof window !== 'undefined' ? window.dlShopCalendar : require('./shop-calendar.js');
   var labels = { 0: 'Neu', 1: 'In Bearbeitung', 6: 'Paketiert', 5: 'Fakturiert', 2: 'Abholbereit', 3: 'Abgeholt', 4: 'Storniert' };
   var dayLabels = { today: 'Heute', tomorrow: 'Morgen', all: 'Alle Tage', overdue: 'Überfällig' };
   var periodLabels = { all: 'Alle Zeiten', vm: 'Vormittag', nm: 'Nachmittag', unset: 'Ohne Abholfenster' };
@@ -56,7 +57,7 @@
       return baseMatch(order, state, now) && (state.status === 'open' || state.status === 'all' || String(order.status) === state.status);
     });
   }
-  function shifts(orders, now) {
+  function shifts(orders, now, calendar) {
     var today = localDay(now), next = new Date(now); next.setDate(next.getDate() + 1);
     var days = [today, localDay(next)];
     orders.filter(open).forEach(function (order) { if (days.indexOf(dateOf(order)) === -1) days.push(dateOf(order)); });
@@ -65,28 +66,57 @@
     days.forEach(function (day) {
       ['vm', 'nm', 'unset'].forEach(function (period) {
         var matches = orders.filter(function (order) { return open(order) && dateOf(order) === day && periodOf(order) === period; });
-        if (!matches.length && (period === 'unset' || day !== today && day !== localDay(next))) return;
+        var date = new Date(day + 'T12:00:00');
+        var hours = calendar && calendarApi.hoursFor(calendar, date);
+        var index = period === 'nm' ? 2 : 0;
+        var regular = period !== 'unset' && hours && hours[index] != null && hours[index + 1] > hours[index] + calendar.offset;
+        if (!matches.length && (!regular || day !== today && day !== localDay(next))) return;
         var windows = orders.filter(function (order) { return dateOf(order) === day && periodOf(order) === period; }).map(function (order) {
           var slot = order.abhol_zeitslot || {};
           return { start: time(slot.von), end: time(slot.bis) };
         }).filter(function (slot) { return slot.start !== null && slot.end !== null && slot.end >= slot.start; });
         var minute = now.getHours() * 60 + now.getMinutes();
-        var current = day === today && period !== 'unset' && windows.length > 0 &&
+        var current = day === today && !!regular && windows.length > 0 &&
           minute >= Math.min.apply(null, windows.map(function (slot) { return slot.start; })) &&
           minute <= Math.max.apply(null, windows.map(function (slot) { return slot.end; }));
-        result.push({ day: day, period: period, label: dayName(day, now) + ' ' + periodLabels[period], open: matches.length, pack: matches.filter(unpacked).length, current: current });
+        result.push({ day: day, period: period, label: dayName(day, now) + ' ' + periodLabels[period] + (!regular ? ' · Ausnahme' : ''), open: matches.length, pack: matches.filter(unpacked).length, current: current, exception: !regular });
       });
     });
     return result;
   }
-  function counts(orders, now) {
-    var current = shifts(orders, now).filter(function (shift) { return shift.current; });
+  function counts(orders, now, calendar) {
+    var current = shifts(orders, now, calendar).filter(function (shift) { return shift.current; });
     return {
       current: orders.filter(function (order) { return open(order) && current.some(function (shift) { return dateOf(order) === shift.day && periodOf(order) === shift.period; }); }).length,
-      pack: orders.filter(unpacked).length,
+      pack: orders.filter(function (order) { return unpacked(order) && dateOf(order) === localDay(now); }).length,
       overdue: orders.filter(function (order) { return overdue(order, now); }).length,
       messages: orders.filter(function (order) { return open(order) && (order.kunde_kommentar || order.anmerkungen) && !order.kommentar_gelesen; }).length
     };
+  }
+  function bakery(orders, day, period, catalog) {
+    var rows = new Map(), unclear = [];
+    orders.filter(function (order) { return unpacked(order) && dateOf(order) === day && periodOf(order) === period; }).forEach(function (order) {
+      (order.positionen || []).forEach(function (position) {
+        var category = position.warengruppe;
+        if (!category) {
+          var candidates = catalog.filter(function (article) {
+            return position.strichcode ? article.strichcode === position.strichcode : position.artikelnummer && article.artikelnummer === position.artikelnummer;
+          });
+          if (candidates.length === 1) category = candidates[0].warengruppe;
+        }
+        if (!category) { unclear.push({ order: order.bestellnummer, name: position.bezeichnung }); return; }
+        if (category !== 'Backwaren') return;
+        var quantity = Number(position.menge), unit = position.einheit || 'Stk';
+        if (!Number.isFinite(quantity) || quantity <= 0) { unclear.push({ order: order.bestellnummer, name: position.bezeichnung }); return; }
+        var code = position.strichcode || position.artikelnummer;
+        if (!code) { unclear.push({ order: order.bestellnummer, name: position.bezeichnung }); return; }
+        var key = JSON.stringify([code, unit]), row = rows.get(key);
+        if (!row) { row = { code: position.artikelnummer || code, name: position.bezeichnung, quantity: 0, unit: unit, orders: [] }; rows.set(key, row); }
+        row.quantity += quantity;
+        if (row.orders.indexOf(order.bestellnummer) === -1) row.orders.push(order.bestellnummer);
+      });
+    });
+    return { rows: Array.from(rows.values()).sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); }), unclear: unclear };
   }
   function escape(value) { return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function badges(current, pack, root) {
@@ -95,14 +125,14 @@
   }
   function mount(panel, options) {
     var state = { day: 'today', period: 'all', status: 'open', range: '7', history: false, query: '' };
-    var savedActive, savedHistory = { period: 'all', status: 'all', query: '' }, source = [];
+    var savedActive, savedHistory = { period: 'all', status: 'all', query: '' }, source = [], calendar = null;
     var shell = document.createElement('div'); shell.className = 'staff-shell';
     shell.innerHTML = '<aside class="staff-nav" aria-label="Schichtnavigation">' +
       '<button class="nav-root" id="staff-nav-root" aria-expanded="false"><strong><i data-lucide="shopping-cart"></i>Online-Shop</strong><span class="menu-badges" id="staff-root-badges"></span></button>' +
       '<nav class="shift-links" id="staff-shifts" aria-label="Abholschichten"></nav><p class="nav-help">Offen = noch nicht abgeholt.<br>Zu packen = Neu / In Bearbeitung.</p></aside>' +
       '<div class="staff-app"><header class="staff-header"><div><h1>Shop-Bestellungen</h1><p class="subtitle">Abholungen für deine Schicht</p></div><div class="header-actions">' +
       '<details class="staff-menu"><summary title="Weitere Aktionen" aria-label="Weitere Aktionen"><i data-lucide="ellipsis"></i><span class="menu-label">Weitere</span></summary><div class="menu-content">' +
-      '<button id="staff-print">Kommissionierliste</button><button id="staff-expand">Alle aufklappen</button><button id="staff-collapse">Alle zuklappen</button>' +
+      '<button id="staff-bakery">Aufbackliste</button><button id="staff-print">Kommissionierliste</button><button id="staff-expand">Alle aufklappen</button><button id="staff-collapse">Alle zuklappen</button>' +
       '<button id="staff-groups" aria-pressed="false">Tagesgruppen anzeigen</button><button id="staff-theme"><i data-lucide="moon"></i>Hell / Dunkel (System)</button>' +
       '<button id="staff-host-menu">Bereiche / Einstellungen</button></div></details></div></header>' +
       '<section class="staff-filters" aria-label="Bestellungen filtern"><div class="filter-line"><div class="band" id="day-band" role="group" aria-label="Abholtag"></div><span class="separator" aria-hidden="true"></span>' +
@@ -141,11 +171,11 @@
       if (focused) { var button = Array.from(host.children).find(function (entry) { return entry.dataset.value === focused; }); if (button) button.focus({ preventScroll: true }); }
     }
     function render() {
-      var now = new Date(), totals = counts(source, now);
+      var now = new Date(), totals = counts(source, now, calendar);
       $('#staff-root-badges').innerHTML = badges(totals.current, totals.pack, true);
       $('#staff-nav-root').setAttribute('aria-label', 'Online-Shop: ' + totals.current + ' aktuell offen, ' + totals.pack + ' zu packen. Schichtübersicht öffnen.');
       var nav = $('#staff-shifts'), focused = nav.contains(document.activeElement) ? document.activeElement.dataset.shift : null;
-      nav.innerHTML = '<p class="nav-caption">Abholschichten · offen / zu packen</p>' + shifts(source, now).map(function (shift) {
+      nav.innerHTML = '<p class="nav-caption">Abholschichten · offen / zu packen</p>' + shifts(source, now, calendar).map(function (shift) {
         return '<button class="shift-link' + (shift.current ? ' current' : '') + '" data-shift="' + shift.day + '_' + shift.period + '" data-shift-day="' + shift.day + '" data-shift-period="' + shift.period + '" aria-pressed="' + String(!state.history && state.day === shift.day && state.period === shift.period) +
           '" aria-label="' + escape(shift.label) + ': ' + shift.open + ' offen, ' + shift.pack + ' zu packen"><span>' + escape(shift.label) + '</span>' +
           (shift.current ? '<small>Aktuelles Abholfenster</small>' : '') + '<span class="menu-badges">' + badges(shift.open, shift.pack) + '</span></button>';
@@ -182,7 +212,7 @@
     });
     $('#staff-nav-root').addEventListener('click', function () {
       if (innerWidth > 900) {
-        var current = shifts(source, new Date()).find(function (shift) { return shift.current; });
+        var current = shifts(source, new Date(), calendar).find(function (shift) { return shift.current; });
         state.history = false; state.day = current ? current.day : 'today'; state.period = current ? current.period : 'all'; state.status = 'open'; state.query = ''; search.value = '';
         changed(); return;
       }
@@ -190,6 +220,7 @@
       this.setAttribute('aria-expanded', String(expanded));
     });
     $('#staff-print').addEventListener('click', options.onPrint);
+    $('#staff-bakery').addEventListener('click', function () { options.onBakery({ day: state.day, period: state.period }, source, calendar); });
     $('#staff-expand').addEventListener('click', function () { options.onExpand(true); });
     $('#staff-collapse').addEventListener('click', function () { options.onExpand(false); });
     $('#staff-groups').addEventListener('click', function () {
@@ -205,6 +236,7 @@
       filtered: function () { return filter(source, state, new Date()); },
       tick: function () { changed(); },
       error: function () { $('.staff-error').hidden = false; },
+      calendar: function (value) { calendar = value; render(); },
       select: function (selection) {
         if (selection.history === true && !state.history) { savedActive = { day: state.day, period: state.period, status: state.status, query: state.query }; state.status = 'all'; }
         if (selection.history === false && state.history && savedActive) Object.assign(state, savedActive);
@@ -212,5 +244,5 @@
       }
     };
   }
-  return { localDay: localDay, dateOf: dateOf, periodOf: periodOf, dayName: dayName, open: open, unpacked: unpacked, overdue: overdue, filter: filter, shifts: shifts, counts: counts, badges: badges, mount: mount };
+  return { localDay: localDay, dateOf: dateOf, periodOf: periodOf, dayName: dayName, open: open, unpacked: unpacked, overdue: overdue, filter: filter, shifts: shifts, counts: counts, bakery: bakery, badges: badges, mount: mount };
 });

@@ -27,7 +27,7 @@ Produktion und echte Bestell-/Versand-/Hardwareaktionen sind nicht umfasst.
   Historie behält 7/30/Alle sowie Abgeholt/Storniert und merkt getrennte
   offene/abgeschlossene Auswahlen. Leere Auswahl bleibt bestehen.
 - **TC-BF-24:** Online-Shop-/Bestellmenü zeigt grün offene Aufträge des
-  aktuellen heutigen Abholfensters und orange alle Aufträge in 0/1.
+  aktuellen heutigen Abholfensters und orange heutige Aufträge in 0/1.
   Schichtnavigation zeigt je Abholdatum und Abholfenster Offen/Zu packen;
   Null-Badges verschwinden. Aktuell wird aus tatsächlichem `von`/`bis` und
   lokaler Uhr bestimmt, nicht aus einem erfundenen Personaleinsatzplan.
@@ -53,6 +53,94 @@ Produktion und echte Bestell-/Versand-/Hardwareaktionen sind nicht umfasst.
   bedienbar; kein stiller Funktionsentfall. Filter/Export/Druck schreiben
   keine Auftragsdaten. Elternrahmen liefern ungefilterte Quelldaten, damit
   die gemeinsame Oberfläche auch andere Tage/Status anzeigen kann.
+
+## Abgestimmte Nachbesserungen: Annahme, Kundenkonto und Aufbackliste
+
+Die folgenden Anforderungen ergänzen den bestehenden Ablauf. Das Öffnen
+eines Dialogs verändert weiterhin weder Bestellstatus noch Versand.
+Bestehende Pack-, Fakturierungs-, Storno- und Druckfunktionen bleiben erhalten.
+
+- **TC-BF-27 — Scanbare Darstellung:** Kundenbarcode im Auftragskopf und
+  Positionsbarcodes werden nicht durch Icon-CSS verkleinert. Der
+  Kundenbarcode erhält mindestens 64 CSS-px Balkenhöhe, eine schmalste
+  Balkenbreite von mindestens 2 CSS-px und helle Ruhezonen von mindestens
+  zehn schmalsten Balkenbreiten auf beiden Seiten. Nummern bleiben
+  unverändert und lesbar. Lange Codes dürfen nicht zum Einpassen beliebig
+  schrumpfen; eine vergrößerte Ansicht bleibt erreichbar. Alle vier
+  Zielansichten prüfen tatsächliche Balkengeometrie, nicht nur SVG-Hüllmaße.
+  Ein realer erfolgreicher Hardware-Scan bleibt eine separate Abnahme.
+- **TC-BF-28 — Annahme:** Neu=0 erhält die ausdrückliche Aktion
+  „Bestellung annehmen“. Erst diese wechselt atomar nach In Bearbeitung=1
+  und legt eine zusätzliche Annahmenachricht an. Die automatische
+  Eingangsbestätigung nach Checkout bleibt erhalten und wird sprachlich
+  von der Personal-Annahme getrennt. Wiederholung, Konflikt und
+  Speicherfehler erzeugen keine zusätzliche erfolgreiche Annahme oder
+  doppelte Nachricht. Beide Status-APIs folgen demselben Vertrag.
+- **TC-BF-29 — Heutiges Packbadge:** Das Hauptbadge „zu packen“ zählt
+  ausschließlich Bestellungen in 0/1 mit heutigem lokalem Abholdatum.
+  Zukünftige Bestellungen zählen dort nicht, bleiben aber in ihrer
+  Schicht und unter Alle Tage sichtbar. Überfälligkeit und Nachrichten
+  behalten ihre separaten Hinweise. Suche und Listenfilter verändern
+  das Hauptbadge nicht; Tageswechsel aktualisiert es.
+- **TC-BF-30 — Tatsächliche Schichten:** Navigation verwendet dieselben
+  Öffnungszeiten und Feiertagsregeln wie die Abholauswahl. Geschlossene
+  Tage oder nicht vorhandene Halbtagsschichten werden nicht als reguläre
+  Schichten angezeigt. Bestehende Bestellungen an solchen Terminen bleiben
+  als ausdrücklich gekennzeichnete Ausnahme auswählbar. Fehlende
+  Kalenderdaten erzeugen einen sichtbaren Fehler, keinen erfundenen Plan.
+- **TC-BF-31 — Eigene Bestellungen:** Der Bestellungen-Reiter in Mein Konto
+  zeigt auch die eigenen Shopbestellungen, statt nur Mittagstischaufträge
+  abzurufen. Bestehende Mittagstischfunktionen bleiben erhalten. Ein
+  fehlgeschlagener oder teilweiser Abruf wird nicht als leere Liste
+  ausgegeben. Shop und Konto verwenden denselben authentisierten
+  Shop-Bestellvertrag. Der gemeldete Shop-Abruffehler wird an seiner
+  nachgewiesenen Ursache behoben; keine fremden Kundendaten oder
+  Authentisierungsumgehung. Erneut laden, offene/abgeschlossene Aufträge
+  und bestehende Detail-/Nachrichtenwege bleiben erreichbar.
+- **TC-BF-32 — Abholtag:** Karten, Detailkopf und Aufbackliste zeigen
+  Wochentag und vollständiges Datum deutlich vor dem Zeitfenster.
+  Heute/Morgen dürfen ergänzen, aber nicht das konkrete Datum ersetzen.
+  Die Hervorhebung bleibt in Hell/Dunkel lesbar und erhält die nutzbare
+  Packfläche sowie alle bisherigen Angaben.
+- **TC-BF-33 — Kanalwahl:** Kunden wählen in Mein Konto für
+  Shop-Bestellinformationen E-Mail, Push oder beides. Die Wahl wird
+  authentisiert serverseitig gespeichert und nach Neuladen sowie auf
+  einem anderen Gerät wieder gelesen. Bestehende Konten behalten ohne
+  ausdrückliche Änderung das bisherige E-Mail-/Push-Verhalten.
+  Pushfreigabe und Geräteabo sind davon getrennt: fehlende, verweigerte
+  oder nicht unterstützte Browserfreigabe wird sichtbar erläutert;
+  Aktivierung erfolgt nur durch bewusste Nutzeraktion. Nicht gewählte
+  Kanäle werden nicht versendet. Es gibt keinen stillen E-Mail-Ersatz für
+  Push-only. Kanalfehler bleiben in der Outbox sichtbar. Mandatskopien
+  und andere verpflichtende Kontonachrichten sind nicht Teil dieser Wahl.
+- **TC-BF-34 — Aufbackliste:** Im gemeinsamen Shop-Bestellbereich ist
+  „Aufbackliste“ als Popup mit auswählbarem Abholdatum und Zeitfenster
+  erreichbar. Sie zählt ausschließlich Positionen der Warengruppe
+  Backwaren aus Bestellungen in Neu=0 oder In Bearbeitung=1 dieser
+  Schicht; Paketiert/Fakturiert/Abholbereit/Abgeholt/Storniert zählen nicht.
+  Gleiche Artikel werden nach stabiler Artikelkennung und Einheit
+  zusammengefasst. Angezeigt werden Artikelnummer, Bezeichnung,
+  Gesamtbestellmenge, Einheit und zugehörige Bestellnummern.
+  Bereits paketierte Bestellungen werden nicht erneut eingerechnet.
+  Warengruppe wird aus verlässlichen Katalog-/Positionsdaten bestimmt,
+  niemals aus geratenen Artikelbezeichnungen. Nicht klassifizierbare
+  Positionen werden sichtbar als unklar ausgewiesen. Liste und Ausdruck
+  enthalten dieselbe gewählte Schicht und Summen. Drucken, Auswahl und
+  Schließen verändern keine Bestellung und verschicken keine Nachricht.
+  Leere Schicht, Kalender-/Katalogfehler, gemischte Einheiten und mehrere
+  Bestellungen werden gezielt getestet. Popup bleibt per Tastatur/Touch
+  auf allen vier Zielansichten bedienbar.
+- **TC-BF-35 — Artikelstrichcode in der Packliste:** Bei markierten
+  gepackten Positionen zeigt die Packliste den hinterlegten `strichcode`
+  unverändert in scanbarer Größe. Nicht markierte Positionen zeigen keinen
+  Barcode. Menge bleibt separat lesbar und wird manuell in Schapfl erfasst;
+  keine Mengen-Codierung, Kürzung oder Auffüllung. Fehlender/ungültiger
+  Artikelstrichcode erzeugt eine sichtbare Meldung; kein Ersatz durch
+  Lieferantennummer oder Artikel-ID. Abhaken, Mengenänderung und Resize
+  behalten den richtigen Code. Die bisherige Lieferantennummer auf dem
+  Beipackzettel ist ein getrennter Vertrag und bleibt unverändert.
+  Dieser neue Vertrag ersetzt die älteren Lieferantencode-Angaben für
+  die Packliste in TC-BF-19..22, nicht deren Beipackzettel-Vertrag.
 
 ## Ziel
 

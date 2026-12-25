@@ -13,13 +13,21 @@
     frame.style.cssText = 'position:static';
     frame.allow = 'camera';
     var latest = [], ready = false, expanded=false, pendingOpen=null, pendingFilter=null, docked=false, pendingPrint=false;
-    var focused = false, baseStyle = frame.style.cssText, bodyOverflow;
+    var calendar = null, calendarError = false;
+    window.dlShopCalendar.load().then(function (value) {
+      calendar = value; send(); renderMenuBadges();
+    }).catch(function (error) {
+      calendarError = true;
+      console.error('Schichtkalender konnte nicht geladen werden', error);
+      if (ready) frame.contentWindow.postMessage({ type: 'dl-shop-calendar-error' }, location.origin);
+    });
+    var focused = false, orderFocused = false, dialogFocused = false, baseStyle = frame.style.cssText, bodyOverflow;
     var focusHeight = 0, backdrop = null;
     function fitFocusedFrame() {
       if (docked && !focused) return;
       if (focused) {
         frame.style.width = 'min(1100px, calc(100vw - 16px))';
-        frame.style.height = 'min(calc(100dvh - 24px), 860px)';
+        frame.style.height = 'calc(100dvh - 24px)';
         return;
       }
       var top = Math.max(0, frame.getBoundingClientRect().top);
@@ -51,7 +59,7 @@
     if (banner && window.ResizeObserver) new ResizeObserver(fitFocusedFrame).observe(banner);
     setTimeout(fitFocusedFrame, 0); setTimeout(fitFocusedFrame, 600);
     function renderMenuBadges() {
-      var api = window.dlShopOrderFilters, counts = api.counts(latest, new Date());
+      var api = window.dlShopOrderFilters, counts = api.counts(latest, new Date(), calendar);
       var kiosk = document.getElementById('badges-abhol');
       if (context === 'kiosk' && kiosk) {
         kiosk.innerHTML = api.badges(counts.current, counts.pack, true) +
@@ -100,7 +108,8 @@
       document.body.append(dialog); dialog.showModal();
     }
     function send() {
-      if (ready) frame.contentWindow.postMessage({ type: 'dl-shop-orders-data', orders: latest, expanded: expanded, theme: document.documentElement.dataset.theme }, location.origin);
+      if (ready) frame.contentWindow.postMessage({ type: 'dl-shop-orders-data', orders: latest, calendar: calendar, expanded: expanded, theme: document.documentElement.dataset.theme }, location.origin);
+      if (ready && calendarError) frame.contentWindow.postMessage({ type: 'dl-shop-calendar-error' }, location.origin);
     }
     new MutationObserver(send).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     window.addEventListener('message', function (event) {
@@ -112,7 +121,11 @@
         if(pendingPrint){frame.contentWindow.postMessage({type:'dl-shop-orders-print'},location.origin);pendingPrint=false;}
       }
       if (event.data.type === 'dl-shop-orders-changed') onChanged();
-      if (event.data.type === 'dl-shop-orders-focus' && typeof event.data.focused === 'boolean') focusOrder(event.data.focused);
+      if (event.data.type === 'dl-shop-orders-focus' && typeof event.data.focused === 'boolean') {
+        if (event.data.modal === true) dialogFocused = event.data.focused;
+        else orderFocused = event.data.focused;
+        focusOrder(orderFocused || dialogFocused);
+      }
       if (event.data.type === 'dl-shop-orders-expansion' && typeof event.data.expanded === 'boolean') expanded = event.data.expanded;
       if (event.data.type === 'dl-shop-orders-menu') openHostMenu();
       if (event.data.type === 'dl-shop-orders-theme') {

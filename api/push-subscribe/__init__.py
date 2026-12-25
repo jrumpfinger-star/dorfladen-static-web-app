@@ -4,6 +4,9 @@ import os
 import hashlib
 import msal
 import requests
+import logging
+import uuid
+from shared.shop_konto import account_can_login, decode_customer_token, get_customer_records
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -280,6 +283,31 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     categories_explicit = isinstance(body.get("categories"), list)
     categories = body["categories"] if categories_explicit else ALL_CATEGORIES[:]
     email = body.get("email", "")
+    shop_token = req.headers.get("X-Shop-Token")
+    if shop_token:
+        try:
+            user = decode_customer_token(shop_token)
+            customer_id = str(uuid.UUID(user.get("sub", "")))
+        except (ValueError, TypeError, AttributeError):
+            return func.HttpResponse(json.dumps({"success": False, "error": "Bitte erneut anmelden."}), status_code=401, headers=get_cors_headers())
+        try:
+            response = get_customer_records(
+                requests, f"{base_url}/api/data/v9.2/dl_shopkundes({customer_id})", hdrs,
+                params={"$select": "dl_email,dl_aktiv,dl_konto_status"}, timeout=15,
+            )
+            response.raise_for_status()
+            account = response.json()
+        except (requests.RequestException, ValueError):
+            logging.exception("Push-Kontozuordnung konnte nicht geprüft werden")
+            return func.HttpResponse(json.dumps({"success": False, "error": "Kontostatus konnte nicht geprüft werden."}), status_code=503, headers=get_cors_headers())
+        if not account_can_login(account):
+            return func.HttpResponse(json.dumps({"success": False, "error": "Dieses Konto ist gesperrt."}), status_code=403, headers=get_cors_headers())
+        email = str(account.get("dl_email") or "").strip().lower()
+        if not email or email != str(user.get("email") or "").strip().lower():
+            return func.HttpResponse(json.dumps({"success": False, "error": "Bitte erneut anmelden."}), status_code=401, headers=get_cors_headers())
+        categories = ["bestellung"]
+        categories_explicit = True
+        body["merge"] = True
     device_id = (body.get("device_id", "") or "").strip()[:64]
     # Bei einer Abo-Erneuerung (Service-Worker 'pushsubscriptionchange') aendert
     # sich der Endpoint und damit der Schluessel. Der alte Endpoint erlaubt es,

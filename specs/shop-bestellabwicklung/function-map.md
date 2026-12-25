@@ -4,6 +4,19 @@ Dieses Mapping erfasst den Stand vor Umsetzung. Änderungen sind nur wie
 ausdrücklich durch den Nutzer freigegeben zulässig. Tests und Implementierung
 werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 
+## Neue abgestimmte Nachbesserungen
+
+| Vorher | Freigegebenes Nachher | Nachweis |
+|---|---|---|
+| Kunden-/Positionsbarcodes erscheinen im Detail sehr klein; Packposition verwendet Lieferantennummer | Scanbare Geometrie mit Ruhezonen; gepackte Packlistenposition verwendet unveränderten Artikelstrichcode, Menge separat; Beipackzettel-Lieferantencode erhalten | TC-BF-27,35 |
+| „Bearbeitung starten“ führt 0→1 ohne Annahmenachricht aus | „Bestellung annehmen“ führt bewusst 0→1 aus, mit atomarer zusätzlicher Nachricht; Öffnen bleibt ohne Schreiben | TC-BF-28 |
+| Haupt-Packbadge zählt 0/1 unabhängig vom Abholdatum | Nur heutige Bestellungen in 0/1; zukünftige Schichtzähler und separate Überfälligkeit/Nachrichten erhalten | TC-BF-29 |
+| Heute/Morgen-Schichten werden pauschal erzeugt | Tatsächlicher Öffnungs-/Feiertagskalender; vorhandene Ausnahmebestellungen bleiben explizit sichtbar | TC-BF-30 |
+| Kontoreiter lädt Mittagstisch; Shop nur verlinkt, Shopabruf meldet Fehler | Eigene Shop- und Mittagstischbestellungen erkennbar anzeigen, Abruffehler nicht als Leerbestand behandeln; bestehende Detailwege erhalten | TC-BF-31 |
+| Abholtag erscheint mit kleinem Zeitfenstertext | Vollständiger Wochentag/Datum prominent; andere Headerdaten und Packfläche erhalten | TC-BF-32 |
+| Keine Kundenwahl der Bestellnachrichtenkanäle | Persistente E-Mail/Push/beides-Wahl, separate bewusste Browserfreigabe; Mandats-/Kontomails erhalten | TC-BF-33 |
+| Keine schichtbezogene Aufbackliste | Popup und Druck: Backwaren aus 0/1 einer gewählten Schicht nach Artikel/Einheit summiert, mit Bestellnummern; kein Schreibzugriff | TC-BF-34 |
+
 ## Freigegebene Schichtansicht: Funktionserhalt
 
 | Vorher | Ort nach 1:1-Mockup-Übernahme | Nachweis |

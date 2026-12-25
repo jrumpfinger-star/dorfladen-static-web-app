@@ -14,7 +14,7 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "api"))
-from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification, status_notification_type, store_order_patch
+from shared.shop_outbox import DataverseOutbox, OutboxError, dispatch_status_notification, load_notification_preferences, status_notification_type, store_order_patch
 from email import policy
 from email.parser import BytesParser
 
@@ -83,6 +83,14 @@ class MemoryDataverse:
 
 
 class AtomicOrderOutboxTests(unittest.TestCase):
+    def setUp(self):
+        preferences = patch(
+            "shared.shop_outbox.load_notification_preferences",
+            return_value={"email": True, "push": True},
+        )
+        preferences.start()
+        self.addCleanup(preferences.stop)
+
     def batch_response(self, statuses):
         result = requests.Response()
         result.status_code = 200
@@ -98,6 +106,88 @@ class AtomicOrderOutboxTests(unittest.TestCase):
             "https://example.test/api/data/v9.2/dl_shopbestellungs(" + ORDER_ID + ")",
             headers={"If-Match": 'W/"25"'}, json=committed, before=before,
         )
+
+    def test_acceptance_is_atomic_distinct_and_channel_contract_is_frozen(self):
+        before = {
+            "dl_status": 0, "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+        }
+        with patch("shared.shop_outbox.load_notification_preferences", return_value={"email": False, "push": True}), \
+                patch("shared.shop_outbox.requests.post", return_value=self.batch_response([204, 204])) as post, \
+                patch("shared.shop_outbox.requests.patch") as direct:
+            self.save(before, {"dl_status": 1})
+        direct.assert_not_called()
+        message = BytesParser(policy=policy.default).parsebytes(
+            ("Content-Type: " + post.call_args.kwargs["headers"]["Content-Type"] + "\r\n\r\n").encode()
+            + post.call_args.kwargs["data"]
+        )
+        parts = message.get_payload()[0].get_payload()
+        self.assertEqual(len(parts), 2)
+        pending = json.loads(parts[1].get_payload(decode=True).split(b"\r\n\r\n", 1)[1])
+        snapshot = json.loads(pending["dl_payload_json"])
+        self.assertEqual(snapshot["type"], "accepted")
+        self.assertEqual(snapshot["notification_preferences"], {"email": False, "push": True})
+        self.assertEqual(json.loads(pending["dl_delivery_json"])["channels"]["email"]["status"], "skipped")
+        self.assertIsNone(status_notification_type({**before, "dl_status": 1}, {"dl_status": 1}))
+        accepted_id = DataverseOutbox.prepare(ORDER_ID, "accepted", snapshot)[0]
+        self.assertNotEqual(accepted_id, DataverseOutbox.prepare(ORDER_ID, "confirmation", snapshot)[0])
+
+    def test_checkout_atomically_freezes_already_loaded_customer_preferences(self):
+        customer = {
+            "dl_shopkundeid": ORDER_ID, "@odata.etag": 'W/"7"',
+            "dl_shopkonto_prozess_json": '{"notification_preferences":{"email":true,"push":false}}',
+        }
+        saved = {
+            "dl_status": 0, "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+        }
+        with patch("shared.shop_outbox.write_changeset", return_value=response(200)) as write:
+            result, error = order_api._store_checkout_transaction(customer, saved, "https://example.test", {})
+        self.assertIsNone(error)
+        self.assertEqual(result.status_code, 200)
+        operations = write.call_args.args[2]
+        self.assertEqual(len(operations), 3)
+        pending = operations[2][2]
+        self.assertEqual(json.loads(pending["dl_payload_json"])["notification_preferences"], {"email": True, "push": False})
+        self.assertEqual(json.loads(pending["dl_delivery_json"])["channels"]["push"]["status"], "skipped")
+
+    def test_both_status_apis_accept_once_without_duplicate_dispatch(self):
+        admin = load_api("shop_acceptance_admin_test", "shop-admin")
+        before = {
+            "dl_shopbestellungid": ORDER_ID, "dl_status": 0,
+            "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
+            "dl_gesamtsumme": 3, "dl_positionen_json": "[]",
+            "dl_pack_json": "{}", "@odata.etag": 'W/"25"',
+        }
+        for api in (order_api, admin):
+            with self.subTest(api=api.__name__), patch(
+                "requests.get", return_value=response(200, before),
+            ) as get, patch(
+                "requests.post", return_value=self.batch_response([204, 204]),
+            ) as batch, patch(
+                "requests.patch", return_value=response(204),
+            ) as direct, patch(
+                "shared.shop_outbox.dispatch_status_notification", wraps=dispatch_status_notification,
+            ) as dispatch, patch.dict(sys.modules, {"shop-notify": notify}), patch.object(
+                notify, "dispatch_saved_order", return_value={"notification": {"status": "accepted"}},
+            ) as send:
+                req = func.HttpRequest(
+                    method="PATCH", url="https://example.test/api/shop-order",
+                    body=json.dumps({"id": ORDER_ID, "status": 1}).encode(),
+                )
+                call = lambda: (
+                    api._handle_patch(req, "fixture", "https://example.test", {})
+                    if api is order_api else api._patch_order(req, "https://example.test", {})
+                )
+                first = call()
+                get.return_value = response(200, {**before, "dl_status": 1})
+                second = call()
+            self.assertEqual(first.status_code, 200, first.get_body())
+            self.assertEqual(second.status_code, 200, second.get_body())
+            batch.assert_called_once()
+            direct.assert_called_once()
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[3], "accepted")
 
     def test_status_and_frozen_outbox_share_one_changeset_and_survive_dispatch_crash(self):
         before = {
@@ -167,7 +257,7 @@ class AtomicOrderOutboxTests(unittest.TestCase):
         with patch("shared.shop_outbox.requests.post") as post, patch(
             "shared.shop_outbox.requests.patch", return_value=response(204),
         ) as direct:
-            self.save({"dl_status": 0}, {"dl_status": 1})
+            self.save({"dl_status": 1}, {"dl_status": 1})
         post.assert_not_called()
         self.assertEqual(direct.call_args.kwargs["headers"]["If-Match"], 'W/"25"')
 
@@ -180,9 +270,12 @@ class AtomicOrderOutboxTests(unittest.TestCase):
             "dl_pack_json": "{}", "@odata.etag": 'W/"25"',
         }
         for api in (order_api, admin):
-            for statuses, expected in [([412], 409), ([500], 503), ([204, 500], 503)]:
+            for current, target, statuses, expected in [
+                (5, 2, [412], 409), (5, 2, [500], 503), (5, 2, [204, 500], 503),
+                (0, 1, [412], 409), (0, 1, [500], 503), (0, 1, [204, 500], 503),
+            ]:
                 with self.subTest(api=api.__name__, statuses=statuses), patch(
-                    "requests.get", return_value=response(200, before),
+                    "requests.get", return_value=response(200, {**before, "dl_status": current}),
                 ), patch(
                     "requests.post", return_value=self.batch_response(statuses),
                 ) as post, patch(
@@ -190,7 +283,7 @@ class AtomicOrderOutboxTests(unittest.TestCase):
                 ) as dispatch:
                     req = func.HttpRequest(
                         method="PATCH", url="https://example.test/api/shop-order",
-                        body=json.dumps({"id": ORDER_ID, "status": 2}).encode(),
+                        body=json.dumps({"id": ORDER_ID, "status": target}).encode(),
                     )
                     result = (
                         api._handle_patch(req, "fixture", "https://example.test", {})
@@ -231,6 +324,77 @@ class AtomicOrderOutboxTests(unittest.TestCase):
 
 
 class ShopOutboxTests(unittest.TestCase):
+    def test_channel_lookup_defaults_and_rejects_corrupt_or_ambiguous_accounts(self):
+        for rows, expected in (
+            ([], {"email": True, "push": True}),
+            ([{}], {"email": True, "push": True}),
+            ([{"dl_shopkonto_prozess_json": '{"notification_preferences":{"email":false,"push":true}}'}],
+             {"email": False, "push": True}),
+        ):
+            with patch("requests.get", return_value=response(200, {"value": rows})) as get:
+                self.assertEqual(load_notification_preferences("https://example.test", {}, "O'Hara@example.test"), expected)
+            self.assertIn("o''hara", get.call_args.kwargs["params"]["$filter"])
+        for rows in ([{}, {}], [None], [{"dl_shopkonto_prozess_json": "[]"}],
+                     [{"dl_shopkonto_prozess_json": '{"notification_preferences":{"email":false,"push":false}}'}]):
+            with patch("requests.get", return_value=response(200, {"value": rows})), self.assertRaises(OutboxError):
+                load_notification_preferences("https://example.test", {}, "fixture@example.test")
+
+    def test_selected_channels_are_skipped_and_existing_intent_never_changes_on_retry(self):
+        for choice in ({"email": False, "push": True}, {"email": True, "push": False}):
+            with self.subTest(choice=choice):
+                self.dv.rows.clear()
+                self.email.reset_mock()
+                self.push.reset_mock()
+                with patch("shared.shop_outbox.load_notification_preferences", return_value=choice):
+                    first = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+                with patch("shared.shop_outbox.load_notification_preferences", side_effect=AssertionError("Frozen intent")):
+                    second = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+                self.assertEqual(first["notification"]["outbox_id"], second["notification"]["outbox_id"])
+                self.assertEqual(self.email.call_count, int(choice["email"]))
+                self.assertEqual(self.push.call_count, int(choice["push"]))
+                skipped = "email" if not choice["email"] else "push"
+                self.assertEqual(first["notification"]["channels"][skipped], "skipped")
+
+    def test_push_only_failure_never_falls_back_to_email(self):
+        self.push.return_value = {"success": False, "error": "fixture"}
+        with patch("shared.shop_outbox.load_notification_preferences", return_value={"email": False, "push": True}):
+            result = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+        self.assertEqual(result["notification"]["channels"], {"email": "skipped", "push": "unknown"})
+        self.email.assert_not_called()
+        self.push.return_value = {"success": True, "sent": 1, "total": 1}
+        with patch("shared.shop_outbox.load_notification_preferences", side_effect=AssertionError("Frozen intent")):
+            status, retried = self.retry(result["outbox"], confirm_unknown=True)
+        self.assertEqual(status, 200)
+        self.assertEqual(retried["notification"]["channels"], {"email": "skipped", "push": "accepted"})
+        self.email.assert_not_called()
+
+    def test_legacy_intent_keeps_email_and_push_when_account_choice_changes(self):
+        snapshot = notify._saved_snapshot(self.order, "accepted")
+        store = DataverseOutbox("https://example.test", {})
+        store.ensure(ORDER_ID, "accepted", snapshot)
+        with patch("shared.shop_outbox.load_notification_preferences", side_effect=AssertionError("Legacy frozen intent")):
+            result = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+        self.assertEqual(result["notification"]["channels"], {"email": "accepted", "push": "accepted"})
+        self.email.assert_called_once()
+        self.push.assert_called_once()
+
+    def test_acceptance_dispatch_after_later_status_reuses_original_intent(self):
+        first = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+        self.order["dl_status"] = 2
+        self.order["dl_gesamtsumme"] = 99
+        second = notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+        self.assertEqual(first["notification"]["outbox_id"], second["notification"]["outbox_id"])
+        self.assertEqual(self.email.call_count, 1)
+        self.assertEqual(self.push.call_count, 1)
+
+    def test_new_intent_preference_lookup_failure_blocks_sending(self):
+        with patch("shared.shop_outbox.load_notification_preferences", side_effect=OutboxError("fixture")), \
+                self.assertRaises(OutboxError):
+            notify.dispatch_saved_order("https://example.test", {}, "DL-TEST-1", "accepted")
+        self.email.assert_not_called()
+        self.push.assert_not_called()
+        self.assertFalse(self.dv.rows)
+
     def test_invoicing_does_not_repeat_the_packing_shortage_notification(self):
         before = {"dl_status": 6, "dl_positionen_json": '[{"menge": 1}]'}
         self.assertIsNone(status_notification_type(before, {"dl_status": 5}))

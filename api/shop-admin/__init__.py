@@ -13,6 +13,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_lokal  # noqa: E402
+from shared.dataverse import fetch_all_records  # noqa: E402
+from shared.shop_pricing import normalize_warengruppe  # noqa: E402
 from shared.shop_order_workflow import (  # noqa: E402
     STATUS_ABGEHOLT,
     STATUS_ABHOLBEREIT,
@@ -77,6 +79,29 @@ def _safe_json(value, default):
         return json.loads(value)
     except Exception:
         return default
+
+
+def _bakery_catalog(base_url, headers):
+    try:
+        records = fetch_all_records(
+            f"{base_url}/api/data/v9.2/cr5d4_tables", headers,
+            {"$select": "cr5d4_artikelnummeredeka,cr5d4_strichcode,cr5d4_warengruppebez"},
+        )
+        articles = [{
+            "artikelnummer": str(record.get("cr5d4_artikelnummeredeka") or ""),
+            "strichcode": str(record.get("cr5d4_strichcode") or ""),
+            "warengruppe": normalize_warengruppe(record.get("cr5d4_warengruppebez") or ""),
+        } for record in records]
+        return func.HttpResponse(
+            json.dumps({"success": True, "articles": articles}, ensure_ascii=False),
+            status_code=200, headers=get_cors_headers(),
+        )
+    except (requests.RequestException, RuntimeError, ValueError):
+        logging.exception("Aufbacklisten-Katalog konnte nicht geladen werden")
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Artikelzuordnung konnte nicht geladen werden. Bitte erneut versuchen."}),
+            status_code=503, headers=get_cors_headers(),
+        )
 
 
 def _order_from_dv(item, include_pack=True):
@@ -573,6 +598,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         return _list_orders(req, base_url, headers)
     if action == "order":
         return _get_order(req, base_url, headers)
+    if action == "bakery-catalog":
+        return _bakery_catalog(base_url, headers)
     if action == "scan":
         return _scan_pickup(req, base_url, headers)
     if action == "kunden":

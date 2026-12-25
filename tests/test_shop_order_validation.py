@@ -23,6 +23,9 @@ SPEC.loader.exec_module(shop_order)
 ARTICLES_SPEC = importlib.util.spec_from_file_location("shop_articles_validation", API / "shop-articles" / "__init__.py")
 shop_articles = importlib.util.module_from_spec(ARTICLES_SPEC)
 ARTICLES_SPEC.loader.exec_module(shop_articles)
+ADMIN_SPEC = importlib.util.spec_from_file_location("shop_admin_catalog", API / "shop-admin" / "__init__.py")
+shop_admin = importlib.util.module_from_spec(ADMIN_SPEC)
+ADMIN_SPEC.loader.exec_module(shop_admin)
 
 
 class DataverseResponse:
@@ -48,6 +51,34 @@ class EntityResponse:
 
 
 class ShopOrderValidationTests(unittest.TestCase):
+    def test_bakery_catalog_classifies_old_positions_without_writes(self):
+        with patch.object(shop_admin, "fetch_all_records", return_value=[{
+            "cr5d4_artikelnummeredeka": "0004711", "cr5d4_strichcode": "00080001", "cr5d4_warengruppebez": "Backwaren",
+        }]), patch.object(shop_admin.requests, "post") as write:
+            response = shop_admin._bakery_catalog("https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.get_body())["articles"], [{
+            "artikelnummer": "0004711", "strichcode": "00080001", "warengruppe": "Backwaren",
+        }])
+        write.assert_not_called()
+        with patch.object(shop_admin, "fetch_all_records", side_effect=RuntimeError("fixture")):
+            response = shop_admin._bakery_catalog("https://dataverse.invalid", {})
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(json.loads(response.get_body())["success"])
+
+    def test_customer_access_uses_real_account_guard(self):
+        customer = {"dl_email": "fixture@example.invalid", "dl_aktiv": True, "dl_konto_status": "aktiv"}
+        user = {"sub": "00000000-0000-0000-0000-000000000001", "email": customer["dl_email"]}
+        with patch.object(shop_order, "get_customer_records", return_value=EntityResponse(customer)):
+            account, error = shop_order._load_current_customer(user, "https://dataverse.invalid", {})
+        self.assertEqual(account, customer)
+        self.assertIsNone(error)
+        for change, expected in [({"dl_email": "other@example.invalid"}, 401), ({"dl_aktiv": False}, 403)]:
+            with self.subTest(change=change), patch.object(shop_order, "get_customer_records", return_value=EntityResponse({**customer, **change})):
+                account, error = shop_order._load_current_customer(user, "https://dataverse.invalid", {})
+            self.assertIsNone(account)
+            self.assertEqual(error.status_code, expected)
+
     checkout_payload = {
         "dl_bestellnummer": "TEST-1", "dl_kunde_email": "fixture@example.invalid",
         "dl_positionen_json": "[]", "dl_gesamtsumme": 0, "dl_status": 0,
@@ -307,6 +338,7 @@ class ShopOrderValidationTests(unittest.TestCase):
             "einheit": "Stück",
             "einzelpreis": 0.01,
             "gewichtsware": False,
+            "warengruppe": "Backwaren",
         }]
         with patch.object(shop_order.requests, "get", side_effect=fake_get):
             catalog = shop_order._load_checkout_catalog(
@@ -316,6 +348,7 @@ class ShopOrderValidationTests(unittest.TestCase):
         clean, total = shop_order._clean_order_positions(client_positions, catalog)
         self.assertEqual(clean[0]["artikelnummer"], "ED-100")
         self.assertEqual(clean[0]["bezeichnung"], "Wurst aus Stamm")
+        self.assertEqual(clean[0]["warengruppe"], "Fleisch & Wurst")
         self.assertEqual(clean[0]["einheit"], "kg")
         self.assertEqual(clean[0]["einzelpreis"], 15.0)
         self.assertEqual(clean[0]["positionspreis"], 7.5)

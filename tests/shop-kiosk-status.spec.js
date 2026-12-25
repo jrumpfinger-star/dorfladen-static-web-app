@@ -14,6 +14,10 @@ test.describe('Kiosk Shop-Statusfolge', () => {
   test.use({ serviceWorkers: 'block' });
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('cms_auth_token','test-cms-session'));
+    await page.route('**/api/hours', route => route.fulfill({ json: { success: true, data: Array.from({ length: 7 }, (_, day) => ({
+      name: 'Dorfladen', wochentag: 101000 + day, geschlossen: day === 6,
+      vormittag_von: '06:30', vormittag_bis: '13:00', nachmittag_von: '14:00', nachmittag_bis: '19:00',
+    })) } }));
   });
 
   test('TC-BF-23..26: Schicht-Mockup filtert direkt, hält Menü-Badges unabhängig und druckt nur die Auswahl', async ({ page }, testInfo) => {
@@ -41,6 +45,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     }));
     await page.route('**/api/**', async route => {
       const request = route.request(), url = request.url();
+      if (url.includes('/api/hours')) return route.fallback();
       if (request.method() !== 'GET') writes.push(url);
       let body = { success: true, data: [], orders: [] };
       if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true, dark_mode: true } } };
@@ -54,7 +59,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
     const rows = shared.locator('.order[data-id]');
     await expect(rows).toHaveCount(6);
-    await expect(shared.locator('#staff-root-badges')).toHaveText('3 aktuell offen6 zu packen');
+    await expect(shared.locator('#staff-root-badges')).toHaveText('3 aktuell offen3 zu packen');
     await expect(page.locator('#badges-abhol .menu-badge').first()).toHaveText('3');
     await expect(page.locator('#badges-abhol .badge-overdue')).toHaveText('1');
     for (const theme of ['light', 'dark']) {
@@ -85,7 +90,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(rows).toContainText('Eva Musterfrau');
     await shared.locator('#search').fill('nichtvorhanden');
     await expect(rows).toHaveCount(0);
-    await expect(shared.locator('#staff-root-badges')).toHaveText('3 aktuell offen6 zu packen');
+    await expect(shared.locator('#staff-root-badges')).toHaveText('3 aktuell offen3 zu packen');
     await expect(shared.locator('#day-band button[data-value="today"] .count')).toHaveText('6');
     await shared.locator('#search').fill('');
     await shared.locator('#status-band button[data-value="open"]').click();
@@ -166,6 +171,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     ].map(order => ({ ...order, status: 0, gesamtsumme: 2, positionen: [{ bezeichnung: 'Testbrot', menge: 1, einheit: 'Stk', einzelpreis: 2 }] }));
     await page.route('**/api/**', async route => {
       const url = route.request().url();
+      if (url.includes('/api/hours')) return route.fallback();
       let body = { success: true, data: [], orders: [] };
       if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
       if (url.includes('/api/shop-order')) {
@@ -225,6 +231,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     });
     await page.route('**/api/**', async route => {
       const request = route.request(), url = request.url();
+      if (url.includes('/api/hours')) return route.fallback();
       if (request.method() !== 'GET') writes.push({ url, method: request.method() });
       let body = { success: true, data: [], orders: [] };
       if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
@@ -239,10 +246,35 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
     await shared.locator('[data-id="supplier-print"]').click();
     await expect(shared.locator('.order-customer-barcode svg[data-schapfl-code]')).toHaveAttribute('data-schapfl-code', '00012345');
-    await expect(shared.locator('.item-barcode svg[data-supplier-code]')).toHaveCount(4);
-    await expect(shared.locator('.item-barcode svg').nth(0)).toHaveAttribute('data-supplier-code', 'EDEKA-999999');
-    await expect(shared.locator('.item-barcode svg').nth(2)).toHaveAttribute('data-supplier-code', '76');
-    await expect(shared.locator('.item-barcode svg').nth(3)).toHaveAttribute('data-supplier-code', '508');
+    const workspaceHeight = await shared.locator('.order-workspace:visible .order-work').evaluate(el => el.getBoundingClientRect().height);
+    expect(workspaceHeight / page.viewportSize().height).toBeGreaterThanOrEqual(0.5);
+    await expect(shared.locator('.order-footer:visible').getByRole('button', { name: 'Packen abschließen – Paketiert' })).toBeInViewport({ ratio: 1 });
+    await expect(shared.locator('.order-footer:visible').getByRole('button', { name: 'Beipackzettel', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(shared.locator('.item-barcode svg[data-article-code]')).toHaveCount(2);
+    await expect(shared.locator('.item-barcode svg').nth(0)).toHaveAttribute('data-article-code', '254711');
+    await expect(shared.locator('.item-barcode svg').nth(1)).toHaveAttribute('data-article-code', '284711');
+    await expect(shared.locator('[data-barcode-index="3"]')).toContainText('Artikelstrichcode fehlt');
+    await expect(shared.locator('[data-barcode-index="4"]')).toContainText('Artikelstrichcode fehlt');
+    for (const selector of ['.order-customer-barcode svg[data-schapfl-code]', '.item-barcode svg[data-article-code]']) {
+      const geometry = await shared.locator(selector).first().evaluate(svg => {
+        const rects = [...svg.querySelectorAll('g rect')].filter(rect => Number(rect.getAttribute('height')) >= 64);
+        const bounds = svg.getBoundingClientRect();
+        return { height: Math.min(...rects.map(rect => rect.getBoundingClientRect().height)),
+          module: Math.min(...rects.map(rect => rect.getBoundingClientRect().width)),
+          left: Math.min(...rects.map(rect => rect.getBoundingClientRect().left)) - bounds.left,
+          right: bounds.right - Math.max(...rects.map(rect => rect.getBoundingClientRect().right)) };
+      });
+      expect(geometry.height).toBeGreaterThanOrEqual(64);
+      expect(geometry.module).toBeGreaterThanOrEqual(2);
+      expect(geometry.left).toBeGreaterThanOrEqual(20);
+      expect(geometry.right).toBeGreaterThanOrEqual(20);
+    }
+    await shared.getByRole('button', { name: 'Kundenbarcode vergrößern' }).click();
+    await expect(shared.locator('dialog.scan-dialog svg')).toHaveAttribute('data-schapfl-code', '00012345');
+    await shared.locator('dialog.scan-dialog').getByRole('button', { name: 'Schließen' }).click();
+    await shared.getByRole('button', { name: 'Artikelbarcode vergrößern' }).first().click();
+    await expect(shared.locator('dialog.scan-dialog svg')).toHaveAttribute('data-article-code', '254711');
+    await shared.locator('dialog.scan-dialog').getByRole('button', { name: 'Schließen' }).click();
     await expect(shared.locator('[data-barcode-index="2"]')).toBeHidden();
     // Isolate printing from the existing change-triggered draft autosave.
     await shared.locator('[data-qty-index="0"]:visible').evaluate(el => { el.value = '3'; });
@@ -292,6 +324,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     };
     await page.route('**/api/**', async route => {
       const url = route.request().url();
+      if (url.includes('/api/hours')) return route.fallback();
       if (route.request().method() !== 'GET') writes.push(url);
       let body = { success: true, data: [], orders: [] };
       if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
@@ -335,6 +368,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.route('**/api/**', async (route) => {
       const request = route.request(), url = request.url();
       let body = { success: true, data: [], orders: [] };
+      if (url.includes('/api/hours')) return route.fallback();
       if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
       if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
         if (request.method() === 'PATCH') {
@@ -408,6 +442,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.route('**/api/**', async route => {
       const url = route.request().url();
       let body = { success: true, orders: [], data: [] };
+      if (url.includes('/api/hours')) return route.fallback();
       if (url.includes('/api/cms-config')) {
         body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
       } else if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
@@ -455,6 +490,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.route('**/api/**',async route=>{
       const url=route.request().url();
       let body={success:true,data:[],orders:[]};
+      if (url.includes('/api/hours')) return route.fallback();
       if(url.includes('/api/cms-config'))body={success:true,data:{feature_flags:{kiosk_shop:true,kiosk_mittag:true}}};
       if(url.includes('/api/shop-order')){reads++;order.kunde_name=`Fixture ${reads}`;body={success:true,orders:[order]};}
       if(url.includes('/api/shop-admin'))body={success:true,order};
@@ -503,9 +539,8 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(popup.locator('.total')).toHaveText('Gesamtbetrag: 7,50 €');
     await expect(popup.locator('.footer')).toContainText('keine Rechnung oder SEPA-Vorabinformation');
     await expect(popup.locator('.footer')).not.toContainText('wird per SEPA-Lastschrift eingezogen');
-    await expect(popup.getByText('GS1-Standardcodes – Schapfl-Abnahme ausstehend:',{exact:true})).toBeVisible();
-    await expect(popup.getByRole('alert')).toContainText('Nicht druckfertig');
-    await expect(popup.getByRole('button',{name:'Beipackzettel drucken'})).toBeDisabled();
+    await expect(popup.locator('body')).toContainText('Lieferantennummer als Code128 – Schapfl-Scanprüfung ausstehend');
+    await expect(popup.getByRole('button',{name:'Beipackzettel drucken'})).toBeEnabled();
     await expect(popup.locator('img')).toHaveCount(0);
     await popup.close();
     await shared.getByRole('button',{name:'Bestellauswahl',exact:true}).click();
@@ -521,6 +556,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await page.route('**/api/**',async route=>{
       const request=route.request(),url=request.url();
       let body={success:true,data:[],orders:[]};
+      if (url.includes('/api/hours')) return route.fallback();
       if(url.includes('/api/cms-config'))body={success:true,data:{feature_flags:{kiosk_shop:true,kiosk_mittag:true,orders:false}}};
       if(url.includes('/api/shop-order')||url.includes('/api/shop-admin'))body=url.includes('action=order&')?{success:true,order}:{success:true,orders:[order]};
       if(url.includes('/api/shop-notify')){

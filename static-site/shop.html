@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/theme.js"></script>
   <script src="/js/konto-api.js"></script>
+  <script src="/js/shop-calendar.js"></script>
   <script src="/js/nur-test.js"></script>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#2d5016">
@@ -1083,16 +1084,7 @@
   var API=window.location.hostname==='localhost'?'http://localhost:7071/api':'/api';
   var shopAccessState='loading',shopAccessToken='',shopAccessRequest=0;
   // ── Öffnungszeiten: [vm_open, vm_close, nm_open, nm_close] oder null wenn geschlossen ──
-  // Wochentag 0=So, 1=Mo, …, 6=Sa  (Defaults – werden aus /api/hours überschrieben)
-  var SHOP_HOURS=[
-    null,                            // 0 = Sonntag: geschlossen
-    [6.5,14, 16.5,19],               // 1 = Montag
-    [6.5,14, null,null],             // 2 = Dienstag (kein Nachmittag)
-    [6.5,14, 16.5,19],               // 3 = Mittwoch
-    [6.5,14, 16.5,19],               // 4 = Donnerstag
-    [6.5,14, 16.5,19],               // 5 = Freitag
-    [7,13, null,null]                // 6 = Samstag (kein Nachmittag)
-  ];
+  var SHOP_HOURS=[null,null,null,null,null,null,null];
   var VORLAUF_H=2; // Bestellung muss X Stunden VOR Öffnungszeit eingehen
   var ABHOL_OFFSET_H=1; // Abholung frühestens X Stunden NACH Öffnungszeit
   var STORNO_VOR_H=1; // Stornierung bis X Stunden VOR Öffnungszeit möglich
@@ -1102,30 +1094,10 @@
 
   // ── Shop-Konfiguration aus APIs laden (Öffnungszeiten + CMS-Config) ──
   function loadShopConfig(){
-    var p1=fetch(API+'/hours').then(function(r){return r.json();}).then(function(res){
-      if(!res.success||!res.data) return;
-      // Dataverse Wochentag-Codes: 101000=Mo, 101001=Di, …, 101006=So
-      // JS getDay(): 0=So, 1=Mo, …, 6=Sa
-      var dvToJs={101000:1, 101001:2, 101002:3, 101003:4, 101004:5, 101005:6, 101006:0};
-      var newHours=[null,null,null,null,null,null,null];
-      res.data.forEach(function(h){
-        var bereich=h.name||h.dl_name;
-        if(bereich&&bereich!=='Dorfladen') return;
-        var jsDay=dvToJs[h.wochentag||h.dl_wochentag];
-        if(jsDay===undefined) return;
-        if(h.geschlossen||h.dl_geschlossen){newHours[jsDay]=null;return;}
-        var vmVon=parseTimeToDecimal(h.vormittag_von||h.dl_vormittag_von);
-        var vmBis=parseTimeToDecimal(h.vormittag_bis||h.dl_vormittag_bis);
-        var nmVon=parseTimeToDecimal(h.nachmittag_von||h.dl_nachmittag_von);
-        var nmBis=parseTimeToDecimal(h.nachmittag_bis||h.dl_nachmittag_bis);
-        if(vmVon!=null&&vmBis!=null){
-          newHours[jsDay]=[vmVon,vmBis,nmVon,nmBis];
-        } else {
-          newHours[jsDay]=null;
-        }
-      });
-      SHOP_HOURS=newHours;
-    }).catch(function(){/* keep defaults */});
+    var p1=fetch(API+'/hours').then(function(r){if(!r.ok)throw new Error('Öffnungszeiten konnten nicht geladen werden.');return r.json();}).then(function(res){
+      if(!res.success)throw new Error('Öffnungszeiten konnten nicht geladen werden.');
+      SHOP_HOURS=window.dlShopCalendar.parseHours(res.data);
+    }).catch(function(error){console.error('Shop-Öffnungszeiten konnten nicht geladen werden',error);showToast('Öffnungszeiten konnten nicht geladen werden. Bitte die Seite erneut laden.');});
 
     var p2=fetch(API+'/cms-config').then(function(r){return r.json();}).then(function(res){
       var cfg=(res.data&&typeof res.data==='object')?res.data:{};
@@ -1135,52 +1107,11 @@
       if(cfg.shop_mindestbestellwert!=null) MINDESTBESTELLWERT=parseFloat(cfg.shop_mindestbestellwert)||MINDESTBESTELLWERT;
     }).catch(function(){/* keep defaults */});
 
-    return Promise.all([p1,p2]).then(function(){_shopConfigLoaded=true;});
+    return Promise.all([p1,p2]).then(function(){_shopConfigLoaded=true;updateBanner();renderCart();});
   }
 
-  function parseTimeToDecimal(t){
-    if(!t) return null;
-    var parts=String(t).split(':');
-    if(parts.length<2) return null;
-    return parseInt(parts[0],10)+parseInt(parts[1],10)/60;
-  }
-
-  // ── Feiertage Bayern (Gauss-Osterformel für bewegliche Feiertage) ──
-  function osterSonntag(year){
-    var a=year%19,b=Math.floor(year/100),c=year%100;
-    var d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25);
-    var g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30;
-    var i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7;
-    var m=Math.floor((a+11*h+22*l)/451);
-    var month=Math.floor((h+l-7*m+114)/31),day=((h+l-7*m+114)%31)+1;
-    return new Date(year,month-1,day);
-  }
-  function bayernFeiertage(year){
-    var o=osterSonntag(year);
-    function addDays(d,n){var r=new Date(d);r.setDate(r.getDate()+n);return r;}
-    var ft=[];
-    // Feste Feiertage
-    ft.push(new Date(year,0,1));   // Neujahr
-    ft.push(new Date(year,0,6));   // Hl. Drei Könige
-    ft.push(new Date(year,4,1));   // Tag der Arbeit
-    ft.push(new Date(year,7,15));  // Mariä Himmelfahrt
-    ft.push(new Date(year,9,3));   // Tag der dt. Einheit
-    ft.push(new Date(year,10,1));  // Allerheiligen
-    ft.push(new Date(year,11,25)); // 1. Weihnachtstag
-    ft.push(new Date(year,11,26)); // 2. Weihnachtstag
-    // Bewegliche Feiertage (Ostern-basiert)
-    ft.push(addDays(o,-2));  // Karfreitag
-    ft.push(addDays(o,1));   // Ostermontag
-    ft.push(addDays(o,39));  // Christi Himmelfahrt
-    ft.push(addDays(o,50));  // Pfingstmontag
-    ft.push(addDays(o,60));  // Fronleichnam
-    return ft.map(function(d){return dateKey(d);});
-  }
-  var _feiertagCache={};
   function isFeiertag(d){
-    var y=d.getFullYear();
-    if(!_feiertagCache[y]) _feiertagCache[y]=bayernFeiertage(y);
-    return _feiertagCache[y].indexOf(dateKey(d))!==-1;
+    return window.dlShopCalendar.holiday(d);
   }
 
   // ── State ──

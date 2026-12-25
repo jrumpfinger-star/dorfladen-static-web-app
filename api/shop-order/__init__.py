@@ -22,7 +22,7 @@ import requests
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
 
-from shared.shop_konto import account_can_shop, decode_customer_token, get_customer_records
+from shared.shop_konto import account_can_login, account_can_shop, decode_customer_token, get_customer_records
 from shared.dataverse import fetch_all_records as _fetch_all_dataverse
 from shared.shop_pricing import calc_menge_vk, load_shop_offers, normalize_warengruppe
 from shared.shop_order_workflow import (
@@ -401,6 +401,7 @@ def _load_checkout_catalog(positionen, base_url, headers, pickup_date=None, unav
             "einheit": order_unit,
             "gewichtsware": is_weight,
             "einzelpreis": unit_price,
+            "warengruppe": warengruppe,
         }
     return result
 
@@ -446,6 +447,7 @@ def _clean_order_positions(positionen, catalog):
             "einzelpreis": float(unit_price),
             "positionspreis": float(line_total),
             "strichcode": barcode,
+            "warengruppe": article.get("warengruppe", ""),
             "gepackt": False,
             "gepackt_menge": 0,
         })
@@ -632,11 +634,12 @@ def _store_checkout_transaction(customer, payload, base_url, headers):
     if not etag:
         return None, _json_error("Der Kontostand hat keine Versionskennung. Bitte erneut versuchen.", 503)
     from importlib import import_module
-    from shared.shop_outbox import DataverseOutbox, OutboxError, write_changeset
+    from shared.shop_outbox import DataverseOutbox, OutboxError, notification_preferences, write_changeset
     try:
         order_id = str(uuid.uuid4())
         saved = {**payload, "dl_shopbestellungid": order_id}
         snapshot = import_module("shop-notify")._saved_snapshot(saved, "confirmation")
+        snapshot["notification_preferences"] = notification_preferences(customer)
         record_id, pending = DataverseOutbox.prepare(order_id, "confirmation", snapshot)
         response = write_changeset(
             base_url, headers, [

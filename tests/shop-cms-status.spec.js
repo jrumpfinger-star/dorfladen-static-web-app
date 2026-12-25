@@ -17,6 +17,10 @@ test.describe('CMS Shop-Statusfolge', () => {
         body = { authenticated: route.request().headers()['x-cms-auth'] === 'test-cms-session' };
       } else if (url.includes('/api/cms-config')) {
         body = { success: true, data: { feature_flags: { orders: true } } };
+      } else if (url.includes('/api/hours')) {
+        body = { success: true, data: Array.from({ length: 7 }, (_, day) => ({
+          wochentag: 101000 + day, geschlossen: day === 6, vormittag_von: '06:30', vormittag_bis: '14:00',
+        })) };
       } else if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
         body = {
           success: true,
@@ -57,7 +61,7 @@ test.describe('CMS Shop-Statusfolge', () => {
     await shared.locator('.order-workspace:visible summary').filter({ hasText: 'Verlauf & Schapfl' }).click();
     await expect(shared.locator('.schapfl-entry-proof:visible')).toContainText('24.12.2026');
     await shared.getByRole('button', { name: 'Bestellauswahl', exact: true }).click();
-    await expect(frame).toHaveCSS('position', 'fixed');
+    await expect(frame).toHaveCSS('position', 'static');
     await expect(shared.locator('#status-band button[data-value="5"]')).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -1,4 +1,11 @@
-"""Self-service and staff workflow for online shop accounts."""
+"""Self-service and staff workflow for online shop accounts.
+
+Authenticated GET (including action=notification_preferences) returns
+account.notification_preferences={email: bool, push: bool} and account.etag.
+POST action=save_notification_preferences accepts the same object, at least
+one channel enabled, and optionally If-Match (or etag/expected_etag); returns a fresh account.
+The preference is independent of browser permission and mandatory account mail.
+"""
 
 import importlib
 import base64
@@ -365,6 +372,8 @@ def _public_account(customer):
             "warning": _copy_warning(process),
         }
     return {
+        "etag": customer.get("@odata.etag", ""),
+        "notification_preferences": _notification_preferences(customer),
         "profil": {
             "vorname": customer.get("dl_vorname", ""),
             "nachname": customer.get("dl_nachname", ""),
@@ -1399,6 +1408,45 @@ def _staff_decision(body, base_url, headers):
     })
 
 
+def _notification_preferences(customer):
+    from shared.shop_outbox import OutboxError, notification_preferences
+    try:
+        return notification_preferences(customer)
+    except OutboxError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def _save_notification_preferences(req, body, customer, base_url, headers):
+    preferences = body.get("notification_preferences")
+    if (
+        not isinstance(preferences, dict)
+        or set(preferences) != {"email", "push"}
+        or any(type(value) is not bool for value in preferences.values())
+        or not any(preferences.values())
+    ):
+        return _error("Bitte wählen Sie E-Mail, Push oder beides mit booleschen Werten.", 400)
+    supplied_etag = req.headers.get("If-Match") or body.get("etag") or body.get("expected_etag")
+    if supplied_etag and supplied_etag != customer.get("@odata.etag"):
+        return _error("Das Konto wurde parallel geändert. Bitte laden Sie den aktuellen Stand neu.", 409)
+    try:
+        process = _process_state(customer)
+    except ValueError as exc:
+        return _error(str(exc), 503)
+    process["notification_preferences"] = dict(preferences)
+    error = _save_customer(customer, {
+        "dl_shopkonto_prozess_json": json.dumps(process, ensure_ascii=False),
+    }, base_url, headers)
+    if error:
+        return error
+    saved, error = _load_customer(customer["dl_shopkundeid"], base_url, headers)
+    if error:
+        return error
+    try:
+        return _response({"success": True, "account": _public_account(saved)})
+    except ValueError as exc:
+        return _error(str(exc), 503)
+
+
 def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
@@ -1478,6 +1526,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         return _error("Ungültiger JSON-Body.", 400)
 
     action = str(body.get("action") or "").strip().lower()
+    if action == "save_notification_preferences":
+        return _save_notification_preferences(req, body, customer, base_url, headers)
     if action == "apply":
         return _apply_mandate(req, body, customer, base_url, headers)
     if action == "withdraw":
