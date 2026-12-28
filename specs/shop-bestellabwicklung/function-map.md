@@ -8,9 +8,10 @@ werden auf diese Zuordnung und [`spec.md`](./spec.md) zurückgeführt.
 
 | Vorher | Freigegebenes Nachher | Nachweis |
 |---|---|---|
-| Dialog bleibt nach Statusaktion offen und wird neu geladen | Nach erfolgreich gespeicherter Statusaktion schließt der Dialog (Dialogansicht); Fehler halten ihn offen; Autosave, Druck, Barcode-Zoom und Wiederholung schließen nicht | TC-BF-41 |
+| Dialog bleibt nach Statusaktion offen und wird neu geladen | Nach erfolgreich gespeicherter Statusaktion oder geöffnetem Beipackzettel schließt die Bestellansicht; Fehler/blockiertes Popup halten sie offen; Autosave, Barcode-Zoom und Wiederholung schließen nicht | TC-BF-41 |
 | Kartenaktion „Abholen“ öffnet nur den Dialog | Kartenaktion „Abgeholt“ speichert Status 3 direkt (gleiche API, vollständige Packdaten vorausgesetzt), sonst Dialog mit Rückfrage; Doppelaufruf gesperrt | TC-BF-42 |
 | Abgeholte nur über Historie mit Zeitraum | Zusätzlich Statusband „Abgeholt“ mit Zähler für Tag/Zeitfenster/Suche; Historie, offene Zähler und Schicht-Badges bleiben | TC-BF-43 |
+| Stornogrund-Dialog zeigt keine bestellten Positionen | Stornogrund-Dialog zeigt alle ursprünglich bestellten Artikel mit Menge und Einheit; bestehende Bestätigungs-/Speicherlogik bleibt | TC-BF-44 |
 | Nichtlieferung/Teilmenge ohne Positionsgrund, Mehrgewicht gesperrt | Pflichtgrund bei Nichtlieferung, reduzierter Stückzahl und Gewicht ab ±10 Prozent; Mehrgewicht erlaubt, Entwurf und gespeicherte Gründe erhalten | TC-BF-36 |
 | Fehlmengennachricht nennt reduzierte Artikelnamen | Nachricht bei jeder Mengenänderung, mit bestellt/gepackt/Einheit/Grund und aktualisierter Summe; kurze Pushtexte mit vollständigen Details im eigenen Konto, ohne Personalmetadaten; atomare Outbox, Kanalwahl und Retry bleiben erhalten | TC-BF-37 |
 | Fakturierung und Abholbereit separat im gemeinsamen Dialog | Ausdrücklich kombinierte Bestätigung mit gespeicherter Fakturierungszeit und Schapfl-Nachweis, Status 2 und atomarer Abholnachricht; Altstatus 5 bleibt bedienbar | TC-BF-38 |

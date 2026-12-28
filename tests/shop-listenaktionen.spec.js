@@ -2,7 +2,7 @@ const { test, expect } = require('./_kiosk-angemeldet');
 
 /**
  * Listenaktionen im Personalbereich
- * Spec: specs/shop-bestellabwicklung/spec.md (TC-BF-41..43)
+ * Spec: specs/shop-bestellabwicklung/spec.md (TC-BF-41..44)
  * Alle API-Aufrufe sind abgefangen; es entsteht keine echte Bestellung.
  */
 const BASE = process.env.TEST_URL || 'http://127.0.0.1:8099';
@@ -36,7 +36,8 @@ async function openList(page, orders, options = {}) {
     const request = route.request(), url = request.url();
     if (url.includes('/api/hours')) return route.fallback();
     let body = { success: true, data: [], orders: [] };
-    if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { kiosk_shop: true, kiosk_mittag: true } } };
+    if (url.includes('/api/cms-auth')) body = { authenticated: true, token: 'test-cms-session' };
+    else if (url.includes('/api/cms-config')) body = { success: true, data: { feature_flags: { orders: true, kiosk_shop: true, kiosk_mittag: true } } };
     else if (url.includes('/api/shop-notify')) body = { success: true, outbox: [] };
     else if (url.includes('/api/shop-order') || url.includes('/api/shop-admin')) {
       if (request.method() === 'PATCH') {
@@ -55,9 +56,12 @@ async function openList(page, orders, options = {}) {
     }
     await route.fulfill({ json: body });
   });
-  await page.goto(KIOSK_URL);
-  await page.evaluate(() => window.K.switchTab('abhol'));
-  const shared = page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
+  if (options.standalone) await page.goto(`${BASE}/shop-admin.html`);
+  else {
+    await page.goto(KIOSK_URL);
+    await page.evaluate(() => window.K.switchTab('abhol'));
+  }
+  const shared = options.standalone ? page.locator('body') : page.frameLocator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]');
   await expect(shared.locator('.order[data-id]').first()).toBeVisible();
   return { shared, patches };
 }
@@ -133,6 +137,52 @@ test.describe('Listenaktionen im Personalbereich', () => {
     await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
     await expect(shared.locator('.order[data-id="accept"]')).toContainText('In Bearbeitung');
     await expect(page.locator('iframe[title="Gemeinsame Shop-Bestellverwaltung"]')).not.toHaveCSS('position', 'fixed');
+  });
+
+  test('TC-BF-41: Bestellansicht schließt nur wenn der Beipackzettel geöffnet wurde', async ({ page }) => {
+    const orders = [order('print', 'Druck Kunde', 6, { schapfl_kundennummer: '000001' })];
+    const { shared } = await openList(page, orders, { standalone: true });
+
+    await shared.locator('.order[data-id="print"]').click();
+    await expect(shared.locator('.order-workspace:visible')).toBeVisible();
+    await page.evaluate(() => {
+      window.__originalWindowOpen = window.open;
+      window.open = () => null;
+    });
+    await shared.locator('#print-slip-detail').click();
+    await expect(shared.locator('#toast')).toContainText('Pop-ups');
+    await expect(shared.locator('.order-workspace:visible')).toBeVisible();
+
+    await page.evaluate(() => { window.open = window.__originalWindowOpen; });
+    const popupPromise = page.waitForEvent('popup');
+    await shared.locator('#print-slip-detail').click();
+    const popup = await popupPromise;
+    await expect(popup.locator('body')).toContainText('Beipackzettel');
+    await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+    await popup.close();
+  });
+
+  test('TC-BF-41: Statusaktion schließt auch die Desktop-Zweispaltenansicht', async ({ page }) => {
+    const orders = [order('desktop-close', 'Desktop Kunde', 0)];
+    const { shared, patches } = await openList(page, orders, { standalone: true });
+
+    await shared.locator('.order[data-id="desktop-close"]').click();
+    await shared.locator('.order-workspace:visible').getByRole('button', { name: 'Bestellung annehmen', exact: true }).click();
+    await shared.getByRole('dialog').getByRole('button', { name: 'Bestellung annehmen', exact: true }).click();
+    await expect.poll(() => patches.filter((entry) => entry.id === 'desktop-close')).toEqual([{ id: 'desktop-close', status: 1 }]);
+    await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+  });
+
+  test('TC-BF-44: Stornogrund-Dialog zeigt bestellte Artikel mit Menge und Einheit', async ({ page }) => {
+    const orders = [order('cancel-items', 'Storno Kunde', 6)];
+    const { shared } = await openList(page, orders);
+
+    await shared.locator('.order[data-id="cancel-items"]').click();
+    await shared.locator('.order-workspace:visible [data-status="4"]').click();
+    const cancelDialog = shared.locator('#storno-opts').locator('..');
+    await expect(cancelDialog).toContainText('Testbrot');
+    await expect(cancelDialog).toContainText('1 Stk');
+    await expect(cancelDialog).toContainText('Stornierungsgrund');
   });
 
   test('TC-BF-43: Abgeholte Bestellungen eines Tages lassen sich anzeigen', async ({ page }, testInfo) => {

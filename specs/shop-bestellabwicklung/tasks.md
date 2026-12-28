@@ -8,15 +8,17 @@
 |---|---|---|---|
 | B200 | `load_mandate_runtime_config` leitet Freigaben, Präfix und Quell-IP-Header aus der gespeicherten Konfiguration bzw. Standardwerten ab; gesetzte `SHOP_SEPA_*`-Werte bleiben wirksam | — | TC-SEPA-07,08 |
 | B201 | Bestehende Fail-closed-Tests anpassen, neue Fälle ergänzen, Backendtests ohne Live-HTTP ausführen | B200 | TC-SEPA-05,07,08 |
+| B202 | Nach bestätigter Rechts-/Geschäftsfreigabe nur den gespeicherten Vorabankündigungssatz für künftige Mandate auf mindestens einen Tag ändern; Textversion erneuern und übrige Konfiguration/Bestandsnachweise erhalten | B200 | TC-SEPA-09 |
 
 ## Listenaktionen: Schnellbedienung
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |
 |---|---|---|---|
-| B190 | Dialog nach erfolgreicher Statusaktion in der Dialogansicht automatisch schließen; Fehler halten ihn offen | — | TC-BF-41 |
+| B190 | Bestellansicht nach erfolgreicher Statusaktion oder geöffnetem Beipackzettel in allen Layouts schließen; Fehler/blockiertes Popup halten sie offen | — | TC-BF-41 |
 | B191 | Kartenaktion „Abholbereit“ in „Abgeholt“ umbenennen und direkt ohne Dialog speichern; Rückfall in den Dialog bei Altaufträgen/unvollständigen Packdaten; Doppelaufruf sperren | B190 | TC-BF-42 |
 | B192 | Statusband „Abgeholt“ mit Zähler für Tages-/Zeitfenster-/Suchauswahl; Historie und offene Zähler erhalten | — | TC-BF-43 |
-| B193 | Vorhandene Status-/Dialogtests anpassen, neue Fälle auf vier Ansichten ausführen, Funktionsmapping nachführen | B190,B191,B192 | TC-BF-41..43 |
+| B193 | Vorhandene Status-/Dialogtests anpassen, Druckerfolg/-fehler und Stornopositionen auf vier Ansichten prüfen, Funktionsmapping nachführen | B190,B191,B192,B194 | TC-BF-41..44 |
+| B194 | Bestellte Artikel mit Menge/Einheit im Stornogrund-Dialog anzeigen, ohne Bestell- oder Bestätigungsablauf zu ändern | — | TC-BF-44 |
 
 ## Freigegebene Liefergründe und Nachrichten — implementiert und lokal geprüft
 

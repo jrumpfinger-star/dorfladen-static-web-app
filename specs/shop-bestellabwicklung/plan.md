@@ -48,12 +48,12 @@
    geprüft. Kein echter Geschäftsdatenschreibtest oder Kundenversand.
    Veröffentlichung auf TEST verlangt eine gesonderte Freigabe.
 
-## Listenaktionen (TC-BF-41..43)
+## Listenaktionen (TC-BF-41..44)
 
-1. `shop-admin.html`: `updateOrder` erhält zusätzlich den Abschluss
-   „Dialog schließen“ für die Dialogansicht (`isMobile()`); der Schließweg
-   ist derselbe wie beim Zurück-Pfeil und beim Popstate (eine gemeinsame
-   Funktion statt Kopien). Bei Fehlern keine Änderung.
+1. `shop-admin.html`: `updateOrder` schließt nach jeder erfolgreich
+   gespeicherten Statusaktion die Bestellansicht in allen Layouts; bei
+   Speicherfehlern bleibt sie offen. Der Schließweg ist derselbe wie beim
+   Zurück-Pfeil und beim Popstate.
 2. Das Speichern wird aus `updateOrder` in eine wiederverwendbare Funktion
    mit PATCH, Fehlerbehandlung und Elternbenachrichtigung gezogen. Die
    Karten-Aktion „Abgeholt“ ruft sie mit `{status:3}` für die Karte auf,
@@ -62,10 +62,16 @@
 3. `shop-order-filters.js`: `baseMatch` lässt Status 3 zu, wenn der Statusfilter
    „3“ ist; das Statusband erhält „Abgeholt“ mit eigenem Zähler für die
    gewählte Tages-/Zeitfenster-/Suchauswahl. Offene Zähler bleiben unverändert.
-4. Tests: bestehende Status-/Dialogfälle werden auf das automatische
-   Schließen umgestellt; neue Fälle prüfen direkte Aktion, Rückfall in den
-   Dialog, Doppelaufruf, Fehlerfall und die Abgeholt-Ansicht auf allen vier
-   Ansichten.
+4. `printBeipackzettel` meldet, ob ein druckfertiger Beleg tatsächlich in
+   einem Popup geöffnet wurde. Nur dann schließt die Bestellansicht; ein
+   blockiertes Popup oder nicht druckfertiger Beleg lässt sie offen.
+5. Stornogrund-Dialog zeigt aus den Bestellpositionen sicher escapte
+   Artikelbezeichnungen, bestellte Mengen und Einheiten; API-Payload und
+   Bestätigungsablauf bleiben unverändert.
+6. Tests: Statusaktion und erfolgreiches Drucken schließen auf allen vier
+   Zielansichten; Fehler und blockiertes Popup lassen die Ansicht offen.
+   Rückfragen, direkte Kartenaktion, Doppelaufrufsperre und Artikelliste bei
+   Stornierung bleiben geprüft.
 
 ## Nachbesserungen und Aufbackliste (TC-BF-27..35)
 
@@ -438,6 +444,16 @@ optional. Ohne sie gelten Gläubiger-ID und Textversion der im Personalbereich
 gespeicherten Konfiguration als freigegeben, das Präfix ist `DL`, und die
 Quelladresse kommt aus `X-Forwarded-For`. `load_mandate_runtime_config`
 erhält dafür die gespeicherte Konfiguration; gesetzte Einstellungen gewinnen.
+
+Änderungsplan TC-SEPA-09: Nach der bestätigten Rechts-/Geschäftsfreigabe den
+gespeicherten SEPA-Text lesend abrufen, ausschließlich die Vorabankündigung von
+„mindestens 5 Tage“ auf „mindestens 1 Tag“ ändern und über die bestehende
+Personalaktion `save_sepa_config` speichern. Gläubigerdaten und übrigen Text
+erhalten. Die Aktion versieht die neue Fassung mit einer neuen Textversion;
+Mandatsnachweise bereits erteilter Anträge werden nicht verändert. AGB §8
+bleibt gemäß Nutzerentscheidung unverändert und nennt weiterhin mindestens
+fünf Tage. Danach öffentliche Konfiguration und Verfügbarkeit erneut lesend
+prüfen.
 
 Die bestehende Gläubiger-/Mandatstextkonfiguration sowie Managed-Identity/RBAC,
 private Locked-WORM-Policy und freigegebene Aufbewahrungsgrenzen bleiben

@@ -75,7 +75,7 @@ Packlisten-Anordnung ist nicht Teil dieser Ergänzung.
   Lieferantennachrichten bleiben unverändert. Darstellung auf vier
   Zielansichten wird mit lokalen Beispielen geprüft, nicht mit echtem Versand.
 
-## Freigegebene Listenaktionen (TC-BF-41..43)
+## Freigegebene Listenaktionen (TC-BF-41..44)
 
 Direkte Nutzerwünsche zur Schnellbedienung im gemeinsamen Personalbereich.
 Es entstehen keine neuen Statuswerte, Berechtigungen oder Nachrichten;
@@ -84,12 +84,14 @@ vorhandene API, Statusübergänge und Prüfungen werden wiederverwendet.
 - **TC-BF-41 — Dialog schließt nach Statusaktion:** Nach erfolgreich
   gespeicherter Statusaktion (Bestellung annehmen, Packen abschließen,
   Fakturierung bestätigen/Abholbereit, Abgeholt, Stornieren, Status
-  zurücksetzen) schließt sich der Bestelldialog automatisch. Die Liste
-  zeigt den neuen Status. Bei Speicherfehlern bleibt der Dialog offen und
-  zeigt die bestehende Fehlermeldung. Entwurfsautosave, Drucken,
-  Barcode vergrößern, Rückfragen abbrechen und Versand-Wiederholung
-  schließen den Dialog nicht. Gilt für die Dialogansicht (eingebettet und
-  bis 1100 px); die feste Zweispaltenansicht der Einzelseite bleibt offen.
+  zurücksetzen) schließt sich die Bestellansicht automatisch. Ein erfolgreich
+  geöffneter Beipackzettel schließt sie ebenfalls; bei blockiertem Popup oder
+  nicht druckfertigem Beleg bleibt sie offen und zeigt die bestehende Meldung.
+  Die Liste zeigt nach einer Statusaktion den neuen Status. Bei Speicherfehlern
+  bleibt die Ansicht offen und zeigt die bestehende Fehlermeldung.
+  Entwurfsautosave, Barcode vergrößern, Rückfragen abbrechen und
+  Versand-Wiederholung schließen die Ansicht nicht. Gilt eingebettet und auf
+  der Einzelseite sowohl für die Dialog- als auch die Zweispaltenansicht.
 - **TC-BF-42 — „Abgeholt“ direkt auf der Karte:** Die Kartenaktion einer
   Bestellung im Status Abholbereit heißt „Abgeholt“ (zugänglicher Name
   „Abgeholt – Kunde“) und setzt den Status 3 sofort über dieselbe
@@ -109,6 +111,11 @@ vorhandene API, Statusübergänge und Prüfungen werden wiederverwendet.
   offenen Status, Schicht-Badges und Packbadge zählen weiterhin nur offene
   Bestellungen. Historie mit 7/30 Tagen, Abgeholt und Storniert bleibt
   unverändert erhalten. Die Kartenaktion für Abgeholte ist „Ansehen“.
+- **TC-BF-44 — Bestellte Artikel bei Stornierung:** Der Bestätigungsdialog
+  zum Stornieren zeigt vor der Grundauswahl alle ursprünglich bestellten
+  Artikel mit bestellter Menge und Einheit. Die Liste stammt aus den geladenen
+  Bestellpositionen, wird als Text sicher dargestellt und verändert weder
+  Bestellung noch Grund-/Bestätigungsablauf.
 
 ## Freigegebene Schichtauswahl (TC-BF-23..26)
 
@@ -647,6 +654,14 @@ bestehende Erfüllung oder rechtliche Wirksamkeit.
   Kunden-/Personal-Endpunkte vorhandene Einträge weder ändern noch löschen
   können. Aufbewahrung, Zugriff, Auskunft und Löschung werden nur entsprechend
   einer freigegebenen Rechts-/Datenschutzregel eingerichtet.
+- **TC-SEPA-09:** Nach ausdrücklich bestätigter Rechts-/Geschäftsfreigabe wird
+  ausschließlich der gespeicherte Vorabankündigungssatz im Mandatstext für
+  künftige Anträge von mindestens fünf auf mindestens einen Tag vor dem Einzug
+  geändert. Gläubigerdaten und übriger Text bleiben gleich; das Speichern
+  erzeugt eine neue Textversion. Bereits erteilte Mandate bleiben unverändert.
+  AGB §8 bleibt in diesem Auftrag unverändert bei mindestens fünf Tagen. Der
+  Nutzer hat diese abweichende Textänderung als freigegeben bestätigt; dies ist
+  keine unabhängige Prüfung oder Rechtsberatung.
 
 #### Ergänzung: Mandatsfreigabe aus der gespeicherten SEPA-Konfiguration
 

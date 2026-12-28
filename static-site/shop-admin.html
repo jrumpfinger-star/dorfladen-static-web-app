@@ -1182,8 +1182,15 @@
         overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:999;display:grid;place-items:center';
         var modal=document.createElement('div');
         modal.style.cssText='background:#fff;border-radius:14px;padding:20px 24px;max-width:420px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.2)';
+        var orderedItemsHtml=items.map(function(item){
+          var description=esc(item.bezeichnung||'Artikel');
+          if(item.menge!=null) description+='<span> — '+esc(String(item.menge))+(item.einheit?' '+esc(item.einheit):'')+'</span>';
+          return '<li style="padding:3px 0">'+description+'</li>';
+        }).join('');
         modal.innerHTML='<div style="font-size:16px;font-weight:800;margin-bottom:4px">Bestellung stornieren</div>'
           +'<div style="font-size:12px;color:#6b7f72;margin-bottom:14px">'+esc(o.bestellnummer)+' – '+esc(o.kunde_name)+'</div>'
+          +'<div style="font-size:13px;font-weight:700;margin-bottom:4px">Bestellte Artikel</div>'
+          +'<ul style="font-size:13px;margin:0 0 14px;padding-left:20px">'+orderedItemsHtml+'</ul>'
           +'<div style="font-size:13px;font-weight:700;margin-bottom:8px">Stornierungsgrund (Pflichtfeld):</div>'
           +'<div id="storno-opts" style="display:flex;flex-direction:column;gap:6px"></div>'
           +'<textarea id="storno-comment" placeholder="Zusätzlicher Kommentar (optional)…" rows="2" style="width:100%;margin-top:12px;border:1px solid #dfe7e2;border-radius:8px;padding:6px 8px;font-family:inherit;font-size:12px"></textarea>'
@@ -1248,7 +1255,7 @@
       updateOrder(data);
     });});
     var printBtn2=q('#print-slip-detail')||q('[id="print-slip-detail"]');
-    if(printBtn2){printBtn2.addEventListener('click',function(){printBeipackzettel(o,items);});}
+    if(printBtn2){printBtn2.addEventListener('click',function(){if(printBeipackzettel(o,items))closeOrderDialog();});}
   }
   function packReasonRequired(checked,quantity,ordered,isWeight){
     if(!checked) return true;
@@ -1435,6 +1442,7 @@
     var w=window.open('','_blank','width=700,height=900');
     if(!w){toast('Der Beleg konnte nicht geöffnet werden. Bitte Pop-ups für diese Seite zulassen.');return;}
     w.document.write(html);w.document.close();
+    return printReady;
   }
   function renderDetail(){
     var o=selected;if(!o)return;
@@ -1632,8 +1640,8 @@
   }
   function updateOrder(data,afterSave){
     var selId=selected.id;
-    // Statusaktionen schließen den Dialog; ein Fehler lässt ihn für den nächsten Versuch offen.
-    var closeAfter=isMobile()&&data.status!=null;
+    // Erfolgreiche Statusaktionen schließen die Bestellansicht; Fehler lassen sie offen.
+    var closeAfter=data.status!=null;
     patchOrder(selId,data)
       .then(function(res){
         reportSaved(res,afterSave);
