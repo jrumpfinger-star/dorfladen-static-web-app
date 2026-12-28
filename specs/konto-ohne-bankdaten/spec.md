@@ -69,7 +69,10 @@ bestehen: Wer den Shop einmal einschaltet, soll dort dieselbe Wahl haben.
   ausschließlich einen dokumentierten Lastschriftantrag (`beantragt`).
   Verschlüsselte IBAN, Zustimmung und freigegebene Textversion sind Pflicht.
   Sie aktiviert weder Mandat noch Einkaufsrecht; dazu ist nach bestätigter
-  E-Mail die gesonderte Personalprüfung erforderlich.
+  E-Mail die gesonderte Personalprüfung erforderlich. Auch die eigenständige
+  Kontoseite bietet die Lastschrift ausdrücklich optional an; ohne Auswahl
+  bleiben sämtliche Bank-/Adressfelder ausgeblendet und werden nicht
+  übermittelt. Technische SEPA-Sperren verhindern das Basiskonto nicht.
 - **K5** Der Weg zum Konto funktioniert, **auch wenn der Bestellshop
   abgeschaltet ist**.
 - **K6** Wer angemeldet ist, sieht dort seine eigenen Bestellungen.

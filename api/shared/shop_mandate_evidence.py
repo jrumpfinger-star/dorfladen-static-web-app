@@ -1,17 +1,16 @@
 """SEPA runtime gate and sensitive, storage-independent document preparation.
 
-The optional BlobMandateEvidenceStore in shop_mandate_blob verifies private,
-locked container-level WORM storage before writing. There is deliberately no
-Dataverse/JSON "append-only" store. The account workflow reserves an encrypted
-snapshot before Blob creation and reconciles it before account commit/delivery.
-Configuration approvals are operator attestations, not technical proof of law
-or ingress provenance. The approved header MUST be overwritten by the trusted
-platform, and direct origin/client control MUST be prevented operationally.
-IP syntax validation alone never proves that deployment contract.
+The Dataverse evidence row is encrypted, create-only in the application, and
+verified by a fresh read before account commit/delivery. Dataverse administrators
+can still change or delete rows; this is not WORM. Configuration approvals are
+operator attestations, not technical proof of law or ingress provenance. The
+approved header MUST be overwritten by the trusted platform, and direct
+origin/client control MUST be prevented operationally. IP syntax validation
+alone never proves that deployment contract.
 
 The preparation function performs no I/O and does not authorize, persist or
-deliver anything. Its result belongs exclusively in a verified private
-evidence store, never ordinary account JSON, logs or the order-message outbox.
+deliver anything. Its result is encrypted before persistence and never appears
+in plaintext in logs or the order-message outbox.
 """
 
 import ipaddress
@@ -30,7 +29,6 @@ class MandateConfigurationError(ValueError):
 
 @dataclass(frozen=True, repr=False)
 class MandateRuntimeConfig:
-    blob: object
     reference_prefix: str
     reference_approval: str
     copy_mail_approval: str
@@ -44,13 +42,11 @@ class MandateRuntimeConfig:
 def load_mandate_runtime_config():
     """Load explicit, non-secret deployment approvals; no network or defaults.
 
-    SHOP_SEPA_EVIDENCE_CONFIG is the JSON BlobEvidenceConfig argument mapping.
     Additional mandatory SHOP_SEPA_* variables are named below. The operator
-    must independently verify header overwriting/origin isolation, data access,
-    mail routing/attachments and all legal/text/reference approvals. Blob WORM
-    and private access are verified at runtime, never inferred from this JSON.
+    must independently verify header overwriting/origin isolation, Dataverse
+    table/audit/access setup, mail routing/attachments and all legal/text/
+    reference approvals.
     """
-    from shared.shop_mandate_blob import BlobEvidenceConfig, EvidenceStoreError
     from shared.shop_konto import ConfigurationError, encrypt_account_document
 
     names = {
@@ -71,13 +67,10 @@ def load_mandate_runtime_config():
             raise ValueError
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,80}", values["trusted_ip_header"]):
             raise ValueError
-        blob_values = json.loads(os.environ.get("SHOP_SEPA_EVIDENCE_CONFIG", ""))
-        if not isinstance(blob_values, dict):
-            raise ValueError
-        config = MandateRuntimeConfig(blob=BlobEvidenceConfig(**blob_values), **values)
+        config = MandateRuntimeConfig(**values)
         encrypt_account_document({"purpose": "mandate_configuration_check"})
         return config
-    except (ValueError, TypeError, EvidenceStoreError, ConfigurationError):
+    except (ValueError, TypeError, ConfigurationError):
         raise MandateConfigurationError("Die freigegebene Mandatskonfiguration ist unvollständig.") from None
 
 
@@ -96,9 +89,9 @@ def mandate_evidence_status(mandate_config=None):
     return {
         "available": available,
         "scope": "new_grants_and_activation",
-        "status": "configured_runtime_verification_required" if available else "blocked",
-        "storage_backend": "azure_blob_locked_container",
-        "runtime_policy_verification": "required_per_write",
+        "status": "configured_dataverse_schema_verification_required" if available else "blocked",
+        "storage_backend": "dataverse_encrypted_create_only",
+        "runtime_schema_verification": "required_per_write",
         "blockers": [] if available else ["approved_runtime_configuration_missing"],
         "copy_delivery": {"status": "not_queued", "reason": "evidence_not_persisted"},
     }

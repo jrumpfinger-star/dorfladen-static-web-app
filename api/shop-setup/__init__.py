@@ -66,7 +66,11 @@ def _entity_exists(base_url, headers, logical_name):
     return r.status_code == 200
 
 
-def _create_entity(base_url, headers, schema_name, display_name, display_plural, description, primary_attr_name, primary_attr_display):
+def _create_entity(
+    base_url, headers, schema_name, display_name, display_plural, description,
+    primary_attr_name, primary_attr_display, *, entity_set_name=None,
+    optimistic_concurrency=False, audit_enabled=False,
+):
     """Create a new Dataverse entity via Metadata API."""
     logical = schema_name.lower()
     if _entity_exists(base_url, headers, logical):
@@ -82,6 +86,9 @@ def _create_entity(base_url, headers, schema_name, display_name, display_plural,
         "HasActivities": False,
         "OwnershipType": "UserOwned",
         "IsActivity": False,
+        **({"EntitySetName": entity_set_name} if entity_set_name else {}),
+        **({"IsOptimisticConcurrencyEnabled": True} if optimistic_concurrency else {}),
+        **({"IsAuditEnabled": {"Value": True}} if audit_enabled else {}),
         "PrimaryNameAttribute": primary_attr_name.lower(),
         "Attributes": [
             {
@@ -334,6 +341,113 @@ def _provision_shop_outbox(base_url, headers):
     }
 
 
+def _ensure_mandate_evidence_key(base_url, headers):
+    entity = "dl_shopmandatnachweis"
+    url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{entity}')"
+    response = requests.get(
+        url, headers=headers,
+        params={"$select": "LogicalName", "$expand": "Keys($select=KeyAttributes,EntityKeyIndexStatus)"},
+        timeout=30,
+    )
+    if response.status_code != 200:
+        return False
+    for key in response.json().get("Keys", []):
+        if [str(attr).lower() for attr in key.get("KeyAttributes", [])] == ["dl_evidenceid"]:
+            return key.get("EntityKeyIndexStatus") in (2, "Active")
+    payload = {
+        "@odata.type": "Microsoft.Dynamics.CRM.EntityKeyMetadata",
+        "SchemaName": "dl_ShopMandateEvidenceAK",
+        "KeyAttributes": ["dl_evidenceid"],
+        "DisplayName": {
+            "@odata.type": "Microsoft.Dynamics.CRM.Label",
+            "LocalizedLabels": [{
+                "@odata.type": "Microsoft.Dynamics.CRM.LocalizedLabel",
+                "Label": "Eindeutiger Mandatsvorgang",
+                "LanguageCode": 1031,
+            }],
+        },
+    }
+    created = requests.post(f"{url}/Keys", headers=headers, json=payload, timeout=60)
+    if created.status_code in (200, 201, 204):
+        logging.info("[shop-setup] Mandate evidence key created; activation must be confirmed separately")
+    return False
+
+
+def _ensure_mandate_evidence_metadata(base_url, headers):
+    logical = "dl_shopmandatnachweis"
+    url = f"{base_url}/api/data/v9.2/EntityDefinitions(LogicalName='{logical}')"
+    try:
+        response = requests.get(
+            url, headers=headers,
+            params={"$select": "LogicalName,EntitySetName,IsOptimisticConcurrencyEnabled,IsAuditEnabled"},
+            timeout=30,
+        )
+        metadata = response.json() if response.status_code == 200 else {}
+        if not isinstance(metadata, dict) or metadata.get("LogicalName") != logical:
+            return False
+        if metadata.get("EntitySetName") != "dl_shopmandatnachweises":
+            return False
+        audit = metadata.get("IsAuditEnabled")
+        audit_enabled = audit is True or (isinstance(audit, dict) and audit.get("Value") is True)
+        if (
+            metadata.get("IsOptimisticConcurrencyEnabled") is not True
+            or not audit_enabled
+        ):
+            response = requests.get(url, headers=headers, timeout=30)
+            definition = response.json() if response.status_code == 200 else {}
+            if not isinstance(definition, dict) or definition.get("LogicalName") != logical:
+                return False
+            definition = {
+                key: value for key, value in definition.items()
+                if not key.startswith("@odata.") or key == "@odata.type"
+            }
+            definition.update({
+                "IsOptimisticConcurrencyEnabled": True,
+                "IsAuditEnabled": {"Value": True},
+            })
+            response = requests.put(
+                url, headers={**headers, "MSCRM.MergeLabels": "true"},
+                json=definition, timeout=30,
+            )
+        return response.status_code in (200, 204)
+    except (requests.RequestException, ValueError, TypeError):
+        logging.error("[shop-setup] Mandate evidence metadata could not be verified")
+        return False
+
+
+def _provision_mandate_evidence(base_url, headers):
+    from shared.shop_mandate_dataverse import DataverseMandateEvidenceStore
+
+    logical = "dl_shopmandatnachweis"
+    result = _create_entity(
+        base_url, headers, logical, "Mandatsnachweis", "Mandatsnachweise",
+        "Verschlüsselter, versionsgeprüfter Nachweis eines erteilten Lastschriftmandats",
+        "dl_name", "Vorgangsschlüssel", entity_set_name="dl_shopmandatnachweises",
+        optimistic_concurrency=True, audit_enabled=True,
+    )
+    if result["status"] not in ("created", "already_exists"):
+        return result
+    metadata_ready = _ensure_mandate_evidence_metadata(base_url, headers)
+    attributes = (
+        _add_string_attr(base_url, headers, logical, "dl_evidenceid", "Vorgangsschlüssel", 36, True),
+        _add_string_attr(base_url, headers, logical, "dl_customerid", "Kunden-ID", 36, True),
+        _add_string_attr(base_url, headers, logical, "dl_payloadsha256", "Inhaltsfingerabdruck", 64, True),
+        _add_memo_attr(base_url, headers, logical, "dl_payloadencrypted", "Verschlüsselter Mandatsnachweis", 1000000),
+    )
+    key_active = _ensure_mandate_evidence_key(base_url, headers)
+    readiness = DataverseMandateEvidenceStore(base_url, headers).readiness()
+    return {
+        "entity": logical,
+        "status": "ready" if metadata_ready and all(attributes) and key_active and readiness["status"] == "ready" else "pending_or_error",
+        "schema_version": 1,
+        "metadata": "ready" if metadata_ready else "pending_or_error",
+        "attributes": "ready" if all(attributes) else "pending_or_error",
+        "unique_key": "ready" if key_active else "pending_or_error",
+        "audit": readiness.get("status", "not_ready"),
+        "concurrency": "ETag / If-Match",
+    }
+
+
 def _inspect_account_process_capacity(base_url, headers):
     """Do not silently enable snapshots against an undersized existing column."""
     result = {"entity": "dl_shopkunde", "attribute": "dl_shopkonto_prozess_json", "required_max_length": 200000}
@@ -496,8 +610,14 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     results.append(outbox_result)
     process_capacity = _inspect_account_process_capacity(base_url, headers)
     results.append(process_capacity)
-    results.append({"schema_version": 3})
-    ready = outbox_result["status"] == "ready" and process_capacity["status"] == "ready"
+    mandate_evidence = _provision_mandate_evidence(base_url, headers)
+    results.append(mandate_evidence)
+    results.append({"schema_version": 4})
+    ready = (
+        outbox_result["status"] == "ready"
+        and process_capacity["status"] == "ready"
+        and mandate_evidence["status"] == "ready"
+    )
 
     return func.HttpResponse(
         json.dumps({"success": ready, "results": results}, ensure_ascii=False, indent=2),

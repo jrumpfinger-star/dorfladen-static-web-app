@@ -162,6 +162,7 @@ def registrieren(herkunft):
         @staticmethod
         def send_email(an, name, betreff, text, html=""):
             gesendet["text"] = text
+            return True, "fixture-accepted"
 
     import importlib
     echt = importlib.import_module

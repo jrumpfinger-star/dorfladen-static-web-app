@@ -111,6 +111,75 @@ class ShopSetupSchemaTests(unittest.TestCase):
                 patch.object(shop_setup.requests, "post", return_value=Created()) as post:
             self.assertFalse(shop_setup._ensure_unique_number_key("https://dataverse.invalid", {}))
         post.assert_called_once()
+
+    def test_mandate_evidence_setup_requires_audited_schema_and_active_key(self):
+        readiness = {"status": "ready", "entity": "dl_shopmandatnachweis"}
+        with patch.object(shop_setup, "_create_entity", return_value={"status": "created"}) as create, \
+                patch.object(shop_setup, "_add_string_attr", return_value=True) as string_attr, \
+                patch.object(shop_setup, "_add_memo_attr", return_value=True) as memo_attr, \
+                patch.object(shop_setup, "_ensure_mandate_evidence_metadata", return_value=True), \
+                patch.object(shop_setup, "_ensure_mandate_evidence_key", return_value=True) as key, \
+                patch("shared.shop_mandate_dataverse.DataverseMandateEvidenceStore.readiness", return_value=readiness):
+            result = shop_setup._provision_mandate_evidence("https://dataverse.invalid", {})
+
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(result["audit"], "ready")
+        self.assertTrue(create.call_args.kwargs["optimistic_concurrency"])
+        self.assertTrue(create.call_args.kwargs["audit_enabled"])
+        self.assertEqual(create.call_args.kwargs["entity_set_name"], "dl_shopmandatnachweises")
+        self.assertEqual(string_attr.call_count, 3)
+        memo_attr.assert_called_once()
+        key.assert_called_once()
+
+    def test_mandate_evidence_setup_reports_pending_unique_key(self):
+        readiness = {"status": "not_ready", "reason": "schema_not_ready"}
+        with patch.object(shop_setup, "_create_entity", return_value={"status": "already_exists"}), \
+                patch.object(shop_setup, "_add_string_attr", return_value=True), \
+                patch.object(shop_setup, "_add_memo_attr", return_value=True), \
+                patch.object(shop_setup, "_ensure_mandate_evidence_metadata", return_value=True), \
+                patch.object(shop_setup, "_ensure_mandate_evidence_key", return_value=False), \
+                patch("shared.shop_mandate_dataverse.DataverseMandateEvidenceStore.readiness", return_value=readiness):
+            result = shop_setup._provision_mandate_evidence("https://dataverse.invalid", {})
+
+        self.assertEqual(result["status"], "pending_or_error")
+        self.assertEqual(result["unique_key"], "pending_or_error")
+        self.assertEqual(result["audit"], "not_ready")
+
+    def test_existing_mandate_evidence_metadata_is_upgraded_without_changing_set_name(self):
+        labels = {"LocalizedLabels": [{"Label": "Mandatsnachweise", "LanguageCode": 1031}]}
+        inspect = MetadataResponse(
+            LogicalName="dl_shopmandatnachweis", EntitySetName="dl_shopmandatnachweises",
+            IsOptimisticConcurrencyEnabled=False,
+            IsAuditEnabled={"Value": False}, DisplayName=labels,
+        )
+        definition = MetadataResponse(
+            LogicalName="dl_shopmandatnachweis", EntitySetName="dl_shopmandatnachweises",
+            IsOptimisticConcurrencyEnabled=False,
+            IsAuditEnabled={"Value": False}, DisplayName=labels,
+            **{"@odata.context": "https://dataverse.invalid/metadata"},
+        )
+        updated = MetadataResponse()
+        updated.status_code = 204
+        with patch.object(shop_setup.requests, "get", side_effect=[inspect, definition]), \
+                patch.object(shop_setup.requests, "put", return_value=updated) as put:
+            self.assertTrue(shop_setup._ensure_mandate_evidence_metadata("https://dataverse.invalid", {}))
+        payload = put.call_args.kwargs["json"]
+        self.assertEqual(payload["DisplayName"], labels)
+        self.assertEqual(payload["EntitySetName"], "dl_shopmandatnachweises")
+        self.assertIs(payload["IsOptimisticConcurrencyEnabled"], True)
+        self.assertEqual(payload["IsAuditEnabled"], {"Value": True})
+        self.assertNotIn("@odata.context", payload)
+
+    def test_unknown_mandate_evidence_entity_set_is_never_rewritten(self):
+        metadata = MetadataResponse(
+            LogicalName="dl_shopmandatnachweis", EntitySetName="other_set",
+            IsOptimisticConcurrencyEnabled=False, IsAuditEnabled={"Value": False},
+        )
+        with patch.object(shop_setup.requests, "get", return_value=metadata), \
+                patch.object(shop_setup.requests, "put") as put:
+            self.assertFalse(shop_setup._ensure_mandate_evidence_metadata("https://dataverse.invalid", {}))
+        put.assert_not_called()
+
     def test_setup_fails_closed_before_dataverse_without_staff_auth(self):
         with patch.dict(os.environ, {"CMS_AUTH_TOKEN": ""}), patch.object(shop_setup, "get_token") as get_token:
             response = shop_setup.main(func.HttpRequest(

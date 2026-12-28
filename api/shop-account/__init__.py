@@ -38,7 +38,10 @@ from shared.shop_mandate_evidence import (  # noqa: E402
     load_mandate_runtime_config, mandate_evidence_status,
     prepare_mandate_documents, validate_prepared_mandate_documents, verified_ingress_ip,
 )
-from shared.shop_mandate_blob import BlobMandateEvidenceStore, EvidenceStoreError  # noqa: E402
+from shared.shop_mandate_dataverse import (  # noqa: E402
+    DataverseMandateEvidenceStore, MandateEvidenceStoreError as EvidenceStoreError,
+    prepare_encrypted_evidence, validate_encrypted_evidence,
+)
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -283,12 +286,14 @@ def _refresh_stored_sepa(base_url, headers, force=False):
     """Best effort mit 60 s Zwischenspeicher; bei Fehlern bleibt der letzte Stand."""
     import time
     if not force and time.time() - _SEPA_STORED["loaded_at"] < 60:
-        return
+        return True
     try:
         values, _, _ = _read_stored_sepa(base_url, headers)
         _SEPA_STORED.update({"loaded_at": time.time(), "values": values})
+        return True
     except (requests.RequestException, RuntimeError, ValueError):
         logging.exception("[shop-account] SEPA settings could not be loaded")
+        return False
 
 
 def _sepa_view():
@@ -313,6 +318,77 @@ def _blocked_mandate_response():
         ),
         "nachweis": mandate_evidence_status(),
     }, 503)
+
+
+def _dataverse_evidence_status(config, base_url, headers):
+    evidence = mandate_evidence_status(config)
+    if not evidence["available"]:
+        return evidence
+    readiness = DataverseMandateEvidenceStore(base_url, headers).readiness()
+    evidence["dataverse_setup"] = readiness["status"]
+    if readiness["status"] != "ready":
+        evidence.update({
+            "available": False, "status": "blocked",
+            "blockers": ["dataverse_evidence_not_ready"],
+        })
+    return evidence
+
+
+def prepare_registration_mandate(req, body, base_url, headers):
+    """Validate the shared mandate service before creating a customer."""
+    if not _opaque_mandate_key((req.headers.get("Idempotency-Key") or "").strip()):
+        return _error("Für den Lastschriftantrag fehlt ein gültiger Wiederholungsschlüssel.", 400)
+    try:
+        request = _mandate_request(body)
+    except ValueError as exc:
+        return _error(str(exc), 400)
+    if not _refresh_stored_sepa(base_url, headers, force=True):
+        return _error("Der aktuelle Mandatstext kann nicht geprüft werden. Ihre Eingaben bleiben erhalten.", 503)
+    config = _mandate_config()
+    try:
+        runtime = load_mandate_runtime_config()
+        if not all(config.values()) or config["version"] != runtime.approved_text_version or config["creditor_id"] != runtime.approved_creditor_id:
+            return _blocked_mandate_response()
+        if request["version"] != config["version"]:
+            return _error("Bitte laden und bestätigen Sie den aktuellen Mandatstext erneut.", 409)
+        _mandate_sender()
+        verified_ingress_ip(req.headers, runtime)
+        DataverseMandateEvidenceStore(base_url, headers).check_ready()
+    except (MandateConfigurationError, ConfigurationError):
+        return _blocked_mandate_response()
+    except EvidenceStoreError:
+        return _blocked_mandate_response()
+    except ValueError:
+        return _error("Der Lastschriftantrag kann derzeit nicht sicher erfasst werden. Bitte informieren Sie den Dorfladen.", 503)
+    return None
+
+
+def submit_registration_mandate(req, body, customer_id, base_url, headers):
+    """Use the account workflow for a newly created, still unverified account."""
+    customer, error = _load_customer(customer_id, base_url, headers)
+    if error:
+        return error
+    return _apply_mandate(req, body, customer, base_url, headers)
+
+
+def deliver_verified_mandate_copy(customer_id, base_url, headers):
+    """Resume only a pending copy after email verification, never unknown mail."""
+    customer, error = _load_customer(customer_id, base_url, headers)
+    if error:
+        return error
+    try:
+        process = _process_state(customer)
+        operation = process.get("mandate_operation", {})
+        if operation.get("phase") != "committed":
+            return None
+        if operation.get("copy", {}).get("status") not in ("pending", "awaiting_verification"):
+            return _mandate_result(customer, idempotent=True)
+        return _deliver_mandate_copy(customer, load_mandate_runtime_config(), base_url, headers)
+    except (MandateConfigurationError, ConfigurationError):
+        return _blocked_mandate_response()
+    except (EvidenceStoreError, ValueError, KeyError, TypeError, AttributeError):
+        logging.error("[shop-account] Verified mandate copy could not be resumed safely")
+        return _error("Ihre Mandatskopie konnte noch nicht sicher versandt werden. Bitte informieren Sie den Dorfladen.", 503)
 
 
 def _save_sepa_config(body, base_url, headers):
@@ -362,10 +438,10 @@ def _masked_iban(customer):
         return ""
 
 
-def _public_account(customer):
+def _public_account(customer, evidence_status=None):
     process = _process_state(customer)
     config = _mandate_config()
-    evidence = mandate_evidence_status(config)
+    evidence = evidence_status or mandate_evidence_status(config)
     if process.get("mandate_operation", {}).get("phase") == "committed":
         evidence["copy_delivery"] = {
             "status": process["mandate_operation"].get("copy", {}).get("status", "unknown"),
@@ -475,6 +551,11 @@ def _frozen_mandate(operation, runtime):
         evidence_json=frozen["evidence_json"], copy_utf8=base64.b64decode(frozen["copy_base64"], validate=True),
     )
     evidence = validate_prepared_mandate_documents(documents)
+    if not validate_encrypted_evidence(
+        operation_id, evidence["customer_id"], documents,
+        frozen.get("evidence_record"), frozen.get("evidence_record_hash"),
+    ):
+        raise ValueError("Der Dataverse-Nachweis passt nicht zum Vorgang.")
     if evidence["mandate_reference"] != runtime.reference_prefix + uuid.UUID(operation_id).hex.upper():
         raise ValueError("Die Mandatsreferenz passt nicht zum Vorgang.")
     if evidence["creditor"]["version"] != runtime.approved_text_version or evidence["creditor"]["creditor_id"] != runtime.approved_creditor_id:
@@ -518,9 +599,9 @@ def _confirmed_mandate_save(customer, process, fields, base_url, headers):
     return current, None
 
 
-def _mandate_recipient_valid(customer, evidence):
+def _mandate_recipient_valid(customer, evidence, *, require_verified=True):
     return (
-        customer.get("dl_email_verifiziert") is True
+        (not require_verified or customer.get("dl_email_verifiziert") is True)
         and (customer.get("dl_email") or "").strip().lower() == evidence["debtor"]["email"].strip().lower()
         and account_can_login(customer)
     )
@@ -542,35 +623,38 @@ def _reserved_mandate_valid(customer, frozen, evidence):
         and process.get("status") == "mandat_reserviert" and not process.get("manual_task")
         and customer.get("dl_mandatsstatus", "") == frozen["initial_mandate_status"]
         and customer.get("dl_shopkonto_status", "") == frozen["initial_shop_status"]
-        and _mandate_recipient_valid(customer, evidence)
+        and _mandate_recipient_valid(customer, evidence, require_verified=False)
         and all((customer.get("dl_" + key) or "").strip() == evidence["debtor"][target].strip()
                 for key, target in (("vorname", "first_name"), ("nachname", "last_name"),
                                     ("strasse", "street"), ("plz", "postal_code"), ("ort", "city")))
     )
 
 
-def _receipt_data(receipt, operation_id, previous=None):
-    """Accept only a matching, unexpired store receipt; never an arbitrary flag."""
-    from shared.shop_mandate_blob import BlobEvidenceReceipt
+def _receipt_data(receipt, operation_id, payload_hash, previous=None):
+    """Accept only a matching Dataverse record verified by a fresh read."""
+    from shared.shop_mandate_dataverse import DataverseEvidenceReceipt
 
-    if not isinstance(receipt, BlobEvidenceReceipt) or receipt.evidence_id != operation_id:
+    if (
+        not isinstance(receipt, DataverseEvidenceReceipt)
+        or receipt.evidence_id != operation_id
+        or receipt.payload_hash != payload_hash
+    ):
         raise ValueError("Der Speichernachweis passt nicht zum Vorgang.")
     value = asdict(receipt)
     created = datetime.fromisoformat(value["created_at"].replace("Z", "+00:00"))
-    until = datetime.fromisoformat(value["retention_until"].replace("Z", "+00:00"))
-    if created.utcoffset() is None or until.utcoffset() is None or until <= datetime.now(timezone.utc):
-        raise ValueError("Der Speichernachweis ist nicht mehr geschützt.")
-    if not value["etag"] or not value["policy_etag"]:
+    if created.utcoffset() is None or created > datetime.now(timezone.utc):
+        raise ValueError("Der Dataverse-Speichernachweis ist ungültig.")
+    if not value["etag"] or not re.fullmatch(r"[a-f0-9]{64}", value["payload_hash"]):
         raise ValueError("Der Speichernachweis ist unvollständig.")
     if previous is not None and (
-        not isinstance(previous, dict) or any(value[key] != previous.get(key) for key in ("evidence_id", "etag", "created_at"))
-        or until < datetime.fromisoformat(previous["retention_until"].replace("Z", "+00:00"))
+        not isinstance(previous, dict)
+        or any(value[key] != previous.get(key) for key in ("evidence_id", "etag", "created_at", "payload_hash"))
     ):
         raise ValueError("Der Speichernachweis wurde verändert.")
     return value
 
 
-def _verify_committed_mandate(customer, runtime):
+def _verify_committed_mandate(customer, runtime, base_url, headers):
     operation = _process_state(customer).get("mandate_operation")
     frozen, documents, evidence = _frozen_mandate(operation, runtime)
     if operation["phase"] != "committed" or evidence["customer_id"] != customer["dl_shopkundeid"]:
@@ -579,8 +663,11 @@ def _verify_committed_mandate(customer, runtime):
         raise ValueError("Der Kontovorgang erlaubt keine weitere Mandatsbearbeitung.")
     if not _mandate_recipient_valid(customer, evidence):
         raise ValueError("Die bestätigte E-Mail-Adresse passt nicht zum Mandatsantrag.")
-    receipt = BlobMandateEvidenceStore(runtime.blob).verify_existing(operation["id"], documents)
-    _receipt_data(receipt, operation["id"], operation.get("receipt"))
+    receipt = DataverseMandateEvidenceStore(base_url, headers).verify_existing(
+        operation["id"], evidence["customer_id"], documents,
+        frozen["evidence_record"], frozen["evidence_record_hash"],
+    )
+    _receipt_data(receipt, operation["id"], frozen["evidence_record_hash"], operation.get("receipt"))
     if not operation.get("receipt"):
         raise ValueError("Es fehlt der gespeicherte Mandatsnachweis.")
     if (
@@ -613,19 +700,21 @@ def _mandate_result(customer, *, warning="", idempotent=False):
 
 def _copy_warning(process):
     operation = process.get("mandate_operation", {})
+    if operation.get("phase") == "committed" and operation.get("copy", {}).get("status") == "awaiting_verification":
+        return "Ihr Antrag ist gespeichert. Bitte bestätigen Sie Ihre E-Mail-Adresse. Danach erhalten Sie Ihre Mandatskopie und der Dorfladen kann Ihren Antrag freigeben."
     if operation.get("phase") == "committed" and operation.get("copy", {}).get("status") != "accepted":
         return "Ihr Antrag ist gespeichert. Die Annahme der Mandatskopie durch den Mailanbieter ist noch nicht bestätigt. Bei unklarem Versand bitte den Dorfladen kontaktieren; es erfolgt kein automatischer Neuversand."
     return ""
 
 
 def _deliver_mandate_copy(customer, runtime, base_url, headers, *, manual=False, checked=False):
-    _, documents, evidence = _verify_committed_mandate(customer, runtime)
+    _, documents, evidence = _verify_committed_mandate(customer, runtime, base_url, headers)
     process = _process_state(customer)
     operation = process["mandate_operation"]
     status = operation.get("copy", {}).get("status")
     if status == "accepted" or (not manual and status in ("sending", "unknown", "failed")):
         return _mandate_result(customer, idempotent=True)
-    if status not in ("pending", "failed", "sending", "unknown"):
+    if status not in ("pending", "awaiting_verification", "failed", "sending", "unknown"):
         return _error("Der Mandatskopienversand kann nicht sicher aufgenommen werden.", 409)
     if status in ("sending", "unknown") and (not manual or checked is not True):
         return _error("Bei unklarem Versand zuerst die bisherige Zustellung prüfen und bestätigen.", 409)
@@ -695,6 +784,12 @@ def _pending_mandate_proof(evidence):
     }
 
 
+def _finish_mandate_application(customer, runtime, base_url, headers, *, idempotent=False):
+    if customer.get("dl_email_verifiziert") is not True:
+        return _mandate_result(customer, idempotent=idempotent)
+    return _deliver_mandate_copy(customer, runtime, base_url, headers)
+
+
 def _apply_mandate(req, body, customer, base_url, headers):
     idempotency_key = (req.headers.get("Idempotency-Key") or "").strip()
     if not idempotency_key or len(idempotency_key) > 120 or not idempotency_key.isprintable():
@@ -707,7 +802,7 @@ def _apply_mandate(req, body, customer, base_url, headers):
                 status = mandate_evidence_status()
                 status["copy_delivery"] = {"status": "not_documented", "reason": "existing_application_unverified"}
                 return _response({"success": True, "status": "beantragt", "idempotent": True, "nachweis": status,
-                                  "warning": "Der bestehende Antrag bleibt erhalten. Ein unveränderlicher Nachweis ist nicht verifiziert."})
+                                  "warning": "Der bestehende Antrag bleibt erhalten. Ein passender Dataverse-Nachweis ist nicht verifiziert."})
             return _error("Für dieses Konto liegt bereits ein offener Lastschriftantrag vor.", 409)
         try:
             request = _mandate_request(body)
@@ -715,6 +810,7 @@ def _apply_mandate(req, body, customer, base_url, headers):
             return _error(str(exc), 400)
         runtime = load_mandate_runtime_config()
         _mandate_sender()
+        DataverseMandateEvidenceStore(base_url, headers).check_ready()
         from shared.shop_konto import decrypt_account_document, encrypt_account_document, encrypt_iban
 
         if not _opaque_mandate_key(idempotency_key):
@@ -740,7 +836,7 @@ def _apply_mandate(req, body, customer, base_url, headers):
             if frozen["key"] != idempotency_key or frozen["request"] != request:
                 return _error("Der Wiederholungsschlüssel oder die Antragsdaten passen nicht zum bestehenden Vorgang.", 409)
             if operation["phase"] == "committed":
-                return _deliver_mandate_copy(customer, runtime, base_url, headers)
+                return _finish_mandate_application(customer, runtime, base_url, headers, idempotent=True)
         else:
             config = _mandate_config()
             if not all(config.values()) or config["version"] != request["version"] or config["version"] != runtime.approved_text_version or config["creditor_id"] != runtime.approved_creditor_id:
@@ -749,8 +845,8 @@ def _apply_mandate(req, body, customer, base_url, headers):
                 return _error("Der aktuelle Kontovorgang erlaubt keinen neuen Antrag.", 409)
             if not all((customer.get(field) or "").strip() for field in ("dl_telefon", "dl_strasse", "dl_plz", "dl_ort")):
                 return _error("Bitte vervollständigen Sie zuerst Telefon und Adresse.", 400)
-            if customer.get("dl_email_verifiziert") is not True or not account_can_login(customer):
-                return _error("Bitte bestätigen Sie zuerst die E-Mail-Adresse des aktiven Kontos.", 409)
+            if not account_can_login(customer):
+                return _error("Dieses Konto ist gesperrt. Bitte kontaktieren Sie den Dorfladen.", 409)
             operation_id = str(uuid.uuid4())
             documents = prepare_mandate_documents(
                 config=config, customer=customer, account_holder=request["holder"], iban=request["iban"],
@@ -759,9 +855,13 @@ def _apply_mandate(req, body, customer, base_url, headers):
                 granted_at=datetime.now(timezone.utc),
             )
             evidence = validate_prepared_mandate_documents(documents)
+            encrypted_evidence, evidence_hash, _ = prepare_encrypted_evidence(
+                operation_id, customer["dl_shopkundeid"], documents,
+            )
             frozen = {
                 "key": idempotency_key, "request": request, "runtime": asdict(runtime),
                 "evidence_json": documents.evidence_json, "copy_base64": base64.b64encode(documents.copy_utf8).decode("ascii"),
+                "evidence_record": encrypted_evidence, "evidence_record_hash": evidence_hash,
                 "iban_ciphertext": encrypt_iban(request["iban"]),
                 "initial_mandate_status": customer.get("dl_mandatsstatus", ""),
                 "initial_shop_status": customer.get("dl_shopkonto_status", ""),
@@ -775,8 +875,11 @@ def _apply_mandate(req, body, customer, base_url, headers):
                 return error
         if not _reserved_mandate_valid(customer, frozen, evidence):
             return _error("Kontodaten oder Vorgang wurden parallel geändert. Der Antrag wurde nicht aktiviert.", 409)
-        receipt = BlobMandateEvidenceStore(runtime.blob).create_once(operation["id"], documents)
-        receipt_data = _receipt_data(receipt, operation["id"])
+        receipt = DataverseMandateEvidenceStore(base_url, headers).create_once(
+            operation["id"], evidence["customer_id"], documents,
+            frozen["evidence_record"], frozen["evidence_record_hash"],
+        )
+        receipt_data = _receipt_data(receipt, operation["id"], frozen["evidence_record_hash"])
         current, error = _load_customer(customer["dl_shopkundeid"], base_url, headers)
         if error:
             return error
@@ -784,11 +887,12 @@ def _apply_mandate(req, body, customer, base_url, headers):
             return _error("Der Mandatsvorgang wurde parallel geändert.", 409)
         process = _process_state(current)
         if process["mandate_operation"].get("phase") == "committed":
-            return _deliver_mandate_copy(current, runtime, base_url, headers)
+            return _finish_mandate_application(current, runtime, base_url, headers)
         if not _reserved_mandate_valid(current, frozen, evidence):
             return _error("Der Kontovorgang wurde parallel gesperrt. Es wurde keine Nachricht versandt.", 409)
         operation = process["mandate_operation"]
-        operation.update({"phase": "committed", "receipt": receipt_data, "copy": {"status": "pending", "attempts": 0}})
+        copy_status = "pending" if current.get("dl_email_verifiziert") is True else "awaiting_verification"
+        operation.update({"phase": "committed", "receipt": receipt_data, "copy": {"status": copy_status, "attempts": 0}})
         process.update({"status": "beantragt", "manual_task": "", "mail_status": "ausstehend", "mail_kind": "mandate_copy"})
         _add_event(process, "lastschrift_beantragt")
         proof = _pending_mandate_proof(evidence)
@@ -801,30 +905,68 @@ def _apply_mandate(req, body, customer, base_url, headers):
         current, error = _confirmed_mandate_save(current, process, fields, base_url, headers)
         if error:
             return error
-        return _deliver_mandate_copy(current, runtime, base_url, headers)
+        return _finish_mandate_application(current, runtime, base_url, headers)
     except MandateConfigurationError:
         return _blocked_mandate_response()
     except EvidenceStoreError:
-        return _error("Der unveränderliche Nachweis ist noch nicht sicher bestätigt. Bitte denselben Antrag erneut laden; es wurde keine Freigabe erteilt.", 503)
+        return _error("Der verschlüsselte Dataverse-Nachweis ist noch nicht sicher bestätigt. Bitte denselben Antrag erneut laden; es wurde keine Freigabe erteilt.", 503)
     except ConfigurationError:
         return _blocked_mandate_response()
     except (ValueError, KeyError, TypeError, AttributeError):
         return _error("Der geschützte Mandatsvorgang kann nicht sicher verarbeitet werden. Bitte die Eingaben prüfen oder den Dorfladen kontaktieren.", 503)
 
 
-def _staff_mandate_record(customer, include_iban=False):
-    try:
-        mandate = json.loads(customer.get("dl_sepa_mandat_json") or "{}")
-    except (TypeError, ValueError):
-        logging.error("[shop-account] Invalid mandate proof data")
-        return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
-    if not isinstance(mandate, dict) or mandate.get("zustimmung_erfasst") is not True:
-        return _error("Für dieses Konto ist kein dokumentierter Lastschriftantrag vorhanden.", 404)
-
+def _staff_mandate_record(customer, base_url="", headers=None, include_iban=False):
+    headers = headers or {}
+    process = _process_state(customer)
+    operation = process.get("mandate_operation", {})
+    stored_evidence = None
+    frozen = None
+    if operation.get("phase") == "committed":
+        try:
+            runtime = load_mandate_runtime_config()
+            frozen, documents, evidence = _frozen_mandate(operation, runtime)
+            if evidence["customer_id"] != customer["dl_shopkundeid"]:
+                raise ValueError
+            stored = DataverseMandateEvidenceStore(base_url, headers).read_verified(
+                operation["id"], evidence["customer_id"], frozen["evidence_record"],
+                frozen["evidence_record_hash"],
+            )
+            if stored.documents != documents or stored.evidence != evidence:
+                raise ValueError
+            stored_evidence = evidence
+            mandate = _pending_mandate_proof(evidence)
+            expected_customer_values = {
+                "dl_mandatsreferenz": evidence["mandate_reference"],
+                "dl_sepa_textversion": evidence["creditor"]["version"],
+                "dl_iban_encrypted": frozen["iban_ciphertext"],
+                "dl_kontoinhaber": evidence["account_holder"],
+                "dl_mandatsdatum": mandate["mandatsdatum"],
+                "dl_mandatstyp": "RCUR",
+            }
+            if any(customer.get(key) != value for key, value in expected_customer_values.items()):
+                raise ValueError
+            current_proof = json.loads(customer.get("dl_sepa_mandat_json") or "{}")
+            if not isinstance(current_proof, dict) or any(
+                current_proof.get(key) != value
+                for key, value in mandate.items() if key != "mandatsstatus"
+            ):
+                raise ValueError
+        except (MandateConfigurationError, ConfigurationError, EvidenceStoreError, ValueError, KeyError, TypeError, AttributeError):
+            logging.error("[shop-account] Dataverse mandate evidence could not be verified")
+            return _error("Der Dataverse-Mandatsnachweis kann nicht sicher gelesen werden.", 503)
+    else:
+        try:
+            mandate = json.loads(customer.get("dl_sepa_mandat_json") or "{}")
+        except (TypeError, ValueError):
+            logging.error("[shop-account] Invalid mandate proof data")
+            return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
+        if not isinstance(mandate, dict) or mandate.get("zustimmung_erfasst") is not True:
+            return _error("Für dieses Konto ist kein dokumentierter Lastschriftantrag vorhanden.", 404)
     record = {
         "status": customer.get("dl_mandatsstatus") or "",
         "nachweis": {
-            "status": "legacy_unverified", "immutable_storage_verified": False,
+            "status": "stored_dataverse_verified" if stored_evidence else "legacy_unverified",
             "copy_delivery": {"status": "not_documented"},
         },
         "mandat": {
@@ -849,25 +991,26 @@ def _staff_mandate_record(customer, include_iban=False):
             "zustimmung_zeitpunkt": mandate.get("zustimmung_zeitpunkt"),
         },
     }
-    operation = _process_state(customer).get("mandate_operation", {})
-    if operation.get("phase") == "committed":
+    if stored_evidence:
         record["nachweis"].update({
-            "status": "stored_runtime_verification_required",
             "copy_delivery": {"status": operation.get("copy", {}).get("status", "unknown")},
         })
     if include_iban:
-        encrypted_iban = customer.get("dl_iban_encrypted") or ""
-        if not encrypted_iban:
-            return _error("Für diesen Antrag ist keine sicher gespeicherte Bankverbindung vorhanden.", 409)
-        try:
-            from shared.shop_konto import decrypt_iban
-            record["mandat"]["iban"] = decrypt_iban(encrypted_iban)
-        except ConfigurationError:
-            logging.exception("[shop-account] IBAN decryption is not configured for mandate printing")
-            return _error("Der Mandatsnachweis ist derzeit nicht verfügbar.", 503)
-        except ValueError:
-            logging.exception("[shop-account] Mandate IBAN could not be decrypted")
-            return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
+        if stored_evidence:
+            record["mandat"]["iban"] = stored_evidence["iban"]
+        else:
+            encrypted_iban = customer.get("dl_iban_encrypted") or ""
+            if not encrypted_iban:
+                return _error("Für diesen Antrag ist keine sicher gespeicherte Bankverbindung vorhanden.", 409)
+            try:
+                from shared.shop_konto import decrypt_iban
+                record["mandat"]["iban"] = decrypt_iban(encrypted_iban)
+            except ConfigurationError:
+                logging.exception("[shop-account] IBAN decryption is not configured for mandate printing")
+                return _error("Der Mandatsnachweis ist derzeit nicht verfügbar.", 503)
+            except ValueError:
+                logging.exception("[shop-account] Mandate IBAN could not be decrypted")
+                return _error("Der Mandatsnachweis kann nicht sicher gelesen werden.", 503)
     return _response({"success": True, **record})
 
 
@@ -1344,7 +1487,7 @@ def _staff_decision(body, base_url, headers):
             return _error("Es fehlt ein vollständig dokumentierter Lastschriftantrag.", 409)
         try:
             runtime = load_mandate_runtime_config()
-            operation, _, _ = _verify_committed_mandate(customer, runtime)
+            operation, _, _ = _verify_committed_mandate(customer, runtime, base_url, headers)
             if operation.get("copy", {}).get("status") != "accepted":
                 return _error("Vor der Freigabe muss die Mandatskopie vom Mailanbieter angenommen worden sein.", 409)
         except (MandateConfigurationError, ConfigurationError, EvidenceStoreError, ValueError, KeyError, TypeError, AttributeError):
@@ -1455,9 +1598,17 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "GET" and scope == "config":
         public_token = get_token()
         if public_token:
-            _refresh_stored_sepa(_base_url(), _headers(public_token))
+            public_headers = _headers(public_token)
+            _refresh_stored_sepa(_base_url(), public_headers)
         config = _mandate_config()
-        evidence = mandate_evidence_status(config)
+        if not public_token:
+            evidence = mandate_evidence_status(config)
+            evidence.update({
+                "available": False, "status": "blocked",
+                "blockers": ["dataverse_credentials_unavailable"],
+            })
+        else:
+            evidence = _dataverse_evidence_status(config, _base_url(), public_headers)
         return _response({
             "success": True, "verfuegbar": all(config.values()) and evidence["available"],
             "mandat": config if all(config.values()) else None,
@@ -1484,7 +1635,10 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     if req.method == "GET" and scope == "sepa_config":
         _refresh_stored_sepa(base_url, headers, force=True)
-        return _response({"success": True, **_sepa_view()})
+        view = _sepa_view()
+        view["nachweis"] = _dataverse_evidence_status(_mandate_config(), base_url, headers)
+        view["verfuegbar"] = view["verfuegbar"] and view["nachweis"]["available"]
+        return _response({"success": True, **view})
     if req.method == "GET" and scope == "staff":
         return _staff_queue(base_url, headers)
     if req.method == "GET" and scope in ("mandate", "mandate_print"):
@@ -1492,7 +1646,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         customer, error = _load_customer(customer_id, base_url, headers)
         if error:
             return error
-        return _staff_mandate_record(customer, include_iban=scope == "mandate_print")
+        return _staff_mandate_record(
+            customer, base_url, headers, include_iban=scope == "mandate_print",
+        )
 
     if req.method == "PATCH":
         try:
@@ -1511,7 +1667,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     if req.method == "GET":
         try:
-            account = _public_account(customer)
+            account = _public_account(
+                customer, _dataverse_evidence_status(_mandate_config(), base_url, headers),
+            )
         except ValueError as exc:
             return _error(str(exc), 503)
         return _response({"success": True, "account": account})

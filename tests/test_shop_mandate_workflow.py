@@ -1,17 +1,20 @@
 import copy
+import importlib
 import json
 import os
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import azure.functions as func
 from cryptography.fernet import Fernet
 
 from test_shop_account import shop_account as account
-from shared.shop_mandate_blob import BlobEvidenceReceipt, EvidenceStoreError
+from shared.shop_mandate_dataverse import DataverseEvidenceReceipt, MandateEvidenceStoreError
+from shared.shop_mandate_dataverse import StoredMandateEvidence
+from shared.shop_mandate_evidence import PreparedMandateDocuments
 from shared.shop_mandate_evidence import load_mandate_runtime_config, mandate_evidence_status
 
 
@@ -19,12 +22,6 @@ KEY = "44444444-4444-4444-8444-444444444444"
 IBAN = "DE89370400440532013000"
 IP = "192.0.2.17"
 ENV = {
-    "SHOP_SEPA_EVIDENCE_CONFIG": json.dumps({
-        "container_resource_id": "/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg-fixture/providers/Microsoft.Storage/storageAccounts/sepafixture/blobServices/default/containers/mandate-evidence",
-        "retention_days": 365, "approved_max_retention_days": 400,
-        "privacy_approval": "fixture-privacy", "access_approval": "fixture-access",
-        "retention_approval": "fixture-retention", "trusted_ip_approval": "fixture-proxy-policy",
-    }),
     "SHOP_SEPA_REFERENCE_PREFIX": "DL",
     "SHOP_SEPA_REFERENCE_APPROVAL": "fixture-reference",
     "SHOP_SEPA_COPY_MAIL_APPROVAL": "fixture-private-copy",
@@ -39,6 +36,7 @@ CONFIG = {
     "creditor_address": "Ladenstraße 1, 12345 Fixture",
     "text": "  Freigegebener Fixture-Text.\nZweite Zeile.\n", "version": "fixture-v1",
 }
+REAL_MANDATE_CONFIG = account._mandate_config
 
 
 class MandateWorkflowTests(unittest.TestCase):
@@ -64,14 +62,17 @@ class MandateWorkflowTests(unittest.TestCase):
         self.mail_label = None
         self.on_mail = None
         self.mails = []
-        self.store = SimpleNamespace(create_once=self.create_blob, verify_existing=self.verify_blob)
+        self.store = SimpleNamespace(
+            check_ready=lambda: True, create_once=self.create_blob,
+            verify_existing=self.verify_blob, read_verified=self.read_verified,
+        )
         patches = (
             patch.dict(os.environ, {**ENV, "IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode()}),
             patch("requests.sessions.Session.request", side_effect=AssertionError("Live HTTP forbidden")),
             patch.object(account, "_mandate_config", return_value=dict(CONFIG)),
             patch.object(account, "_load_customer", side_effect=self.load),
             patch.object(account, "_save_customer", side_effect=self.save),
-            patch.object(account, "BlobMandateEvidenceStore", return_value=self.store),
+            patch.object(account, "DataverseMandateEvidenceStore", return_value=self.store),
             patch.object(account, "_mandate_sender", return_value=self.sender),
         )
         for item in patches:
@@ -115,32 +116,45 @@ class MandateWorkflowTests(unittest.TestCase):
             return account._error("Fixture: Ausgang unklar", 503)
         return None
 
-    def create_blob(self, operation_id, documents):
-        self.events.append("blob")
+    def create_blob(self, operation_id, customer_id, documents, encrypted_payload, payload_hash):
+        self.events.append("dataverse_record")
         self.assertEqual(self.process()["mandate_operation"]["phase"], "reserved")
         self.assertEqual(self.last_loaded, self.db["@odata.etag"])
-        content = (documents.evidence_json, documents.copy_utf8)
+        content = (documents.evidence_json, documents.copy_utf8, encrypted_payload, payload_hash, customer_id)
         if operation_id in self.blobs:
             self.assertEqual(self.blobs[operation_id], content)
         else:
             self.blobs[operation_id] = content
             now = datetime.now(timezone.utc)
-            self.receipts[operation_id] = BlobEvidenceReceipt(
+            self.receipts[operation_id] = DataverseEvidenceReceipt(
                 evidence_id=operation_id, etag='"blob-v1"', created_at=now.isoformat(),
-                retention_until=(now + timedelta(days=365)).isoformat(),
-                policy_etag='"policy-locked"', idempotent=False,
+                payload_hash=payload_hash, idempotent=False,
             )
         if self.on_blob:
             self.on_blob()
         if self.blob_unknown:
-            raise EvidenceStoreError("fixture_unknown", outcome="unknown")
+            raise MandateEvidenceStoreError("fixture_unknown", outcome="unknown")
         return self.receipts[operation_id]
 
-    def verify_blob(self, operation_id, documents):
+    def verify_blob(self, operation_id, customer_id, documents, encrypted_payload, payload_hash):
         self.events.append("verify")
-        if operation_id not in self.blobs or self.blobs[operation_id] != (documents.evidence_json, documents.copy_utf8):
-            raise EvidenceStoreError("fixture_missing")
-        return self.receipts[operation_id]
+        content = (documents.evidence_json, documents.copy_utf8, encrypted_payload, payload_hash, customer_id)
+        if operation_id not in self.blobs or self.blobs[operation_id] != content:
+            raise MandateEvidenceStoreError("fixture_missing")
+        receipt = self.receipts[operation_id]
+        return DataverseEvidenceReceipt(
+            evidence_id=receipt.evidence_id, etag=receipt.etag, created_at=receipt.created_at,
+            payload_hash=receipt.payload_hash, idempotent=True,
+        )
+
+    def read_verified(self, operation_id, customer_id, encrypted_payload, payload_hash):
+        self.events.append("verify")
+        content = self.blobs.get(operation_id)
+        if not content or content[2:] != (encrypted_payload, payload_hash, customer_id):
+            raise MandateEvidenceStoreError("fixture_missing")
+        documents = PreparedMandateDocuments(evidence_json=content[0], copy_utf8=content[1])
+        evidence = json.loads(documents.evidence_json)
+        return StoredMandateEvidence(self.receipts[operation_id], documents, evidence)
 
     def sender(self, email, name, subject, body, *, attachments, sensitive, **kwargs):
         self.events.append("mail")
@@ -174,6 +188,198 @@ class MandateWorkflowTests(unittest.TestCase):
             "grund": "Fixture geprüft", "zustellung_geprueft": checked,
         }, "https://dataverse.invalid", {})
 
+    def register(self, *, version="fixture-v1", ip=IP, without_bank=False, response_code=201, verification_mail_sent=True):
+        registration = importlib.import_module("auth-register")
+        body = {
+            "vorname": "Anna", "nachname": "Fixture", "email": "anna@example.invalid",
+            "passwort": "fixture-password", "dsgvo_zustimmung": True, "agb_zustimmung": True,
+            "telefon": "000", "strasse": "Fixture 9", "plz": "00001", "ort": "Fixture",
+            "ohne_bankdaten": without_bank, "iban": IBAN, "kontoinhaber": "Anna Fixture",
+            "sepa_zustimmung": True, "sepa_text_version": version,
+        }
+
+        def create(url, *, json, **kwargs):
+            self.events.append("create_customer")
+            self.db = {**copy.deepcopy(json), "@odata.etag": 'W/"1"'}
+            self.db.setdefault("dl_shopkundeid", "00000000-0000-0000-0000-000000000001")
+            self.created_customer = copy.deepcopy(self.db)
+            return SimpleNamespace(status_code=response_code, json=lambda: dict(self.db))
+
+        with patch.dict(os.environ, {"SHOP_JWT_SECRET": "fixture-only-jwt-secret-long-enough-32"}), \
+                patch.dict("sys.modules", {"shop-account": account, "shop-notify": SimpleNamespace(send_email=Mock(return_value=(verification_mail_sent, "sent")))}), \
+                patch.object(registration, "get_token", return_value="fixture"), \
+                patch.object(account, "_refresh_stored_sepa", return_value=True), \
+                patch.object(registration.requests, "get", return_value=SimpleNamespace(status_code=200, json=lambda: {"value": []})), \
+                patch.object(registration.requests, "post", side_effect=create), \
+                patch.object(registration.bcrypt, "hashpw", return_value=b"$2b$fixture"):
+            return registration.main(func.HttpRequest(
+                method="POST", url="http://localhost/api/auth-register",
+                headers={"Idempotency-Key": KEY, "X-Platform-Client-IP": ip},
+                body=json.dumps(body).encode(),
+            ))
+
+    def verify_email(self):
+        verification = importlib.import_module("auth-verify")
+
+        def verify(url, *, json, headers, **kwargs):
+            self.assertEqual(headers["If-Match"], self.db["@odata.etag"])
+            self.db.update(json)
+            self.db["@odata.etag"] = 'W/"%s"' % (int(self.db["@odata.etag"][3:-1]) + 1)
+            return SimpleNamespace(status_code=204)
+
+        with patch.dict("sys.modules", {"shop-account": account}), \
+                patch.object(verification, "get_token", return_value="fixture"), \
+                patch.object(verification.requests, "get", side_effect=lambda *a, **k: SimpleNamespace(
+                    status_code=200, json=lambda: {"value": [copy.deepcopy(self.db)]},
+                )), patch.object(verification.requests, "patch", side_effect=verify):
+            return verification.main(func.HttpRequest(
+                method="GET", url="http://localhost/api/auth-verify",
+                params={"token": self.db["dl_verify_token"]}, body=b"",
+            ))
+
+    def test_public_mandate_availability_requires_a_ready_audited_dataverse_table(self):
+        registration = account
+        with patch.object(registration, "get_token", return_value="fixture"), \
+                patch.object(registration, "_refresh_stored_sepa"), \
+                patch.object(registration, "DataverseMandateEvidenceStore", return_value=SimpleNamespace(
+                    readiness=lambda: {"status": "not_ready", "reason": "schema_not_ready"},
+                )):
+            response = registration.main(func.HttpRequest(
+                method="GET", url="http://localhost/api/shop-account?scope=config",
+                params={"scope": "config"}, body=b"",
+            ))
+        result = json.loads(response.get_body())
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(result["verfuegbar"])
+        self.assertEqual(result["nachweis"]["dataverse_setup"], "not_ready")
+        self.assertEqual(result["nachweis"]["blockers"], ["dataverse_evidence_not_ready"])
+
+    def test_registration_uses_shared_evidence_then_verified_email_sends_copy_once_before_staff_approval(self):
+        response = self.register()
+        self.assertEqual(response.status_code, 201)
+        result = json.loads(response.get_body())
+        self.assertTrue(result["mandate_application"]["success"])
+        self.assertEqual(result["shopkonto_status"], "beantragt")
+        self.assertEqual(self.created_customer["dl_mandatsstatus"], "kein_mandat")
+        self.assertFalse(self.created_customer["dl_sepa_mandat_json"])
+        self.assertFalse(self.created_customer["dl_iban_encrypted"])
+        self.assertEqual(self.db["dl_mandatsstatus"], "beantragt")
+        self.assertTrue(self.db["dl_iban_encrypted"].startswith("ENC2:"))
+        self.assertFalse(self.db["dl_email_verifiziert"])
+        self.assertEqual(self.process()["mandate_operation"]["copy"]["status"], "awaiting_verification")
+        self.assertEqual(len(self.blobs), 1)
+        self.assertFalse(self.mails)
+        self.assertNotIn(IBAN, response.get_body().decode())
+        self.assertNotIn(IP, response.get_body().decode())
+        with patch.object(account, "_reserve_number") as reserve:
+            blocked = account._staff_decision({
+                "id": self.db["dl_shopkundeid"], "etag": self.db["@odata.etag"],
+                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(blocked.status_code, 409)
+        reserve.assert_not_called()
+        self.assertEqual(self.apply().status_code, 200)
+        self.assertFalse(self.mails)
+        page = self.verify_email().get_body().decode()
+        self.assertIn("E-Mail bestätigt", page)
+        self.assertIn("Mandatskopie wurde vom Mailanbieter angenommen", page)
+        self.assertTrue(self.db["dl_email_verifiziert"])
+        self.assertEqual(len(self.mails), 1)
+        self.assertEqual(self.db["dl_mandatsstatus"], "beantragt")
+        self.assertFalse(account.account_can_shop(self.db))
+        account.deliver_verified_mandate_copy(self.db["dl_shopkundeid"], "https://dataverse.invalid", {})
+        self.assertEqual(len(self.mails), 1)
+        with patch.object(account, "_reserve_number", return_value=None), \
+                patch.object(account, "_send_decision_email", return_value="gesendet"), \
+                patch.object(account, "_save_mail_status", return_value=None):
+            approved = account._staff_decision({
+                "id": self.db["dl_shopkundeid"], "etag": self.db["@odata.etag"],
+                "decision": "approve", "schapfl_bestaetigt": True, "schapfl_kundennummer": "00012345",
+            }, "https://dataverse.invalid", {})
+        self.assertEqual(approved.status_code, 200)
+        self.assertTrue(account.account_can_shop(self.db))
+
+    def test_registration_reads_staff_configuration_instead_of_separate_environment_text(self):
+        with patch.dict(account._SEPA_STORED, {"values": dict(CONFIG)}), \
+                patch.object(account, "_mandate_config", side_effect=REAL_MANDATE_CONFIG), \
+                patch.dict(os.environ, {"SHOP_SEPA_MANDATE_VERSION": "obsolete", "SHOP_SEPA_MANDATE_TEXT": "Wrong text"}):
+            response = self.register(response_code=204)
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(json.loads(response.get_body())["mandate_application"]["success"])
+        evidence = json.loads(next(iter(self.blobs.values()))[0])
+        self.assertEqual(evidence["creditor"], {key: value.strip() for key, value in CONFIG.items()})
+
+    def test_registration_preflight_blocks_missing_runtime_stale_text_and_missing_ingress_before_account_creation(self):
+        for changes, args, expected in (
+            ({"SHOP_SEPA_REFERENCE_PREFIX": ""}, {}, 503),
+            ({}, {"version": "obsolete"}, 409),
+            ({}, {"ip": ""}, 503),
+        ):
+            with self.subTest(expected=expected), patch.dict(os.environ, changes):
+                response = self.register(**args)
+            self.assertEqual(response.status_code, expected)
+            self.assertNotIn("create_customer", self.events)
+            self.assertFalse(self.writes)
+            self.assertFalse(self.blobs)
+
+    def test_basic_registration_needs_no_mandate_runtime_and_creates_no_bank_record(self):
+        with patch.dict(os.environ, {"SHOP_SEPA_REFERENCE_PREFIX": "", "IBAN_ENCRYPTION_KEY": ""}):
+            response = self.register(without_bank=True)
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(json.loads(response.get_body())["mandate_application"])
+        self.assertEqual(self.db["dl_mandatsstatus"], "kein_mandat")
+        self.assertFalse(self.db["dl_iban_encrypted"])
+        self.assertFalse(self.blobs)
+        self.assertFalse(self.mails)
+
+    def test_registration_reports_unconfirmed_verification_mail_without_undoing_account_or_mandate(self):
+        response = self.register(verification_mail_sent=False)
+        self.assertEqual(response.status_code, 201)
+        data = json.loads(response.get_body())
+        self.assertTrue(data["success"])
+        self.assertTrue(data["mandate_application"]["success"])
+        self.assertFalse(data["verification_mail_sent"])
+        self.assertEqual(self.db["dl_mandatsstatus"], "beantragt")
+        self.assertEqual(len(self.blobs), 1)
+        self.assertFalse(self.mails)
+
+    def test_unconfirmed_registration_mandate_keeps_account_and_encrypted_reservation_recoverable(self):
+        self.fail_write = "reserve"
+        response = self.register()
+        self.assertEqual(response.status_code, 201)
+        data = json.loads(response.get_body())
+        self.assertTrue(data["success"])
+        self.assertFalse(data["mandate_application"]["success"])
+        self.assertIn("Registrieren Sie sich nicht erneut", data["mandate_application"]["warning"])
+        self.assertEqual(self.process()["mandate_operation"]["phase"], "reserved")
+        self.assertNotIn(IBAN, response.get_body().decode())
+        self.assertFalse(self.blobs)
+        self.verify_email()
+        self.assertTrue(self.db["dl_email_verifiziert"])
+        self.assertEqual(self.apply().status_code, 200)
+        self.assertEqual(len(self.blobs), 1)
+        self.assertEqual(len(self.mails), 1)
+
+    def test_verified_email_stays_confirmed_on_copy_failure_without_automatic_resend(self):
+        self.register()
+        self.mail_outcome = RuntimeError("fixture private mail failed")
+        page = self.verify_email().get_body().decode()
+        self.assertTrue(self.db["dl_email_verifiziert"])
+        self.assertIn("E-Mail bestätigt", page)
+        self.assertIn("Versand Ihrer Mandatskopie ist noch nicht bestätigt", page)
+        self.assertEqual(len(self.mails), 1)
+        self.assertEqual(self.process()["mandate_operation"]["copy"]["status"], "unknown")
+        account.deliver_verified_mandate_copy(self.db["dl_shopkundeid"], "https://dataverse.invalid", {})
+        self.assertEqual(len(self.mails), 1)
+
+    def test_email_confirmation_cannot_send_snapshot_to_changed_recipient(self):
+        self.register()
+        self.db["dl_email"] = "changed@example.invalid"
+        page = self.verify_email().get_body().decode()
+        self.assertTrue(self.db["dl_email_verifiziert"])
+        self.assertIn("Versand Ihrer Mandatskopie ist noch nicht bestätigt", page)
+        self.assertFalse(self.mails)
+
     def test_confirmed_encrypted_reservation_precedes_blob_commit_and_single_automatic_copy(self):
         response = self.apply()
         self.assertEqual(response.status_code, 200)
@@ -181,7 +387,7 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertEqual(len(self.blobs), 1)
         self.assertEqual(len(self.mails), 1)
         sequence = [item for item in self.events if item != "read"]
-        self.assertEqual(sequence, ["reserve", "blob", "commit", "verify", "claim", "mail", "result"])
+        self.assertEqual(sequence, ["reserve", "dataverse_record", "commit", "verify", "claim", "mail", "result"])
         process = self.process()
         self.assertEqual(process["mail_status"], "angenommen")
         self.assertEqual(process["mandate_operation"]["copy"]["status"], "accepted")
@@ -193,6 +399,20 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertNotIn("ENCDOC1:", response.get_body().decode())
         self.assertEqual(self.apply().status_code, 200)
         self.assertEqual(len(self.mails), 1)
+
+    def test_staff_detail_and_print_read_the_verified_dataverse_snapshot(self):
+        self.assertEqual(self.apply().status_code, 200)
+
+        detail = account._staff_mandate_record(self.db, "https://dataverse.invalid", {})
+        printed = account._staff_mandate_record(
+            self.db, "https://dataverse.invalid", {}, include_iban=True,
+        )
+        detail_data = json.loads(detail.get_body())
+        print_data = json.loads(printed.get_body())
+
+        self.assertEqual(detail_data["nachweis"]["status"], "stored_dataverse_verified")
+        self.assertNotIn(IBAN, json.dumps(detail_data))
+        self.assertEqual(print_data["mandat"]["iban"], IBAN)
 
     def test_lost_reservation_confirmation_has_no_blob_or_mail_then_reuses_identical_snapshot(self):
         self.fail_write = "reserve"
@@ -230,7 +450,7 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertEqual(self.process()["mandate_operation"]["phase"], "committed")
         self.assertFalse(self.mails)
         self.assertEqual(self.apply().status_code, 200)
-        self.assertEqual(self.events.count("blob"), 1)
+        self.assertEqual(self.events.count("dataverse_record"), 1)
         self.assertEqual(len(self.mails), 1)
         self.assertEqual(self.apply().status_code, 200)
         self.assertEqual(len(self.mails), 1)
@@ -482,7 +702,7 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertNotIn("mandate_operation", self.process())
         self.assertEqual(self.blobs, original_blobs)
         self.assertNotIn("verify", self.events)
-        self.assertNotIn("blob", self.events)
+        self.assertNotIn("dataverse_record", self.events)
 
     def test_missing_approval_or_untrusted_ip_format_fails_before_any_write(self):
         for name in ENV:

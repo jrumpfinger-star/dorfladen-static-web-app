@@ -4,6 +4,7 @@ GET: ?token=<verify_token> (legacy links may also include email)
 Sets dl_email_verifiziert=True on the customer record.
 """
 import azure.functions as func
+import importlib
 import json
 import logging
 import os
@@ -72,10 +73,25 @@ def _ziel(req):
         "mittag": ("/mittagstisch-bestellen", "Zum Mittagstisch",
                    "Sie können sich jetzt beim Bestellen über „Anmelden“ anmelden."),
         "shop": ("/shop.html", "Zum Shop",
-                 "Sie können sich jetzt im Shop anmelden und bestellen."),
+                 "Sie können sich jetzt anmelden. Für den Online-Shop muss der Dorfladen zusätzlich Ihren Lastschriftantrag freigeben."),
     }
     schluessel = (req.params.get("ziel") or "").strip().lower()
     return ziele.get(schluessel, ziele["shop"])
+
+
+def _mandate_copy_notice(customer, base_url, headers):
+    if customer.get("dl_mandatsstatus") != "beantragt":
+        return ""
+    result = importlib.import_module("shop-account").deliver_verified_mandate_copy(
+        customer["dl_shopkundeid"], base_url, headers,
+    )
+    if result is None:
+        return ""
+    data = json.loads(result.get_body())
+    if result.status_code != 200 or data.get("warning"):
+        logging.warning("[auth-verify] Email verified; mandate copy still requires attention")
+        return " Ihre E-Mail ist bestätigt. Der Versand Ihrer Mandatskopie ist noch nicht bestätigt. Bitte prüfen Sie den Hinweis in Ihrem Konto oder fragen Sie im Dorfladen nach. Stellen Sie keinen zweiten Antrag."
+    return " Ihre Mandatskopie wurde vom Mailanbieter angenommen. Der Dorfladen prüft anschließend Ihren Antrag."
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
@@ -116,7 +132,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     filter_url = (
         f"{base_url}/api/data/v9.2/{ENTITY_SET}"
         f"?$filter={email_filter}dl_verify_token eq '{verify_token}'"
-        f"&$select=dl_shopkundeid,dl_email_verifiziert,dl_vorname,dl_aktiv,dl_konto_status"
+        f"&$select=dl_shopkundeid,dl_email_verifiziert,dl_vorname,dl_aktiv,dl_konto_status,dl_mandatsstatus"
     )
 
     try:
@@ -153,7 +169,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             return _html_response(
                 "Bereits bestätigt",
                 f"Hallo {vorname}! Ihre E-Mail-Adresse wurde bereits bestätigt. "
-                + ziel_hinweis,
+                + ziel_hinweis + _mandate_copy_notice(kunde, base_url, headers),
                 success=True, ziel=(ziel_pfad, ziel_text),
             )
 
@@ -174,7 +190,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             return _html_response(
                 "E-Mail bestätigt! ✅",
                 f"Hallo {vorname}! Ihre E-Mail-Adresse wurde erfolgreich bestätigt. "
-                + ziel_hinweis,
+                + ziel_hinweis + _mandate_copy_notice(kunde, base_url, headers),
                 success=True, ziel=(ziel_pfad, ziel_text),
             )
         else:

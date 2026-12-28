@@ -20,6 +20,78 @@ Dataverse-Aufruf mit Schreibwirkung.
 
 ## Technischer Ansatz
 
+### Durchgängiger optionaler Lastschriftantrag
+
+`auth-register` verwendet die bereits in `shop-account` vorhandene
+SEPA-Konfiguration und den Mandatsablauf statt einer zweiten Umsetzung mit
+Umgebungswerten, Kurzreferenz und unverifiziertem JSON-Nachweis. Die vorhandene
+API-übergreifende Modulnutzung (wie in `shop-admin`) bleibt das Muster:
+kleine explizite Service-Einstiege für Vorprüfung, Antrag und Kopienversand;
+kein zweiter Speicher- oder Freigabepfad.
+
+Die Vorprüfung prüft Konfiguration, aktuelle Textversion, Wiederholungsschlüssel,
+Versandunterstützung und freigegebenen Quell-IP-Header vor der Kontoanlage.
+Das neue Konto entsteht zunächst ohne Mandat. Der gemeinsame Workflow reserviert den Vorgang verschlüsselt, legt den
+vollständigen ebenfalls verschlüsselten Nachweis in einer eigenen Dataverse-
+Tabelle create-only an und liest ihn samt ETag/Inhaltsfingerabdruck frisch
+zurück. Erst nach exakter Bestätigung setzt er den Status `beantragt`.
+Alternativschlüssel und Dataverse-Optimistic-Concurrency schützen gegen
+Doppelanlagen und konkurrierende Änderungen. Der API-Code hat keinen
+Update-/Löschpfad für Nachweiszeilen. Das ist Anwendungsschutz, keine
+Unveränderlichkeit gegenüber Dataverse-Administratoren. Teilergebnisse werden
+getrennt zurückgegeben.
+Eine nicht bestätigte E-Mail sperrt weiterhin Versand und Einkaufsfreigabe,
+nicht die nach Spezifikation bereits erlaubte Antragstellung.
+
+`auth-verify` nimmt nach bestätigter E-Mail nur den noch ausstehenden
+Kopienversand desselben gespeicherten Mandats auf. Die bestehenden Claims,
+ETags, Dataverse-Nachweisprüfung und Sperren gegen automatische Wiederholung unklarer
+Versandversuche bleiben maßgeblich. Fehler ändern den Erfolg der
+E-Mail-Bestätigung nicht und werden verständlich angezeigt.
+
+`mein-konto.html` ergänzt die optionale Lastschriftwahl in der vorhandenen
+Registrierung mit denselben Raster-/Feld-/Mandatstextkomponenten. Der öffentliche
+Konfigurationsabruf lädt die gepflegten Werte. Ohne technische Verfügbarkeit
+bleibt das Basiskonto erreichbar. Kein größerer Layoutumbau, keine entfernten
+Funktionen. Vier-Ansichten-Tests prüfen beide Registrierungswege, Fehler,
+ausstehenden Antrag, E-Mail-Bestätigung und Personalentscheidung.
+Der abhängige Registrierungseinstieg in `shop.html` erhält denselben
+Wiederholungsschlüssel-/Teilergebnisvertrag; seine bestehende optionale
+Kontotypwahl und sämtliche Felder bleiben erhalten.
+Die bisher lokale Schlüsselbildung wird unverändert in den vorhandenen
+gemeinsamen Helfer `js/konto-api.js` übernommen und von beiden Seiten genutzt.
+
+Die bisherige Blob-/Managed-Identity-/WORM-Laufzeitkonfiguration entfällt.
+Dataverse verwendet die vorhandene API-Anwendung und den vorhandenen
+Verschlüsselungsschlüssel. Die Dataverse-Nachweistabelle benötigt einen aktiven
+eindeutigen Alternativschlüssel, vollständige Schema-/Rechteprüfung und
+aktivierte Änderungsprotokollierung. Berechtigte Administratoren können
+weiterhin Datensätze und Auditprotokolle verändern oder löschen; UI und API
+behaupten keine WORM-Unveränderlichkeit. Die Dataverse-Aufbewahrungs-/Löschfrist
+muss für Mandatsnachweise weiterhin ausdrücklich festgelegt werden.
+Die geschützte Migration wird vorbereitet und offline getestet, aber nicht
+gegen das gemeinsame TEST/PROD-Dataverse ausgeführt. Kein Deploy und keine
+echten Kundenanträge oder Mandatsmails als Test.
+
+### Dataverse-Nachweisablage (TC-F4-15..17)
+
+`dl_shopmandatnachweis` ist eine separate, optimistisch versionskontrollierte
+Dataverse-Tabelle. Sie speichert Vorgangs-ID, Kunden-ID, Erstellzeit,
+SHA-256-Fingerabdruck und einen mit `IBAN_ENCRYPTION_KEY` authentisiert
+verschlüsselten vollständigen Evidence-/Mandatskopie-Umschlag. Der eindeutige
+Alternativschlüssel auf Vorgangs-ID macht Create idempotent. Bei 409/unklarem
+POST wird ausschließlich per frischem GET reconciled; nur byte-/hashgleicher
+Inhalt ist Erfolg, sonst Konflikt. Es gibt keinen Update-/Delete-Codepfad.
+
+`shop-setup` bereitet Tabelle, Felder, Schlüssel und Concurrency idempotent
+vor, prüft aber Änderungen/Schlüsselindex/Auditstatus explizit und berichtet
+`ready` erst, wenn die Voraussetzungen erfüllt sind. Auditing wird nicht
+automatisch live eingeschaltet. Einrichtung und App-User-Rechte benötigen
+ein freigegebenes Betriebsfenster. Kunden- und Personalabläufe laden den
+historischen Nachweis über den verifizierten Vorgangsschlüssel; erst das
+authentisierte Druck-GET entschlüsselt die IBAN. Reservierungszustand und
+unbestätigte Wiederaufnahme bleiben kompatibel.
+
 ### CMS-Zugang zum Kundenshop (TC-F5-29)
 
 Die gemeinsame Quelle `cms-klassisch.html` erhält einen Reiter und ein

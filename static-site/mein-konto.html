@@ -278,6 +278,7 @@
     .shop-workspace .mk-profil-sektionen .mk-abschnitt{min-width:0}
     .shop-workspace .mk-profil-sektionen .mk-meldung{margin-bottom:8px}
     .shop-workspace #mk-anmelden,.shop-workspace #mk-neu{max-width:560px}
+    .shop-workspace #mk-neu input:not([type="checkbox"]),.shop-workspace #mk-neu button{min-height:44px}
     @media(min-width:640px){
       .shop-workspace .mk-raster{grid-template-columns:repeat(6,minmax(0,1fr))}
       .shop-workspace .mk-raster>*{grid-column:span 2}
@@ -435,10 +436,10 @@ if(window!==window.parent){
     </div>
   </div>
 
-  <!-- ── Konto anlegen (schlank, ohne Bankverbindung) ── -->
+  <!-- ── Konto anlegen ── -->
   <div class="mk-karte" id="mk-neu" style="display:none">
     <h2>Konto anlegen</h2>
-    <p class="mk-sub">Ihr Basiskonto funktioniert ohne Bankdaten. Lastschrift und Einkaufsfreigabe beantragen Sie anschließend getrennt.</p>
+    <p class="mk-sub">Ihr Basiskonto funktioniert ohne Bankdaten. Den Lastschrifteinzug für den Online-Shop können Sie optional gleich mit beantragen oder später ergänzen. Der Dorfladen prüft Ihren Antrag vor der Einkaufsfreigabe.</p>
     <div class="mk-meldung mk-fehler" id="mk-neu-fehler"></div>
     <div class="mk-raster">
       <div class="mk-feld b3">
@@ -461,6 +462,25 @@ if(window!==window.parent){
         <label for="mk-neu-pw2">Passwort wiederholen</label>
         <input type="password" id="mk-neu-pw2" autocomplete="new-password">
       </div>
+    </div>
+    <label class="mk-check">
+      <input type="checkbox" id="mk-neu-lastschrift" disabled aria-describedby="mk-neu-sepa-status">
+      <span>Lastschrifteinzug für den Online-Shop mit beantragen (optional)</span>
+    </label>
+    <p class="mk-sub" id="mk-neu-sepa-status" role="status">Lastschrift-Verfügbarkeit wird geprüft …</p>
+    <button type="button" class="mk-knopf zweit" id="mk-neu-sepa-neuladen" hidden>Verfügbarkeit erneut prüfen</button>
+    <div id="mk-neu-sepa-felder" hidden>
+      <div class="mk-raster">
+        <div class="mk-feld voll"><label for="mk-neu-telefon">Telefon</label><input id="mk-neu-telefon" type="tel" autocomplete="tel"></div>
+        <div class="mk-feld voll b4"><label for="mk-neu-strasse">Straße und Hausnummer</label><input id="mk-neu-strasse" autocomplete="street-address"></div>
+        <div class="mk-feld b1"><label for="mk-neu-plz">PLZ</label><input id="mk-neu-plz" autocomplete="postal-code"></div>
+        <div class="mk-feld"><label for="mk-neu-ort">Ort</label><input id="mk-neu-ort" autocomplete="address-level2"></div>
+        <div class="mk-feld voll b3"><label for="mk-neu-kontoinhaber">Kontoinhaber</label><input id="mk-neu-kontoinhaber" autocomplete="name"></div>
+        <div class="mk-feld voll b3"><label for="mk-neu-iban">IBAN</label><input id="mk-neu-iban" autocomplete="off" inputmode="text" autocapitalize="characters"></div>
+      </div>
+      <p class="mk-konto-note">Wortlaut des SEPA-Lastschriftmandats – bitte vor der Zustimmung lesen</p>
+      <div class="mk-mandattext" id="mk-neu-mandattext"></div>
+      <label class="mk-check"><input type="checkbox" id="mk-neu-sepa-zustimmung"><span>Ich erteile das oben angezeigte SEPA-Lastschriftmandat.</span></label>
     </div>
     <div class="mk-check">
       <input type="checkbox" id="mk-dsgvo">
@@ -651,6 +671,7 @@ if(window!==window.parent){
     $('mk-footer-auth').textContent=logged?'Abmelden':'Anmelden';
     document.querySelector('body>.workspace-foot').hidden=logged&&welche==='mk-angemeldet';
     if(welche==='mk-profil') kontoAnsicht('profile',false);
+    if(welche==='mk-neu') registrierungsMandatLaden();
   }
   function fehler(id,text){
     var el=$(id); if(!el) return;
@@ -676,6 +697,10 @@ if(window!==window.parent){
   var _mandatIdempotencyKey='';
   var _mandatWiederaufnahmeSchluessel='';
   var _aktuellesShopkonto=null;
+  var _registrierungsMandat=null;
+  var _registrierungsTextVersion='';
+  var _registrierungsSchluessel='';
+  var _registrierungsMandatLaedt=false;
 
   function kontoAnsicht(view,anzeigen){
     document.body.dataset.accountView=view;
@@ -866,14 +891,6 @@ if(window!==window.parent){
     barcodeZeichnen(nummer,'pf-kundenbarcode','pf-barcode-fehler');
   }
 
-  function neuerIdempotenzSchluessel(){
-    if(window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
-    var bytes=new Uint8Array(16);
-    if(window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
-    else for(var i=0;i<bytes.length;i++) bytes[i]=Math.floor(Math.random()*256);
-    return Array.prototype.map.call(bytes,function(value){return value.toString(16).padStart(2,'0');}).join('');
-  }
-
   function lastschriftBeantragen(){
     var button=$('mk-sepa-antrag');
     if(!_mandatTextVersion || !$('mk-sepa-zustimmung').checked){
@@ -890,7 +907,7 @@ if(window!==window.parent){
       fehler('mk-sepa-fehler','Bitte vervollständigen Sie Telefon und Adresse.');
       return;
     }
-    if(!_mandatIdempotencyKey) _mandatIdempotencyKey=neuerIdempotenzSchluessel();
+    if(!_mandatIdempotencyKey) _mandatIdempotencyKey=dlKontoAntragsschluessel();
     button.disabled=true; button.textContent='Antrag wird gesendet …';
     fehler('mk-sepa-fehler','');
     dlKontoAnfrage(API+'/auth-profile',{
@@ -1219,8 +1236,45 @@ if(window!==window.parent){
       });
   }
 
+  function registrierungsMandatLaden(){
+    if(_registrierungsMandatLaedt) return;
+    _registrierungsMandatLaedt=true;
+    _registrierungsMandat=null;
+    var auswahl=$('mk-neu-lastschrift');
+    auswahl.disabled=!auswahl.checked;
+    $('mk-neu-sepa-neuladen').disabled=true;
+    $('mk-neu-sepa-status').textContent='Lastschrift-Verfügbarkeit wird geprüft …';
+    dlKontoAnfrage(API+'/shop-account?scope=config',{cache:'no-store'}).then(function(data){
+      if(!data||data.success!==true) throw new Error('Lastschrift-Verfügbarkeit konnte nicht geprüft werden.');
+      if(!data.verfuegbar){
+        $('mk-neu-sepa-status').textContent='Lastschrift ist derzeit technisch noch nicht verfügbar. Sie können Ihr Basiskonto ohne Bankdaten anlegen und den Antrag später ergänzen.';
+        $('mk-neu-sepa-neuladen').hidden=false;
+        return;
+      }
+      var config=data.mandat;
+      if(!config||!config.version||!config.text||!config.creditor_name||!config.creditor_address||!config.creditor_id){
+        throw new Error('Der vollständige Mandatstext konnte nicht geladen werden.');
+      }
+      _registrierungsMandat=config;
+      if(_registrierungsTextVersion&&_registrierungsTextVersion!==config.version) $('mk-neu-sepa-zustimmung').checked=false;
+      _registrierungsTextVersion=config.version;
+      $('mk-neu-mandattext').textContent=[config.creditor_name,config.creditor_address,'Gläubiger-ID: '+config.creditor_id,'',config.text].join('\n');
+      auswahl.disabled=false;
+      $('mk-neu-sepa-neuladen').hidden=true;
+      $('mk-neu-sepa-status').textContent='Optional: Antrag jetzt erfassen oder später in Ihrem Konto ergänzen. Die Freigabe erfolgt erst nach Prüfung durch den Dorfladen.';
+    }).catch(function(error){
+      console.error('[Konto] Lastschrift-Verfügbarkeit prüfen fehlgeschlagen',error);
+      $('mk-neu-sepa-status').textContent='Lastschrift-Verfügbarkeit konnte nicht geprüft werden. Ihre Eingaben bleiben erhalten. Bitte versuchen Sie es erneut oder legen Sie ausdrücklich ein Basiskonto ohne Bankdaten an.';
+      $('mk-neu-sepa-neuladen').hidden=false;
+    }).then(function(){
+      _registrierungsMandatLaedt=false;
+      $('mk-neu-sepa-neuladen').disabled=false;
+    });
+  }
+
   // ── Konto anlegen ──
   function kontoAnlegen(){
+    if($('mk-neu-knopf').disabled) return;
     var pw=$('mk-neu-pw').value, pw2=$('mk-neu-pw2').value;
     if(pw!==pw2){ fehler('mk-neu-fehler','Die beiden Passwörter stimmen nicht überein.'); return; }
     var body={
@@ -1230,28 +1284,60 @@ if(window!==window.parent){
       passwort:pw,
       dsgvo_zustimmung:$('mk-dsgvo').checked,
       agb_zustimmung:$('mk-agb').checked,
-      /* Der ausdrückliche Schalter: kein Lastschriftmandat, keine
-         Adresse. (Spec konto-ohne-bankdaten) */
-      ohne_bankdaten:true,
+      ohne_bankdaten:!$('mk-neu-lastschrift').checked,
       /* Wohin der Bestaetigungslink spaeter zurueckfuehrt. Kommt der
          Aufruf aus dem Mittagstisch, dorthin; sonst zur Startseite.
          Der Server nimmt nur bekannte Schluessel an.
          (Spec registrierung-herkunft) */
       herkunft: (/[?&]von=mittag(&|$)/.test(location.search) ? 'mittag' : 'start')
     };
+    var headers={'Content-Type':'application/json'};
+    if(!body.ohne_bankdaten){
+      if(!_registrierungsMandat||!$('mk-neu-sepa-zustimmung').checked){
+        fehler('mk-neu-fehler','Bitte laden, lesen und bestätigen Sie den aktuellen Mandatstext. Alternativ können Sie die optionale Lastschriftwahl ausschalten.');
+        return;
+      }
+      var missing=false;
+      ['telefon','strasse','plz','ort','kontoinhaber','iban'].forEach(function(key){
+        body[key]=$('mk-neu-'+key).value.trim();
+        if(!body[key]) missing=true;
+      });
+      if(missing){
+        fehler('mk-neu-fehler','Für den Lastschriftantrag ergänzen Sie bitte Telefon, vollständige Adresse, Kontoinhaber und IBAN.');
+        return;
+      }
+      body.sepa_text_version=_registrierungsMandat.version;
+      body.sepa_zustimmung=true;
+      if(!_registrierungsSchluessel) _registrierungsSchluessel=dlKontoAntragsschluessel();
+      headers['Idempotency-Key']=_registrierungsSchluessel;
+    }
     var knopf=$('mk-neu-knopf');
     knopf.disabled=true; knopf.textContent='Einen Moment …';
     fehler('mk-neu-fehler','');
     dlKontoAnfrage(API+'/auth-register',{
-      method:'POST',headers:{'Content-Type':'application/json'},
+      method:'POST',headers:headers,
       body:JSON.stringify(body)
     })
       .then(function(res){
         knopf.disabled=false; knopf.textContent='Konto erstellen';
         if(res && res.success){
-          $('mk-best-text').innerHTML='Wir haben Ihnen eine E-Mail an <b>'
+          $('mk-best-text').innerHTML=res.verification_mail_sent===false
+            ?'Ihr Konto wurde angelegt. Der Versand des Bestätigungslinks ist noch nicht bestätigt. Sie können in der <a href="/shop.html">Shop-Anmeldung</a> mit Ihrer E-Mail-Adresse und Ihrem Passwort einen neuen Link anfordern oder im Dorfladen nachfragen. Registrieren Sie sich nicht erneut.'
+            :'Wir haben Ihnen eine E-Mail an <b>'
             +esc(body.email)+'</b> geschickt. Bitte bestätigen Sie darin Ihre '
             +'Adresse — danach können Sie sich anmelden.';
+          if(!body.ohne_bankdaten){
+            var application=res.mandate_application;
+            var gespeichert=application&&application.success===true;
+            $('mk-best-text').innerHTML+='<p>'+esc(gespeichert
+              ?'Ihr Lastschriftantrag ist gespeichert. Nach der E-Mail-Bestätigung erhalten Sie Ihre Mandatskopie. Der Dorfladen prüft anschließend Ihren Antrag und schaltet den Einkauf frei.'
+              :(application&&application.warning)||'Ihr Konto ist angelegt, aber der Lastschriftantrag ist noch nicht bestätigt. Bitte bestätigen Sie Ihre E-Mail-Adresse und öffnen Sie danach Ihr Konto, um den Antrag zu prüfen und fortzusetzen. Registrieren Sie sich nicht erneut.')+'</p>';
+            if(gespeichert){
+              $('mk-neu-iban').value='';
+              $('mk-neu-sepa-zustimmung').checked=false;
+              _registrierungsSchluessel='';
+            }
+          }
           zeigen('mk-bestaetigen');
           $('mk-login-mail').value=body.email;
           return;
@@ -1559,6 +1645,13 @@ if(window!==window.parent){
 
   $('mk-login-knopf').addEventListener('click',anmelden);
   $('mk-neu-knopf').addEventListener('click',kontoAnlegen);
+  $('mk-neu-lastschrift').addEventListener('change',function(){
+    $('mk-neu-sepa-felder').hidden=!this.checked;
+    if(this.checked&&!$('mk-neu-kontoinhaber').value.trim()){
+      $('mk-neu-kontoinhaber').value=[$('mk-vorname').value.trim(),$('mk-nachname').value.trim()].filter(Boolean).join(' ');
+    }
+  });
+  $('mk-neu-sepa-neuladen').addEventListener('click',registrierungsMandatLaden);
   $('mk-abmelden').addEventListener('click',abmelden);
   $('pf-speichern').addEventListener('click',profilSpeichern);
   $('pf-email').addEventListener('input',emailFeldGeaendert);

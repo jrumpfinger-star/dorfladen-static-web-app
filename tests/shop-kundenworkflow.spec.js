@@ -45,7 +45,9 @@ async function fixtures(context, { loggedIn = true } = {}) {
     },
     sepa: { config: {}, verfuegbar: false, gespeichert: false }, sepaSaves: [],
     failSepaLoad: false, failSepaSave: false, sepaSaveGate: null,
-    applications: [], decisions: [], registrations: [], approvalWrites: [], imageWrites: [], checkouts: [],
+    applications: [], decisions: [], registrations: [], registrationKeys: [], approvalWrites: [], imageWrites: [], checkouts: [],
+    mandateAvailable: true, failMandateConfig: false, publicMandate: { ...mandate },
+    registrationError: '', registrationResult: { success: true, mandate_application: { success: true, status: 'beantragt' } },
     staffCustomers: null, mandatePrintRequests: [], shopOrders: null, reorderPreviews: [],
     mandateProof: {
       glaeubiger_name: 'Testbetrieb', glaeubiger_adresse: 'Nur Fixture', glaeubiger_id: 'TEST',
@@ -141,9 +143,17 @@ async function fixtures(context, { loggedIn = true } = {}) {
       if (body) account.profil = { ...account.profil, ...body };
       return json({ success: true, profil: account.profil, kunde: account.profil });
     }
-    if (path === '/api/auth-register') { state.registrations.push(body); return json({ success: true }); }
+    if (path === '/api/auth-register') {
+      state.registrations.push(body);
+      state.registrationKeys.push(req.headers()['idempotency-key']);
+      return state.registrationError
+        ? json({ success: false, error: state.registrationError }, 400)
+        : json(state.registrationResult);
+    }
     if (path === '/api/shop-account') {
-      if (url.searchParams.get('scope') === 'config') return json({ success: true, verfuegbar: true, mandat: mandate });
+      if (url.searchParams.get('scope') === 'config') return state.failMandateConfig
+        ? json({ success: false, error: 'Lastschrift kann gerade nicht geprüft werden.' }, 503)
+        : json({ success: true, verfuegbar: state.mandateAvailable, mandat: state.publicMandate });
       if (url.searchParams.get('scope') === 'sepa_config') return state.failSepaLoad
         ? json({ success: false, error: 'Lastschrift-Einstellungen konnten nicht geladen werden.' }, 503)
         : json({ success: true, ...state.sepa });
@@ -689,6 +699,156 @@ test('Registrierung bleibt ohne Bankdaten möglich und das Konto ist unabhängig
   expect(state.registrations[0].iban).toBeUndefined();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+async function registrationWithMandate(page) {
+  await page.goto(`${BASE}/mein-konto.html#neu`);
+  await page.locator('#mk-vorname').fill('Anna');
+  await page.locator('#mk-nachname').fill('Beispiel');
+  await page.locator('#mk-neu-mail').fill(profile.email);
+  await page.locator('#mk-neu-pw').fill('nur-test-passwort');
+  await page.locator('#mk-neu-pw2').fill('nur-test-passwort');
+  await expect(page.locator('#mk-neu-lastschrift')).toBeEnabled();
+  await expect(page.locator('#mk-neu-sepa-felder')).toBeHidden();
+  await page.locator('#mk-neu-lastschrift').check();
+  for (const [key, value] of Object.entries({
+    telefon: profile.telefon, strasse: profile.strasse, plz: profile.plz, ort: profile.ort,
+    kontoinhaber: 'Anna Beispiel', iban: 'DE89370400440532013000',
+  })) await page.locator(`#mk-neu-${key}`).fill(value);
+  await page.locator('#mk-neu-sepa-zustimmung').check();
+  await page.locator('#mk-dsgvo').check();
+  await page.locator('#mk-agb').check();
+}
+
+test('TC-F4-09: optionale Lastschriftregistrierung verwendet den gemeinsamen Rechtstext und bleibt bis zur Prüfung ausstehend', async ({ context, page }, testInfo) => {
+  const state = await fixtures(context, { loggedIn: false });
+  await registrationWithMandate(page);
+  await expect(page.locator('#mk-neu-mandattext')).toContainText(mandate.creditor_name);
+  await expect(page.locator('#mk-neu-mandattext')).toContainText(mandate.text);
+  for (const key of ['telefon', 'strasse', 'plz', 'ort', 'kontoinhaber', 'iban']) {
+    const input = page.locator(`#mk-neu-${key}`);
+    await input.scrollIntoViewIfNeeded();
+    const box = await input.boundingBox();
+    expect(box.height, `${key}: Bedienfläche`).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+  }
+  await page.screenshot({ path: testInfo.outputPath('registrierung-lastschrift.png'), fullPage: true });
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-bestaetigen')).toBeVisible();
+  await expect(page.locator('#mk-best-text')).toContainText('Lastschriftantrag ist gespeichert');
+  await expect(page.locator('#mk-best-text')).toContainText('prüft anschließend');
+  expect(state.registrations).toHaveLength(1);
+  expect(state.registrations[0]).toMatchObject({
+    ohne_bankdaten: false, iban: 'DE89370400440532013000', kontoinhaber: 'Anna Beispiel',
+    sepa_text_version: mandate.version, sepa_zustimmung: true, telefon: profile.telefon, strasse: profile.strasse,
+  });
+  expect(state.registrationKeys[0]).toMatch(/^[a-f0-9-]{32,36}$/);
+  await expect(page.locator('#mk-neu-iban')).toHaveValue('');
+  await expect(page.locator('#mk-neu-sepa-zustimmung')).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('TC-F4-13: fehlende technische Freischaltung sperrt nicht die Registrierung ohne Bankdaten', async ({ context, page }) => {
+  const state = await fixtures(context, { loggedIn: false });
+  state.mandateAvailable = false;
+  await page.goto(`${BASE}/mein-konto.html#neu`);
+  await expect(page.locator('#mk-neu-sepa-status')).toContainText('technisch noch nicht verfügbar');
+  await expect(page.locator('#mk-neu-lastschrift')).toBeDisabled();
+  await page.locator('#mk-vorname').fill('Anna');
+  await page.locator('#mk-nachname').fill('Beispiel');
+  await page.locator('#mk-neu-mail').fill(profile.email);
+  await page.locator('#mk-neu-pw').fill('nur-test-passwort');
+  await page.locator('#mk-neu-pw2').fill('nur-test-passwort');
+  await page.locator('#mk-dsgvo').check();
+  await page.locator('#mk-agb').check();
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-bestaetigen')).toBeVisible();
+  expect(state.registrations[0].ohne_bankdaten).toBe(true);
+  expect(state.registrations[0].iban).toBeUndefined();
+  expect(state.registrationKeys[0]).toBeUndefined();
+});
+
+test('TC-F4-12: Antragsfehler erhält Eingaben und Wiederholungsschlüssel; Teilanlage verlangt keine neue Registrierung', async ({ context, page }) => {
+  const state = await fixtures(context, { loggedIn: false });
+  state.registrationError = 'Bitte prüfen Sie Ihre Bankverbindung.';
+  await registrationWithMandate(page);
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-neu-fehler')).toContainText(state.registrationError);
+  await expect(page.locator('#mk-neu-iban')).toHaveValue('DE89370400440532013000');
+  await expect(page.locator('#mk-neu-sepa-zustimmung')).toBeChecked();
+  state.registrationError = '';
+  state.registrationResult = { success: true, verification_mail_sent: false, mandate_application: { success: false, warning: 'Ihr Konto wurde angelegt. Der Antrag ist noch nicht bestätigt. Bitte prüfen Sie Ihr Konto. Registrieren Sie sich nicht erneut.' } };
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-bestaetigen')).toBeVisible();
+  await expect(page.locator('#mk-best-text')).toContainText('Registrieren Sie sich nicht erneut');
+  await expect(page.locator('#mk-best-text')).toContainText('Versand des Bestätigungslinks ist noch nicht bestätigt');
+  await expect(page.locator('#mk-best-text')).not.toContainText('Lastschriftantrag ist gespeichert');
+  expect(state.registrations).toHaveLength(2);
+  expect(state.registrationKeys[1]).toBe(state.registrationKeys[0]);
+  await expect(page.locator('#mk-neu-iban')).toHaveValue('DE89370400440532013000');
+});
+
+test('TC-F4-09/13: Ladefehler erhält den Lastschriftentwurf und eine neue Textversion verlangt erneute Zustimmung', async ({ context, page }) => {
+  const state = await fixtures(context, { loggedIn: false });
+  await registrationWithMandate(page);
+  state.failMandateConfig = true;
+  await page.locator('#mk-zu-anmelden').click();
+  await page.locator('#mk-zu-konto').click();
+  await expect(page.locator('#mk-neu-sepa-status')).toContainText('konnte nicht geprüft werden');
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-neu-fehler')).toContainText('aktuellen Mandatstext');
+  expect(state.registrations).toHaveLength(0);
+  await expect(page.locator('#mk-neu-iban')).toHaveValue('DE89370400440532013000');
+  state.failMandateConfig = false;
+  state.publicMandate = { ...mandate, version: 'test-v2', text: 'Neue freigegebene Testversion.' };
+  await page.locator('#mk-neu-sepa-neuladen').click();
+  await expect(page.locator('#mk-neu-mandattext')).toContainText('Neue freigegebene Testversion.');
+  await expect(page.locator('#mk-neu-sepa-zustimmung')).not.toBeChecked();
+  await expect(page.locator('#mk-neu-iban')).toHaveValue('DE89370400440532013000');
+  await page.locator('#mk-neu-lastschrift').uncheck();
+  await page.locator('#mk-neu-knopf').click();
+  await expect(page.locator('#mk-bestaetigen')).toBeVisible();
+  expect(state.registrations[0].ohne_bankdaten).toBe(true);
+  expect(state.registrations[0].iban).toBeUndefined();
+});
+
+for (const confirmed of [true, false]) {
+  test(`TC-F4-09/12: Shopregistrierung verwendet denselben Antragsschlüssel und zeigt ${confirmed ? 'gespeicherten Antrag' : 'Teilerfolg'} ausdrücklich`, async ({ context, page }) => {
+    const state = await fixtures(context, { loggedIn: false });
+    state.registrationError = 'Bitte prüfen Sie Ihre Eingaben.';
+    state.registrationResult = { success: true, verification_mail_sent: confirmed, mandate_application: { success: confirmed } };
+    await page.goto(`${BASE}/shop.html`);
+    await page.locator('#shop-user-btn').click();
+    await page.locator('.shop-auth-tab[data-tab="register"]').click();
+    await page.locator('input[name="reg-zweck"][value="shop"]').check();
+    for (const [key, value] of Object.entries({
+      vorname: profile.vorname, nachname: profile.nachname, email: profile.email,
+      passwort: 'nur-test-passwort', passwort2: 'nur-test-passwort', telefon: profile.telefon,
+      strasse: profile.strasse, plz: profile.plz, ort: profile.ort,
+      iban: 'DE89370400440532013000', kontoinhaber: 'Anna Beispiel',
+    })) await page.locator(`#reg-${key}`).fill(value);
+    await expect(page.locator('#reg-mandattext')).toContainText(mandate.text);
+    await page.locator('#reg-sepa').check();
+    await page.locator('#reg-dsgvo').check();
+    await page.locator('#reg-agb').check();
+    await page.locator('#register-submit').click();
+    await expect(page.locator('#register-errors')).toContainText(state.registrationError);
+    await expect(page.locator('#reg-iban')).toHaveValue('DE89370400440532013000');
+    state.registrationError = '';
+    await page.locator('#register-submit').click();
+    await expect(page.locator('#shop-confirm-overlay')).toHaveClass(/open/);
+    await expect(page.locator('#shop-confirm-msg')).toContainText(confirmed
+      ? 'Lastschriftantrag ist gespeichert'
+      : 'Registrieren Sie sich nicht erneut');
+    if(!confirmed) await expect(page.locator('#shop-confirm-msg')).toContainText('Versand des Bestätigungslinks ist noch nicht bestätigt');
+    expect(state.registrationKeys[0]).toMatch(/^[a-f0-9-]{32,36}$/);
+    expect(state.registrationKeys[1]).toBe(state.registrationKeys[0]);
+    expect(state.registrations[1]).toMatchObject({
+      ohne_bankdaten: false, sepa_zustimmung: true, sepa_text_version: mandate.version,
+    });
+    await expect(page.locator('#reg-iban')).toHaveValue(confirmed ? '' : 'DE89370400440532013000');
+  });
+}
 
 test('Antrag, Kiosk-Freigabe, decodierbare Kundenkarte, Widerruf und manuelle Löschprüfung verwenden denselben Zustand', async ({ context, page }, testInfo) => {
   const state = await fixtures(context);
