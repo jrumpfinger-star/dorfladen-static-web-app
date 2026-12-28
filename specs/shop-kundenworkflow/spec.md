@@ -233,6 +233,76 @@ Schlüssel, werden Antrag und sichere Speicherung abgelehnt. Kein Fallback.
 - **TC-F4-08:** Schlägt nur das Nachladen des Kontostatus nach bestätigtem
   Antrag fehl, bleibt die erfolgreiche Übermittlung ausdrücklich erkennbar.
   Die Meldung erklärt das Ladeproblem und fordert nicht zu einem zweiten Antrag auf.
+- **TC-F4-09:** Registrierung bietet Lastschrift ausdrücklich optional an.
+  Ohne Auswahl werden weder Bankdaten noch ein Mandat übermittelt. Bei Auswahl
+  gelten dieselben Profil-, IBAN-, Textversions- und Zustimmungsprüfungen wie
+  im bestehenden Konto. Verfügbarkeit und Rechtstext stammen aus derselben
+  im Personalbereich gepflegten Konfiguration; kein eigener Umgebungs-Default.
+  Beide bestehenden Einstiege (Kontoseite und Shopdialog) übermitteln einen
+  stabilen Wiederholungsschlüssel und zeigen Konto-/Antragsteilergebnisse getrennt.
+- **TC-F4-10:** Eine Registrierung mit Lastschrift verwendet denselben
+  verschlüsselten Reservierungs-/Dataverse-Nachweis-/Bestätigungsablauf wie
+  der Kontoantrag.
+  Fehlende technische Voraussetzungen oder veralteter Text werden vor der
+  Kontoanlage abgewiesen. Es entsteht kein ungeprüfter Altmandatsdatensatz.
+- **TC-F4-11:** Antrag vor E-Mail-Bestätigung ist möglich, Einkaufsfreigabe
+  nicht. Die Mandatskopie bleibt bis zur Bestätigung der zum Snapshot passenden
+  E-Mail ausstehend und wird danach höchstens einmal automatisch versandt.
+  Geänderte Empfänger, gesperrte Konten und unklare Versandversuche sperren
+  einen automatischen Neuversand weiterhin.
+- **TC-F4-12:** Scheitert der Mandatsablauf nach bestätigter Kontoanlage,
+  benennt die Antwort beide Ergebnisse getrennt: Konto vorhanden, Antrag
+  noch nicht bestätigt. Kein erneutes Registrieren erforderlich; ein bereits
+  reservierter Antrag bleibt über das Konto wiederaufnehmbar. Kein
+  vorgetäuschter Antragserfolg und keine rohe Bankverbindung in der Antwort.
+- **TC-F4-13:** Nicht verfügbare Mandatsdienste sperren ausschließlich die
+  Lastschriftoption, nicht das Basiskonto. Lade-/Antragsfehler bleiben sichtbar;
+  Formulareingaben und bestehende Konten werden nicht verworfen. Die Option
+  und ihre Felder sind auf allen vier Zielansichten erreichbar.
+- **TC-F4-14:** E-Mail-Bestätigung und Mandatskopienversand haben getrennte
+  Ergebnisse. Ein Versandproblem macht die bestätigte E-Mail nicht wieder
+  unbestätigt; die Bestätigungsseite erklärt eine ausstehende Kopie und führt
+  ins Konto, ohne eine Einkaufsfreigabe zu behaupten.
+  Bereits bei der Registrierung wird ein nicht bestätigter Versand des
+  Bestätigungslinks getrennt von Konto-/Antragserfolg angezeigt und erklärt,
+  wie der Link über die bestehende Shop-Anmeldung erneut angefordert werden kann.
+- **TC-F4-15:** Der vollständige Mandatsnachweis wird vor dem Setzen des
+  Antragsstatus in einer eigenen Dataverse-Tabelle mit dem stabilen
+  Vorgangsschlüssel angelegt. Der Dataverse-Eintrag enthält ausschließlich
+  den mit dem vorhandenen Datenschlüssel authentisiert verschlüsselten
+  Nachweis einschließlich Mandatskopie und einen Inhaltsfingerabdruck.
+  Ein bestätigtes Neulesen muss denselben Eintrag und Inhalt ergeben.
+  Wiederholung mit identischem Vorgang/Inhalt ist idempotent; ein abweichender
+  Inhalt mit demselben Vorgangsschlüssel ist ein Konflikt. Fehlende Tabelle,
+  inaktiver Alternativschlüssel, Schreib-/Lesefehler oder abweichender Inhalt
+  sperren Antrag, Versand und Freigabe. Die API hat keinen Update-/Löschpfad
+  für gespeicherte Nachweise.
+- **TC-F4-16:** Personalansicht und Druck lesen den historischen Nachweis aus
+  der zugehörigen Dataverse-Nachweiszeile, nicht aus aktuellem Kundenprofil
+  oder aktuellem Mandatstext. Normale Ansichten zeigen maskierte Bankdaten;
+  vollständige IBAN wird nur nach Personalautorisierung und ausdrücklichem
+  Druckabruf entschlüsselt. Dataverse-Änderungsprotokollierung muss für die
+  Nachweistabelle aktiviert und vor Betriebsfreigabe verifiziert sein.
+  Dataverse garantiert damit keine Unveränderlichkeit gegenüber berechtigten
+  Administratoren; weder Oberfläche noch API darf das als WORM/immutable
+  bezeichnen. Ein Administrator kann Datensätze beziehungsweise Auditprotokolle
+  ändern oder löschen.
+- **TC-F4-17:** Das geschützte Setup kann die Nachweistabelle, notwendigen
+  Felder und den eindeutigen Vorgangsschlüssel idempotent vorbereiten, ohne
+  bestehende Tabellen oder Kundendaten umzubauen. Es meldet Schema,
+  Alternativschlüssel und Auditkonfiguration getrennt. Es wird nicht
+  automatisch beim Kundenrequest oder während lokaler Tests ausgeführt.
+
+Die Dataverse-Variante verwendet die bereits vorhandene Dataverse-API-
+Anbindung und den vorhandenen Verschlüsselungsschlüssel; kein zusätzlicher
+Blob-Container oder Managed-Identity-Hosting wird für den Nachweis benötigt.
+Für die Betriebsfreigabe müssen Nachweistabelle, aktiver eindeutiger
+Vorgangsschlüssel, Dataverse-Änderungsprotokollierung, Lese-/Schreibrechte
+des API-Anwendungskontos, Speicherkapazität, vertrauenswürdige
+Quelladressenerfassung, freigegebener Rechtstext und privater Kopienversand
+getrennt geprüft werden. Der gewählte Dataverse-Schutz ist nicht WORM und
+benötigt eine ausdrücklich dokumentierte Aufbewahrungs-/Löschentscheidung;
+fehlende Betreiberfreigaben werden nicht durch Code oder Platzhalter ersetzt.
 
 ### F5: Kiosk-Onlinekonten, Freigabe und Schapfl
 

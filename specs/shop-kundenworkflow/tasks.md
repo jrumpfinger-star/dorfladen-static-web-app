@@ -26,6 +26,30 @@
 
 ## Implementierungsnotizen
 
+### Durchgängiger optionaler Lastschriftantrag
+
+| ID | Aufgabe | Abhängigkeit | Abnahme/Tests |
+|---|---|---|---|
+| T140 | Gemeinsame Konfiguration/Vorprüfung und sichere Mandatsübermittlung aus der Registrierung verwenden; Teilergebnisse ausdrücklich behandeln | T030,T040 | TC-F4-09..12 |
+| T141 | Antrag vor E-Mail-Bestätigung von Kopienversand/Freigabe trennen; bestätigten Empfänger vor einmaligem Kopienversand erneut prüfen | T140 | TC-F4-11,14 |
+| T142 | Optionale Lastschriftwahl in bestehender Registrierung mit gemeinsamem Konfigurationsabruf, Formularerhalt und Basiskonto-Fallback bei technischer Nichtverfügbarkeit ergänzen | T140 | TC-F4-09,12..13 |
+| T143 | Isolierte API- und Vier-Ansichten-Regression für Registrierung, Antrag, E-Mail, Kopie und Personalentscheidung ausführen | T140,T141,T142 | TC-F4-09..14 |
+| T144 | Mandatsnachweis von Blob/WORM auf getrennten verschlüsselten Dataverse-Nachweis umstellen; fehlende Setup-/Auditing-/App-User-Voraussetzungen fail-closed prüfen | T030,T140,T141 | TC-F4-15..17; kein Live-Dataverse-Write |
+| T145 | Idempotente Nachweistabelle, sensible Felder, aktiven Alternativschlüssel und Dataverse-Concurrency im geschützten Setup vorbereiten und prüfen | T144 | TC-F4-17 |
+| T146 | Dataverse-Nachweisspeicher mit verschlüsseltem Dokument, Hash, Create-only, ETag und identischem Retry-Reconcile implementieren | T145 | TC-F4-15 |
+| T147 | Konto-/Registrierungs-/Bestätigungs-/Personal- und Druckwege auf persistierten Dataverse-Nachweis umstellen; keine Roh-IBAN außerhalb des autorisierten Druckwegs | T146 | TC-F4-10..16 |
+| T148 | Auditstatus, Rechte, Fehler-/Konfliktpfade und Vier-Viewport-Registrierungs-/Freigaberegression offline validieren | T145,T146,T147 | TC-F4-15..17, TC-F10-02..04 |
+
+Die vorherige lokale Validierung von T140–T143 bleibt ein Regression-Baseline;
+T144–T148 ersetzen ausschließlich den Evidence-Storage, nicht den Kunden-
+Antrags-, E-Mail- oder Personalfreigabevertrag.
+
+Die Dataverse-Setupmigration wird in Tests nur mit HTTP-Fixtures ausgeführt.
+TEST/dev und PROD/main können denselben Dataverse-Bestand verwenden. Setup,
+Auditaktivierung, App-User-Rechte und echte Datensatzschreibproben werden
+nicht automatisch oder in diesem Implementierungsschritt ausgeführt. Eine
+gezielte spätere Live-Migration erfordert eine getrennte Freigabe.
+
 ### CMS-Zugang zum Kundenshop
 
 | ID | Aufgabe | Abhängigkeit | Abnahme/Tests |

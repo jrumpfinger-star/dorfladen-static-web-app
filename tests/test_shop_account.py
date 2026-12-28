@@ -618,7 +618,7 @@ class ShopAccountWorkflowTests(unittest.TestCase):
         self.assertEqual(payload["mandat"]["status_beim_antrag"], "beantragt")
         self.assertEqual(payload["mandat"]["iban_maskiert"], "DE89 **** **** 3000")
         self.assertEqual(payload["nachweis"]["status"], "legacy_unverified")
-        self.assertFalse(payload["nachweis"]["immutable_storage_verified"])
+        self.assertNotIn("immutable_storage_verified", payload["nachweis"])
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertNotIn("ENC2:", serialized)
         self.assertNotIn('"iban":', serialized)

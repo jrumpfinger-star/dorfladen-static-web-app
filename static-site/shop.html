@@ -2074,7 +2074,10 @@
     if(e.target && e.target.name==='reg-zweck') regZweckAnwenden();
   });
 
+  var registrationKey='';
   function doRegister(){
+    var button=document.getElementById('register-submit');
+    if(button.disabled) return;
     var errEl=document.getElementById('register-errors');
     var pw1=document.getElementById('reg-passwort').value;
     var pw2=document.getElementById('reg-passwort2').value;
@@ -2109,16 +2112,36 @@
       ohne_bankdaten:nurAnsehen,
       herkunft:'shop'
     };
+    var headers={'Content-Type':'application/json'};
+    if(!nurAnsehen){
+      if(!registrationKey) registrationKey=dlKontoAntragsschluessel();
+      headers['Idempotency-Key']=registrationKey;
+    }
     errEl.style.display='none';
-    dlKontoAnfrage(API+'/auth-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    button.disabled=true;
+    dlKontoAnfrage(API+'/auth-register',{method:'POST',headers:headers,body:JSON.stringify(body)})
       .then(function(res){
         if(res.success){
-          var mref=res.mandatsreferenz||'';
-          showToast('📧 Bestätigungslink wurde gesendet!');
+          var application=res.mandate_application;
+          var mandateMessage='';
+          if(!nurAnsehen){
+            mandateMessage=application&&application.success===true
+              ?'Ihr Lastschriftantrag ist gespeichert. Nach der E-Mail-Bestätigung erhalten Sie Ihre Mandatskopie. Der Dorfladen prüft anschließend Ihren Antrag. Einkaufen ist erst nach der Personalfreigabe möglich.'
+              :(application&&application.warning)||'Ihr Konto ist angelegt, aber der Lastschriftantrag ist noch nicht bestätigt. Bitte bestätigen Sie Ihre E-Mail-Adresse und öffnen Sie danach Ihr Konto, um den Antrag fortzusetzen. Registrieren Sie sich nicht erneut.';
+            if(application&&application.success===true){
+              document.getElementById('reg-iban').value='';
+              document.getElementById('reg-sepa').checked=false;
+              registrationKey='';
+            }
+          }
+          var verificationMessage=res.verification_mail_sent===false
+            ?'Ihr Konto wurde angelegt. Der Versand des Bestätigungslinks ist noch nicht bestätigt. Fordern Sie über die Anmeldung mit Ihrer E-Mail-Adresse und Ihrem Passwort einen neuen Link an. Registrieren Sie sich nicht erneut.'
+            :'Bitte prüfen Sie Ihren Posteingang und bestätigen Sie Ihre E-Mail-Adresse.';
+          showToast(res.verification_mail_sent===false?'Konto angelegt – Bestätigungslink noch ausstehend.':'Bitte bestätigen Sie Ihre E-Mail-Adresse.');
           shopInfo({
-            icon:'✅',
-            title:'Registrierung erfolgreich!',
-            msg:'Bitte prüfen Sie Ihren Posteingang und bestätigen Sie Ihre E-Mail-Adresse.\n\n'+(mref?'Ihre SEPA-Mandatsreferenz:\n'+mref+'\n\nDer Antrag wird anschließend vom Dorfladen geprüft. Einkaufen ist erst nach der Personalfreigabe möglich.\n\n':'')+'Erst nach der E-Mail-Bestätigung können Sie sich anmelden.'
+            iconName:'mail',
+            title:!nurAnsehen&&!(application&&application.success===true)?'Konto angelegt – Antrag noch offen':'Konto angelegt',
+            msg:verificationMessage+'\n\n'+(mandateMessage?mandateMessage+'\n\n':'')+'Erst nach der E-Mail-Bestätigung können Sie sich anmelden.'
           });
           showAuth('login');
           document.getElementById('login-email').value=body.email;
@@ -2126,7 +2149,8 @@
           errEl.innerHTML=(res.errors||[res.error||'Registrierung nicht möglich. Bitte prüfen Sie Ihre Eingaben.']).join('<br>');errEl.style.display='';
         }
       })
-      .catch(function(e){console.error('Registrierung fehlgeschlagen:',e);errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';});
+      .catch(function(e){console.error('Registrierung fehlgeschlagen:',e);errEl.textContent=dlKontoFehlertext(e);errEl.style.display='';})
+      .then(function(){button.disabled=false;});
   }
 
   // ── Checkout ──
