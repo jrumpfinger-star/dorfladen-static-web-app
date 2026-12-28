@@ -648,6 +648,30 @@ bestehende Erfüllung oder rechtliche Wirksamkeit.
   können. Aufbewahrung, Zugriff, Auskunft und Löschung werden nur entsprechend
   einer freigegebenen Rechts-/Datenschutzregel eingerichtet.
 
+#### Ergänzung: Mandatsfreigabe aus der gespeicherten SEPA-Konfiguration
+
+Nutzerentscheidung: Die im Personalbereich gespeicherte SEPA-Konfiguration
+(Gläubiger-ID, Name, Anschrift, Mandatstext, Textversion) ist die
+Betreiberfreigabe. Es sind keine zusätzlichen `SHOP_SEPA_*`-Azure-
+Einstellungen für Freigabevermerke erforderlich. Der Bankeinzug erfolgt
+weiterhin durch Schapfl; die Anwendung speichert nur das Mandat.
+
+- **TC-SEPA-07:** Ohne gesetzte `SHOP_SEPA_*`-Einstellungen gelten Gläubiger-ID
+  und Textversion der gespeicherten Konfiguration als freigegeben, das
+  Referenzpräfix lautet `DL`, und die Mandatserfassung ist verfügbar, sofern
+  Gläubigerdaten, Mandatstext und Textversion vollständig gespeichert sind,
+  der Kontoschlüssel konfiguriert ist und die Dataverse-Ablage bereit ist.
+  Fehlt eine dieser Angaben, bleibt die Erfassung mit
+  `mandate_evidence_blocked` gesperrt. Ein gesetzter `SHOP_SEPA_*`-Wert
+  bleibt als zusätzliche Festlegung wirksam; weicht er von der gespeicherten
+  Konfiguration ab, ist die Erfassung gesperrt.
+- **TC-SEPA-08:** Ohne ausdrücklich konfigurierten `SHOP_SEPA_TRUSTED_IP_HEADER`
+  wird die Quelladresse aus `X-Forwarded-For` übernommen (letzter Eintrag,
+  Portangabe entfernt) und muss eine gültige IP-Adresse sein; sonst bleibt die
+  Erfassung gesperrt. Das ist die von der Plattform gemeldete Adresse und
+  kein Beweis einer überschriebenen Herkunft. Ein konfigurierter Header wird
+  weiterhin strikt als Einzel-IP ohne Port geprüft.
+
 ## Technischer Verifikationspunkt
 
 Die vorhandene Fleischwaagen-Programmierunterlage beschreibt Waagen-Barcodes

@@ -35,7 +35,7 @@ from shared.shop_konto import (  # noqa: E402
 )
 from shared.shop_mandate_evidence import (  # noqa: E402
     MandateConfigurationError, PreparedMandateDocuments,
-    load_mandate_runtime_config, mandate_evidence_status,
+    load_mandate_runtime_config as _load_mandate_runtime_config, mandate_evidence_status,
     prepare_mandate_documents, validate_prepared_mandate_documents, verified_ingress_ip,
 )
 from shared.shop_mandate_dataverse import (  # noqa: E402
@@ -248,6 +248,11 @@ def _mandate_config():
         key: str(stored.get(key) or os.environ.get(SEPA_ENV[key], "")).strip()
         for key in SEPA_FIELDS
     }
+
+
+def load_mandate_runtime_config():
+    """Runtime gate derived from the staff-saved SEPA configuration."""
+    return _load_mandate_runtime_config(_mandate_config())
 
 
 def _content_entity_set(base_url, headers):

@@ -433,6 +433,12 @@ keine durch die Anwendung erfundenen Standardfreigaben:
 | `SHOP_SEPA_APPROVED_TEXT_VERSION` / `SHOP_SEPA_APPROVED_CREDITOR_ID` | Exakte freigegebene Textversion und Gläubiger-ID; Änderungen verlangen erneute Freigabe |
 | `IBAN_ENCRYPTION_KEY` | Bestehender Kontoschlüssel für Bankverbindung und verschlüsselten Arbeitssnapshot |
 
+Aktualisierung (TC-SEPA-07/08): Die acht `SHOP_SEPA_*`-Einstellungen sind
+optional. Ohne sie gelten Gläubiger-ID und Textversion der im Personalbereich
+gespeicherten Konfiguration als freigegeben, das Präfix ist `DL`, und die
+Quelladresse kommt aus `X-Forwarded-For`. `load_mandate_runtime_config`
+erhält dafür die gespeicherte Konfiguration; gesetzte Einstellungen gewinnen.
+
 Die bestehende Gläubiger-/Mandatstextkonfiguration sowie Managed-Identity/RBAC,
 private Locked-WORM-Policy und freigegebene Aufbewahrungsgrenzen bleiben
 zusätzliche Voraussetzungen. Gesetzliche oder vertragliche Freigaben werden

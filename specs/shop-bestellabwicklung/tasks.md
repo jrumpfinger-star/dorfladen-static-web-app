@@ -2,6 +2,13 @@
 
 **Spec:** [spec.md](./spec.md) · **Plan:** [plan.md](./plan.md) · **Mapping:** [function-map.md](./function-map.md)
 
+## Mandatsfreigabe aus gespeicherter SEPA-Konfiguration
+
+| ID | Aufgabe | Abhängigkeit | Abnahme |
+|---|---|---|---|
+| B200 | `load_mandate_runtime_config` leitet Freigaben, Präfix und Quell-IP-Header aus der gespeicherten Konfiguration bzw. Standardwerten ab; gesetzte `SHOP_SEPA_*`-Werte bleiben wirksam | — | TC-SEPA-07,08 |
+| B201 | Bestehende Fail-closed-Tests anpassen, neue Fälle ergänzen, Backendtests ohne Live-HTTP ausführen | B200 | TC-SEPA-05,07,08 |
+
 ## Listenaktionen: Schnellbedienung
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |

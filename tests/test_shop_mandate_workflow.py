@@ -171,11 +171,11 @@ class MandateWorkflowTests(unittest.TestCase):
             raise self.mail_outcome
         return self.mail_outcome, self.mail_label if self.mail_label is not None else "accepted" if self.mail_outcome else "Graph API error 400"
 
-    def apply(self, *, key=KEY, ip=IP, body=None):
+    def apply(self, *, key=KEY, ip=IP, body=None, header="X-Platform-Client-IP"):
         current, _ = self.load(self.db["dl_shopkundeid"])
         return account._apply_mandate(func.HttpRequest(
             method="POST", url="http://localhost/api/shop-account",
-            headers={"Idempotency-Key": key, "X-Platform-Client-IP": ip}, body=b"",
+            headers={"Idempotency-Key": key, header: ip}, body=b"",
         ), body if body is not None else {
             "iban": IBAN, "kontoinhaber": "Anna Fixture",
             "sepa_zustimmung": True, "sepa_textversion": "fixture-v1",
@@ -311,7 +311,7 @@ class MandateWorkflowTests(unittest.TestCase):
 
     def test_registration_preflight_blocks_missing_runtime_stale_text_and_missing_ingress_before_account_creation(self):
         for changes, args, expected in (
-            ({"SHOP_SEPA_REFERENCE_PREFIX": ""}, {}, 503),
+            ({"IBAN_ENCRYPTION_KEY": ""}, {}, 503),
             ({}, {"version": "obsolete"}, 409),
             ({}, {"ip": ""}, 503),
         ):
@@ -704,11 +704,7 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertNotIn("verify", self.events)
         self.assertNotIn("dataverse_record", self.events)
 
-    def test_missing_approval_or_untrusted_ip_format_fails_before_any_write(self):
-        for name in ENV:
-            with self.subTest(name=name), patch.dict(os.environ, {name: ""}):
-                self.assertFalse(mandate_evidence_status(CONFIG)["available"])
-                self.assertEqual(self.apply().status_code, 503)
+    def test_missing_ip_or_untrusted_ip_format_fails_before_any_write(self):
         for ip in ("", "192.0.2.1, 192.0.2.2", "unknown", "192.0.2.17:1234"):
             with self.subTest(ip=ip):
                 self.assertEqual(self.apply(ip=ip).status_code, 503)
@@ -716,7 +712,61 @@ class MandateWorkflowTests(unittest.TestCase):
         self.assertFalse(self.blobs)
         self.assertFalse(self.mails)
         self.assertTrue(mandate_evidence_status(CONFIG)["available"])
-        self.assertEqual(load_mandate_runtime_config().trusted_ip_header, "X-Platform-Client-IP")
+        self.assertEqual(load_mandate_runtime_config(CONFIG).trusted_ip_header, "X-Platform-Client-IP")
+
+    def test_TC_SEPA_07_approvals_come_from_stored_configuration_without_shop_sepa_settings(self):
+        blank = {name: "" for name in ENV}
+        with patch.dict(os.environ, blank):
+            runtime = load_mandate_runtime_config(CONFIG)
+            self.assertEqual(runtime.approved_text_version, CONFIG["version"])
+            self.assertEqual(runtime.approved_creditor_id, CONFIG["creditor_id"])
+            self.assertEqual(runtime.reference_prefix, "DL")
+            self.assertTrue(mandate_evidence_status(CONFIG)["available"])
+            self.assertEqual(self.apply(ip="203.0.113.5:4711", header="X-Forwarded-For").status_code, 200)
+            evidence = json.loads(next(iter(self.blobs.values()))[0])
+            self.assertEqual(evidence["source_ip"], "203.0.113.5")
+            self.assertTrue(evidence["mandate_reference"].startswith("DL"))
+
+    def test_TC_SEPA_07_incomplete_stored_configuration_or_missing_key_stays_blocked(self):
+        from shared.shop_mandate_evidence import MandateConfigurationError
+        blank = {name: "" for name in ENV}
+        with patch.dict(os.environ, blank):
+            for key in ("version", "creditor_id"):
+                with self.subTest(key=key):
+                    config = {**CONFIG, key: ""}
+                    self.assertFalse(mandate_evidence_status(config)["available"])
+                    with self.assertRaises(MandateConfigurationError):
+                        load_mandate_runtime_config(config)
+            self.assertFalse(mandate_evidence_status()["available"])
+            with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": ""}):
+                self.assertFalse(mandate_evidence_status(CONFIG)["available"])
+
+    def test_TC_SEPA_07_explicit_setting_that_differs_from_stored_configuration_blocks(self):
+        for name in ("SHOP_SEPA_APPROVED_TEXT_VERSION", "SHOP_SEPA_APPROVED_CREDITOR_ID"):
+            with self.subTest(name=name), patch.dict(os.environ, {name: "abweichend"}):
+                self.assertFalse(mandate_evidence_status(CONFIG)["available"])
+                self.assertIn(self.apply().status_code, (409, 503))
+        self.assertFalse(self.writes)
+        self.assertFalse(self.blobs)
+
+    def test_TC_SEPA_08_default_header_accepts_platform_forwarded_address_without_port(self):
+        from shared.shop_mandate_evidence import verified_ingress_ip
+        blank = {name: "" for name in ENV}
+        with patch.dict(os.environ, blank):
+            runtime = load_mandate_runtime_config(CONFIG)
+            self.assertEqual(runtime.trusted_ip_header, "X-Forwarded-For")
+            for value, expected in (
+                ("203.0.113.5", "203.0.113.5"),
+                ("203.0.113.5:4711", "203.0.113.5"),
+                ("198.51.100.1, 203.0.113.5:4711", "203.0.113.5"),
+                ("[2001:db8::17]:443", "2001:db8::17"),
+                ("2001:db8::17", "2001:db8::17"),
+            ):
+                with self.subTest(value=value):
+                    self.assertEqual(verified_ingress_ip({"X-Forwarded-For": value}, runtime), expected)
+            for value in ("", "unknown", "203.0.113.5:port", "203.0.113.5%eth0", "a, ", "300.1.1.1"):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    verified_ingress_ip({"X-Forwarded-For": value}, runtime)
 
     def test_crypto_and_private_mailer_contract_are_required_before_reservation(self):
         with patch.dict(os.environ, {"IBAN_ENCRYPTION_KEY": ""}):

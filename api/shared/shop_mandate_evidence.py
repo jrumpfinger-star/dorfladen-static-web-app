@@ -2,11 +2,11 @@
 
 The Dataverse evidence row is encrypted, create-only in the application, and
 verified by a fresh read before account commit/delivery. Dataverse administrators
-can still change or delete rows; this is not WORM. Configuration approvals are
-operator attestations, not technical proof of law or ingress provenance. The
-approved header MUST be overwritten by the trusted platform, and direct
-origin/client control MUST be prevented operationally. IP syntax validation
-alone never proves that deployment contract.
+can still change or delete rows; this is not WORM. The staff-saved SEPA
+configuration is the operator approval; optional SHOP_SEPA_* settings can pin
+values or name a strictly checked ingress header. Without such a header the
+platform-reported X-Forwarded-For address is recorded, which is not proof of an
+overwritten origin.
 
 The preparation function performs no I/O and does not authorize, persist or
 deliver anything. Its result is encrypted before persistence and never appears
@@ -27,6 +27,11 @@ class MandateConfigurationError(ValueError):
     pass
 
 
+DERIVED_APPROVAL = "gespeicherte_sepa_konfiguration"
+DEFAULT_REFERENCE_PREFIX = "DL"
+DEFAULT_IP_HEADER = "X-Forwarded-For"
+
+
 @dataclass(frozen=True, repr=False)
 class MandateRuntimeConfig:
     reference_prefix: str
@@ -37,37 +42,40 @@ class MandateRuntimeConfig:
     ingress_approval: str
     approved_text_version: str
     approved_creditor_id: str
+    lenient_ip: bool = False
 
 
-def load_mandate_runtime_config():
-    """Load explicit, non-secret deployment approvals; no network or defaults.
+def load_mandate_runtime_config(stored_config=None):
+    """Load the mandate runtime gate; no network.
 
-    Additional mandatory SHOP_SEPA_* variables are named below. The operator
-    must independently verify header overwriting/origin isolation, Dataverse
-    table/audit/access setup, mail routing/attachments and all legal/text/
-    reference approvals.
+    The staff-saved SEPA configuration is the operator approval: its version and
+    creditor ID are the approved ones, the reference prefix defaults to "DL" and
+    the source address comes from X-Forwarded-For. An explicitly set SHOP_SEPA_*
+    variable always wins, so it can still pin a value or a strict ingress header.
     """
     from shared.shop_konto import ConfigurationError, encrypt_account_document
 
+    stored = stored_config if isinstance(stored_config, dict) else {}
     names = {
-        "reference_prefix": "SHOP_SEPA_REFERENCE_PREFIX",
-        "reference_approval": "SHOP_SEPA_REFERENCE_APPROVAL",
-        "copy_mail_approval": "SHOP_SEPA_COPY_MAIL_APPROVAL",
-        "copy_mail_configuration": "SHOP_SEPA_COPY_MAIL_CONFIGURATION",
-        "trusted_ip_header": "SHOP_SEPA_TRUSTED_IP_HEADER",
-        "ingress_approval": "SHOP_SEPA_INGRESS_APPROVAL",
-        "approved_text_version": "SHOP_SEPA_APPROVED_TEXT_VERSION",
-        "approved_creditor_id": "SHOP_SEPA_APPROVED_CREDITOR_ID",
+        "reference_prefix": ("SHOP_SEPA_REFERENCE_PREFIX", DEFAULT_REFERENCE_PREFIX),
+        "reference_approval": ("SHOP_SEPA_REFERENCE_APPROVAL", DERIVED_APPROVAL),
+        "copy_mail_approval": ("SHOP_SEPA_COPY_MAIL_APPROVAL", DERIVED_APPROVAL),
+        "copy_mail_configuration": ("SHOP_SEPA_COPY_MAIL_CONFIGURATION", DERIVED_APPROVAL),
+        "trusted_ip_header": ("SHOP_SEPA_TRUSTED_IP_HEADER", DEFAULT_IP_HEADER),
+        "ingress_approval": ("SHOP_SEPA_INGRESS_APPROVAL", DERIVED_APPROVAL),
+        "approved_text_version": ("SHOP_SEPA_APPROVED_TEXT_VERSION", str(stored.get("version") or "").strip()),
+        "approved_creditor_id": ("SHOP_SEPA_APPROVED_CREDITOR_ID", str(stored.get("creditor_id") or "").strip()),
     }
     try:
-        values = {key: os.environ.get(name, "").strip() for key, name in names.items()}
+        values = {key: os.environ.get(name, "").strip() or fallback for key, (name, fallback) in names.items()}
         if not all(values.values()):
             raise ValueError
         if not re.fullmatch(r"[A-Z0-9]{1,3}", values["reference_prefix"]):
             raise ValueError
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,80}", values["trusted_ip_header"]):
             raise ValueError
-        config = MandateRuntimeConfig(**values)
+        lenient = not os.environ.get("SHOP_SEPA_TRUSTED_IP_HEADER", "").strip()
+        config = MandateRuntimeConfig(**values, lenient_ip=lenient)
         encrypt_account_document({"purpose": "mandate_configuration_check"})
         return config
     except (ValueError, TypeError, ConfigurationError):
@@ -77,7 +85,7 @@ def load_mandate_runtime_config():
 def mandate_evidence_status(mandate_config=None):
     """Public, non-sensitive capability; this is not a storage attestation."""
     try:
-        runtime = load_mandate_runtime_config()
+        runtime = load_mandate_runtime_config(mandate_config)
         if mandate_config is not None and (
             mandate_config.get("version") != runtime.approved_text_version
             or mandate_config.get("creditor_id") != runtime.approved_creditor_id
@@ -98,10 +106,19 @@ def mandate_evidence_status(mandate_config=None):
 
 
 def verified_ingress_ip(headers, runtime):
-    """Read exactly one approved platform-overwritten value, never a proxy list."""
+    """Read the configured platform header; without explicit configuration the
+    last X-Forwarded-For entry is used and a port is removed."""
     value = headers.get(runtime.trusted_ip_header, "")
     try:
-        if not isinstance(value, str) or "%" in value or value != value.strip():
+        if not isinstance(value, str) or "%" in value:
+            raise ValueError
+        if runtime.lenient_ip:
+            value = value.split(",")[-1].strip()
+            bracketed = re.fullmatch(r"\[([0-9A-Fa-f:.]+)\](?::[0-9]{1,5})?", value)
+            with_port = re.fullmatch(r"([0-9.]+):[0-9]{1,5}", value)
+            if bracketed or with_port:
+                value = (bracketed or with_port).group(1)
+        elif value != value.strip():
             raise ValueError
         return str(ipaddress.ip_address(value))
     except ValueError:
