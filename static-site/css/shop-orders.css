@@ -136,7 +136,7 @@ body:has(#panel-abhol.active) .k-toast { z-index:10030; }
   .staff-nav.expanded .shift-links { display:grid; position:absolute; top:48px; left:8px; right:8px; background:var(--karte); border:1px solid var(--line-strong); padding:8px; border-radius:10px; box-shadow:var(--schatten-2); margin:0; max-height:calc(100dvh - 110px); overflow:auto; }
   .filter-line { gap:6px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
   .filter-line::-webkit-scrollbar { display:none; }
-  #day-band,#period-band { flex:none; width:auto; overflow:visible; }
+  #day-band,#period-band { flex:none; width:auto; max-width:none; overflow:visible; }
 }
 @media(min-width:560px) and (max-width:900px) {
   .staff-shell #orders { grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr)); }

@@ -11,6 +11,7 @@
   <script src="/js/konto-api.js"></script>
   <script src="/js/shop-calendar.js"></script>
   <script src="/js/nur-test.js"></script>
+  <script src="/js/password-toggle.js" defer></script>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#2d5016">
   <link rel="icon" href="/favicon.ico">
@@ -54,6 +55,11 @@
       .shop-topbar-btn{font-size:20px;padding:4px;min-width:40px;min-height:40px}
       .shop-slot-dd{order:0;flex:1 1 auto;margin:0}
       .shop-slot-dd-btn{width:100%;justify-content:flex-start}
+      .shop-slot-txt{padding:2px 8px}
+      .shop-slot-badge{display:none}
+      .shop-slot-top{font-size:10px}
+      .shop-slot-main{font-size:15px}
+      .shop-slot-tag{display:none}
       .shop-search{padding:4px 10px}
       .shop-search-input{padding:6px 12px 6px 34px;font-size:14px;min-height:40px}
     }
@@ -62,18 +68,21 @@
     .shop-topbar-btn svg,.shop-topbar-btn i{pointer-events:none}
     /* Topbar Slot Picker */
     .shop-slot-dd{position:relative;flex-shrink:1;min-width:0}
-    .shop-slot-dd-btn{display:flex;align-items:stretch;gap:0;padding:0;border:1px solid var(--shop-border);border-radius:var(--r-s,10px);background:var(--karte,#fff);cursor:pointer;white-space:nowrap;overflow:hidden}
-    .shop-slot-dd-btn:hover{border-color:var(--shop-green)}
+    .shop-slot-dd-btn{display:flex;align-items:stretch;gap:0;padding:0;border:2px solid var(--shop-green);border-radius:var(--r-s,10px);background:var(--shop-green-light);color:var(--shop-text);cursor:pointer;white-space:nowrap;overflow:hidden}
+    .shop-slot-dd-btn:hover{border-color:var(--shop-green-d)}
     .shop-slot-dd.open .shop-slot-dd-btn{animation:none;transform:none}
     .shop-slot-dd-btn.slot-seen{animation:none}
     @media(prefers-reduced-motion:reduce){.shop-slot-dd-btn{animation:none}}
     @keyframes shopSlotAttn{0%,100%{box-shadow:none}50%{box-shadow:none}}
     .shop-slot-dd-btn svg,.shop-slot-dd-btn i{pointer-events:none;flex-shrink:0}
-    .shop-slot-badge{display:flex;align-items:center;justify-content:center;width:34px;flex-shrink:0;background:var(--shop-green-light);color:var(--shop-green)}
-    .shop-slot-badge svg,.shop-slot-badge i{width:20px;height:20px}
-    .shop-slot-txt{display:flex;flex-direction:column;justify-content:center;padding:4px 8px;line-height:1.3;min-width:0;text-align:left}
-    .shop-slot-top{font-size:9px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--shop-muted)}
-    .shop-slot-main{font-size:13px;font-weight:600;color:var(--shop-text);overflow:hidden;text-overflow:ellipsis}
+    .shop-slot-badge{display:flex;align-items:center;justify-content:center;width:40px;flex-shrink:0;background:var(--shop-green);color:var(--on-gr,#fff)}
+    .shop-slot-badge svg,.shop-slot-badge i{width:22px;height:22px}
+    .shop-slot-txt{display:flex;flex-direction:column;justify-content:center;padding:4px 12px;line-height:1.25;min-width:0;text-align:left}
+    .shop-slot-top{font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--shop-green-d)}
+    .shop-slot-line{display:flex;align-items:center;gap:8px;min-width:0}
+    .shop-slot-main{font-size:17px;font-weight:700;color:var(--shop-text);overflow:hidden;text-overflow:ellipsis}
+    .shop-slot-tag{flex:none;padding:1px 7px;border-radius:5px;background:var(--shop-green);color:var(--on-gr,#fff);font-size:12px;font-weight:600}
+    .shop-slot-tag[hidden]{display:none}
     .shop-slot-sub{font-size:13px;font-weight:400;color:var(--shop-muted)}
     .shop-slot-chev{align-self:center;margin:0 10px 0 4px;width:16px;height:16px;color:var(--shop-green-d)}
     .shop-slot-dd-list{display:none;position:absolute;top:100%;right:0;margin-top:6px;background:#fff;border:1px solid var(--shop-border);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.15);z-index:200;min-width:280px;max-width:calc(100vw - 20px);max-height:70vh;overflow-y:auto;padding:6px}
@@ -410,9 +419,6 @@
     .shop-auth-field{margin-bottom:12px}
     .shop-auth-field label{display:block;font-size:12px;font-weight:600;color:var(--shop-text);margin-bottom:4px}
     .shop-auth-field input,.shop-auth-field select{width:100%;padding:10px 12px;border:1px solid var(--shop-border);border-radius:8px;font-size:14px;font-family:inherit;outline:none;transition:border-color .2s}
-    .shop-pw-wrap{position:relative}
-    .shop-pw-wrap input{padding-right:42px}
-    .shop-pw-toggle{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:#9ca3af;font-size:18px;padding:4px;line-height:1}
     .shop-auth-field input:focus{border-color:var(--shop-green)}
     .shop-auth-field .hint{font-size:11px;color:var(--shop-muted);margin-top:2px}
     .shop-auth-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -591,6 +597,8 @@
     html[data-theme="dark"] .shop-qty-ctrl .shop-weight-input{background:#232b31;color:var(--shop-text)}
     html[data-theme="dark"] .shop-qty-btn{background:#2a333a;color:var(--shop-text)}
     html[data-theme="dark"] .shop-qty-btn:hover{background:#333d45}
+    html[data-theme="dark"] .shop-slot-badge,
+    html[data-theme="dark"] .shop-slot-tag{color:#132a1e}
     html[data-theme="dark"] .shop-slot-dd-btn,
     html[data-theme="dark"] .shop-slot-dd-group.today-grp,
     html[data-theme="dark"] .shop-cat-dd-item.active{color:#6fd39a}
@@ -807,13 +815,13 @@
 <!-- ── Sticky Header ── -->
 <div class="shop-header">
 <div class="shop-topbar">
-  <a href="/" class="shop-brand"><span class="shop-brand-mark"><i data-lucide="store" aria-hidden="true"></i></span>Dorfladen</a>
+  <a href="/" class="shop-brand" aria-label="Dorfladen – Startseite"><span class="shop-brand-mark"><i data-lucide="store" aria-hidden="true"></i></span>Dorfladen</a>
   <div class="shop-slot-dd" id="shop-slot-dd">
     <button class="shop-slot-dd-btn" id="shop-slot-dd-btn" title="Abholtermin wählen" aria-label="Abholtermin wählen">
       <span class="shop-slot-badge"><i data-lucide="store"></i></span>
       <span class="shop-slot-txt">
-        <span class="shop-slot-top">Abholung</span>
-        <span class="shop-slot-main" id="shop-slot-dd-label">Laden…</span>
+        <span class="shop-slot-top">Abholung am</span>
+        <span class="shop-slot-line"><span class="shop-slot-main" id="shop-slot-dd-label">Laden…</span><span class="shop-slot-tag" id="shop-slot-dd-tag" hidden></span></span>
         <span class="shop-slot-sub" id="shop-slot-dd-sub"></span>
       </span>
       <i data-lucide="chevron-down" class="shop-slot-chev"></i>
@@ -975,7 +983,7 @@
     <div class="shop-auth-body" id="shop-auth-login">
       <div id="login-errors" class="shop-auth-errors" style="display:none"></div>
       <div class="shop-auth-field"><label>E-Mail</label><input type="email" id="login-email" placeholder="ihre@email.de"></div>
-      <div class="shop-auth-field"><label>Passwort</label><div class="shop-pw-wrap"><input type="password" id="login-passwort" placeholder="••••••••"><button type="button" class="shop-pw-toggle" title="Passwort anzeigen">&#128065;</button></div></div>
+      <div class="shop-auth-field"><label>Passwort</label><input type="password" id="login-passwort" placeholder="••••••••"></div>
       <button class="shop-auth-submit" id="login-submit">Anmelden</button>
       <div style="text-align:center;margin-top:10px"><a href="#" id="forgot-pw-link" style="font-size:12px;color:var(--shop-green)">Passwort vergessen?</a></div>
     </div>
@@ -994,8 +1002,8 @@
       <div id="reset-confirm-errors" class="shop-auth-errors" style="display:none"></div>
       <div id="reset-confirm-success" style="display:none;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:12px;font-size:13px;color:#166534"></div>
       <p style="font-size:13px;color:var(--shop-muted);margin-bottom:12px">Geben Sie Ihr neues Passwort ein.</p>
-      <div class="shop-auth-field"><label>Neues Passwort (min. 8 Zeichen)</label><div class="shop-pw-wrap"><input type="password" id="reset-new-pw" placeholder="••••••••"><button type="button" class="shop-pw-toggle" title="Passwort anzeigen">&#128065;</button></div></div>
-      <div class="shop-auth-field"><label>Passwort bestätigen</label><div class="shop-pw-wrap"><input type="password" id="reset-new-pw2" placeholder="••••••••"><button type="button" class="shop-pw-toggle" title="Passwort anzeigen">&#128065;</button></div></div>
+      <div class="shop-auth-field"><label>Neues Passwort (min. 8 Zeichen)</label><input type="password" id="reset-new-pw" placeholder="••••••••"></div>
+      <div class="shop-auth-field"><label>Passwort bestätigen</label><input type="password" id="reset-new-pw2" placeholder="••••••••"></div>
       <button class="shop-auth-submit" id="reset-confirm-submit">Passwort speichern</button>
     </div>
 
@@ -1030,8 +1038,8 @@
       </div>
       <div class="shop-auth-field"><label>E-Mail *</label><input type="email" id="reg-email" placeholder="ihre@email.de"></div>
       <div class="shop-auth-field" data-nur-shop><label>Telefon *</label><input type="tel" id="reg-telefon" placeholder="+49 …"></div>
-      <div class="shop-auth-field"><label>Passwort * (min. 8 Zeichen)</label><div class="shop-pw-wrap"><input type="password" id="reg-passwort"><button type="button" class="shop-pw-toggle" title="Passwort anzeigen">&#128065;</button></div></div>
-      <div class="shop-auth-field"><label>Passwort bestätigen *</label><div class="shop-pw-wrap"><input type="password" id="reg-passwort2"><button type="button" class="shop-pw-toggle" title="Passwort anzeigen">&#128065;</button></div></div>
+      <div class="shop-auth-field"><label>Passwort * (min. 8 Zeichen)</label><input type="password" id="reg-passwort"></div>
+      <div class="shop-auth-field"><label>Passwort bestätigen *</label><input type="password" id="reg-passwort2"></div>
       <div class="shop-auth-row" data-nur-shop>
         <div class="shop-auth-field" style="grid-column:1/-1"><label>Straße + Nr. *</label><input type="text" id="reg-strasse"></div>
       </div>
@@ -1262,6 +1270,19 @@
   }
 
 
+  var slotNarrow=window.matchMedia('(max-width:520px)');
+  function updateSlotLabel(){
+    var label=document.getElementById('shop-slot-dd-label');
+    var tag=document.getElementById('shop-slot-dd-tag');
+    if(!label||!selectedSlot||label.textContent==='Keine Abholzeit') return;
+    label.textContent=selectedSlot.date.toLocaleDateString('de-DE',{weekday:slotNarrow.matches?'short':'long',day:'2-digit',month:'2-digit'})+' · '+selectedSlot.abholVon;
+    if(tag){
+      var rel=isToday(selectedSlot.date)?'Heute':isTomorrow(selectedSlot.date)?'Morgen':'';
+      tag.textContent=rel;tag.hidden=!rel;
+    }
+  }
+  slotNarrow.addEventListener('change',updateSlotLabel);
+
   function updateBanner(){
     var slots=calcAvailableSlots();
     var label=document.getElementById('shop-slot-dd-label');
@@ -1271,6 +1292,7 @@
     list.innerHTML='';
     if(!slots.length){
       label.textContent='Keine Abholzeit';
+      document.getElementById('shop-slot-dd-tag').hidden=true;
       if(subEl) subEl.textContent='';
       selectedSlot=null;
       renderSlotPicker();
@@ -1281,7 +1303,8 @@
       selectedSlot=slots[0];
     }
     var _bp=slotBtnParts(selectedSlot);
-    label.textContent=selectedSlot.date.toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})+' · '+selectedSlot.abholVon;
+    label.textContent='';
+    updateSlotLabel();
     document.getElementById('shop-slot-dd-btn').title=slotDisplayName(selectedSlot);
     if(subEl) subEl.textContent=_bp.sub;
     // Build dropdown grouped by date
@@ -1764,7 +1787,11 @@
   function shopInfo(opts,cb){
     if(typeof opts==='string') opts={msg:opts};
     var ov=document.getElementById('shop-confirm-overlay');
-    document.getElementById('shop-confirm-icon').textContent=opts.icon||'✅';
+    var icon=document.getElementById('shop-confirm-icon');
+    if(opts.iconName){
+      icon.innerHTML=lucideHtml(opts.iconName,28);
+      if(window.lucide) lucide.createIcons();
+    }else icon.textContent=opts.icon||'✅';
     document.getElementById('shop-confirm-title').textContent=opts.title||'Hinweis';
     var msgEl=document.getElementById('shop-confirm-msg');
     msgEl.textContent=opts.msg||'';
@@ -3659,14 +3686,6 @@
   document.getElementById('login-submit').addEventListener('click',doLogin);
   document.getElementById('register-submit').addEventListener('click',doRegister);
   document.getElementById('login-passwort').addEventListener('keydown',function(e){if(e.key==='Enter')doLogin();});
-  // Password toggle
-  document.querySelectorAll('.shop-pw-toggle').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      var inp=btn.parentElement.querySelector('input');
-      if(inp) inp.type=inp.type==='password'?'text':'password';
-    });
-  });
-
   // ── Password Reset ──
   document.getElementById('forgot-pw-link').addEventListener('click',function(e){
     e.preventDefault();

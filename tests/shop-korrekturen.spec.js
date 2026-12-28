@@ -251,6 +251,8 @@ test('TC-BF-36,38: Liefergründe, Gewichtsschwelle und kombinierte Fakturierung'
   await page.screenshot({ path: testInfo.outputPath('liefergruende.png') });
   await shared.getByRole('button', { name: 'Packen abschließen – Paketiert', exact: true }).click();
   await shared.getByRole('button', { name: 'Als paketiert speichern', exact: true }).click();
+  await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+  shared = await open();
   await expect(shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true })).toBeVisible();
   await shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true }).click();
   await expect(shared.getByRole('dialog')).toContainText('abholbereit');
@@ -258,6 +260,8 @@ test('TC-BF-36,38: Liefergründe, Gewichtsschwelle und kombinierte Fakturierung'
   expect(patches.some(body => body.status === 5)).toBe(false);
   await shared.getByRole('button', { name: 'Fakturierung bestätigen', exact: true }).click();
   await shared.getByRole('button', { name: 'Ja, in Schapfl erfasst', exact: true }).click();
+  await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+  shared = await open();
   await expect(shared.getByRole('button', { name: 'Abgeholt', exact: true })).toBeVisible();
   await expect(shared.getByText('1 Versandvorgang', { exact: true })).toBeVisible();
   await shared.getByText('Verlauf & Schapfl', { exact: true }).click();

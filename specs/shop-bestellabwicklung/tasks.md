@@ -2,6 +2,15 @@
 
 **Spec:** [spec.md](./spec.md) · **Plan:** [plan.md](./plan.md) · **Mapping:** [function-map.md](./function-map.md)
 
+## Listenaktionen: Schnellbedienung
+
+| ID | Aufgabe | Abhängigkeit | Abnahme |
+|---|---|---|---|
+| B190 | Dialog nach erfolgreicher Statusaktion in der Dialogansicht automatisch schließen; Fehler halten ihn offen | — | TC-BF-41 |
+| B191 | Kartenaktion „Abholbereit“ in „Abgeholt“ umbenennen und direkt ohne Dialog speichern; Rückfall in den Dialog bei Altaufträgen/unvollständigen Packdaten; Doppelaufruf sperren | B190 | TC-BF-42 |
+| B192 | Statusband „Abgeholt“ mit Zähler für Tages-/Zeitfenster-/Suchauswahl; Historie und offene Zähler erhalten | — | TC-BF-43 |
+| B193 | Vorhandene Status-/Dialogtests anpassen, neue Fälle auf vier Ansichten ausführen, Funktionsmapping nachführen | B190,B191,B192 | TC-BF-41..43 |
+
 ## Freigegebene Liefergründe und Nachrichten — implementiert und lokal geprüft
 
 | ID | Aufgabe | Abhängigkeit | Abnahme |

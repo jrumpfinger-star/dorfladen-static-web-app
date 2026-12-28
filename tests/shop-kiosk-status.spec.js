@@ -204,7 +204,7 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect(shared.locator('.expand-body')).toBeVisible();
   });
 
-  test('TC-BF-22: Lieferantennummern erscheinen als Code128 mit separater Packmenge', async ({ page }) => {
+  test('TC-BF-22: Lieferantennummern erscheinen als Code128 mit separater Packmenge', async ({ page }, testInfo) => {
     const writes = [], externalBarcodeRequests = [];
     const order = {
       id: 'supplier-print', status: 1, bestellnummer: 'DL-SUPPLIER-1', kunde_name: 'Barcode Fixture',
@@ -269,6 +269,28 @@ test.describe('Kiosk Shop-Statusfolge', () => {
       expect(geometry.left).toBeGreaterThanOrEqual(20);
       expect(geometry.right).toBeGreaterThanOrEqual(20);
     }
+    const stacked = page.viewportSize().width < 600;
+    const rowLayout = await shared.locator('.order-workspace:visible [data-item-row="0"]').evaluate(row => {
+      const box = element => element.getBoundingClientRect();
+      return {
+        row: box(row), name: box(row.querySelector('.item-description')), qty: box(row.querySelector('.pack-qty')),
+        svg: box(row.querySelector('.item-barcode svg')), enlarge: box(row.querySelector('.scan-enlarge')),
+        overflow: row.scrollWidth > row.clientWidth + 1,
+      };
+    });
+    expect(rowLayout.overflow).toBe(false);
+    if (stacked) {
+      expect(rowLayout.svg.top).toBeGreaterThanOrEqual(rowLayout.name.bottom - 1);
+    } else {
+      // Barcode steht neben dem Artikelnamen in derselben Zeile, nicht in einer eigenen.
+      expect(rowLayout.svg.left).toBeGreaterThanOrEqual(rowLayout.name.right - 1);
+      expect(rowLayout.svg.top).toBeLessThan(rowLayout.qty.bottom);
+      expect(rowLayout.svg.bottom).toBeGreaterThan(rowLayout.qty.top);
+      expect(Math.max(rowLayout.enlarge.bottom, rowLayout.svg.bottom) - Math.min(rowLayout.name.top, rowLayout.svg.top)).toBeLessThanOrEqual(rowLayout.svg.height + 40);
+      expect(rowLayout.enlarge.top).toBeGreaterThanOrEqual(rowLayout.name.bottom - 1);
+      expect(rowLayout.enlarge.height).toBeGreaterThanOrEqual(32);
+    }
+    await page.screenshot({ path: testInfo.outputPath('packliste-barcode.png') });
     await shared.getByRole('button', { name: 'Kundenbarcode vergrößern' }).click();
     await expect(shared.locator('dialog.scan-dialog svg')).toHaveAttribute('data-schapfl-code', '00012345');
     await shared.locator('dialog.scan-dialog').getByRole('button', { name: 'Schließen' }).click();
@@ -402,6 +424,8 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await expect.poll(() => events.length).toBe(1);
     expect(events).toEqual(['save']);
     expect(notifications).toEqual([]);
+    await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+    await shared.locator('.order[data-id="order-partial"]').click();
     await expect(shared.locator('.schapfl-entry-proof')).toHaveCount(0);
     await expect(shared.locator('[data-status="5"]:visible')).toHaveText('Fakturierung bestätigen');
     await page.reload();
@@ -465,6 +489,9 @@ test.describe('Kiosk Shop-Statusfolge', () => {
     await card.click();
     await expect(shared.locator('[data-status="2"]:visible')).toBeVisible();
     await shared.locator('[data-status="2"]:visible').click();
+    await expect(shared.locator('.order-workspace:visible')).toHaveCount(0);
+    await expect(card).toContainText('Abholbereit');
+    await card.click();
     await expect(shared.locator('[data-status="3"]:visible')).toBeVisible();
     expect(browserNotifications).toEqual([]);
     await shared.locator('.order-workspace:visible summary').filter({ hasText: 'Benachrichtigungen' }).click();

@@ -48,6 +48,25 @@
    geprüft. Kein echter Geschäftsdatenschreibtest oder Kundenversand.
    Veröffentlichung auf TEST verlangt eine gesonderte Freigabe.
 
+## Listenaktionen (TC-BF-41..43)
+
+1. `shop-admin.html`: `updateOrder` erhält zusätzlich den Abschluss
+   „Dialog schließen“ für die Dialogansicht (`isMobile()`); der Schließweg
+   ist derselbe wie beim Zurück-Pfeil und beim Popstate (eine gemeinsame
+   Funktion statt Kopien). Bei Fehlern keine Änderung.
+2. Das Speichern wird aus `updateOrder` in eine wiederverwendbare Funktion
+   mit PATCH, Fehlerbehandlung und Elternbenachrichtigung gezogen. Die
+   Karten-Aktion „Abgeholt“ ruft sie mit `{status:3}` für die Karte auf,
+   ohne `selected` zu ändern. Eignung (Status 2, alle Positionen gepackt)
+   wird aus den Listendaten geprüft; sonst öffnet der Dialog.
+3. `shop-order-filters.js`: `baseMatch` lässt Status 3 zu, wenn der Statusfilter
+   „3“ ist; das Statusband erhält „Abgeholt“ mit eigenem Zähler für die
+   gewählte Tages-/Zeitfenster-/Suchauswahl. Offene Zähler bleiben unverändert.
+4. Tests: bestehende Status-/Dialogfälle werden auf das automatische
+   Schließen umgestellt; neue Fälle prüfen direkte Aktion, Rückfall in den
+   Dialog, Doppelaufruf, Fehlerfall und die Abgeholt-Ansicht auf allen vier
+   Ansichten.
+
 ## Nachbesserungen und Aufbackliste (TC-BF-27..35)
 
 ### Architektur und Änderungsumfang

@@ -5958,3 +5958,16 @@ test('TC-F95-07: Mehr-Eigenschaften bleiben im halben Blatt, kompakt und mit sic
   }
   expect(state.errors).toEqual([]);
 });
+
+//PROBE-START
+test('PROBE', { tag: '@layout' }, async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto(BASE + '/angebote.html');
+  await openPreview(page, 'weekly', 4, true);
+  await page.locator('[data-sheet-cycle]').click();
+  await page.waitForTimeout(800);
+  console.log(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[data-preview-multi]')].map(n => ({d:getComputedStyle(n).display, v:n.checkVisibility(), p:n.parentElement.className, r:JSON.stringify(n.getBoundingClientRect())})))));
+  await page.screenshot({ path: 'probe-multi.png' });
+});
+//PROBE-END

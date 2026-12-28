@@ -75,6 +75,41 @@ Packlisten-Anordnung ist nicht Teil dieser Ergänzung.
   Lieferantennachrichten bleiben unverändert. Darstellung auf vier
   Zielansichten wird mit lokalen Beispielen geprüft, nicht mit echtem Versand.
 
+## Freigegebene Listenaktionen (TC-BF-41..43)
+
+Direkte Nutzerwünsche zur Schnellbedienung im gemeinsamen Personalbereich.
+Es entstehen keine neuen Statuswerte, Berechtigungen oder Nachrichten;
+vorhandene API, Statusübergänge und Prüfungen werden wiederverwendet.
+
+- **TC-BF-41 — Dialog schließt nach Statusaktion:** Nach erfolgreich
+  gespeicherter Statusaktion (Bestellung annehmen, Packen abschließen,
+  Fakturierung bestätigen/Abholbereit, Abgeholt, Stornieren, Status
+  zurücksetzen) schließt sich der Bestelldialog automatisch. Die Liste
+  zeigt den neuen Status. Bei Speicherfehlern bleibt der Dialog offen und
+  zeigt die bestehende Fehlermeldung. Entwurfsautosave, Drucken,
+  Barcode vergrößern, Rückfragen abbrechen und Versand-Wiederholung
+  schließen den Dialog nicht. Gilt für die Dialogansicht (eingebettet und
+  bis 1100 px); die feste Zweispaltenansicht der Einzelseite bleibt offen.
+- **TC-BF-42 — „Abgeholt“ direkt auf der Karte:** Die Kartenaktion einer
+  Bestellung im Status Abholbereit heißt „Abgeholt“ (zugänglicher Name
+  „Abgeholt – Kunde“) und setzt den Status 3 sofort über dieselbe
+  Speicherung, ohne den Dialog zu öffnen. Voraussetzung ist, dass alle
+  Positionen als gepackt gespeichert sind (dieselbe Prüfung wie die
+  Rückfrage im Dialog). Unvollständige Packdaten öffnen weiterhin den Dialog
+  mit der Rückfrage „Noch nicht alles gepackt“. Während des Speicherns ist
+  die Aktion
+  gesperrt (kein Doppelaufruf); Erfolg zeigt „Gespeichert“, Fehler eine
+  Meldung ohne Statusänderung und mit wieder bedienbarer Aktion. Alle
+  anderen Kartenaktionen und der Klick auf die übrige Karte öffnen den
+  Dialog wie bisher. Bedienfläche mindestens 44 px.
+- **TC-BF-43 — Abgeholte Bestellungen eines Tages:** Das Statusband
+  erhält „Abgeholt“ mit Zähler. Zusammen mit Abholtag (Heute, Morgen, Alle
+  Tage), Zeitfenster und Suche zeigt es die abgeholten Bestellungen dieser
+  Auswahl; bei „Überfällig“ bleibt es leer. „Alle offenen“, die Zähler der
+  offenen Status, Schicht-Badges und Packbadge zählen weiterhin nur offene
+  Bestellungen. Historie mit 7/30 Tagen, Abgeholt und Storniert bleibt
+  unverändert erhalten. Die Kartenaktion für Abgeholte ist „Ansehen“.
+
 ## Freigegebene Schichtauswahl (TC-BF-23..26)
 
 Der Nutzer hat das bedienbare Schicht-Mockup mit „implementiere es und
@@ -214,6 +249,12 @@ Bestehende Pack-, Fakturierungs-, Storno- und Druckfunktionen bleiben erhalten.
   Beipackzettel ist ein getrennter Vertrag und bleibt unverändert.
   Dieser neue Vertrag ersetzt die älteren Lieferantencode-Angaben für
   die Packliste in TC-BF-19..22, nicht deren Beipackzettel-Vertrag.
+  Auf Ansichten ab 600 px steht der Barcode in derselben Zeile rechts
+  neben dem Artikelnamen (Name bis höchstens 300 px, dann der Barcode),
+  „Barcode vergrößern“ direkt unter dem Namen; keine eigene Barcode-Zeile.
+  Höhe, Modulbreite und Ruhezonen bleiben unverändert. Bis 599 px bleibt die
+  bisherige eigene Zeile, weil dort der Platz nicht reicht. Mengen, Preis,
+  Liefergrund und alle Aktionen bleiben erhalten.
 
 ## Ziel
 

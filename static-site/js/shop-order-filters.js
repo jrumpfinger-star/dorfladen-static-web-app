@@ -47,7 +47,7 @@
       if (!terminal(order)) return false;
       var cutoff = new Date(now); cutoff.setDate(cutoff.getDate() - Number(state.range));
       if (state.range !== 'all' && dateOf(order) < localDay(cutoff)) return false;
-    } else if (!open(order) || !matchDay(order, state.day, now)) return false;
+    } else if (!(open(order) || (state.status === '3' && Number(order.status) === 3)) || !matchDay(order, state.day, now)) return false;
     if (withPeriod !== false && state.period !== 'all' && periodOf(order) !== state.period) return false;
     var query = state.query.trim().toLocaleLowerCase('de-DE');
     return withSearch === false || !query || [order.kunde_name, order.bestellnummer, order.kunde_email].join(' ').toLocaleLowerCase('de-DE').indexOf(query) !== -1;
@@ -200,9 +200,13 @@
       var periods = [['all', 'Alle Zeiten'], ['vm', 'Vormittag'], ['nm', 'Nachmittag']];
       if (state.period === 'unset' || source.some(function (order) { return baseMatch(order, state, now, false, false) && periodOf(order) === 'unset'; })) periods.push(['unset', 'Ohne Abholfenster']);
       band('#period-band', periods, state.period, function (value) { state.period = value; });
-      var statuses = state.history ? [['all', 'Alle'], ['3', 'Abgeholt'], ['4', 'Storniert']] : [['open', 'Alle offenen'], ['0', 'Neu'], ['1', 'In Bearbeitung'], ['6', 'Paketiert'], ['5', 'Fakturiert'], ['2', 'Abholbereit']];
+      var statuses = state.history ? [['all', 'Alle'], ['3', 'Abgeholt'], ['4', 'Storniert']] : [['open', 'Alle offenen'], ['0', 'Neu'], ['1', 'In Bearbeitung'], ['6', 'Paketiert'], ['5', 'Fakturiert'], ['2', 'Abholbereit'], ['3', 'Abgeholt']];
       var base = source.filter(function (order) { return baseMatch(order, state, now); });
-      band('#status-band', statuses, state.status, function (value) { state.status = value; }, function (value) { return base.filter(function (order) { return value === 'open' || value === 'all' || String(order.status) === value; }).length; });
+      var pickedUp = source.filter(function (order) { return Number(order.status) === 3 && baseMatch(order, Object.assign({}, state, { status: '3' }), now); }).length;
+      band('#status-band', statuses, state.status, function (value) { state.status = value; }, function (value) {
+        if (value === '3' && !state.history) return pickedUp;
+        return base.filter(function (order) { return value === 'open' || value === 'all' || String(order.status) === value; }).length;
+      });
       var list = filter(source, state, now);
       $('#staff-selection').textContent = (state.history ? 'Historie · ' + (state.range === 'all' ? 'Alle' : state.range + ' Tage') : dayLabels[state.day] || dayName(state.day, now)) +
         ' · ' + periodLabels[state.period] + (state.status === 'all' || state.status === 'open' ? '' : ' · ' + labels[state.status]) + ' · ' + list.length + (list.length === 1 ? ' Bestellung' : ' Bestellungen');
