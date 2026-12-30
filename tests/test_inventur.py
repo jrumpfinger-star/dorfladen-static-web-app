@@ -9,6 +9,8 @@ import copy
 import os
 import sys
 import types
+from datetime import datetime, timezone
+from unittest.mock import patch
 
 _azure = types.ModuleType("azure")
 _functions = types.ModuleType("azure.functions")
@@ -142,7 +144,8 @@ class FakeRepo:
 
     def progress_articles(self):
         return [{"id": a["id"], "name": a["name"], "warengruppe": a.get("warengruppe") or "",
-                 "unit": a["unit"]} for a in self.articles.values()]
+                 "unit": a["unit"], "lastSale": a.get("lastSale", datetime.now(timezone.utc).isoformat())}
+                for a in self.articles.values()]
 
 
 def _service():
@@ -446,6 +449,79 @@ def test_odata_hilfen():
 
 
 # ---------- Fortschritt ----------
+def _progress_at(service, day):
+    with patch.object(logic, "datetime", wraps=datetime) as clock:
+        clock.now.return_value = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
+        return service.progress(INV)
+
+
+def test_fortschritt_verkaufszeitraum_grenzen_und_altbestand():
+    cases = [
+        ("2026-06-30T00:00:00Z", 1),
+        ("2026-06-29T23:59:59Z", 0),
+        ("2026-12-30T23:59:59Z", 1),
+        ("2026-12-31T00:00:00Z", 0),
+        ("2026-06-30T01:00:00+02:00", 0),
+        (None, 0),
+    ]
+    for sale, active in cases:
+        repo, service = _service()
+        repo.articles[ART].update(warengruppe="Molkerei", lastSale=sale)
+        repo.articles[ART2].update(warengruppe="Backwaren", lastSale="2026-12-01")
+        repo._add("Ladeninventur-0900", INV, ART, 10, 1.5, "0")
+        repo._add("Ladeninventur-4500", INV, ART2, 4, 2.0, "3")
+        data = _progress_at(service, "2026-12-30")
+        assert data["articlesTotal"] == 1 + active, sale
+        assert data["articlesCaptured"] == 1 + active, sale
+        assert data["positions"] == 2 and data["valueEk"] == 23.0, sale
+        groups = {g["name"]: g for g in data["groups"]}
+        assert groups["Molkerei"] == {
+            "name": "Molkerei", "articlesTotal": active, "articlesCaptured": active, "valueEk": 15.0,
+        }, sale
+        assert data["recent"][0]["article"] == "Milch" and data["recent"][0]["unit"] == "0", sale
+        assert repo.writes == []
+
+
+def test_fortschritt_sechs_kalendermonate_am_monatsende():
+    for today, boundary in [("2026-08-31", "2026-02-28"), ("2024-08-31", "2024-02-29"),
+                            ("2026-01-31", "2025-07-31")]:
+        repo, service = _service()
+        repo.articles[ART]["lastSale"] = boundary
+        repo.articles[ART2]["lastSale"] = boundary[:8] + str(int(boundary[8:]) - 1).zfill(2)
+        data = _progress_at(service, today)
+        assert data["articlesTotal"] == 1, (today, boundary)
+
+
+def test_fortschritt_ohne_aktive_artikel_behaelt_warenwert_und_protokolliert_ungueltiges_datum():
+    repo, service = _service()
+    repo.articles[ART].update(warengruppe="Molkerei", lastSale="ungueltig")
+    repo.articles[ART2]["lastSale"] = None
+    repo._add("Ladeninventur-0900", INV, ART, 10, 1.5, "0")
+    with patch.object(logic._log, "warning") as warning:
+        data = _progress_at(service, "2026-12-30")
+    warning.assert_called_once()
+    assert ART in str(warning.call_args)
+    assert data["articlesTotal"] == 0 and data["articlesCaptured"] == 0
+    assert data["positions"] == 1 and data["valueEk"] == 15.0
+    assert data["groups"] == [{
+        "name": "Molkerei", "articlesTotal": 0, "articlesCaptured": 0, "valueEk": 15.0,
+    }]
+    assert data["recent"][0]["article"] == "Milch"
+
+
+def test_fortschritt_dataverse_liest_verkaufsdatum_ohne_altartikel_auszublenden():
+    from shared import inventur_dv as dv
+    repo = dv.DataverseRepo()
+    with patch.object(repo, "_get_all", return_value=[{
+        "cr5d4_tableid": ART, "cr5d4_artikelbezeichnung": "Milch",
+        "cr5d4_artikelletzterverkauf": "2026-06-30T00:00:00Z",
+    }]) as read:
+        articles = repo.progress_articles()
+    assert articles[0]["lastSale"] == "2026-06-30T00:00:00Z"
+    assert "cr5d4_artikelletzterverkauf" in read.call_args.args[1]["$select"]
+    assert read.call_args.args[1]["$filter"] == "statecode eq 0"
+
+
 def test_fortschritt_zaehler_und_warenwert():
     repo, service = _service()
     repo.articles[ART]["warengruppe"] = "Molkerei"
@@ -496,7 +572,8 @@ def test_fortschritt_unbekannter_artikel_bekannt_geblieben():
     repo, service = _service()
     repo.articles[ART]["warengruppe"] = "Molkerei"
     repo.articles[ART]["statecode"] = 1  # deaktivierter Artikel mit Position
-    repo.progress_articles = lambda: [{"id": ART2, "name": "Brot", "warengruppe": "", "unit": "3"}]
+    repo.progress_articles = lambda: [{"id": ART2, "name": "Brot", "warengruppe": "", "unit": "3",
+                                      "lastSale": datetime.now(timezone.utc).isoformat()}]
     repo._add("Ladeninventur-0900", INV, ART, 4, 2.0, "0")
     data = service.progress(INV)
     assert data["articlesTotal"] == 1 and data["articlesCaptured"] == 0

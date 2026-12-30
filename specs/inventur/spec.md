@@ -407,6 +407,9 @@ noch die aktuellen Dataverse-Laufzeitberechtigungen.
   Texte mindestens 16 px. Desktop-Mausregeln nach UI-Standard.
 - Hell/Dunkel, forced-colors, reduzierter Bewegung, Tastaturfokus,
   benannte Dialoge, Escape, Rückkehrfokus und gesperrter modaler Hintergrund.
+- Im Bereichsmenü passt die vollständige Beschriftung „Schließen“ in den
+  Button. Er steht rechts auf derselben Achse wie die Menüeinträge und
+  vertikal mittig zum Titel; der Dialog benötigt keinen horizontalen Scroll.
 - Bei Bildschirmtastatur fokussiertes Feld und zugehörige Aktion erreichbar;
   keine abgeschnittenen Pflichtfelder durch pauschales overflow:hidden.
 - Lade-, Konflikt-, Auth- und Fehlerzustände werden ebenfalls geometrisch
@@ -423,6 +426,9 @@ noch die aktuellen Dataverse-Laufzeitberechtigungen.
 - **TC-F10-03:** Echtes Mobilgerät mit Tastatur und Kamera →
   Erfassung/Speicherung/Fehlerrückmeldung erreichbar; realen Prüfstand
   getrennt vom simulierten Browser-Viewport ausweisen.
+- **TC-F10-04:** Bereichsmenü in allen vier Viewports öffnen →
+  Schließen-Text ohne Überlauf, Button rechtsbündig und zum Titel zentriert,
+  kein horizontaler Dialogscroll; Schließen stellt den Auslöserfokus wieder her.
 
 ### F11: Fortschritt der gewählten Inventur
 
@@ -432,9 +438,25 @@ Tokenpflicht wie jeder andere Aufruf. Nur Lesen, kein Schreibweg.
 **Verhalten:**
 
 - Ansicht zeigt: Positionen erfasst, Artikel erfasst (eine Position pro
-  Artikel), Artikel im Sortiment (aktiv), Abdeckung in Prozent als Ring,
+  aktivem Artikel), Artikel im Sortiment (aktiv), Abdeckung in Prozent als Ring,
   Warenwert erfasst als Summe von Menge × EK je Position (Positionen ohne
   EK zählen 0 €, Hinweis sichtbar).
+- Für die Statistik gilt ein Artikel als aktiv, wenn sein Dataverse-Datensatz
+  aktiv ist und `cr5d4_artikelletzterverkauf` innerhalb der letzten sechs
+  Kalendermonate bis einschließlich heute liegt. Maßgeblich ist das aktuelle
+  UTC-Datum beim Abruf, nicht das Inventurstartdatum. Der Grenztag zählt mit;
+  fehlt der entsprechende Tag im Zielmonat, gilt dessen letzter Tag.
+  Fehlendes oder zukünftiges Verkaufsdatum zählt nicht als aktiv.
+  Ungültige Datumswerte werden protokolliert und ebenfalls ausgeschlossen.
+- Gesamtzahl, erfasste aktive Artikel, offene Artikel, Abdeckungsring und
+  Warengruppen-Artikelzähler verwenden dieselbe aktive Artikelbasis. Die
+  Oberfläche erklärt den Zeitraum beim Sortimentszähler. Gibt es keine
+  aktiven Artikel, erscheinen keine irreführenden Prozentwerte.
+- Sämtliche Inventurpositionen, ihre Warenwerte und die letzten Erfassungen
+  bleiben unabhängig vom Verkaufsdatum erhalten, einschließlich Artikelname,
+  Einheit und Warengruppenzuordnung. Warengruppen ohne aktive Artikel bleiben
+  sichtbar, wenn sie einen erfassten Bestand enthalten. Suche, Scan und
+  Mengenspeicherung werden durch den Statistikfilter nicht eingeschränkt.
 - Warengruppen aus `cr5d4_warengruppebez` des Artikelstamms: je Gruppe
   erfasste/gesamte Artikelzahl, Warenwert (EK) und Abdeckungsbalken.
   Gruppensummen ergeben zusammen den Gesamtwert; Mengenangaben stehen nur
@@ -455,6 +477,17 @@ Tokenpflicht wie jeder andere Aufruf. Nur Lesen, kein Schreibweg.
   als erfasst; Summen bleiben stimmig (Fachlogik-Tests).
 - **TC-F11-03:** Lese- oder Konfigurationsfehler → Meldung, kein Inhalt;
   ohne Inventurwahl kein Icon; Zurück zeigt Erfassung wieder vollständig.
+- **TC-F11-04:** Heutiges Datum, exakter Sechsmonats-Grenztag, älteres,
+  fehlendes, ungültiges oder zukünftiges Verkaufsdatum → nur Verkäufe im
+  inklusiven Zeitraum zählen. Monatsenden und Schaltjahr berücksichtigen;
+  das Inventurstartdatum verändert die Grenze nicht.
+- **TC-F11-05:** Erfasster Altartikel und aktiver Artikel → nur aktive Artikel
+  in Gesamt-/Erfasst-/Warengruppenzählern, aber alle Positionen und Warenwerte
+  mit Namen/Einheiten/Gruppen in der Statistik behalten. Kein aktiver Artikel →
+  0 aktive Artikel und keine Abdeckung, vorhandene Werte bleiben sichtbar.
+- **TC-F11-06:** Dataverse-Vertrag liest das letzte Verkaufsdatum ohne
+  zusätzliche Schreibzugriffe; UI zeigt Zeitraum, aktive Abdeckung und
+  unveränderte Bestandswerte auf allen vier Zielansichten.
 
 ## Datenverträge aus dem lokalen Export
 

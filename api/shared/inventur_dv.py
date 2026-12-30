@@ -27,7 +27,7 @@ DET_SELECT = ("cr5d4_inventurdetailsid,cr5d4_newcolumn,cr5d4_menge,cr5d4_ekpreis
 PROG_POS_SELECT = ("cr5d4_inventurdetailsid,cr5d4_menge,cr5d4_ekpreis,cr5d4_mengenerfassung,"
                    "cr5d4_artikelnummer,_cr5d4_artikelstamm_value,modifiedon")
 PROG_ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,"
-                   "cr5d4_warengruppebez,cr5d4_mengenerfassung")
+                   "cr5d4_warengruppebez,cr5d4_mengenerfassung,cr5d4_artikelletzterverkauf")
 ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,cr5d4_strichcode,"
               "cr5d4_artikelstrichcode,cr5d4_search,cr5d4_vk_dorf,cr5d4_letzterek,cr5d4_mwstkz,"
               "cr5d4_mengenerfassung")
@@ -164,7 +164,8 @@ class DataverseRepo:
         return [{"id": r["cr5d4_tableid"],
                  "name": r.get("cr5d4_bezeichnungtotal") or r.get("cr5d4_artikelbezeichnung") or "",
                  "warengruppe": (r.get("cr5d4_warengruppebez") or "").strip(),
-                 "unit": r.get("cr5d4_mengenerfassung")} for r in rows]
+                 "unit": r.get("cr5d4_mengenerfassung"),
+                 "lastSale": r.get("cr5d4_artikelletzterverkauf")} for r in rows]
 
     # ---------- Inventuren ----------
     def list_inventories(self):
