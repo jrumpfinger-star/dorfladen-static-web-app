@@ -229,7 +229,7 @@ test('Plus wird zur Basis addiert, einmal gebucht und danach geleert', async ({ 
   await expect(page.locator('#quantity')).toHaveValue('17');
   await expect(page.locator('#plus')).toHaveValue('');
   expect(saves(backend)).toEqual([{ action: 'savePosition', inventoryId: INV1, articleId: MILK, quantity: 12, plus: 5, baseVersion: 'p1' }]);
-  await page.locator('#add').click();
+  await expect(page.locator('#add')).toBeDisabled();
   expect(saves(backend)).toHaveLength(1);
 });
 
@@ -273,7 +273,7 @@ test('Bei geöffneter Tastatur bleibt der Artikel sichtbar', async ({ page }) =>
   // Nach dem Verkleinern bleibt die (im Breitbildmodus dauerhafte) Trefferliste
   // als Überlagerung stehen; auf einem echten Telefon passiert das nicht.
   await page.evaluate(() => { document.getElementById('results').hidden = true; });
-  await page.locator('#quantity').click();
+  await page.locator('#quantity').focus();
   await expect(page.locator('#app')).toHaveClass(/keyboard/);
   await expect(page.locator('#article-name')).toBeVisible();
   const m = await page.evaluate(() => {
@@ -345,21 +345,31 @@ test('Speichern über die Schaltfläche beendet die Tastaturansicht ebenfalls', 
   await expect(page.locator('#search')).toBeVisible();
 });
 
-test('Speichern liegt rechts, ist die größte Aktion und mit dem Daumen erreichbar', async ({ page }) => {
+test('Speichern steht unter Menge, Hinzufügen unter Plus; Knöpfe sind nur bei Änderung aktiv', async ({ page }) => {
   await setup(page);
   await choose(page, 'Vollmilch');
+  await expect(page.locator('#save')).toBeDisabled();
+  await expect(page.locator('#add')).toBeDisabled();
   const m = await page.evaluate(() => {
-    const save = document.getElementById('save').getBoundingClientRect();
-    const add = document.getElementById('add').getBoundingClientRect();
-    return { saveRight: save.right, addRight: add.right, saveLeft: save.left, addLeft: add.left,
-      saveH: save.height, addH: add.height, saveW: save.width, addW: add.width, iw: innerWidth, ih: innerHeight };
+    const r = id => document.getElementById(id).getBoundingClientRect();
+    const q = r('quantity'), p = r('plus'), s = r('save'), a = r('add');
+    return { q, p, s, a, iw: innerWidth };
   });
-  expect(m.saveLeft).toBeGreaterThan(m.addLeft);
-  expect(m.saveRight).toBeGreaterThanOrEqual(m.addRight - 1);
-  expect(m.saveW).toBeGreaterThan(m.addW);
-  expect(m.saveH).toBeGreaterThanOrEqual(m.addH);
-  expect(m.saveH).toBeGreaterThanOrEqual(40);
-  expect(m.saveRight).toBeLessThanOrEqual(m.iw); // innerhalb des Bildschirms
+  expect(Math.abs(m.s.left - m.q.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.s.width - m.q.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.a.left - m.p.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.a.width - m.p.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.s.top - m.a.top)).toBeLessThanOrEqual(1);
+  expect(m.s.top).toBeGreaterThanOrEqual(m.q.bottom);
+  expect(Math.abs(m.q.top - m.p.top)).toBeLessThanOrEqual(1);
+  expect(m.a.right).toBeLessThanOrEqual(m.iw);
+  await page.locator('#quantity').fill('3');
+  await expect(page.locator('#save')).toBeEnabled();
+  await expect(page.locator('#add')).toBeDisabled();
+  await page.locator('#quantity').fill('');
+  await page.locator('#plus').fill('2');
+  await expect(page.locator('#save')).toBeDisabled();
+  await expect(page.locator('#add')).toBeEnabled();
 });
 
 test('Konflikt: aktueller Stand und Entwurf getrennt, Plus wird nicht automatisch neu gebucht', async ({ page }) => {
@@ -408,7 +418,7 @@ test('unklarer Ausgang: kein automatisches Neusenden, Stand wird zuerst geprüft
   await expect(page.locator('#status-text')).toContainText('Nicht gespeichert');
   await expect(page.locator('#plus')).toHaveValue('5');
   expect(saves(backend)).toHaveLength(1);
-  await page.locator('#save').click();
+  await page.locator('#add').click();
   await expect(page.locator('#status-text')).toHaveText('Gespeichert');
   expect(backend.pos(INV1, MILK).quantity).toBe(17);
 });

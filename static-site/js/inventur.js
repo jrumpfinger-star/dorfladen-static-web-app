@@ -226,6 +226,13 @@
     $('status-text').textContent = text;
     $('status').className = 'status' + (kind ? ' ' + kind : '');
   }
+  function updateActionButtons() {
+    const ready = canEdit() && !state.busy;
+    const pos = state.position;
+    const saved = pos && pos.quantity !== null && pos.quantity !== undefined ? String(pos.quantity) : '';
+    $('save').disabled = state.unclear ? false : !(ready && $('quantity').value.trim() !== saved);
+    $('add').disabled = !(ready && $('plus').value.trim() !== '');
+  }
   function renderArticle(resetValues) {
     const article = state.article, inv = inventory(), pos = state.position;
     $('article-name').textContent = article ? article.name : 'Welchen Artikel zählst du?';
@@ -242,8 +249,7 @@
     }
     const editable = canEdit();
     for (const id of ['quantity', 'plus']) $(id).disabled = !editable;
-    $('save').disabled = !(editable && !state.busy) && !state.unclear;
-    $('add').disabled = !(editable && !state.busy);
+    updateActionButtons();
     $('save').textContent = state.unclear ? 'Stand prüfen' : 'Speichern';
     $('inventory').disabled = !activeInventories().length || state.busy;
     if (!inv) feedback('Keine aktive Inventur');
@@ -458,6 +464,7 @@
   for (const id of ['quantity', 'plus']) {
     $(id).addEventListener('input', () => {
       state.dirty = true; $(id).removeAttribute('aria-invalid');
+      updateActionButtons();
       feedback('Änderung · beim Verlassen des Feldes speichern');
       $('saved-check').hidden = true;
     });

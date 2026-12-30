@@ -67,13 +67,13 @@ html[data-theme="dark"] .article small.strichcode{color:var(--gr)}
 .price span{font-size:13px;font-weight:600;color:var(--gr-d);letter-spacing:.05em}
 html[data-theme="dark"] .price span{color:var(--gr)}
 .price output{font-weight:600;font-size:17px;white-space:nowrap}
-.amounts{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
-.amounts label{font-size:15px;font-weight:600}
+.amounts{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none;align-items:start}
+.amount{display:grid;grid-template-rows:auto auto;gap:10px;min-width:0}
+.amounts label{font-size:15px;font-weight:600;line-height:20px;min-width:0}
 .amounts input{font-size:22px;font-weight:600;margin-top:4px;height:56px;background:var(--gr-t);border-width:2px}
 .amounts input:focus{background:var(--karte);border-color:var(--gr);box-shadow:0 0 0 3px var(--gr-l)}
 .unit{font-size:12px;color:var(--secondary);font-weight:400}
-.actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;flex:none}
-.actions button{min-width:0;min-height:56px;font-size:17px;border-width:2px;border-radius:var(--r-m)}
+.amounts button{min-width:0;width:100%;min-height:56px;font-size:17px;border-width:2px;border-radius:var(--r-m)}
 .status{min-height:24px;font-size:15px;display:flex;gap:6px;align-items:center;flex:none;color:var(--secondary)}
 .status.error,.status.unclear{color:var(--red);font-weight:600}
 .status .check{display:inline-flex;align-items:center;gap:6px;color:var(--gr-d);font-weight:600;background:var(--gr-l);border:1px solid var(--field-line);border-radius:999px;padding:2px 10px}
@@ -169,7 +169,7 @@ dialog[open]{display:flex;flex-direction:column}
 .keyboard .work{padding-top:8px}
 .keyboard .capture{flex:none;gap:6px;padding:10px}
 .keyboard .amounts input{height:52px;font-size:20px}
-.keyboard .actions button{min-height:52px}
+.keyboard .amounts button{min-height:52px}
 .keyboard .article h2{font-size:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 @media (min-width:850px) and (min-height:600px){
   .context{grid-template-columns:120px minmax(240px,450px) 1fr;align-items:center;gap:12px}
@@ -198,7 +198,7 @@ dialog[open]{display:flex;flex-direction:column}
   body{font-size:15px}
   button{min-height:32px;padding:4px 10px}
   .icon-button{min-width:44px;min-height:44px}
-  .actions button,.settings-top button{height:40px}
+  .amounts button,.settings-top button{height:40px}
   .result{min-height:56px}
   .scan-mode{min-height:44px}
 }
