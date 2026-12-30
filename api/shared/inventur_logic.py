@@ -10,7 +10,12 @@ geschrieben, sondern ein typischer Fehler mit verständlicher Meldung
 geliefert.
 """
 
+import logging
+from calendar import monthrange
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
+
+_log = logging.getLogger("inventur")
 
 INT_MIN = -2147483648
 INT_MAX = 2147483647
@@ -41,6 +46,20 @@ class VersionConflict(Exception):
 
 def _round2(value):
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _sold_in_period(article, start, end):
+    last_sale = article.get("lastSale")
+    if not last_sale:
+        return False
+    try:
+        sold_at = datetime.fromisoformat(last_sale.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        _log.warning("Ungültiges letztes Verkaufsdatum für Inventurartikel %s", article["id"])
+        return False
+    if sold_at.tzinfo is not None:
+        sold_at = sold_at.astimezone(timezone.utc)
+    return start <= sold_at.date() <= end
 
 
 def ek_suggestion(article):
@@ -162,11 +181,22 @@ class InventurService:
         inv = self._inventory(inventory_id)
         positions = self.repo.progress_positions(inv["id"])
         articles = self.repo.progress_articles()
+        today = datetime.now(timezone.utc).date()
+        year, month = today.year, today.month - 6
+        if month < 1:
+            year -= 1
+            month += 12
+        cutoff = today.replace(year=year, month=month, day=min(today.day, monthrange(year, month)[1]))
 
         groups = {}  # Warengruppe -> {"total": Artikel gesamt, "captured": erfasst, "value": €}
         by_lower = {}
+        active_articles = set()
         for article in articles:
-            by_lower[article["id"].lower()] = article
+            article_id = article["id"].lower()
+            by_lower[article_id] = article
+            if not _sold_in_period(article, cutoff, today):
+                continue
+            active_articles.add(article_id)
             group = groups.setdefault(article["warengruppe"] or "Ohne Warengruppe",
                                       {"total": 0, "captured": 0, "value": 0.0})
             group["total"] += 1
@@ -175,9 +205,10 @@ class InventurService:
         recent = []
         seen_articles = set()
         for pos in positions:
-            article = by_lower.get((pos.get("articleId") or "").lower())
-            if pos.get("quantity") is not None and article is not None:
-                seen_articles.add(article["id"])
+            article_id = (pos.get("articleId") or "").lower()
+            article = by_lower.get(article_id)
+            if pos.get("quantity") is not None and article_id in active_articles:
+                seen_articles.add(article_id)
             name = (article["warengruppe"] if article else "") or "Ohne Warengruppe"
             group = groups.setdefault(name, {"total": 0, "captured": 0, "value": 0.0})
             if pos.get("ek") is not None and pos.get("quantity") is not None:
@@ -204,7 +235,7 @@ class InventurService:
             key=lambda g: (-g["valueEk"], g["name"]))
         return {
             "inventory": _public_inventory(inv),
-            "articlesTotal": len(articles),
+            "articlesTotal": len(active_articles),
             "articlesCaptured": len(seen_articles),
             "positions": len(positions),
             "valueEk": _round2(value_total),

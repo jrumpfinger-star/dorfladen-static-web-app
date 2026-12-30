@@ -39,6 +39,33 @@ typisierter Fehler. Erstanlage wird nachgeprüft; nur die eigene neue Position
 wird bei Kollision zurückgenommen. Keine Schema-/Datenänderung, keine
 Bereinigung bestehender Duplikate.
 
+## Fortschritt: aktive Artikel nach Verkaufsdatum
+
+- `inventur_dv.py` ergänzt beim vorhandenen, nur lesenden Artikelabruf
+  `cr5d4_artikelletzterverkauf` und gibt es als `lastSale` weiter. Der Abruf
+  behält ältere Artikel für Namen, Einheiten und Warengruppen erfasster
+  Positionen bei; kein zusätzlicher Dataverse-Schreibzugriff.
+- `inventur_logic.py` berechnet beim Abruf die inklusive Grenze sechs
+  Kalendermonate vor dem aktuellen UTC-Datum mit der Standardbibliothek.
+  Aktive IDs steuern ausschließlich Artikel-/Warengruppenzähler und
+  Abdeckung. Alle Positionen und Warenwerte durchlaufen weiterhin die
+  bisherige Aggregation. Ungültige Verkaufsdaten werden mit Artikelbezug
+  protokolliert, fehlende und zukünftige Daten zählen nicht als aktiv.
+- `inventur.html` erklärt die Sechsmonatsbasis am Sortimentszähler und
+  kennzeichnet erfasste Artikel als aktive Artikel. Der vorhandene
+  Null-Gesamtzahl-Zustand bleibt erhalten; keine neue Navigation.
+- `test_inventur.py` prüft Dataverse-Mapping, inklusive Datumsgrenzen,
+  Monatsenden/Schaltjahr, ungültige Daten und vollständige Altbestandswerte.
+  `inventur.spec.js` prüft aktive Abdeckung und vorhandene Warenwerte bei
+  gemischtem/leerem Aktivsortiment in allen vier Ansichten.
+
+| Funktion | Vorher | Nachher |
+| --- | --- | --- |
+| Artikel-/Warengruppenzähler und Abdeckung | alle aktiven Dataverse-Artikel | nur aktive Dataverse-Artikel mit Verkauf in sechs Kalendermonaten |
+| Positionen, Warenwerte, letzte Erfassungen, Namen, Einheiten, Gruppen | vollständig | unverändert vollständig, auch für Altartikel |
+| Suche, Scan, Mengeneingabe, Speichern, Navigation | bestehende Abläufe | unverändert |
+| Menü-Schließen | feste 48-px-Breite trotz Text | beschriftungsgerechte Breite, gleiche Aktion und Fokusrückkehr |
+
 ## Restrisiken
 
 Siehe „Abnahmepunkte“ in der Spezifikation (If-Match-Erzwingung,

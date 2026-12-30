@@ -544,6 +544,32 @@ test('Erfassung braucht kein Seitenscrollen und nichts läuft seitlich über', a
   expect(m.quantityHeight).toBeGreaterThanOrEqual(44);
 });
 
+test('Menü: Schließen passt vollständig in den rechts ausgerichteten Button', async ({ page }) => {
+  await setup(page);
+  await page.locator('#menu-open').click();
+  await expect(page.locator('#menu')).toBeVisible();
+  const m = await page.evaluate(() => {
+    const menu = document.getElementById('menu');
+    const button = document.getElementById('menu-close');
+    const close = button.getBoundingClientRect();
+    const title = document.getElementById('menu-title').getBoundingClientRect();
+    const entry = document.getElementById('go-capture').getBoundingClientRect();
+    return {
+      buttonWidth: button.clientWidth, textWidth: button.scrollWidth,
+      close, title, entry, menuWidth: menu.clientWidth, menuScrollWidth: menu.scrollWidth,
+    };
+  });
+  expect(m.textWidth).toBeLessThanOrEqual(m.buttonWidth);
+  expect(m.close.width).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(m.close.right - m.entry.right)).toBeLessThanOrEqual(1);
+  expect(m.title.right).toBeLessThanOrEqual(m.close.left - 8);
+  expect(Math.abs((m.close.top + m.close.bottom) / 2 - (m.title.top + m.title.bottom) / 2)).toBeLessThanOrEqual(1);
+  expect(m.menuScrollWidth).toBeLessThanOrEqual(m.menuWidth);
+  await page.locator('#menu-close').click();
+  await expect(page.locator('#menu')).toBeHidden();
+  await expect(page.locator('#menu-open')).toBeFocused();
+});
+
 test('Settings: Name nach erster Position gesperrt, andere Felder bleiben bearbeitbar', async ({ page }) => {
   const backend = await setup(page);
   backend.seed(INV1, MILK, 12);
@@ -764,6 +790,36 @@ test('Fortschritt zeigt Zähler, Warenwert und Warengruppen', async ({ page }) =
   await expect(page.locator('#recent-list .row').first()).toContainText('896,00');
   await expect(page.locator('#recent-list .row').nth(1)).toContainText('Bio-Vollmilch');
 });
+
+for (const active of [0, 1]) {
+  test(`Fortschritt: ${active} aktive Artikel, Altbestandswerte bleiben sichtbar`, async ({ page }) => {
+    const backend = await setup(page);
+    backend.progress = () => ({
+      inventory: backend.inventories[0],
+      articlesTotal: active, articlesCaptured: active, positions: 2, valueEk: 23,
+      groups: [
+        { name: 'Molkerei', articlesTotal: 0, articlesCaptured: 0, valueEk: 15 },
+        { name: 'Backwaren', articlesTotal: active, articlesCaptured: active, valueEk: 8 },
+      ],
+      recent: [
+        { article: 'Milch ohne aktuellen Verkauf', quantity: 10, unit: '0', value: 15, at: '2026-12-30T16:00:00Z' },
+        { article: 'Brot', quantity: 4, unit: '3', value: 8, at: '2026-12-30T15:00:00Z' },
+      ],
+    });
+    await goProgress(page);
+    await expect(page.locator('#pg-total')).toHaveText(String(active));
+    await expect(page.locator('#pg-total').locator('..')).toContainText('Verkauf in den letzten 6 Monaten');
+    await expect(page.locator('#pg-captured')).toHaveText(String(active));
+    await expect(page.locator('#pg-share')).toHaveText(active ? '100 %' : '—');
+    await expect(page.locator('#progress-ring-arc')).toHaveAttribute('stroke-dasharray', active ? '100 0' : '0 100');
+    await expect(page.locator('#pg-positions')).toHaveText('2');
+    await expect(page.locator('#pg-value')).toContainText('23,00');
+    await expect(page.locator('#group-list .group', { hasText: 'Molkerei' })).toContainText('0 / 0 Artikel');
+    await expect(page.locator('#group-list .group', { hasText: 'Molkerei' })).toContainText('15,00');
+    await expect(page.locator('#recent-list .row').first()).toContainText('Milch ohne aktuellen Verkauf');
+    await expect(page.locator('#recent-list .row').first()).toContainText('10 Stück');
+  });
+}
 
 test('Fortschritt zeigt die Menge nur bei Einzelpositionen', async ({ page }) => {
   const backend = await setup(page);

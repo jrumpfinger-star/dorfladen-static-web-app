@@ -151,7 +151,7 @@ dialog[open]{display:flex;flex-direction:column}
 .dialog-note{color:var(--secondary);font-size:14px}
 .menu{margin:60px auto 0 12px;width:min(320px,calc(100% - 24px))}
 .menu button{display:block;width:100%;text-align:left;margin-bottom:8px}
-.menu .dialog-head button{width:48px;margin:0}
+.menu .dialog-head button{width:auto;flex:none;margin:0;text-align:center}
 .menu p{font-size:14px;color:var(--secondary)}
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
 .compare div{border:1px solid var(--field-line);border-radius:var(--r-s);padding:8px}
