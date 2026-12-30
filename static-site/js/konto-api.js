@@ -9,6 +9,16 @@
     return error;
   }
 
+  window.dlKontoAntragsschluessel = function () {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    var bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return Array.prototype.map.call(bytes, function (value) {
+      return value.toString(16).padStart(2, '0');
+    }).join('');
+  };
+
   window.dlKontoAnfrage = function (url, options) {
     return fetch(url, options)
       .catch(function (error) {

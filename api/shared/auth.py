@@ -70,6 +70,20 @@ def unauthorized_response():
     )
 
 
+def admin_auth_required(req):
+    """Require the configured CMS token for a sensitive admin request."""
+    if not _expected_token():
+        return func.HttpResponse(
+            json.dumps({"error": "Personalanmeldung derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503,
+            mimetype="application/json",
+            headers={"Access-Control-Allow-Origin": "*"},
+        )
+    if not token_valid(req):
+        return unauthorized_response()
+    return None
+
+
 def admin_auth_guard(req):
     """Gibt eine 401-``HttpResponse`` zurück, wenn der Request blockiert werden
     muss, sonst ``None``.

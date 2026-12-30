@@ -77,7 +77,7 @@ class VerifySpeicher:
         self.bestaetigt = bestaetigt
 
     def get(self, url, **kw):
-        return Antwort(200, {"value": [{"dl_shopkundeid": "k1", "dl_vorname": "Anna",
+        return Antwort(200, {"value": [{"dl_shopkundeid": "k1", "dl_vorname": "Anna", "@odata.etag": 'W/"1"',
                                         "dl_email_verifiziert": self.bestaetigt}]})
 
     def patch(self, url, **kw):
@@ -162,6 +162,7 @@ def registrieren(herkunft):
         @staticmethod
         def send_email(an, name, betreff, text, html=""):
             gesendet["text"] = text
+            return True, "fixture-accepted"
 
     import importlib
     echt = importlib.import_module

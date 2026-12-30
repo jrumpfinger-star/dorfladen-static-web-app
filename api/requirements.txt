@@ -4,6 +4,7 @@ requests
 pywebpush
 azure-data-tables
 azure-storage-blob
+azure-identity
 tzdata
 PyJWT
 # Azure baut auf neuerem Linux als die SWA-Laufzeit. Daher dasselbe bcrypt

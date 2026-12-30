@@ -53,6 +53,15 @@ async function mocks(page, { loginFehler = false } = {}) {
 async function startseite(page) {
   await page.goto(START, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(2500);
+  if (await page.locator('#tp-overlay.open').isVisible()) await page.locator('#tp-close').click();
+  if (LOKAL) await page.evaluate(() => {
+    const banner = document.createElement('div');
+    banner.id = 'env-banner';
+    banner.textContent = 'TEST-UMGEBUNG';
+    banner.style.cssText = 'position:fixed;inset:0 0 auto;height:28px;z-index:99999;background:#e53e3e;color:white';
+    document.body.appendChild(banner);
+    document.body.style.paddingTop = '28px';
+  });
 }
 
 /* Auf schmalen Breiten ist #tb-konto unsichtbar (die Kopfleiste .tb
@@ -78,19 +87,83 @@ test('TC-KM-01: Ein Klick auf "Anmelden" öffnet das modale Fenster, keine neue 
   expect(iframeSrc).toContain('mein-konto');
 });
 
-test('TC-KM-02: Das Schließen-Kreuz schließt das Fenster wieder', async ({ page }) => {
+test('TC-KM-02: Der Textbutton schließt das Konto ohne Seitenwechsel', async ({ page }) => {
   await mocks(page);
   await startseite(page);
   await kontoKnopf(page).click();
   await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
 
-  await page.click('.mt-popup-close');
+  await expect(page.locator('.mt-popup-close')).toBeHidden();
+  await page.frameLocator('#mt-popup-iframe').getByRole('button', { name: 'Schließen', exact: true }).click();
   await page.waitForTimeout(400);
 
   await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+  expect(page.url()).toContain(LOKAL ? 'index.html' : BASE);
 });
 
-test('TC-KM-03: Der eigene "Zur Startseite"-Knopf bleibt eingebettet verborgen', async ({ page }) => {
+test('TC-KM-07: Schließen sitzt kompakt im Kopf und funktioniert per Tastatur und Browser-Zurück', async ({ page }, testInfo) => {
+  await mocks(page);
+  await page.addInitScript((customer) => {
+    localStorage.setItem('dl_shop_token', 'fixture.' + btoa(JSON.stringify({ exp: 4102444800 })) + '.fixture');
+    localStorage.setItem('dl_shop_user', JSON.stringify(customer));
+  }, KUNDE);
+  await page.route('**/api/shop-account*', (route) => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify({ success: true, account: {
+      profil: KUNDE, konto_status: 'aktiv', email_verifiziert: true,
+      shopkonto_status: '', mandatsstatus: 'kein_mandat', einkaufsberechtigt: false,
+    } }),
+  }));
+  await startseite(page);
+  for (const theme of ['light', 'dark']) {
+    await kontoKnopf(page).click();
+    const frame = page.frameLocator('#mt-popup-iframe');
+    const close = frame.getByRole('button', { name: 'Schließen', exact: true });
+    await expect(close).toBeVisible();
+    await expect(frame.locator('#mk-tabs')).toBeVisible();
+    await frame.locator('html').evaluate((html, value) => html.setAttribute('data-theme', value), theme);
+    await expect(frame.locator('#mk-zurueck-link')).toBeHidden();
+    await expect(page.locator('.mt-popup-close')).toBeHidden();
+    const button = await close.boundingBox();
+    const title = await frame.getByRole('heading', { name: 'Mein Konto', exact: true }).boundingBox();
+    const header = await frame.locator('.mk-header').boundingBox();
+    const tabs = await frame.locator('#mk-tabs').boundingBox();
+    const banner = await page.locator('#env-banner').boundingBox();
+    const iframe = await page.locator('#mt-popup-iframe').boundingBox();
+    expect(iframe.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+    expect(iframe.y + iframe.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+    await close.click({ trial: true, timeout: 5000 });
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    expect(button.width).toBeLessThan(header.width / 2);
+    expect(button.x).toBeGreaterThanOrEqual(title.x + title.width);
+    expect(button.y).toBeGreaterThanOrEqual(header.y);
+    expect(button.y + button.height).toBeLessThanOrEqual(header.y + header.height + 1);
+    expect(button.y + button.height).toBeLessThanOrEqual(tabs.y + 1);
+    const family = await close.evaluate((el) => getComputedStyle(el).fontFamily === getComputedStyle(el.closest('.mk-header')).fontFamily);
+    expect(family).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`konto-schliessen-${theme}.png`) });
+    await close.focus();
+    await close.press('Enter');
+    await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+    await page.waitForFunction(() => !history.state || !history.state.dlMittagPopup);
+  }
+  await kontoKnopf(page).click();
+  await expect(page.locator('#mt-popup-overlay')).toHaveClass(/open/);
+  const viewport = page.viewportSize();
+  await page.locator('#env-banner').evaluate((banner) => { banner.style.display = 'none'; });
+  await page.setViewportSize({ width: viewport.width, height: viewport.height - 120 });
+  const iframe = page.locator('#mt-popup-iframe');
+  await expect.poll(async () => (await iframe.boundingBox()).y).toBe(viewport.width <= 600 ? 0 : 16);
+  const resized = await iframe.boundingBox();
+  expect(resized.y + resized.height).toBeLessThanOrEqual(page.viewportSize().height + 1);
+  await page.goBack();
+  await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+  await page.evaluate(() => window.openMittagPopup('/bestellstatus.html'));
+  await expect(page.locator('.mt-popup-close')).toBeVisible();
+  await page.locator('.mt-popup-close').click();
+  await expect(page.locator('#mt-popup-overlay')).not.toHaveClass(/open/);
+});
+
+test('TC-KM-03: Der eigene Zurück-Link bleibt eingebettet verborgen', async ({ page }) => {
   /* Er würde sich sonst mit dem Schließen-Kreuz des Fensters
      überlappen - beide sitzen oben rechts an derselben Stelle.
      Genau das war gemeldet: "Überlappung schließen." Statt zwei
@@ -103,16 +176,17 @@ test('TC-KM-03: Der eigene "Zur Startseite"-Knopf bleibt eingebettet verborgen',
 
   const rahmen = page.frameLocator('#mt-popup-iframe');
   await expect(rahmen.locator('#mk-zurueck-link'),
-    'Der eingebettete "Zur Startseite"-Knopf überlappt das Schließen-Kreuz.')
+    'Der eingebettete Zurück-Link überlappt den Schließen-Button.')
     .toBeHidden();
 });
 
-test('TC-KM-03b: Direkt aufgerufen (kein Fenster) bleibt "Zur Startseite" sichtbar', async ({ page }) => {
+test('TC-KM-03b: Direkt aufgerufen (kein Fenster) bleibt Zurück sichtbar', async ({ page }) => {
   await mocks(page);
   await page.goto(LOKAL ? `${BASE}/mein-konto.html` : `${BASE}/mein-konto`,
     { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(500);
   await expect(page.locator('#mk-zurueck-link')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Schließen', exact: true })).toBeHidden();
 });
 
 test('TC-KM-03c: Ein Klick daneben schließt "Mein Konto" nicht', async ({ page }) => {

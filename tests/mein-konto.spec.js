@@ -87,6 +87,7 @@ async function angemeldetOeffnen(page) {
     } catch (e) {}
   });
   await page.reload();
+  await page.locator('#mk-tab-orders').click();
   await page.waitForTimeout(1200);
 }
 
@@ -101,6 +102,8 @@ test.describe('Mein Konto – ohne aktiven Bestellshop', () => {
       await page.goto(seite());
       await expect(page.locator('#mk-anmelden')).toBeVisible();
       await expect(page.locator('#mk-login-knopf')).toBeVisible();
+      await expect(page.locator('#mk-footer-auth')).toBeVisible();
+      await expect(page.locator('#mk-footer-auth')).toHaveText('Anmelden');
     });
 
   test('TC-MK-02: Das Konto entsteht ohne IBAN und ohne Adresse',
@@ -128,17 +131,15 @@ test.describe('Mein Konto – ohne aktiven Bestellshop', () => {
       expect(b.dsgvo_zustimmung).toBe(true);
     });
 
-  test('TC-MK-03: Auf dem Formular steht kein einziges Bankfeld',
+  test('TC-MK-03: Ohne optionale Lastschriftwahl bleibt jedes Bankfeld ausgeblendet',
     async ({ page }) => {
-      /* Gegenprobe zu TC-MK-02 an der Oberfläche: Was nicht da ist,
-         kann auch nicht ausgefüllt werden. */
       await mockApi(page);
       await page.goto(seite());
       await page.click('#mk-zu-konto');
 
       for (const feld of ['iban', 'kontoinhaber', 'sepa', 'strasse', 'plz', 'ort']) {
         await expect(page.locator(`#mk-neu input[id*="${feld}"]`),
-          `Feld "${feld}" steht im schlanken Formular`).toHaveCount(0);
+          `Feld "${feld}" steht im schlanken Formular`).toBeHidden();
       }
     });
 
@@ -267,7 +268,7 @@ test.describe('Shop-Formular: dieselbe Wahl, wenn der Shop läuft', () => {
       }
       return route.fulfill({
         status: 200, contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: {}, artikel: [], kategorien: [] }),
+        body: JSON.stringify({ success: true, data: { feature_flags: { orders: true } }, articles: [], artikel: [], kategorien: [] }),
       });
     });
     await page.goto(`${BASE}/shop.html`);

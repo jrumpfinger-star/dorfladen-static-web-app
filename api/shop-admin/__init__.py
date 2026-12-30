@@ -1,5 +1,6 @@
 import azure.functions as func
 import json
+import logging
 import os
 import msal
 import requests
@@ -12,21 +13,21 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_lokal  # noqa: E402
+from shared.dataverse import fetch_all_records  # noqa: E402
+from shared.shop_pricing import normalize_warengruppe  # noqa: E402
+from shared.shop_order_workflow import (  # noqa: E402
+    STATUS_ABGEHOLT,
+    STATUS_ABHOLBEREIT,
+    STATUS_LABELS,
+    prepare_admin_order_patch,
+    validate_status_transition,
+)
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopbestellungs"
 KUNDEN_ENTITY_SET = "dl_shopkundes"
-
-STATUS_LABELS = {
-    0: "Neu",
-    1: "In Bearbeitung",
-    2: "Abholbereit",
-    3: "Abgeholt",
-    4: "Storniert",
-}
-
 
 def get_token():
     from shared.dataverse import get_tenant_id, get_client_id
@@ -78,6 +79,29 @@ def _safe_json(value, default):
         return json.loads(value)
     except Exception:
         return default
+
+
+def _bakery_catalog(base_url, headers):
+    try:
+        records = fetch_all_records(
+            f"{base_url}/api/data/v9.2/cr5d4_tables", headers,
+            {"$select": "cr5d4_artikelnummeredeka,cr5d4_strichcode,cr5d4_warengruppebez"},
+        )
+        articles = [{
+            "artikelnummer": str(record.get("cr5d4_artikelnummeredeka") or ""),
+            "strichcode": str(record.get("cr5d4_strichcode") or ""),
+            "warengruppe": normalize_warengruppe(record.get("cr5d4_warengruppebez") or ""),
+        } for record in records]
+        return func.HttpResponse(
+            json.dumps({"success": True, "articles": articles}, ensure_ascii=False),
+            status_code=200, headers=get_cors_headers(),
+        )
+    except (requests.RequestException, RuntimeError, ValueError):
+        logging.exception("Aufbacklisten-Katalog konnte nicht geladen werden")
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Artikelzuordnung konnte nicht geladen werden. Bitte erneut versuchen."}),
+            status_code=503, headers=get_cors_headers(),
+        )
 
 
 def _order_from_dv(item, include_pack=True):
@@ -162,8 +186,40 @@ def _get_order(req, base_url, headers):
             status_code=r.status_code,
             headers=get_cors_headers(),
         )
+    order = _order_from_dv(r.json())
+    email = str(order.get("kunde_email") or "").replace("'", "''")
+    order["schapfl_kundennummer"] = None
+    if email:
+        try:
+            customer = requests.get(
+                f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}",
+                headers=headers,
+                params={"$select": "dl_schapfl_kundennummer", "$filter": f"dl_email eq '{email}'", "$top": 2},
+                timeout=30,
+            )
+        except requests.RequestException:
+            logging.error("[shop-admin] Schapfl customer lookup transport unavailable")
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die zugeordnete Kundenkarte konnte nicht geprüft werden. Bitte erneut versuchen."}),
+                status_code=503, headers=get_cors_headers(),
+            )
+        if customer.status_code != 200:
+            logging.error("[shop-admin] Schapfl customer lookup failed: %s", customer.status_code)
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die zugeordnete Kundenkarte konnte nicht geprüft werden. Bitte erneut versuchen."}),
+                status_code=503, headers=get_cors_headers(),
+            )
+        customers = customer.json().get("value")
+        if not isinstance(customers, list) or len(customers) > 1:
+            logging.error("[shop-admin] Invalid or ambiguous Schapfl customer lookup")
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Die Kundenzuordnung ist nicht eindeutig. Bitte die Kontodaten prüfen lassen."}),
+                status_code=409, headers=get_cors_headers(),
+            )
+        if customers:
+            order["schapfl_kundennummer"] = customers[0].get("dl_schapfl_kundennummer")
     return func.HttpResponse(
-        json.dumps({"success": True, "order": _order_from_dv(r.json())}, ensure_ascii=False),
+        json.dumps({"success": True, "order": order}, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
@@ -173,7 +229,7 @@ def _dashboard(req, base_url, headers):
     today = heute_lokal().isoformat()
     future = (heute_lokal() + timedelta(days=14)).isoformat()
     # Include: all open/in-progress orders (any date) + future orders (any status)
-    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
+    url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$select={_select_fields()}&$filter=(dl_status lt 3 or dl_status eq 5 or dl_status eq 6) or (dl_abholdatum ge '{today}' and dl_abholdatum le '{future}')&$orderby=dl_abholdatum asc,createdon desc&$top=300"
     r = requests.get(url, headers=headers, timeout=60)
     if r.status_code != 200:
         return func.HttpResponse(
@@ -194,7 +250,7 @@ def _dashboard(req, base_url, headers):
         status_key = str(order.get("status", 0))
         by_date[date_key]["status"][status_key] = by_date[date_key]["status"].get(status_key, 0) + 1
         revenue += float(order.get("gesamtsumme") or 0)
-        if order.get("status") in (0, 1):
+        if order.get("status") in (0, 1, 6, 5):
             open_count += 1
         if order.get("status") == 2:
             ready_count += 1
@@ -228,30 +284,109 @@ def _patch_order(req, base_url, headers):
             status_code=400,
             headers=get_cors_headers(),
         )
+    has_status = "status" in body
+    has_pack = "pack_json" in body
     patch_payload = {}
-    if "status" in body:
-        patch_payload["dl_status"] = int(body.get("status"))
-    if "pack_json" in body:
-        pack_json = body.get("pack_json")
-        patch_payload["dl_pack_json"] = json.dumps(pack_json, ensure_ascii=False) if isinstance(pack_json, (dict, list)) else str(pack_json)
+    workflow_result = {}
+    workflow_order = None
+    if has_status or has_pack:
+        detail_url = (
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})"
+            "?$select=dl_shopbestellungid,dl_status,dl_positionen_json,"
+            "dl_gesamtsumme,dl_pack_json,dl_storno_grund,dl_bestellnummer,"
+            "dl_kunde_email,dl_kunde_name,dl_abholdatum,dl_abhol_zeitslot,dl_anmerkungen"
+        )
+        r = requests.get(detail_url, headers=headers, timeout=30)
+        if r.status_code != 200:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bestellung nicht gefunden oder nicht lesbar"}, ensure_ascii=False),
+                status_code=404,
+                headers=get_cors_headers(),
+            )
+        try:
+            workflow_order = r.json()
+        except ValueError:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bestelldaten sind ungültig"}, ensure_ascii=False),
+                status_code=502,
+                headers=get_cors_headers(),
+            )
+        try:
+            patch_payload, workflow_result = prepare_admin_order_patch(
+                workflow_order,
+                new_status=body.get("status") if has_status else None,
+                pack_data=body.get("pack_json") if has_pack else None,
+                storno_grund=body.get("storno_grund", ""),
+                schapfl_erfasst_bestaetigt=body.get("schapfl_erfasst_bestaetigt") is True,
+                schapfl_storno_bestaetigt=body.get("schapfl_storno_bestaetigt") is True,
+                abholbereit_nach_fakturierung=body.get("abholbereit_nach_fakturierung", False),
+            )
+        except ValueError as exc:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+                status_code=400,
+                headers=get_cors_headers(),
+            )
     if "anmerkungen" in body:
         patch_payload["dl_anmerkungen"] = str(body.get("anmerkungen") or "")
+    if "storno_grund" in body and not workflow_result.get("automatic_empty_storno"):
+        patch_payload["dl_storno_grund"] = str(body.get("storno_grund") or "").strip()
     if not patch_payload:
         return func.HttpResponse(
             json.dumps({"success": False, "error": "Keine Änderung übergeben"}, ensure_ascii=False),
             status_code=400,
             headers=get_cors_headers(),
         )
-    patch_headers = {**headers, "If-Match": "*"}
-    r = requests.patch(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=patch_headers, json=patch_payload, timeout=30)
-    if r.status_code not in (200, 204):
+    etag = workflow_order.get("@odata.etag") if workflow_order else None
+    if workflow_order and not etag:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Bestellversion fehlt; Änderung wurde nicht gespeichert"}, ensure_ascii=False),
+            status_code=503,
+            headers=get_cors_headers(),
+        )
+    patch_headers = {**headers, "If-Match": etag or "*"}
+    from shared.shop_outbox import OutboxError, store_order_patch
+    try:
+        r = store_order_patch(
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})",
+            headers=patch_headers, json=patch_payload, before=workflow_order,
+        )
+    except OutboxError as exc:
+        logging.warning("[shop-admin] Atomic status write not confirmed code=%s", exc.code)
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+            status_code=exc.status, headers=get_cors_headers(),
+        )
+    if r.status_code == 412:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Bestellung wurde parallel geändert. Bitte neu laden."}, ensure_ascii=False),
+            status_code=409,
+            headers=get_cors_headers(),
+        )
+    if r.status_code not in (200, 202, 204):
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
             status_code=r.status_code,
             headers=get_cors_headers(),
         )
+    from shared.shop_outbox import dispatch_status_notification
+    notification = dispatch_status_notification(
+        req, base_url, headers, order_id, workflow_order, patch_payload,
+    )
+    response_body = {
+        "success": True,
+        "updated": patch_payload,
+        "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), ""),
+        "automatic_empty_storno": workflow_result.get("automatic_empty_storno", False),
+    }
+    if notification is not None:
+        response_body["notification"] = notification
+    if "dl_positionen_json" in patch_payload:
+        response_body["positionen"] = json.loads(patch_payload["dl_positionen_json"])
+    if "dl_gesamtsumme" in patch_payload:
+        response_body["gesamtsumme"] = patch_payload["dl_gesamtsumme"]
     return func.HttpResponse(
-        json.dumps({"success": True, "updated": patch_payload, "status_text": STATUS_LABELS.get(patch_payload.get("dl_status"), "")}, ensure_ascii=False),
+        json.dumps(response_body, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
@@ -286,25 +421,45 @@ def _scan_pickup(req, base_url, headers):
     order = items[0]
     order_id = order.get("dl_shopbestellungid", "")
     current_status = order.get("dl_status", 0)
-    if current_status == 3:
+    if current_status == STATUS_ABGEHOLT:
         return func.HttpResponse(
             json.dumps({"success": True, "already": True, "message": f"Bestellung {nr} war bereits als Abgeholt markiert",
-                        "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": 3,
-                        "status_text": STATUS_LABELS.get(3, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
+                        "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": STATUS_ABGEHOLT,
+                        "status_text": STATUS_LABELS.get(STATUS_ABGEHOLT, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
             status_code=200,
             headers=get_cors_headers(),
         )
-    if current_status not in (1, 2):  # only allow from In Bearbeitung or Abholbereit
+    if current_status != STATUS_ABHOLBEREIT:
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Bestellung {nr} hat Status '{STATUS_LABELS.get(current_status, 'Unbekannt')}' – kann nicht als Abgeholt markiert werden",
                         "bestellnummer": nr, "status": current_status, "status_text": STATUS_LABELS.get(current_status, "")}, ensure_ascii=False),
             status_code=400,
             headers=get_cors_headers(),
         )
-    # Update status to Abgeholt
-    patch_headers = {**headers, "If-Match": "*"}
+    try:
+        validate_status_transition(current_status, STATUS_ABGEHOLT)
+    except ValueError as exc:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False),
+            status_code=400,
+            headers=get_cors_headers(),
+        )
+    etag = order.get("@odata.etag")
+    if not etag:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Bestellversion fehlt; Abholstatus wurde nicht geändert"}, ensure_ascii=False),
+            status_code=503,
+            headers=get_cors_headers(),
+        )
+    patch_headers = {**headers, "If-Match": etag}
     rp = requests.patch(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=patch_headers,
-                        json={"dl_status": 3}, timeout=30)
+                        json={"dl_status": STATUS_ABGEHOLT}, timeout=30)
+    if rp.status_code == 412:
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Die Bestellung wurde parallel geändert. Bitte neu laden."}, ensure_ascii=False),
+            status_code=409,
+            headers=get_cors_headers(),
+        )
     if rp.status_code not in (200, 204):
         return func.HttpResponse(
             json.dumps({"success": False, "error": f"Dataverse Update fehlgeschlagen ({rp.status_code})"}, ensure_ascii=False),
@@ -313,35 +468,17 @@ def _scan_pickup(req, base_url, headers):
         )
     return func.HttpResponse(
         json.dumps({"success": True, "message": f"Bestellung {nr} als Abgeholt markiert",
-                    "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": 3,
-                    "status_text": STATUS_LABELS.get(3, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
+                    "bestellnummer": nr, "kunde_name": order.get("dl_kunde_name", ""), "status": STATUS_ABGEHOLT,
+                    "status_text": STATUS_LABELS.get(STATUS_ABGEHOLT, ""), "gesamtsumme": order.get("dl_gesamtsumme", 0)}, ensure_ascii=False),
         status_code=200,
         headers=get_cors_headers(),
     )
 
 
-KUNDEN_SELECT = "dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_telefon,dl_strasse,dl_plz,dl_ort,dl_aktiv,dl_email_verifiziert,createdon,dl_iban_encrypted,dl_kontoinhaber,dl_mandatsreferenz,dl_mandatsdatum,dl_mandatsstatus"
+KUNDEN_SELECT = "dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_telefon,dl_strasse,dl_plz,dl_ort,dl_aktiv,dl_email_verifiziert,createdon,dl_iban_encrypted,dl_kontoinhaber,dl_mandatsreferenz,dl_mandatsdatum,dl_mandatsstatus,dl_sepa_mandat_json"
 
 
-def _decrypt_iban(enc):
-    """Decrypt an IBAN stored by auth-register.
-    Supports 'ENC2:' (Fernet, key from IBAN_ENCRYPTION_KEY) and legacy 'ENC:' (base64)."""
-    import base64
-    if not enc:
-        return ""
-    try:
-        if enc.startswith("ENC2:"):
-            key = os.environ.get("IBAN_ENCRYPTION_KEY", "").strip()
-            if not key:
-                return ""
-            from cryptography.fernet import Fernet
-            return Fernet(key.encode()).decrypt(enc[5:].encode()).decode()
-        if enc.startswith("ENC:"):
-            return base64.b64decode(enc[4:]).decode()
-    except Exception:
-        return ""
-    return ""
-
+def _list_kunden(req, base_url, headers):
     q = (req.params.get("q") or "").strip().replace("'", "''")
     filters = []
     if q:
@@ -354,19 +491,20 @@ def _decrypt_iban(enc):
             json.dumps({"success": False, "error": f"Dataverse {r.status_code}"}, ensure_ascii=False),
             status_code=r.status_code, headers=get_cors_headers(),
         )
-    import base64
     kunden = []
     for k in r.json().get("value", []):
-        # Mask IBAN for display
-        iban_masked = ""
         enc_iban = k.get("dl_iban_encrypted", "") or ""
-        raw = _decrypt_iban(enc_iban)
-        if raw:
-            iban_masked = raw[:4] + " **** **** " + raw[-4:] if len(raw) >= 8 else raw
-        elif enc_iban:
-            iban_masked = "(Fehler)"
+        mandate = {}
+        try:
+            mandate = json.loads(k.get("dl_sepa_mandat_json") or "{}")
+        except (TypeError, ValueError):
+            mandate = {}
+        iban_masked = mandate.get("iban_masked") or (
+            "vorhanden (nicht angezeigt)" if enc_iban else ""
+        )
         kunden.append({
             "id": k.get("dl_shopkundeid", ""),
+            "etag": k.get("@odata.etag", ""),
             "email": k.get("dl_email", ""),
             "vorname": k.get("dl_vorname", ""),
             "nachname": k.get("dl_nachname", ""),
@@ -394,68 +532,42 @@ def _patch_kunde(req, base_url, headers):
         body = req.get_json()
     except Exception:
         body = {}
-    kunde_id = (body.get("id") or "").strip()
-    if not kunde_id:
+    if not isinstance(body, dict) or not body.get("id"):
         return func.HttpResponse(
             json.dumps({"success": False, "error": "id erforderlich"}, ensure_ascii=False),
             status_code=400, headers=get_cors_headers(),
         )
-    allowed = {"vorname": "dl_vorname", "nachname": "dl_nachname", "telefon": "dl_telefon",
-               "strasse": "dl_strasse", "plz": "dl_plz", "ort": "dl_ort", "aktiv": "dl_aktiv"}
-    patch_payload = {}
-    for key, dv_key in allowed.items():
-        if key in body:
-            val = body[key]
-            if key == "aktiv":
-                val = bool(val)
-            else:
-                val = str(val or "")
-            patch_payload[dv_key] = val
-    if not patch_payload:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "Keine Änderung übergeben"}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers(),
-        )
-    patch_headers = {**headers, "If-Match": "*"}
-    r = requests.patch(f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}({kunde_id})", headers=patch_headers, json=patch_payload, timeout=30)
-    if r.status_code not in (200, 204):
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
-            status_code=r.status_code, headers=get_cors_headers(),
-        )
-    return func.HttpResponse(
-        json.dumps({"success": True, "updated": patch_payload}, ensure_ascii=False),
-        status_code=200, headers=get_cors_headers(),
+    from importlib import import_module
+    workflow = import_module("shop-account")
+    profile = {
+        key: body[key]
+        for key in ("vorname", "nachname", "telefon", "strasse", "plz", "ort", "aktiv")
+        if key in body
+    }
+    return workflow._staff_decision(
+        {"id": body["id"], "etag": body.get("etag"), "decision": "profile", "profil": profile},
+        base_url, headers,
     )
 
 
 def _delete_kunde(req, base_url, headers):
-    kunde_id = (req.params.get("id") or "").strip()
-    if not kunde_id:
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": "id erforderlich"}, ensure_ascii=False),
-            status_code=400, headers=get_cors_headers(),
-        )
-    del_headers = {**headers, "If-Match": "*"}
-    r = requests.delete(f"{base_url}/api/data/v9.2/{KUNDEN_ENTITY_SET}({kunde_id})", headers=del_headers, timeout=30)
-    if r.status_code not in (200, 204):
-        return func.HttpResponse(
-            json.dumps({"success": False, "error": f"Dataverse {r.status_code}", "detail": r.text[:800]}, ensure_ascii=False),
-            status_code=r.status_code, headers=get_cors_headers(),
-        )
     return func.HttpResponse(
-        json.dumps({"success": True}, ensure_ascii=False),
-        status_code=200, headers=get_cors_headers(),
+        json.dumps({
+            "success": False,
+            "error": "Direktes Löschen ist gesperrt. Bitte den geprüften Onlinekonten-Löschprozess verwenden.",
+        }, ensure_ascii=False),
+        status_code=409, headers=get_cors_headers(),
     )
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
-    from shared.auth import admin_auth_guard
-    _auth = admin_auth_guard(req)
-    if _auth is not None:
-        return _auth
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    from shared.auth import admin_auth_required
+    _auth = admin_auth_required(req)
+    if _auth is not None:
+        return _auth
 
     token = get_token()
     if not token:
@@ -487,6 +599,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         return _list_orders(req, base_url, headers)
     if action == "order":
         return _get_order(req, base_url, headers)
+    if action == "bakery-catalog":
+        return _bakery_catalog(base_url, headers)
     if action == "scan":
         return _scan_pickup(req, base_url, headers)
     if action == "kunden":

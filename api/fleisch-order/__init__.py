@@ -119,7 +119,7 @@ def get_token():
 def get_cors_headers():
     return {
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+        "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "*",
         "Access-Control-Max-Age": "86400",
         "Content-Type": "application/json; charset=utf-8"
@@ -999,6 +999,30 @@ def _try_send_reply_push(record_id, base_url, hdrs, reply_text, req):
         logging.debug(f"[fleisch-order] Reply push failed: {e}")
 
 
+# ── DELETE: endgültiges Löschen einer Fleischbestellung (nur Personal) ──
+
+def _handle_delete(req, base_url, hdrs):
+    import uuid
+    try:
+        order_id = str(uuid.UUID(str((req.get_json() or {}).get("id") or "")))
+    except (ValueError, TypeError, AttributeError):
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Gültige id erforderlich"}, ensure_ascii=False),
+            status_code=400, headers=get_cors_headers()
+        )
+    r = requests.delete(f"{base_url}/api/data/v9.2/{ENTITY_SET}({order_id})", headers=hdrs, timeout=30)
+    if r.status_code in (200, 204, 404):
+        return func.HttpResponse(
+            json.dumps({"success": True, "already_deleted": r.status_code == 404}, ensure_ascii=False),
+            status_code=200, headers=get_cors_headers()
+        )
+    logging.error("[fleisch-order] Delete returned %s", r.status_code)
+    return func.HttpResponse(
+        json.dumps({"success": False, "error": f"Dataverse {r.status_code}"}, ensure_ascii=False),
+        status_code=502, headers=get_cors_headers()
+    )
+
+
 # ── Serializer ──
 
 def _serialize(item):
@@ -1039,6 +1063,12 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse("", status_code=204, headers=get_cors_headers())
 
+    if req.method == "DELETE":
+        from shared.auth import admin_auth_required
+        auth_response = admin_auth_required(req)
+        if auth_response is not None:
+            return auth_response
+
     token = get_token()
     if not token:
         return func.HttpResponse(
@@ -1056,7 +1086,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             return _handle_get(req, token, base_url, hdrs)
         elif req.method == "PATCH":
             return _handle_patch(req, token, base_url, hdrs)
-        else:
+        elif req.method == "DELETE":
+            return _handle_delete(req, base_url, hdrs)
             return func.HttpResponse(
                 json.dumps({"success": False, "error": "Method not allowed"}, ensure_ascii=False),
                 status_code=405, headers=get_cors_headers()

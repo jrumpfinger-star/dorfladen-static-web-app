@@ -50,6 +50,13 @@
   var _angeboteEntryApplied=false,_cmsAdminLogin=null;
   function cmsShowApp(){
     document.getElementById('cms-login').style.display='none';document.getElementById('cms-app').style.display='';
+    if(!document.getElementById('cms-account-badge-script')){
+      var accountBadgeScript=document.createElement('script');
+      accountBadgeScript.id='cms-account-badge-script';
+      accountBadgeScript.src='/js/shop-account-badge.js';
+      accountBadgeScript.onerror=function(){console.error('[CMS] Antragsmerker konnte nicht geladen werden.');};
+      document.body.appendChild(accountBadgeScript);
+    }
     if(!_angeboteEntryApplied){
       _angeboteEntryApplied=true;
       setTimeout(function(){
@@ -1108,12 +1115,16 @@
       openHilfePopup();return;
     }
     _cmsCurrentTab=name;
-    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','metzger','social','help'].forEach(function(t){
+    ['wp','hours','ang','hp','news','sort','gallery','push','settings','cfg','stats','orders','shop','article-approval','customers','metzger','social','help'].forEach(function(t){
       var panel=document.getElementById('cms-panel-'+t);
       if(panel) panel.style.display = t===name?'':'none';
       var tab=document.getElementById('cms-tab-'+t);
       if(tab) tab.className = 'cms-tab'+(t===name?' active':'');
     });
+    if(name==='shop'||name==='article-approval'||name==='customers'){
+      var editorFrame=document.querySelector('#cms-panel-'+name+' iframe');
+      if(editorFrame&&!editorFrame.getAttribute('src')) editorFrame.src=editorFrame.dataset.editorSrc;
+    }
     if(name==='hours' && hours.length===0) loadHours();
     if(name==='ang' && angebote.length===0) loadAngebote();
     if(name==='hp'){ if(!_hpLoaded) loadHomepage(); loadLogo(); if(!window._seitenLoaded) loadSeiteninhalte(); }
@@ -10775,88 +10786,40 @@
   // ═══════════════════════════════════════════
   var _ordersLoaded=false;
   var _ordersData=[];
-  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert'};
-  var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444'};
+  var _cmsSharedOrders=null;
+  var STATUS_LABELS={0:'Neu',1:'In Bearbeitung',2:'Abholbereit',3:'Abgeholt',4:'Storniert',5:'Fakturiert',6:'Paketiert'};
+  var STATUS_COLORS={0:'#f59e0b',1:'#3b82f6',2:'#10b981',3:'#6b7280',4:'#ef4444',5:'#8b5cf6'};
 
   window.cmsLoadOrders=function(){
     _ordersLoaded=true;
     var list=document.getElementById('cms-orders-list');
     if(!list) return;
-    list.innerHTML='<p style="text-align:center;padding:20px;color:var(--mut)">⏳ Bestellungen werden geladen…</p>';
+    if(!_cmsSharedOrders) list.innerHTML='<p style="text-align:center;padding:20px;color:var(--mut)">Bestellungen werden geladen…</p>';
     fetch(API+'/shop-order?mode=cms')
       .then(function(r){return r.json();})
       .then(function(res){
-        if(!res.success||!res.orders){list.innerHTML='<p style="color:var(--red)">Fehler beim Laden</p>';return;}
+        if(!res.success||!res.orders) throw new Error('Bestellabruf nicht erfolgreich');
         _ordersData=res.orders;
         cmsRenderOrders();
       })
-      .catch(function(e){list.innerHTML='<p style="color:var(--red)">Fehler: '+esc(e.message)+'</p>';});
+      .catch(function(e){console.error('Bestellabruf fehlgeschlagen',e);if(_cmsSharedOrders)_cmsSharedOrders.error();cmsToast('Bestellungen konnten nicht geladen werden. Bitte erneut versuchen.','error');});
   };
 
   function cmsRenderOrders(){
     var list=document.getElementById('cms-orders-list');
-    var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
-    if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
-    if(!orders.length){list.innerHTML='<p style="text-align:center;color:var(--mut);padding:20px">Keine Bestellungen '+(filterVal!=='all'?'mit Status "'+STATUS_LABELS[+filterVal]+'"':'')+'</p>';return;}
-
-    var html='<table style="width:100%;border-collapse:collapse;font-size:var(--schrift-klein)">';
-    html+='<thead><tr style="background:var(--gr-t);border-bottom:2px solid var(--line)">';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">NR.</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">KUNDE</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">BESTELLT</th>';
-    html+='<th style="text-align:left;padding:8px;font-weight:600;color:var(--mut)">ABHOLUNG</th>';
-    html+='<th style="text-align:right;padding:8px;font-weight:600;color:var(--mut)">SUMME</th>';
-    html+='<th style="text-align:center;padding:8px;font-weight:600;color:var(--mut)">STATUS</th>';
-    html+='<th style="text-align:center;padding:8px;font-weight:600;color:var(--mut)">AKTION</th>';
-    html+='</tr></thead><tbody>';
-    orders.forEach(function(o,i){
-      var bg=i%2===0?'#fff':'#fafbfc';
-      var col=STATUS_COLORS[o.status]||'#6b7280';
-      var posCount=o.positionen?o.positionen.length:0;
-      html+='<tr style="background:'+bg+';border-bottom:1px solid #f3f4f6">';
-      html+='<td style="padding:8px;font-weight:600">'+esc(o.bestellnummer)+'</td>';
-      html+='<td style="padding:8px">'+esc(o.kunde_name)+'<br><span style="font-size:10px;color:var(--mut)">'+esc(o.kunde_email)+'</span></td>';
-      html+='<td style="padding:8px">'+fmtDe(o.bestelldatum)+'</td>';
-      html+='<td style="padding:8px;font-weight:600">'+fmtDe(o.abholdatum)+'</td>';
-      html+='<td style="padding:8px;text-align:right;font-weight:600">'+((+o.gesamtsumme).toFixed(2).replace('.',','))+' €</td>';
-      html+='<td style="padding:8px;text-align:center"><span style="display:inline-block;padding:3px 10px;border-radius:10px;font-size:10px;font-weight:600;color:#fff;background:'+col+'">'+esc(o.status_text)+'</span></td>';
-      html+='<td style="padding:8px;text-align:center">';
-      if(o.status<=1) html+='<a class="cms-btn cms-btn-sm" style="background:var(--amb-l);color:var(--amb);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'&tab=pack" target="_blank"><i data-lucide="package" style="width:12px;height:12px;vertical-align:-2px"></i> Packen</a> ';
-      if(o.status===0) html+='<a class="cms-btn cms-btn-sm" style="background:var(--blu-l);color:var(--blu);text-decoration:none" href="/shop-admin?order='+encodeURIComponent(o.id)+'" target="_blank"><i data-lucide="pencil" style="width:12px;height:12px;vertical-align:-2px"></i> Bearbeiten</a>';
-      if(o.status===1) html+='<button class="cms-btn cms-btn-sm" style="background:#d1fae5;color:#065f46" onclick="cmsOrderStatus(\''+o.id+'\',2,\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\',\''+esc(o.kunde_name)+'\',\''+esc(o.abholdatum)+'\')">✓ Abholbereit</button>';
-      if(o.status===2) html+='<button class="cms-btn cms-btn-sm" style="background:var(--line);color:var(--ink)" onclick="cmsOrderStatus(\''+o.id+'\',3,\''+esc(o.bestellnummer)+'\')"><i data-lucide="package-check" style="width:12px;height:12px;vertical-align:-2px"></i> Abgeholt</button>';
-      if(o.status<3) html+=' <button class="cms-btn cms-btn-sm cms-btn-danger" onclick="cmsShowShopStornoDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\')" title="Stornieren"><i data-lucide="x" style="width:12px;height:12px;vertical-align:-2px"></i></button>';
-      html+='</td></tr>';
-      // Expandable positions row
-      if(posCount){
-        html+='<tr style="background:#fefce8"><td colspan="7" style="padding:4px 8px 8px 24px;font-size:var(--schrift-klein)">';
-        html+='<strong>'+posCount+' Position(en):</strong> ';
-        o.positionen.forEach(function(p){html+=esc(p.bezeichnung)+' ('+p.menge+' '+esc(p.einheit)+') '+((+p.positionspreis).toFixed(2).replace('.',','))+'€, ';});
-        if(o.anmerkungen) html+='<br><em style="color:var(--amb)">📝 '+esc(o.anmerkungen)+'</em>';
-        html+='</td></tr>';
-      }
-      // Messages row
-      var hasMsg=o.kunde_kommentar||o.personal_antwort;
-      if(hasMsg||o.status<3){
-        html+='<tr style="background:'+(o.kunde_kommentar&&!o.kommentar_gelesen?'#eff6ff':'#f9fafb')+'"><td colspan="7" style="padding:6px 8px 8px 24px;font-size:var(--schrift-klein)">';
-        if(o.kunde_kommentar){
-          html+='<div style="padding:4px 8px;background:var(--blu-l);border-radius:var(--r-s);color:var(--blu);margin-bottom:4px"><strong>\u2709 Kunde:</strong> '+esc(o.kunde_kommentar);
-          if(!o.kommentar_gelesen) html+=' <button class="cms-btn cms-btn-sm" style="font-size:10px;padding:1px 6px;margin-left:4px" onclick="cmsMarkShopMsgRead(\''+o.id+'\')">Gelesen</button>';
-          html+='</div>';
-        }
-        if(o.personal_antwort) html+='<div style="padding:4px 8px;background:var(--gr-l);border-radius:var(--r-s);color:var(--gr-d);margin-bottom:4px"><strong>\ud83d\udcac Antwort:</strong> '+esc(o.personal_antwort)+'</div>';
-        if(o.status<3) html+='<button class="cms-btn cms-btn-sm" style="background:var(--blu);color:var(--karte);font-size:var(--schrift-klein);padding:3px 10px" onclick="cmsShowShopReplyDialog(\''+o.id+'\',\''+esc(o.bestellnummer)+'\',\''+esc(o.kunde_email)+'\')"><i data-lucide="reply" style="width:12px;height:12px;vertical-align:-2px"></i> Antworten</button>';
-        html+='</td></tr>';
-      }
-    });
-    html+='</tbody></table>';
-    list.innerHTML=html;
-    if(window.lucide)lucide.createIcons();
+    if(!_cmsSharedOrders) _cmsSharedOrders=window.dlMountShopOrders(list,window.cmsLoadOrders);
+    _cmsSharedOrders.update(orders);
   }
 
   // Filter change
-  document.addEventListener('change',function(e){if(e.target&&e.target.id==='cms-orders-filter')cmsRenderOrders();});
+  document.addEventListener('change',function(e){if(e.target&&e.target.id==='cms-orders-filter'){cmsRenderOrders();_cmsSharedOrders.filter({day:'all',period:'all',status:e.target.value,history:e.target.value==='3'||e.target.value==='4',query:''});}});
+
+  function cmsSendShopNotification(payload){
+    fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      .then(function(r){return r.json().then(function(n){if(!r.ok||!n.success||n.email_sent===false)throw new Error(n.email_error||n.error||'Versandfehler');});})
+      .catch(function(e){cmsConfirm('Status gespeichert, aber die Kunden-E-Mail wurde nicht zugestellt: '+_cmsErr(e),{ok:'Erneut senden',warn:true}).then(function(ok){if(ok)cmsSendShopNotification(payload);});});
+  }
 
   window.cmsOrderStatus=function(id,status,bestellnr,email,name,abholdatum,grund){
     var label=STATUS_LABELS[status]||'';
@@ -10874,9 +10837,9 @@
           cmsRenderOrders();
           // Send notification when order is ready for pickup
           if(status===2&&email){
-            var notifyPayload={bestellnummer:bestellnr,kunde_email:email,kunde_name:name||'',abholdatum:abholdatum||'',type:'ready'};
+            var notifyPayload={bestellnummer:bestellnr,kunde_email:email,kunde_name:name||'',abholdatum:abholdatum||'',abhol_zeitslot:o&&o.abhol_zeitslot||{},type:'ready'};
             if(o&&o.positionen){notifyPayload.positionen=o.positionen;notifyPayload.gesamtsumme=o.gesamtsumme;notifyPayload.anmerkungen=o.anmerkungen||'';}
-            fetch(API+'/shop-notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(notifyPayload)}).catch(function(){});
+            cmsSendShopNotification(notifyPayload);
             cmsToast('✅ '+bestellnr+': Status → Abholbereit. Kunde wird benachrichtigt!');
           } else {
             cmsToast('✅ '+bestellnr+': Status → '+label);
@@ -10924,7 +10887,11 @@
       var grund='Storniert: '+selectedReason+(comment?' – '+comment:'');
       document.body.removeChild(overlay);
       var payload={id:id,status:4,storno_grund:grund};
-      fetch(API+'/shop-order',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      var selectedOrder=_ordersData.find(function(o){return o.id===id;});
+      var needsSchapflConfirmation=selectedOrder&&(selectedOrder.status===5||selectedOrder.status===2);
+      var saveStorno=function(){
+        if(needsSchapflConfirmation) payload.schapfl_storno_bestaetigt=true;
+        fetch(API+'/shop-order',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
         .then(function(r){return r.json();})
         .then(function(res){
           if(res.success){
@@ -10932,8 +10899,15 @@
             if(o){o.status=4;o.status_text=STATUS_LABELS[4];}
             cmsRenderOrders();
             cmsToast('✅ '+bestellnr+': Storniert');
+            if(o&&o.kunde_email) cmsSendShopNotification({bestellnummer:o.bestellnummer,kunde_email:o.kunde_email,kunde_name:o.kunde_name||'',type:'cancelled',storno_grund:grund});
           } else {cmsToast('Fehler: '+(res.error||'Unbekannt'),'error');}
         }).catch(function(e){cmsToast(_cmsErr(e),'error');});
+      };
+      if(needsSchapflConfirmation){
+        cmsConfirm('Bitte erst den Lieferschein in Schapfl stornieren oder korrigieren. Ist die Korrektur erfolgt?',{ok:'Ja, Korrektur erfolgt',warn:true}).then(function(ok){if(ok)saveStorno();});
+      } else {
+        saveStorno();
+      }
     });
   };
 
@@ -11000,10 +10974,11 @@
 
   // ── Kommissionierliste Drucken ──
   window.cmsPrintOrders=function(){
+    if(_cmsSharedOrders){_cmsSharedOrders.print();return;}
     var filterVal=document.getElementById('cms-orders-filter').value;
     var orders=_ordersData;
     if(filterVal!=='all') orders=orders.filter(function(o){return String(o.status)===filterVal;});
-    var open=orders.filter(function(o){return o.status<=2;});
+    var open=orders.filter(function(o){return o.status<=2||o.status===6||o.status===5;});
     if(!open.length){cmsToast('Keine offenen Bestellungen zum Drucken','error');return;}
 
     var html='<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Kommissionierliste</title>';
@@ -11090,7 +11065,7 @@
     var wrap=document.getElementById('cms-modal-wrap');
     var html='<div class="cms-modal-bg"><div class="cms-modal" style="max-width:500px">';
     html+='<div class="cms-modal-header"><h3><i data-lucide="user-pen" style="width:18px;height:18px;vertical-align:-3px"></i> Kunde bearbeiten</h3>';
-    html+='<div style="display:flex;gap:8px"><button class="cms-btn cms-btn-danger" id="kd-delete" style="margin-right:auto"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px"></i> Löschen</button>';
+    html+='<div style="display:flex;gap:8px"><button class="cms-btn cms-btn-danger" id="kd-delete" style="margin-right:auto"><i data-lucide="trash-2" style="width:14px;height:14px;vertical-align:-2px"></i> Löschprozess öffnen</button>';
     html+='<button class="cms-btn cms-btn-primary" id="kd-save"><i data-lucide="save" style="width:14px;height:14px;vertical-align:-2px"></i> Speichern</button>';
     html+='<button class="cms-btn cms-btn-gray" id="kd-close">Abbrechen</button></div></div>';
     html+='<div style="padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px">';
@@ -11130,19 +11105,7 @@
     if(window.lucide)lucide.createIcons();
     document.getElementById('kd-close').onclick=function(){wrap.style.display='none';wrap.innerHTML='';};
     document.getElementById('kd-delete').onclick=function(){
-      cmsConfirm('Kunde "'+k.vorname+' '+k.nachname+'" ('+k.email+') wirklich endgültig löschen?\n\nDiese Aktion kann nicht rückgängig gemacht werden!').then(function(ok){
-      if(!ok)return;
-      fetch(API+'/shop-admin?id='+encodeURIComponent(id),{method:'DELETE'})
-        .then(function(r){return r.json();})
-        .then(function(res){
-          if(!res.success){cmsToast(res.error||'Kunde konnte nicht gelöscht werden.','error');return;}
-          cmsToast('Kunde gelöscht');
-          wrap.style.display='none';wrap.innerHTML='';
-          _kundenData=_kundenData.filter(function(x){return x.id!==id;});
-          cmsRenderKunden();
-        })
-        .catch(function(e){console.error('Kunde löschen fehlgeschlagen:',e);cmsToast('Kunde konnte nicht gelöscht werden. Bitte erneut versuchen.','error');});
-      });
+      window.open('/shop-konten.html#'+encodeURIComponent(id),'_blank','noopener');
     };
     document.getElementById('kd-reset-pw').onclick=function(){
       var newPw=document.getElementById('kd-new-pw').value.trim();
@@ -11160,17 +11123,14 @@
       });
     };
     document.getElementById('kd-save').onclick=function(){
-      var payload={_entity:'kunde',id:id,vorname:document.getElementById('kd-vorname').value.trim(),nachname:document.getElementById('kd-nachname').value.trim(),telefon:document.getElementById('kd-telefon').value.trim(),strasse:document.getElementById('kd-strasse').value.trim(),plz:document.getElementById('kd-plz').value.trim(),ort:document.getElementById('kd-ort').value.trim(),aktiv:document.getElementById('kd-aktiv').checked};
+      var payload={_entity:'kunde',id:id,etag:k.etag,vorname:document.getElementById('kd-vorname').value.trim(),nachname:document.getElementById('kd-nachname').value.trim(),telefon:document.getElementById('kd-telefon').value.trim(),strasse:document.getElementById('kd-strasse').value.trim(),plz:document.getElementById('kd-plz').value.trim(),ort:document.getElementById('kd-ort').value.trim(),aktiv:document.getElementById('kd-aktiv').checked};
       fetch(API+'/shop-admin',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
         .then(function(r){return r.json();})
         .then(function(res){
           if(!res.success){cmsToast('Fehler: '+(res.error||''),'error');return;}
           cmsToast('Kunde gespeichert');
           wrap.style.display='none';wrap.innerHTML='';
-          // Update local data
-          var local=_kundenData.find(function(x){return x.id===id;});
-          if(local){local.vorname=payload.vorname;local.nachname=payload.nachname;local.telefon=payload.telefon;local.strasse=payload.strasse;local.plz=payload.plz;local.ort=payload.ort;local.aktiv=payload.aktiv;}
-          cmsRenderKunden();
+          cmsLoadKunden();
         })
         .catch(function(e){cmsToast(_cmsErr(e),'error');});
     };

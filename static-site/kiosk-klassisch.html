@@ -113,6 +113,10 @@
     .k-header h1{font-size:20px;font-weight:600;flex:1}
     .k-header .k-clock{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
     .k-header .k-date{font-size:13px;opacity:.85}
+    .k-shop-account-link{position:relative}
+    .k-account-badge{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;
+      padding:0 4px;border-radius:999px;background:#b91c1c;color:#fff;font-size:10px;
+      font-weight:700;line-height:17px;text-align:center;border:1px solid #fff}
 
     /* ═══ Tab bar ═══ */
     .k-tabs{display:flex;background:#fff;border-bottom:2px solid var(--c-border);flex-shrink:0}
@@ -1946,6 +1950,8 @@
       <div class="k-clock" id="k-clock"></div>
     </div>
     <button class="k-header-admin" id="k-kunden-btn" onclick="K.switchTab('kunden')" title="Stammkunden-Verwaltung"><i data-lucide="users"></i> <span class="k-header-admin-lbl">Kunden</span></button>
+    <a class="k-header-link k-shop-account-link" data-shop-accounts href="/shop-konten" target="_blank" rel="noopener" title="Onlinekonten"><i data-lucide="user-check"></i> <span>Onlinekonten</span><span class="k-account-badge" id="k-shop-account-badge" hidden></span></a>
+    <a class="k-header-link" href="/shop-freigabe" target="_blank" rel="noopener" title="Artikelfreigabe"><i data-lucide="package-check"></i> <span>Artikelfreigabe</span></a>
     <a class="k-header-link" href="/index.html" title="Zur Website"><i data-lucide="house"></i> <span class="k-header-link-lbl">Website</span></a>
     <a class="k-header-link" href="/cms.html" title="Zum CMS"><i data-lucide="settings"></i> <span class="k-header-link-lbl">CMS</span></a>
     <a class="k-header-link" href="/inventur" title="Zur Inventur"><i data-lucide="clipboard-list"></i> <span class="k-header-link-lbl">Inventur</span></a>
@@ -8124,5 +8130,6 @@ var K = (function(){
   setTimeout(function(){ try{ pw.focus(); }catch(e){} }, 60);
 })();
 </script>
+<script src="/js/shop-account-badge.js"></script>
 </body>
 </html>

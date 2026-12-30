@@ -11,7 +11,6 @@ import azure.functions as func
 import json
 import logging
 import os
-import re
 import sys
 
 # `shared` liegt eine Ebene hoeher - der Pfad wird hier gesetzt, damit der
@@ -19,6 +18,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from shared.zeit import heute_iso  # noqa: E402
+from shared.shop_pricing import calc_menge_vk, load_shop_offers, normalize_warengruppe  # noqa: E402
 import msal
 import requests
 from datetime import datetime, timedelta
@@ -105,50 +105,6 @@ def _num(value, default=0):
         return default
 
 
-def normalize_warengruppe(name):
-    """Clean up category names."""
-    name = str(name or "")
-    name = re.sub(r'\s*\(?\d+%\)?', '', name)
-    name = re.sub(r'\s+Bis\s+\d{4}.*$', '', name, flags=re.IGNORECASE)
-    name = name.strip()
-    RENAME = {"Mopro": "Molkereiprodukte"}
-    MERGE = {"Obst und Gemüse Stück": "Obst und Gemüse", "Waage Gemüse Obst": "Obst und Gemüse"}
-    if name in RENAME:
-        return RENAME[name]
-    if name in MERGE:
-        return MERGE[name]
-    return name
-
-
-_KG_PREIS_WARENGRUPPEN = {"obst und gemüse", "obst", "gemüse"}
-
-def calc_menge_vk(preis, mengentyp, mengeneinheit, gpfaktor, mengenerfassung, warengruppe=""):
-    """Calculate corrected price and unit display string.
-    warengruppe: if in _KG_PREIS_WARENGRUPPEN, show kg price instead of 100g.
-    """
-    mt = (mengentyp or "").strip().lower()
-    me_val = str(mengenerfassung or "").strip()
-    preis = _num(preis)
-    gpfaktor = _num(gpfaktor, 1)
-    vk_korr = preis
-    menge_str = ""
-    if mt == "kg" and me_val == "3":
-        wg = (warengruppe or "").strip().lower()
-        if wg in _KG_PREIS_WARENGRUPPEN:
-            vk_korr = preis
-            menge_str = "1 kg"
-        else:
-            vk_korr = round(preis / 10, 2)
-            menge_str = "100 g"
-    elif mt == "kg" and gpfaktor and gpfaktor != 1:
-        vk_korr = round(preis * gpfaktor, 2)
-        if mengeneinheit:
-            menge_str = f"{mengeneinheit:g} kg"
-    elif mt == "g" and mengeneinheit:
-        menge_str = f"{int(mengeneinheit)} g"
-    return vk_korr, menge_str
-
-
 def _popularity_score(letzter_verkauf_str):
     """Calculate a popularity score based on recency of last sale.
     More recent = higher score. Used for bestseller ranking.
@@ -211,19 +167,7 @@ def _load_freigaben(base_url, headers):
 
 def _load_angebote(base_url, headers):
     """Load active Sonderangebote for enrichment."""
-    try:
-        url = f"{base_url}/api/data/v9.2/dl_angebotes?$select=dl_artikelnummer,dl_angebotspreis,dl_regulaererpreis&$filter=dl_aktiv eq true"
-        r = requests.get(url, headers=headers, timeout=30)
-        if r.status_code == 200:
-            m = {}
-            for a in r.json().get("value", []):
-                nr = a.get("dl_artikelnummer", "").strip()
-                if nr:
-                    m[nr] = {"preis": a.get("dl_angebotspreis"), "statt": a.get("dl_regulaererpreis")}
-            return m
-    except:
-        pass
-    return {}
+    return load_shop_offers(base_url, headers, heute_iso())
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
@@ -329,7 +273,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
             pop_score = _popularity_score(letzter_verkauf)
 
             # Angebot check
-            ang = angebote_map.get(artnr)
+            ang = angebote_map.get(strichcode)
             uvp = _num(item.get("cr5d4_uvp_total"))
             discount = 0
             is_rp = False

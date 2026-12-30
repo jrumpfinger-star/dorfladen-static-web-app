@@ -93,6 +93,7 @@ class Speicher:
             "dl_shopkundeid": KUNDE_ID,
             "dl_vorname": "Anna", "dl_nachname": "Beispiel",
             "dl_email": "anna@example.com", "dl_telefon": "",
+            "dl_strasse": "Dorfstraße 1", "dl_plz": "84432", "dl_ort": "Oberornau",
             "dl_passwort_hash": HASH_ALT,
             "dl_email_verifiziert": True, "dl_mandatsstatus": "",
         }
@@ -140,6 +141,9 @@ def test_get_zeigt_eigenes_profil():
     profil = daten.get("profil", {})
     pruefe("Vorname kommt aus dem Speicher", profil.get("vorname") == "Anna")
     pruefe("E-Mail kommt aus dem Speicher", profil.get("email") == "anna@example.com")
+    pruefe("Adresse kommt aus dem Speicher",
+           (profil.get("strasse"), profil.get("plz"), profil.get("ort"))
+           == ("Dorfstraße 1", "84432", "Oberornau"))
 
 
 # ── PATCH: harmlose Felder ohne Passwort ───────────────────────────────
@@ -154,6 +158,19 @@ def test_name_aendern_ohne_passwort():
            f"Status {antwort.status_code}: {antwort.get_body().decode('utf-8')[:200]}")
     pruefe("Der neue Vorname steht im Speicher",
            s.datensatz["dl_vorname"] == "Anna-Maria")
+
+
+def test_adresse_aendern_ohne_passwort():
+    m, s = modul_mit_speicher()
+    req = Anfrage(method="PATCH",
+                  headers={"X-Shop-Token": zeichen("anna@example.com")},
+                  body={"strasse": "Marktplatz 2", "plz": "84432", "ort": "Oberornau"})
+    antwort = m.main(req)
+    pruefe("Adressänderung ohne Passwort gelingt", antwort.status_code == 200,
+           f"Status {antwort.status_code}: {antwort.get_body().decode('utf-8')[:200]}")
+    pruefe("Die Adressfelder werden gespeichert",
+           (s.datensatz["dl_strasse"], s.datensatz["dl_plz"], s.datensatz["dl_ort"])
+           == ("Marktplatz 2", "84432", "Oberornau"))
 
 
 def test_leerer_vorname_wird_abgelehnt():
@@ -282,6 +299,7 @@ def test_fremdes_profil_ueber_id_im_text_ist_nicht_erreichbar():
 
 
 if __name__ == "__main__":
+    os.environ["SHOP_JWT_SECRET"] = JWT_SECRET
     for name, funktion in sorted(globals().items()):
         if name.startswith("test_") and callable(funktion):
             print(f"{name}:")

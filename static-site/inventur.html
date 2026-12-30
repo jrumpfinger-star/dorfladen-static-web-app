@@ -47,12 +47,14 @@
     <section class="capture" id="capture-fields" aria-label="Artikelerfassung">
       <div class="article"><h2 id="article-name">Welchen Artikel zählst du?</h2><small id="article-barcode">Artikel suchen oder Barcode scannen.</small></div>
       <div class="amounts">
-        <label for="quantity">Menge <span class="unit" id="unit"></span><input id="quantity" inputmode="numeric" enterkeyhint="done" autocomplete="off" disabled></label>
-        <label for="plus">Plus <span class="unit">(Hinzufügen)</span><input id="plus" inputmode="numeric" enterkeyhint="done" autocomplete="off" disabled></label>
-      </div>
-      <div class="actions">
-        <button id="add" disabled>Hinzufügen</button>
-        <button id="save" class="primary" disabled>Speichern</button>
+        <div class="amount">
+          <label for="quantity">Menge <span class="unit" id="unit"></span><input id="quantity" inputmode="numeric" enterkeyhint="done" autocomplete="off" disabled></label>
+          <button id="save" class="primary" disabled>Speichern</button>
+        </div>
+        <div class="amount">
+          <label for="plus">Plus <span class="unit">(Hinzufügen)</span><input id="plus" inputmode="numeric" enterkeyhint="done" autocomplete="off" disabled></label>
+          <button id="add" disabled>Hinzufügen</button>
+        </div>
       </div>
       <div class="status" id="status" role="status"><span id="saved-check" class="check" aria-label="Menge gespeichert" hidden><i data-lucide="check" aria-hidden="true"></i><span class="icon-fallback">OK</span></span><span id="status-text">Noch kein Artikel ausgewählt</span></div>
       <div class="prices">

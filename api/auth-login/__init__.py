@@ -9,26 +9,32 @@ import os
 import msal
 import requests
 import bcrypt
-import jwt
 from datetime import datetime, timedelta
 
+from shared.shop_konto import (
+    ConfigurationError,
+    account_can_login,
+    customer_token_secret_configured,
+    decode_customer_token,
+    encode_customer_token,
+    get_customer_records,
+)
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
 DEFAULT_URL_FALLBACK = "https://orgab4e2f00.crm16.dynamics.com"
 ENTITY_SET = "dl_shopkundes"
-JWT_SECRET = os.environ.get("SHOP_JWT_SECRET", "dorfladen-shop-secret-change-in-production-2026")
 JWT_EXPIRY_HOURS = 24 * 90  # 90 days – keep user logged in persistently
 
 
 def get_token():
     from shared.dataverse import get_tenant_id, get_client_id
-    tenant_id = get_tenant_id()
-    client_id = get_client_id()
     client_secret = os.environ.get("DV_CLIENT_SECRET", "")
     target_url = os.environ.get(DEFAULT_URL_SETTING, DEFAULT_URL_FALLBACK)
     if not client_secret:
         return None
     try:
+        tenant_id = get_tenant_id()
+        client_id = get_client_id()
         a = msal.ConfidentialClientApplication(
             client_id,
             authority=f"https://login.microsoftonline.com/{tenant_id}",
@@ -71,20 +77,23 @@ def _create_jwt(kunde_id, email, vorname, nachname):
         "iat": datetime.utcnow(),
         "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRY_HOURS)
     }
-    return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+    return encode_customer_token(payload)
 
 
 def verify_jwt(token_str):
     """Verify and decode a JWT token. Returns payload or None."""
-    try:
-        return jwt.decode(token_str, JWT_SECRET, algorithms=["HS256"])
-    except:
-        return None
+    return decode_customer_token(token_str)
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    if not customer_token_secret_configured():
+        return func.HttpResponse(
+            json.dumps({"success": False, "error": "Anmeldung derzeit nicht verfügbar."}, ensure_ascii=False),
+            status_code=503, headers=get_cors_headers()
+        )
 
     try:
         body = req.get_json()
@@ -114,9 +123,9 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
     headers = _headers(dv_token)
 
     # Find customer by email
-    find_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_email eq '{email}'&$select=dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_passwort_hash,dl_email_verifiziert,dl_aktiv"
+    find_url = f"{base_url}/api/data/v9.2/{ENTITY_SET}?$filter=dl_email eq '{email}'&$select=dl_shopkundeid,dl_email,dl_vorname,dl_nachname,dl_passwort_hash,dl_email_verifiziert,dl_aktiv,dl_konto_status"
     try:
-        r = requests.get(find_url, headers=headers, timeout=30)
+        r = get_customer_records(requests, find_url, headers)
         if r.status_code != 200:
             return func.HttpResponse(
                 json.dumps({"success": False, "error": "Server-Fehler bei der Suche"}),
@@ -133,7 +142,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         kunde = customers[0]
 
         # Check if account is active
-        if not kunde.get("dl_aktiv", True):
+        if not account_can_login(kunde):
             return func.HttpResponse(
                 json.dumps({"success": False, "error": "Ihr Konto wurde deaktiviert. Bitte kontaktieren Sie den Dorfladen."}, ensure_ascii=False),
                 status_code=403, headers=get_cors_headers()
@@ -172,7 +181,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
                     swa_host = os.environ.get("SWA_HOSTNAME", "") or os.environ.get("WEBSITE_HOSTNAME", "localhost:7071")
                     protocol = "https" if "azurestaticapps" in swa_host or "azure" in swa_host else "http"
-                    verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={new_verify_token}&email={email}"
+                    verify_url = f"{protocol}://{swa_host}/api/auth-verify?token={new_verify_token}"
                     vorname = kunde.get("dl_vorname", "")
                     email_body = (
                         f"Hallo {vorname},\n\n"

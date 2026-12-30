@@ -151,6 +151,7 @@ def satz(email, device, name, datum):
 
 def main():
     print("Meine Bestellungen auf allen Geraeten\n")
+    os.environ["SHOP_JWT_SECRET"] = JWT_SECRET
     lunch = lade("lunch-order/__init__.py", "lunch_mg_test")
     lunch.get_token = lambda: "test-token"
 

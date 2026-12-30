@@ -16,6 +16,11 @@ import importlib.util
 import json
 import os
 import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+import azure.functions as func
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 API = os.path.abspath(os.path.join(HIER, "..", "api"))
@@ -27,6 +32,15 @@ _fehler = []
 
 # Eine formal gueltige Test-IBAN (Pruefziffern stimmen).
 IBAN_OK = "DE89370400440532013000"
+TEST_CONFIGURATION = {
+    "SHOP_JWT_SECRET": "test-only-shop-jwt-secret-long-enough-32",
+    "IBAN_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+    "SHOP_SEPA_MANDATE_VERSION": "test-v1",
+    "SHOP_SEPA_CREDITOR_ID": "test-creditor-id",
+    "SHOP_SEPA_CREDITOR_NAME": "Test Dorfladen",
+    "SHOP_SEPA_CREDITOR_ADDRESS": "Teststraße 1, 84419 Testort",
+    "SHOP_SEPA_MANDATE_TEXT": "Test-Mandatstext, nur für lokale Tests.",
+}
 
 
 def pruefe(name, bedingung, hinweis=""):
@@ -61,6 +75,7 @@ class Speicher:
 
     def __init__(self):
         self.geschrieben = None
+        self.mandatsantrag = None
 
     def get(self, url, **kw):
         # Keine Adresse ist schon vergeben.
@@ -102,6 +117,7 @@ def felder(ohne_bank=True, **anders):
             "plz": "84419", "ort": "Obertaufkirchen",
             "iban": IBAN_OK, "kontoinhaber": "Anna Beispiel",
             "sepa_zustimmung": True,
+            "sepa_text_version": "test-v1",
         })
     d.update(anders)
     return d
@@ -115,7 +131,15 @@ def main():
     def anlegen(body):
         dv = Speicher()
         requests.get, requests.post, requests.patch = dv.get, dv.post, dv.patch
-        antwort = reg.main(Anfrage(body))
+        def submit(req, mandate, customer_id, *args):
+            dv.mandatsantrag = {"body": mandate, "customer_id": customer_id}
+            return func.HttpResponse(json.dumps({"success": True, "status": "beantragt"}), status_code=200)
+        workflow = SimpleNamespace(prepare_registration_mandate=lambda *args: None,
+                                   submit_registration_mandate=submit)
+        notify = SimpleNamespace(send_email=lambda *args: (True, "accepted"))
+        with patch.dict(os.environ, TEST_CONFIGURATION), \
+                patch.dict(sys.modules, {"shop-account": workflow, "shop-notify": notify}):
+            antwort = reg.main(Anfrage(body))
         try:
             daten = json.loads(antwort.get_body().decode("utf-8"))
         except Exception:
@@ -193,27 +217,29 @@ def main():
            any("IBAN" in f for f in daten.get("errors", [])),
            f"Meldungen: {daten.get('errors')}")
 
-    # ── TC-KB-07: Das volle Konto bleibt unveraendert - mit Mandat.
-    print("\nTC-KB-07  Das Konto MIT Bankverbindung bleibt wie es war")
+    # Der echte Nachweis-/Blobablauf wird in test_shop_mandate_workflow geprüft.
+    print("\nTC-KB-07  Lastschrift nutzt den gemeinsamen Mandatsdienst")
     antwort, daten, dv = anlegen(felder(ohne_bank=False))
     pruefe("TC-KB-07  wird angenommen", antwort.status_code in (200, 201),
            f"war {antwort.status_code}: {daten}")
     g = dv.geschrieben or {}
-    pruefe("TC-KB-07  ein SEPA-Mandat entsteht",
-           bool(g.get("dl_sepa_mandat_json")))
-    pruefe("TC-KB-07  mit Mandatsreferenz",
-           bool(g.get("dl_mandatsreferenz")))
-    pruefe("TC-KB-07  und Status aktiv",
-           g.get("dl_mandatsstatus") == "aktiv")
-    pruefe("TC-KB-07  die IBAN steht verschluesselt da, nicht im Klartext",
-           (g.get("dl_iban_encrypted") or "").startswith(("ENC:", "ENC2:"))
-           and IBAN_OK not in json.dumps(g),
-           f"war: {str(g.get('dl_iban_encrypted'))[:40]}")
+    pruefe("TC-KB-07  Kontoanlage erzeugt keinen ungeprueften Altmandatssnapshot",
+           not g.get("dl_sepa_mandat_json") and not g.get("dl_mandatsreferenz")
+           and not g.get("dl_iban_encrypted") and g.get("dl_mandatsstatus") == "kein_mandat")
+    pruefe("TC-KB-07  gemeinsamer Dienst erhaelt Bankdaten und aktuelle Textversion",
+           dv.mandatsantrag is not None
+           and dv.mandatsantrag["body"]["iban"] == IBAN_OK
+           and dv.mandatsantrag["body"]["sepa_textversion"] == "test-v1")
+    pruefe("TC-KB-07  Mandat bleibt laut bestaetigtem Dienstergebnis beantragt",
+           daten.get("mandate_application", {}).get("success") is True
+           and daten.get("shopkonto_status") == "beantragt")
+    pruefe("TC-KB-07  keine rohe IBAN in Kontoanlage oder Antwort",
+           IBAN_OK not in json.dumps(g) and IBAN_OK not in json.dumps(daten))
 
     # ── TC-KB-08: Eine freiwillig angegebene, aber falsche IBAN ist ein
     # Tippfehler - keine Entscheidung gegen die Lastschrift.
     print("\nTC-KB-08  Freiwillige IBAN wird trotzdem geprueft")
-    antwort, daten, dv = anlegen(felder(iban="DE00 kaputt"))
+    antwort, daten, dv = anlegen(felder(ohne_bank=False, iban="DE00 kaputt"))
     pruefe("TC-KB-08  unbrauchbare IBAN wird nicht stillschweigend verworfen",
            antwort.status_code == 400, f"war {antwort.status_code}")
 

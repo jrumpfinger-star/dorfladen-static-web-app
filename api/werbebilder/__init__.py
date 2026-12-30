@@ -7,6 +7,7 @@ import msal
 import requests
 import base64
 import time
+import re
 
 
 DEFAULT_URL_SETTING = "DV_DEFAULT_URL"
@@ -80,6 +81,54 @@ def _put_with_retry(url, headers, data, timeout=60, attempts=4):
         logging.warning(f"[werbebilder] retrying SharePoint upload after {response.status_code}, attempt {attempt + 1}/{attempts}, wait={delay}s")
         time.sleep(delay)
     return response
+
+
+def _delete_custom_image(article_number, base_url, headers):
+    def result(success, error="", status=200):
+        return func.HttpResponse(
+            json.dumps({"success": success, "error": error}, ensure_ascii=False),
+            status_code=status, headers=get_cors_headers(),
+        )
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", article_number):
+        return result(False, "Ungültige Artikelkennung für die Bildlöschung.", 400)
+    graph_token = get_graph_token()
+    if not graph_token:
+        return result(False, "Die Bildlöschung ist derzeit nicht verfügbar.", 503)
+    graph_headers = {"Authorization": f"Bearer {graph_token}"}
+    try:
+        for extension in ("png", "jpg", "jpeg"):
+            response = requests.get(
+                f"https://graph.microsoft.com/v1.0/drives/{SP_DRIVE}/items/{SP_BARCODE_FOLDER}:/{article_number}.{extension}",
+                headers=graph_headers, timeout=30,
+            )
+            if response.status_code == 404:
+                continue
+            if response.status_code != 200 or not response.json().get("id"):
+                return result(False, "Bildbestand konnte nicht sicher geprüft werden.", 503)
+            deleted = requests.delete(
+                f"https://graph.microsoft.com/v1.0/drives/{SP_DRIVE}/items/{response.json()['id']}",
+                headers=graph_headers, timeout=30,
+            )
+            if deleted.status_code not in (200, 204, 404):
+                return result(False, "Bildlöschung unvollständig. Bitte aktuellen Bildbestand prüfen.", 503)
+        existing = requests.get(
+            f"{base_url}/api/data/v9.2/{ENTITY_SET}",
+            params={"$select": "dl_werbebildid", "$filter": f"dl_artikelnummer eq '{article_number}'"},
+            headers=headers, timeout=30,
+        )
+        if existing.status_code != 200:
+            return result(False, "Bilddatei entfernt; gespeicherte Bildzuordnung konnte nicht geprüft werden.", 503)
+        for record in existing.json().get("value", []):
+            cleared = requests.patch(
+                f"{base_url}/api/data/v9.2/{ENTITY_SET}({record['dl_werbebildid']})",
+                headers=headers, json={"dl_bild_base64": ""}, timeout=30,
+            )
+            if cleared.status_code not in (200, 204):
+                return result(False, "Bilddatei entfernt; Bildzuordnung konnte nicht vollständig geleert werden.", 503)
+    except requests.RequestException:
+        logging.exception("[werbebilder] Custom image deletion outcome unclear")
+        return result(False, "Bildlöschung konnte nicht sicher abgeschlossen werden. Bitte Stand prüfen.", 503)
+    return result(True)
 
 
 def _download_as_base64(dl_url):
@@ -233,7 +282,7 @@ def get_cors_headers():
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
-    from shared.auth import admin_auth_guard
+    from shared.auth import admin_auth_required
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
 
@@ -247,8 +296,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         except Exception:
             _public_lookup = False
 
-    if not _public_lookup:
-        _auth = admin_auth_guard(req)
+    if not _public_lookup and req.method in ("POST", "PUT", "PATCH", "DELETE"):
+        _auth = admin_auth_required(req)
         if _auth is not None:
             return _auth
 
@@ -296,6 +345,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 body=json.dumps({"success": False, "error": "dl_artikelnummer required"}),
                 status_code=400, headers=get_cors_headers()
             )
+        if body.get("loeschen") is True:
+            return _delete_custom_image(artnr, base_url, headers)
 
         try:
             # 1) Upload image to SharePoint StrichcodeBilder folder

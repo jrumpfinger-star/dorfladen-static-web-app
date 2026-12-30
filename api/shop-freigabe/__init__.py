@@ -9,9 +9,9 @@ DELETE /api/shop-freigabe?strichcode=X   → remove Freigabe
 """
 import azure.functions as func
 import json
+import logging
 import os
 from datetime import datetime, timedelta
-import logging
 import msal
 import requests
 
@@ -72,14 +72,14 @@ def _fetch_all_pages(url, headers, max_pages=20):
     for _ in range(max_pages):
         r = requests.get(current_url, headers=headers, timeout=60)
         if r.status_code != 200:
-            return items
+            raise RuntimeError(f"Artikeldaten konnten nicht vollständig geladen werden ({r.status_code}).")
         data = r.json()
         items.extend(data.get("value", []))
         next_link = data.get("@odata.nextLink")
         if not next_link:
-            break
+            return items
         current_url = next_link
-    return items
+    raise RuntimeError("Die Artikelliste ist zu groß und konnte nicht vollständig geladen werden.")
 
 
 def _load_freigaben(base_url, headers):
@@ -140,18 +140,43 @@ def _load_articles(base_url, headers):
 
 def _upsert_freigabe(base_url, headers, item):
     """Create or update a Freigabe by strichcode."""
-    sc = (item.get("strichcode") or "").strip()
+    if not isinstance(item, dict):
+        return {"strichcode": "", "status": "error", "error": "Die Artikelangaben müssen ein Objekt sein."}
+    sc = item.get("strichcode")
+    if not isinstance(sc, str) or len(sc.strip()) > 100:
+        return {"strichcode": "", "status": "error", "error": "Ungültiger Strichcode."}
+    sc = sc.strip()
     if not sc:
         return {"strichcode": sc, "status": "error", "error": "strichcode required"}
+    for key in ("aktiv", "kurzfristig"):
+        if key in item and not isinstance(item[key], bool):
+            return {"strichcode": sc, "status": "error", "error": "Aktiv und kurzfristig müssen Wahrheitswerte sein."}
+    expiry = item.get("gueltig_bis")
+    if expiry not in (None, ""):
+        try:
+            valid_date = datetime.strptime(expiry, "%Y-%m-%d").strftime("%Y-%m-%d") == expiry
+        except (ValueError, TypeError):
+            valid_date = False
+        if not valid_date:
+            return {"strichcode": sc, "status": "error", "error": "Das Gültigkeitsdatum ist ungültig."}
+    days = item.get("verfuegbare_tage", "")
+    if not isinstance(days, str) or (days and any(day not in ("1", "2", "3", "4", "5", "6") for day in days.split(","))):
+        return {"strichcode": sc, "status": "error", "error": "Verfügbarkeit muss Montag bis Samstag enthalten (1–6, kommagetrennt)."}
+    for key in ("warengruppe", "bezeichnung", "edeka_nr", "freigegeben_von"):
+        if key in item and (not isinstance(item[key], str) or len(item[key]) > 200):
+            return {"strichcode": sc, "status": "error", "error": "Ungültige Artikelbezeichnung oder Zusatzangabe."}
 
     # Check if exists
-    check_url = f"{base_url}/api/data/v9.2/{FREIGABE_ENTITY}?$select=dl_shopfreigabeid&$filter=dl_strichcode eq '{sc}'"
+    escaped_sc = sc.replace("'", "''")
+    check_url = f"{base_url}/api/data/v9.2/{FREIGABE_ENTITY}?$select=dl_shopfreigabeid&$filter=dl_strichcode eq '{escaped_sc}'"
     check = requests.get(check_url, headers=headers, timeout=30)
-    existing = check.json().get("value", []) if check.status_code == 200 else []
+    if check.status_code != 200:
+        return {"strichcode": sc, "status": "error", "error": "Freigabestand konnte nicht geprüft werden."}
+    existing = check.json().get("value", [])
 
     payload = {"dl_strichcode": sc, "dl_aktiv": item.get("aktiv", True)}
-    if item.get("gueltig_bis"):
-        payload["dl_gueltig_bis"] = item["gueltig_bis"]
+    if "gueltig_bis" in item:
+        payload["dl_gueltig_bis"] = item["gueltig_bis"] or None
     if item.get("warengruppe"):
         payload["dl_warengruppe"] = item["warengruppe"]
     if item.get("bezeichnung"):
@@ -161,7 +186,7 @@ def _upsert_freigabe(base_url, headers, item):
     if item.get("freigegeben_von"):
         payload["dl_freigegeben_von"] = item["freigegeben_von"]
     if "kurzfristig" in item:
-        payload["dl_kurzfristig"] = bool(item["kurzfristig"])
+        payload["dl_kurzfristig"] = item["kurzfristig"]
     if "verfuegbare_tage" in item:
         payload["dl_verfuegbare_tage"] = item["verfuegbare_tage"] or ""
 
@@ -178,9 +203,12 @@ def _upsert_freigabe(base_url, headers, item):
 
 def _delete_freigabe(base_url, headers, strichcode):
     """Delete a Freigabe by strichcode."""
-    check_url = f"{base_url}/api/data/v9.2/{FREIGABE_ENTITY}?$select=dl_shopfreigabeid&$filter=dl_strichcode eq '{strichcode}'"
+    escaped = strichcode.replace("'", "''")
+    check_url = f"{base_url}/api/data/v9.2/{FREIGABE_ENTITY}?$select=dl_shopfreigabeid&$filter=dl_strichcode eq '{escaped}'"
     check = requests.get(check_url, headers=headers, timeout=30)
-    existing = check.json().get("value", []) if check.status_code == 200 else []
+    if check.status_code != 200:
+        return {"strichcode": strichcode, "status": "error", "error": "Freigabestand konnte nicht geprüft werden."}
+    existing = check.json().get("value", [])
     if not existing:
         return {"strichcode": strichcode, "status": "not_found"}
     record_id = existing[0]["dl_shopfreigabeid"]
@@ -190,12 +218,13 @@ def _delete_freigabe(base_url, headers, strichcode):
 
 
 def main(req: func.HttpRequest) -> func.HttpResponse:
-    from shared.auth import admin_auth_guard
-    _auth = admin_auth_guard(req)
-    if _auth is not None:
-        return _auth
     if req.method == "OPTIONS":
         return func.HttpResponse(status_code=200, headers=get_cors_headers())
+
+    from shared.auth import admin_auth_required
+    _auth = admin_auth_required(req)
+    if _auth is not None:
+        return _auth
 
     token = get_token()
     if not token:
@@ -209,13 +238,20 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
 
     # ── GET: list freigaben or articles ──
     if req.method == "GET":
-        if req.params.get("articles") == "1":
-            articles = _load_articles(base_url, headers)
+        try:
+            if req.params.get("articles") == "1":
+                articles = _load_articles(base_url, headers)
+                return func.HttpResponse(
+                    json.dumps({"success": True, "articles": articles}, ensure_ascii=False),
+                    status_code=200, headers=get_cors_headers()
+                )
+            freigaben = _load_freigaben(base_url, headers)
+        except (requests.RequestException, RuntimeError, ValueError):
+            logging.exception("[shop-freigabe] Incomplete article or approval read")
             return func.HttpResponse(
-                json.dumps({"success": True, "articles": articles}, ensure_ascii=False),
-                status_code=200, headers=get_cors_headers()
+                json.dumps({"success": False, "error": "Artikel und Freigaben konnten nicht vollständig geladen werden."}),
+                status_code=503, headers=get_cors_headers(),
             )
-        freigaben = _load_freigaben(base_url, headers)
         result = []
         for f in freigaben:
             result.append({
@@ -244,12 +280,30 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 json.dumps({"success": False, "error": "Invalid JSON"}),
                 status_code=400, headers=get_cors_headers()
             )
+        if not isinstance(body, dict):
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Artikelangaben müssen ein Objekt sein."}),
+                status_code=400, headers=get_cors_headers(),
+            )
         items = body.get("items", [])
         if not items and body.get("strichcode"):
             items = [body]
+        if not isinstance(items, list) or not items:
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Bitte mindestens einen Artikel als Liste übergeben."}),
+                status_code=400, headers=get_cors_headers(),
+            )
         results = []
         for item in items:
-            results.append(_upsert_freigabe(base_url, headers, item))
+            try:
+                results.append(_upsert_freigabe(base_url, headers, item))
+            except requests.RequestException:
+                logging.exception("[shop-freigabe] Approval write outcome unclear")
+                results.append({
+                    "strichcode": item.get("strichcode", ""),
+                    "status": "error",
+                    "error": "Speicherergebnis unklar. Bitte Stand vor erneutem Speichern prüfen.",
+                })
         return func.HttpResponse(
             json.dumps({"success": True, "results": results}, ensure_ascii=False),
             status_code=200, headers=get_cors_headers()
@@ -261,7 +315,8 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         if not sc:
             try:
                 body = req.get_json()
-                sc = (body.get("strichcode") or "").strip()
+                if isinstance(body, dict) and isinstance(body.get("strichcode"), str):
+                    sc = body["strichcode"].strip()
             except:
                 pass
         if not sc:
@@ -269,10 +324,18 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
                 json.dumps({"success": False, "error": "strichcode required"}),
                 status_code=400, headers=get_cors_headers()
             )
-        result = _delete_freigabe(base_url, headers, sc)
+        try:
+            result = _delete_freigabe(base_url, headers, sc)
+        except requests.RequestException:
+            logging.exception("[shop-freigabe] Approval deletion outcome unclear")
+            return func.HttpResponse(
+                json.dumps({"success": False, "error": "Löschergebnis unklar. Bitte Stand vor erneutem Löschen prüfen."}),
+                status_code=503, headers=get_cors_headers(),
+            )
+        success = result["status"] != "error"
         return func.HttpResponse(
-            json.dumps({"success": True, "result": result}, ensure_ascii=False),
-            status_code=200, headers=get_cors_headers()
+            json.dumps({"success": success, "result": result}, ensure_ascii=False),
+            status_code=200 if success else 503, headers=get_cors_headers()
         )
 
     return func.HttpResponse(
