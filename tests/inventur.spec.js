@@ -372,6 +372,35 @@ test('Speichern steht unter Menge, Hinzufügen unter Plus; Knöpfe sind nur bei 
   await expect(page.locator('#add')).toBeEnabled();
 });
 
+for (const theme of ['light', 'dark']) {
+  test(`Hinzufügen ist während der Plus-Eingabe aktiv und hervorgehoben (${theme})`, async ({ page }) => {
+    const backend = await setup(page);
+    backend.seed(INV1, MILK, 12);
+    await choose(page, 'Vollmilch');
+    await page.evaluate(value => document.documentElement.dataset.theme = value, theme);
+    const add = page.locator('#add');
+    const plus = page.locator('#plus');
+    const disabledBackground = await add.evaluate(el => getComputedStyle(el).backgroundColor);
+    const primaryBackground = await page.locator('#login-submit').evaluate(el => getComputedStyle(el).backgroundColor);
+    await expect(add).toBeDisabled();
+    await plus.pressSequentially('5');
+    await expect(plus).toBeFocused();
+    await expect(add).toBeEnabled();
+    await expect(add).toHaveCSS('background-color', primaryBackground);
+    expect(saves(backend)).toHaveLength(0);
+    await plus.fill('');
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveCSS('background-color', disabledBackground);
+    await plus.fill('5');
+    await add.click();
+    await expect(page.locator('#quantity')).toHaveValue('17');
+    await expect(plus).toHaveValue('');
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveCSS('background-color', disabledBackground);
+    expect(saves(backend)).toHaveLength(1);
+  });
+}
+
 test('Konflikt: aktueller Stand und Entwurf getrennt, Plus wird nicht automatisch neu gebucht', async ({ page }) => {
   const backend = await setup(page);
   backend.seed(INV1, MILK, 12);

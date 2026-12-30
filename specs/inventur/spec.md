@@ -237,6 +237,10 @@ noch die aktuellen Dataverse-Laufzeitberechtigungen.
 - Menge und Plus bleiben getrennte Felder mit Speichern/Hinzufügen.
   Bestätigte Feldänderung/Verlassen speichert wie im bestätigten Mockup,
   nicht jeder Tastendruck.
+- Bei bearbeitbarer Position wird Hinzufügen bereits während der Plus-Eingabe
+  aktiviert und wie Speichern als grüne Hauptaktion hervorgehoben, im Hell-
+  und Dunkelmodus. Ohne Plus-Eingabe, während des Speicherns und nach
+  bestätigtem Erfolg bleibt der Button deaktiviert und optisch zurückgenommen.
 - Optionale Ganzzahlmenge im Bereich −2.147.483.648 bis 2.147.483.647;
   0 und negative Werte nicht neu verbieten.
 - Leere Basis ohne Plus bleibt leer; Plus ohne Basis addiert zu 0.
@@ -258,6 +262,10 @@ noch die aktuellen Dataverse-Laufzeitberechtigungen.
   genau ein fachlicher Vorgang, kein doppeltes Plus.
 - **TC-F5-03:** Manipulierter Kontext, inaktive Inventur und Überlauf →
   keine Mutation, verständliche Rückmeldung, Eingaben erhalten.
+- **TC-F5-04:** Plus-Eingabe ohne Fokuswechsel → Hinzufügen aktiv und grün,
+  noch kein Schreibzugriff; Leeren oder erfolgreicher Abschluss → deaktiviert
+  und zurückgenommen. Buttonklick bucht die Differenz genau einmal.
+  Hell-/Dunkelmodus auf allen vier Zielansichten prüfen.
 
 ### F6: Gleichzeitige Änderungen und Wiederholschutz
 
