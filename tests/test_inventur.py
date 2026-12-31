@@ -9,7 +9,7 @@ import copy
 import os
 import sys
 import types
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 _azure = types.ModuleType("azure")
@@ -150,6 +150,8 @@ class FakeRepo:
     def preispruefung_artikel(self):
         return [{"id": a["id"], "name": a["name"], "warengruppe": a.get("warengruppe") or "",
                  "ek": a.get("lastEk"), "vk": a.get("vk"), "verkaufJahr": a.get("verkaufJahr"),
+                 "nummer": a.get("articleCode") or "",
+                 "lastSale": a.get("lastSale", datetime.now(timezone.utc).isoformat()),
                  "unit": a["unit"]} for a in self.articles.values()]
 
 
@@ -625,6 +627,20 @@ def test_preispruefung_klassifikation_zaehler_und_abweichung():
     data = service.preispruefung()
     ueber = data["ekUeberVk"]["artikel"][0]
     assert ueber["abweichung"] is None and ueber["verlust"] == 2.0
+
+
+def test_preispruefung_nur_im_letzten_halbjahr_verkaufte_artikel_mit_nummer():
+    repo, service = _service()
+    repo.articles[ART].update(lastEk=2.0, vk=1.5)
+    repo.articles[ART2].update(lastEk=2.0, vk=1.5)
+    alt = (datetime.now(timezone.utc) - timedelta(days=200)).isoformat()
+    repo.articles[ART2]["lastSale"] = alt
+    data = service.preispruefung()
+    assert data["sortiment"] == 1
+    assert [e["id"] for e in data["ekUeberVk"]["artikel"]] == [ART]
+    assert data["ekUeberVk"]["artikel"][0]["nummer"] == repo.articles[ART]["articleCode"]
+    repo.articles[ART]["lastSale"] = None  # nie verkauft
+    assert service.preispruefung()["ekUeberVk"]["count"] == 0
 
 
 def test_preispruefung_sortierung_kappung_und_verkaufsjahr_null():

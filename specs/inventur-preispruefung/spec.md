@@ -52,6 +52,8 @@ andere Inventuraufruf. Nur Lesen.
 - Sortierung innerhalb jedes Problems: Warengruppe alphabetisch, dann
   Bezeichnung. Problem B steht vor Problem A.
 - Kappung: je Problem maximal 500 Einträge, Rest als `hasMore` gekennzeichnet.
+- Umfang: nur Artikel mit letztem Verkauf innerhalb der letzten 6 Monate (`cr5d4_artikelletzterverkauf`, wie Fortschritt); Zähler und Sortiment beziehen sich darauf.
+- Jeder Eintrag enthält `nummer` (Artikelnummer, `cr5d4_artikelstrichcode`), in der Liste als „Art.-Nr. …“ vor der Warengruppe.
 
 **Antwortvertrag:**
 
@@ -93,6 +95,23 @@ die Stammdaten unverändert.
   dl-design.css (Kompaktheit, 44-px-Trefferflächen, vier Zielansichten).
 
 **Testfälle:**
+
+### Ergänzung: mobile Liste und Filter
+
+- Die Liste nutzt die volle verfügbare Breite. Auf dem Handy steht die
+  vollständige Beschreibung über den vier Preiswerten, nicht in einer
+  schmalen Restspalte. Artikelnummer, Warengruppe und Problemmarke bleiben.
+- Nur der Bereich Preisprüfung scrollt vertikal; keine verschachtelte
+  Scrollsperre verhindert das Erreichen der letzten Zeile.
+- Suche nach Beschreibung oder Artikelnummer (ohne Beachtung der Großschreibung)
+  und Problemfilter „Alle“, „EK fehlt“, „EK über VK“ wirken gemeinsam auf
+  geladene Einträge. Kappung bleibt bestehen und wird ausdrücklich angezeigt.
+  Gesamtzähler bleiben unverändert; keine Treffer erhalten einen eigenen Hinweis.
+- **TC-P1-05:** Lange Beschreibung erhält mobil die volle Zeilenbreite;
+  keine horizontale Seitenüberbreite, letzte von 40 Zeilen erreichbar,
+  alle vier Preiswerte und Artikelnummer erhalten, in vier Zielansichten.
+- **TC-P1-06:** Suche nach Name/Nummer, kombinierter Problemfilter,
+  keine Treffer und Zurücksetzen funktionieren; Gesamtzähler bleiben erhalten.
 
 - **TC-P1-01:** API klassifiziert korrekt: Artikel mit EK = 0/fehlt nur in
   Problem A; EK > VK nur in Problem B (auch VK = 0 → Abweichung null, Verlust

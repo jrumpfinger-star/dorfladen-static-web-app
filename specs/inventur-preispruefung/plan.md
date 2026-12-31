@@ -58,6 +58,18 @@ Umsetzung folgt dem freigegebenen Mockup und
 
 ## Restrisiken
 
+## Ergänzung: mobile Liste
+
+- HTML: beschriftetes Suchfeld und Problem-Auswahl innerhalb des Panels.
+- JS: geladene Preisprüfung im State behalten; gemeinsame Filterung vor
+  Zeilenrendering, ohne weitere API- oder Schreibaufrufe.
+- CSS: Zähler oberhalb des vollbreiten Panels, ein vertikaler Scrollbereich;
+  unter 600 px Beschreibung über Preiswerten statt neben ihnen.
+- Vorher/Nachher: alle Werte, Zähler, Marken, Navigation und Ladefehler
+  bleiben erhalten; Suche/Problemfilter kommen hinzu. Keine Entfernung.
+- Validierung: TC-P1-05/06 in vier Playwright-Zielansichten, Fachlogik inklusive
+  Artikelnummer und Halbjahresgrenze.
+
 - Großes Sortiment (2837 aktiv): ein `_get_all` mit 20000-Limit und $select
   schmal halten; Kappung verhindert zu große Antworten.
 - `cr5d4_anzahlletztesjahr` ist Decimal; fehlende Werte → `null` („—"),

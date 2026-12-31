@@ -60,10 +60,11 @@ def _preispruefung_eintrag(article):
     ek, vk = article.get("ek"), article.get("vk")
     verkauf = article.get("verkaufJahr")
     name = article.get("name") or ""
+    nummer = str(article.get("nummer") or "").strip()
     warengruppe = (article.get("warengruppe") or "").strip()
     verkauf_jahr = None if verkauf is None else float(verkauf)
     if ek is None or float(ek) == 0:
-        return {"id": article["id"], "name": name, "warengruppe": warengruppe,
+        return {"id": article["id"], "nummer": nummer, "name": name, "warengruppe": warengruppe,
                 "ek": None, "vk": None if vk is None else float(vk),
                 "verkaufJahr": verkauf_jahr, "abweichung": None, "verlust": None,
                 "_problem": "ekFehlt"}
@@ -71,10 +72,18 @@ def _preispruefung_eintrag(article):
         return None
     ek, vk = float(ek), float(vk)
     abweichung = None if vk == 0 else int(round((ek - vk) / vk * 100))
-    return {"id": article["id"], "name": name, "warengruppe": warengruppe,
+    return {"id": article["id"], "nummer": nummer, "name": name, "warengruppe": warengruppe,
             "ek": _round2(ek), "vk": _round2(vk), "verkaufJahr": verkauf_jahr,
             "abweichung": abweichung, "verlust": _round2(ek - vk),
             "_problem": "ekUeberVk"}
+
+
+def _half_year_cutoff(today):
+    year, month = today.year, today.month - 6
+    if month < 1:
+        year -= 1
+        month += 12
+    return today.replace(year=year, month=month, day=min(today.day, monthrange(year, month)[1]))
 
 
 def _sold_in_period(article, start, end):
@@ -211,11 +220,7 @@ class InventurService:
         positions = self.repo.progress_positions(inv["id"])
         articles = self.repo.progress_articles()
         today = datetime.now(timezone.utc).date()
-        year, month = today.year, today.month - 6
-        if month < 1:
-            year -= 1
-            month += 12
-        cutoff = today.replace(year=year, month=month, day=min(today.day, monthrange(year, month)[1]))
+        cutoff = _half_year_cutoff(today)
 
         groups = {}  # Warengruppe -> {"total": Artikel gesamt, "captured": erfasst, "value": €}
         by_lower = {}
@@ -274,8 +279,10 @@ class InventurService:
         }
 
     def preispruefung(self):
-        """EK-Datenprüfung: Artikel mit EK = 0/fehlt und EK über VK (nur lesen)."""
-        artikel = self.repo.preispruefung_artikel()
+        """EK-Datenprüfung: Artikel mit EK = 0/fehlt und EK über VK, im letzten Halbjahr verkauft (nur lesen)."""
+        today = datetime.now(timezone.utc).date()
+        cutoff = _half_year_cutoff(today)
+        artikel = [a for a in self.repo.preispruefung_artikel() if _sold_in_period(a, cutoff, today)]
         sortiment = len(artikel)
         gruppen = {"ekUeberVk": [], "ekFehlt": []}
         for article in artikel:

@@ -116,6 +116,11 @@
       </div>
       <section class="panel" aria-label="Artikel mit Preisproblemen" id="pp-panel">
         <h2>Sortiert nach Problem <span class="pp-badge rot" id="pp-badge-ueber" hidden></span><span class="pp-badge gelb" id="pp-badge-fehlt" hidden></span></h2>
+        <div class="pp-filter">
+          <label for="pp-suche">Beschreibung / Artikelnummer<input id="pp-suche" type="search" placeholder="Artikel suchen"></label>
+          <label for="pp-problem">Problem<select id="pp-problem"><option value="alle">Alle</option><option value="ekFehlt">EK fehlt</option><option value="ekUeberVk">EK über VK</option></select></label>
+        </div>
+        <p class="pp-treffer" id="pp-treffer" role="status"></p>
         <div class="pp-liste" id="pp-liste"></div>
         <p class="leer" id="pp-leer" hidden>Keine auffälligen EK-Daten im aktiven Sortiment.</p>
       </section>

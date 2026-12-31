@@ -19,7 +19,7 @@
     inventories: [], inventoryId: null, article: null, position: null,
     loaded: false, loadError: '', busy: false, inflight: null, pendingCommit: false,
     unclear: null, dirty: false, section: 'capture', started: false,
-    progress: null, progressSeq: 0, ppSeq: 0, canExit: false,
+    progress: null, progressSeq: 0, pp: null, ppSeq: 0, canExit: false,
   };
   let matches = [], after = null, hasMore = false, activeResult = -1;
   let searchSeq = 0, searchAbort = null, searchTimer = null, positionSeq = 0;
@@ -888,6 +888,7 @@
 
   // ---------- Preisprüfung ----------
   function renderPreispruefung(data) {
+    state.pp = data;
     const fehlt = data.ekFehlt, ueber = data.ekUeberVk;
     $('pp-fehlt-count').textContent = String(fehlt.count);
     $('pp-ueber-count').textContent = String(ueber.count);
@@ -895,14 +896,30 @@
     setBadge('pp-badge-ueber', ueber.count, 'EK über VK', ueber.hasMore);
     const liste = $('pp-liste');
     liste.replaceChildren();
-    for (const problem of [['ekUeberVk', ueber, 'ek-ueber-vk'], ['ekFehlt', fehlt, 'ek-fehlt']]) {
-      const [, gruppe, marke] = problem;
-      for (const artikel of gruppe.artikel) renderPpZeile(liste, artikel, marke);
+    const suche = $('pp-suche').value.trim().toLocaleLowerCase('de-DE');
+    const auswahl = $('pp-problem').value;
+    let treffer = 0;
+    for (const [problem, gruppe, marke] of [['ekUeberVk', ueber, 'ek-ueber-vk'], ['ekFehlt', fehlt, 'ek-fehlt']]) {
+      if (auswahl !== 'alle' && auswahl !== problem) continue;
+      for (const artikel of gruppe.artikel) {
+        if (suche && ![artikel.name, artikel.nummer].some(wert =>
+          String(wert ?? '').toLocaleLowerCase('de-DE').includes(suche))) continue;
+        renderPpZeile(liste, artikel, marke);
+        treffer++;
+      }
     }
-    $('pp-leer').hidden = Boolean(ueber.count || fehlt.count);
+    $('pp-treffer').textContent = treffer + ' Treffer' +
+      (ueber.hasMore || fehlt.hasMore ? ' · Suche in den geladenen Artikeln (max. 500 je Problem).' : '');
+    $('pp-leer').hidden = Boolean(treffer);
+    $('pp-leer').textContent = ueber.count || fehlt.count
+      ? 'Keine Artikel passen zu den Filtern.'
+      : 'Keine auffälligen EK-Daten mit Verkauf im letzten Halbjahr.';
     $('pp-tiles').hidden = false;
     $('pp-panel').hidden = false;
   }
+  $('pp-suche').oninput = $('pp-problem').onchange = () => {
+    if (state.pp) renderPreispruefung(state.pp);
+  };
   function setBadge(id, count, text, hasMore) {
     const badge = $(id);
     badge.hidden = !count && !hasMore;
@@ -921,7 +938,8 @@
         ? '—' : (artikel.abweichung > 0 ? '+' : '') + artikel.abweichung + ' %',
         artikel.abweichung === null || artikel.abweichung === undefined ? '' : 'rot'));
     const gruppe = document.createElement('small');
-    gruppe.textContent = artikel.warengruppe || '';
+    gruppe.textContent = [artikel.nummer ? 'Art.-Nr. ' + artikel.nummer : '', artikel.warengruppe || '']
+      .filter(Boolean).join(' · ');
     const badge = document.createElement('span');
     badge.className = 'pp-marke ' + marke;
     badge.textContent = marke === 'ek-ueber-vk'

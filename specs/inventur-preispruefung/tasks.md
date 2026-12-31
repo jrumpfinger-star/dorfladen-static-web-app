@@ -11,3 +11,14 @@
 
 Reihenfolge: T1 → T2 → T3 → T4 → T5 → T6. Eine Aufgabe ist erst erledigt,
 wenn ihre Testfälle grün sind.
+
+## Ergänzung: mobile Liste
+
+| # | Aufgabe | Testfälle |
+| --- | --- | --- |
+| T7 | Vollbreite mobile Beschreibung und einzelner Scrollbereich | TC-P1-05 |
+| T8 | Suche/Problemfilter, Trefferhinweis und Kappungshinweis | TC-P1-06 |
+| T9 | Layout/Filter in vier Zielansichten und Fachlogik prüfen | TC-P1-05, TC-P1-06 |
+
+T9 folgt T7 und T8; Artikelnummer und Halbjahresfilter bleiben Bestandteil
+der Regression.

@@ -30,7 +30,7 @@ PROG_ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnun
                    "cr5d4_warengruppebez,cr5d4_mengenerfassung,cr5d4_artikelletzterverkauf")
 PP_ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,"
                  "cr5d4_warengruppebez,cr5d4_letzterek,cr5d4_vk_dorf,cr5d4_anzahlletztesjahr,"
-                 "cr5d4_mengenerfassung")
+                 "cr5d4_mengenerfassung,cr5d4_artikelstrichcode,cr5d4_artikelletzterverkauf")
 ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,cr5d4_strichcode,"
               "cr5d4_artikelstrichcode,cr5d4_search,cr5d4_vk_dorf,cr5d4_letzterek,cr5d4_mwstkz,"
               "cr5d4_mengenerfassung")
@@ -177,6 +177,8 @@ class DataverseRepo:
                  "warengruppe": (r.get("cr5d4_warengruppebez") or "").strip(),
                  "ek": r.get("cr5d4_letzterek"), "vk": r.get("cr5d4_vk_dorf"),
                  "verkaufJahr": r.get("cr5d4_anzahlletztesjahr"),
+                 "nummer": r.get("cr5d4_artikelstrichcode") or "",
+                 "lastSale": r.get("cr5d4_artikelletzterverkauf"),
                  "unit": r.get("cr5d4_mengenerfassung")} for r in rows]
 
     # ---------- Inventuren ----------

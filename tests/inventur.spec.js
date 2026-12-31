@@ -935,6 +935,71 @@ test('Preisprüfung zeigt Zähler, Badges und auffällige Artikel', async ({ pag
   await expect(page.locator('#pp-liste .pp-zeile').nth(1)).toContainText('EK = 0 € / fehlt');
 });
 
+test('Preisprüfung filtert Beschreibung, Artikelnummer und Problem gemeinsam', async ({ page }) => {
+  const backend = await setup(page);
+  backend.preispruefung = () => ({ sortiment: 2,
+    ekUeberVk: { count: 1, hasMore: true, artikel: [
+      { id: ODD, nummer: '4711', name: 'Pastrami geschnitten', warengruppe: 'Fleisch',
+        ek: 8.9, vk: 7.99, verkaufJahr: 212, abweichung: 11, verlust: 0.91 }] },
+    ekFehlt: { count: 1, hasMore: false, artikel: [
+      { id: BREAD, nummer: '4500', name: 'Bauernbrot', warengruppe: 'Backwaren',
+        ek: null, vk: 4.5, verkaufJahr: null, abweichung: null, verlust: null }] } });
+  await goPreispruefung(page);
+  const rows = page.locator('#pp-liste .pp-zeile');
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('#pp-treffer')).toContainText('max. 500');
+  await page.locator('#pp-suche').fill('PASTRAMI');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Art.-Nr. 4711');
+  await page.locator('#pp-suche').fill('4500');
+  await expect(rows.first()).toContainText('Bauernbrot');
+  await page.locator('#pp-problem').selectOption('ekUeberVk');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('#pp-leer')).toContainText('Filtern');
+  await expect(page.locator('#pp-fehlt-count')).toHaveText('1');
+  await page.locator('#pp-suche').fill('');
+  await expect(rows.first()).toContainText('Pastrami');
+  await page.locator('#pp-problem').selectOption('ekFehlt');
+  await expect(rows.first()).toContainText('Bauernbrot');
+  await page.locator('#pp-problem').selectOption('alle');
+  await expect(rows).toHaveCount(2);
+});
+
+test('Preisprüfung hat breite mobile Beschreibung und erreicht letzte Zeile beim Scrollen', async ({ page }) => {
+  const backend = await setup(page);
+  backend.preispruefung = () => ({ sortiment: 40,
+    ekUeberVk: { count: 40, hasMore: false, artikel: Array.from({ length: 40 }, (_, i) => ({
+      id: String(i), nummer: '4711' + i,
+      name: 'Pastrami geschnitten aus regionaler Herstellung 100 g',
+      warengruppe: 'Fleisch und Wurstwaren', ek: 8.9, vk: 7.99,
+      verkaufJahr: 212, abweichung: 11, verlust: 0.91 })) },
+    ekFehlt: { count: 0, hasMore: false, artikel: [] } });
+  await goPreispruefung(page);
+  await expect(page.locator('#pp-liste .pp-zeile')).toHaveCount(40);
+  const geometry = await page.locator('#pp-liste .pp-zeile').first().evaluate(row => {
+    const name = row.querySelector('strong').getBoundingClientRect();
+    const values = row.querySelector('.pp-werte').getBoundingClientRect();
+    return { nameWidth: name.width, rowWidth: row.clientWidth,
+      nameBottom: name.bottom, valuesTop: values.top,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      height: row.getBoundingClientRect().height };
+  });
+  expect(geometry.overflow).toBe(false);
+  if (page.viewportSize().width < 600) {
+    expect(geometry.nameWidth).toBeGreaterThan(geometry.rowWidth * 0.9);
+    expect(geometry.valuesTop).toBeGreaterThanOrEqual(geometry.nameBottom);
+    expect(geometry.height).toBeLessThan(145);
+  }
+  await page.locator('#pp-screen').hover();
+  await page.mouse.wheel(0, 10000);
+  await expect(page.locator('#pp-liste .pp-zeile').last()).toBeInViewport();
+  const scroll = await page.locator('#pp-screen').evaluate(el => ({
+    top: el.scrollTop, nested: document.getElementById('pp-liste').scrollTop,
+  }));
+  expect(scroll.top).toBeGreaterThan(0);
+  expect(scroll.nested).toBe(0);
+});
+
 test('Preisprüfung ohne Auffälligkeiten zeigt Hinweis', async ({ page }) => {
   const backend = await setup(page);
   backend.preispruefung = () => ({ sortiment: 63,
