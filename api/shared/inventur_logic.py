@@ -48,6 +48,12 @@ def _round2(value):
     return float(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _position_value(article, ek, quantity):
+    """Warenwert einer Position. EK bei Gewichtseinheit 3 (Gramm) gilt je kg."""
+    value = float(ek) * float(quantity)
+    return value / 1000.0 if (article or {}).get("unit") == "3" else value
+
+
 def _sold_in_period(article, start, end):
     last_sale = article.get("lastSale")
     if not last_sale:
@@ -212,7 +218,7 @@ class InventurService:
             name = (article["warengruppe"] if article else "") or "Ohne Warengruppe"
             group = groups.setdefault(name, {"total": 0, "captured": 0, "value": 0.0})
             if pos.get("ek") is not None and pos.get("quantity") is not None:
-                value = float(pos["ek"]) * float(pos["quantity"])
+                value = _position_value(article, pos["ek"], pos["quantity"])
                 value_total += value
                 group["value"] += value
             if len(recent) < 12:
@@ -220,7 +226,8 @@ class InventurService:
                     "article": article["name"] if article else (pos.get("articleNumber") or "Artikel"),
                     "quantity": pos.get("quantity"),
                     "unit": (article["unit"] if article else "") or "",
-                    "value": (None if pos.get("ek") is None else _round2(float(pos["ek"]) * float(pos["quantity"])))
+                    "value": (None if pos.get("ek") is None else
+                              _round2(_position_value(article, pos["ek"], pos["quantity"])))
                              if pos.get("quantity") is not None else None,
                     "at": pos.get("at"),
                 })

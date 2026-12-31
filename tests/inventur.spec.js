@@ -79,20 +79,26 @@ function makeBackend() {
           const posEntries = Object.entries(s.positions).filter(([k]) => k.startsWith(inv.id));
           const captured = new Set(posEntries.map(([, p]) => p.articleId).filter(Boolean));
           const money = n => Math.round(n * 100) / 100;
+          // EK bei Gramm-Artikeln gilt je kg: Menge g / 1000 × EK.
+          const valueOf = p => {
+            const a = s.articles.find(x => x.id === p.articleId);
+            const raw = (p.ek || 0) * (p.quantity || 0);
+            return a && a.unit === '3' ? raw / 1000 : raw;
+          };
           return [200, {
             inventory: inv,
             articlesTotal: s.articles.length,
             articlesCaptured: captured.size,
             positions: posEntries.length,
-            valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.ek || 0) * (p.quantity || 0), 0)),
+            valueEk: money(posEntries.reduce((sum, [, p]) => sum + valueOf(p), 0)),
             groups: [
-              { name: 'Molkerei', articlesTotal: 1, articlesCaptured: captured.has(MILK) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === MILK ? (p.ek || 0) * (p.quantity || 0) : 0), 0)) },
-              { name: 'Backwaren', articlesTotal: 1, articlesCaptured: captured.has(BREAD) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === BREAD ? (p.ek || 0) * (p.quantity || 0) : 0), 0)) },
+              { name: 'Molkerei', articlesTotal: 1, articlesCaptured: captured.has(MILK) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === MILK ? valueOf(p) : 0), 0)) },
+              { name: 'Backwaren', articlesTotal: 1, articlesCaptured: captured.has(BREAD) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === BREAD ? valueOf(p) : 0), 0)) },
             ],
-            recent: posEntries.slice(-3).reverse().map(([, p]) => ({
-              article: (s.articles.find(a => a.id === p.articleId) || { name: 'Artikel' }).name,
-              quantity: p.quantity, unit: '0', value: p.ek === null ? null : money((p.ek || 0) * (p.quantity || 0)), at: '2026-11-20T16:19:00Z',
-            })),
+            recent: posEntries.slice(-3).reverse().map(([, p]) => {
+              const a = s.articles.find(x => x.id === p.articleId) || { name: 'Artikel', unit: '0' };
+              return { article: a.name, quantity: p.quantity, unit: a.unit, value: p.ek === null ? null : money(valueOf(p)), at: '2026-11-20T16:19:00Z' };
+            }),
           }];
         }
       }
@@ -780,14 +786,14 @@ test('Fortschritt zeigt Zähler, Warenwert und Warengruppen', async ({ page }) =
   await expect(page.locator('#pg-captured')).toHaveText('2');
   await expect(page.locator('#pg-total')).toHaveText('63');
   await expect(page.locator('#pg-share')).toHaveText('3 %');
-  await expect(page.locator('#pg-value')).toContainText('909,44');
+  await expect(page.locator('#pg-value')).toContainText('14,34');
   await expect(page.locator('#pg-legend-done')).toContainText('2 Artikel erfasst');
   await expect(page.locator('#pg-legend-open')).toContainText('61 Artikel offen');
   await expect(page.locator('#progress-ring-arc')).toHaveAttribute('stroke-dasharray', /^3 /);
   await expect(page.locator('#group-list .group').first()).toContainText('Molkerei');
   await expect(page.locator('#group-list .group').nth(1)).toContainText('Backwaren');
   await expect(page.locator('#recent-list .row').first()).toContainText('Bauernbrot');
-  await expect(page.locator('#recent-list .row').first()).toContainText('896,00');
+  await expect(page.locator('#recent-list .row').first()).toContainText('0,90');
   await expect(page.locator('#recent-list .row').nth(1)).toContainText('Bio-Vollmilch');
 });
 

@@ -440,7 +440,9 @@ Tokenpflicht wie jeder andere Aufruf. Nur Lesen, kein Schreibweg.
 - Ansicht zeigt: Positionen erfasst, Artikel erfasst (eine Position pro
   aktivem Artikel), Artikel im Sortiment (aktiv), Abdeckung in Prozent als Ring,
   Warenwert erfasst als Summe von Menge × EK je Position (Positionen ohne
-  EK zählen 0 €, Hinweis sichtbar).
+  EK zählen 0 €, Hinweis sichtbar). Bei Gewichtseinheit `3` (Gramm) ist die
+  Menge in Gramm erfasst und der EK ein Preis je kg; der Wert der Position
+  ist `(Menge / 1000) × EK`, nicht `Menge × EK`.
 - Für die Statistik gilt ein Artikel als aktiv, wenn sein Dataverse-Datensatz
   aktiv ist und `cr5d4_artikelletzterverkauf` innerhalb der letzten sechs
   Kalendermonate bis einschließlich heute liegt. Maßgeblich ist das aktuelle
@@ -488,6 +490,9 @@ Tokenpflicht wie jeder andere Aufruf. Nur Lesen, kein Schreibweg.
 - **TC-F11-06:** Dataverse-Vertrag liest das letzte Verkaufsdatum ohne
   zusätzliche Schreibzugriffe; UI zeigt Zeitraum, aktive Abdeckung und
   unveränderte Bestandswerte auf allen vier Zielansichten.
+- **TC-F11-07:** Gramm-Artikel (Einheit `3`) → Warenwert aus
+  `(Menge g / 1000) × EK (je kg)` in Gesamt, Warengruppe und zuletzt
+  erfasst; Stück-Artikel bleiben `Menge × EK`.
 
 ## Datenverträge aus dem lokalen Export
 

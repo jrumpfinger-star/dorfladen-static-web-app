@@ -66,7 +66,7 @@ module.exports = {
     ['html', { open: 'never' }],
   ],
   use: {
-    baseURL: process.env.TEST_URL || 'https://witty-island-064f9d903.7.azurestaticapps.net',
+    baseURL: process.env.TEST_URL || 'https://proud-dune-05a8bb803.7.azurestaticapps.net',
     headless: true,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',
