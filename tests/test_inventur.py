@@ -469,11 +469,11 @@ def test_fortschritt_verkaufszeitraum_grenzen_und_altbestand():
         repo.articles[ART].update(warengruppe="Molkerei", lastSale=sale)
         repo.articles[ART2].update(warengruppe="Backwaren", lastSale="2026-12-01")
         repo._add("Ladeninventur-0900", INV, ART, 10, 1.5, "0")
-        repo._add("Ladeninventur-4500", INV, ART2, 4, 2.0, "3")
+        repo._add("Ladeninventur-4500", INV, ART2, 500, 2.0, "3")
         data = _progress_at(service, "2026-12-30")
         assert data["articlesTotal"] == 1 + active, sale
         assert data["articlesCaptured"] == 1 + active, sale
-        assert data["positions"] == 2 and data["valueEk"] == 23.0, sale
+        assert data["positions"] == 2 and data["valueEk"] == 16.0, sale  # 10*1,5 + 500g*2,0 je kg
         groups = {g["name"]: g for g in data["groups"]}
         assert groups["Molkerei"] == {
             "name": "Molkerei", "articlesTotal": active, "articlesCaptured": active, "valueEk": 15.0,
@@ -532,11 +532,12 @@ def test_fortschritt_zaehler_und_warenwert():
     pos2["at"] = "2026-11-20T15:00:00Z"
     data = service.progress(INV)
     assert data["articlesTotal"] == 2 and data["articlesCaptured"] == 2 and data["positions"] == 2
-    assert data["valueEk"] == 1615.0  # 10*1,5 + 800*2,0
+    assert data["valueEk"] == 16.6  # 10*1,5 + 800 g * 2,0 je kg = 15,0 + 1,6
     groups = {g["name"]: g for g in data["groups"]}
     assert groups["Molkerei"]["articlesCaptured"] == 1 and groups["Molkerei"]["valueEk"] == 15.0
-    assert groups["Backwaren"]["valueEk"] == 1600.0
+    assert groups["Backwaren"]["valueEk"] == 1.6
     assert data["recent"][0]["article"] == "Milch" and data["recent"][0]["value"] == 15.0
+    assert data["recent"][1]["article"] == "Brot" and data["recent"][1]["value"] == 1.6
 
 
 def test_fortschritt_gruppiert_ueber_gesamtes_sortiment():
