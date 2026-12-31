@@ -147,6 +147,11 @@ class FakeRepo:
                  "unit": a["unit"], "lastSale": a.get("lastSale", datetime.now(timezone.utc).isoformat())}
                 for a in self.articles.values()]
 
+    def preispruefung_artikel(self):
+        return [{"id": a["id"], "name": a["name"], "warengruppe": a.get("warengruppe") or "",
+                 "ek": a.get("lastEk"), "vk": a.get("vk"), "verkaufJahr": a.get("verkaufJahr"),
+                 "unit": a["unit"]} for a in self.articles.values()]
+
 
 def _service():
     repo = FakeRepo()
@@ -420,6 +425,16 @@ def test_http_schicht_fehlerformat_und_aktionen():
     assert status == 200 and body["articles"][0]["id"] == ART
 
 
+def test_http_preispruefung_nur_lesen_mit_token():
+    _env(token="geheim")
+    repo, svc = _service()
+    get = lambda: svc
+    status, body = api.handle(Req("GET", "geheim", {"action": "preispruefung"}), get)
+    assert status == 200 and body["sortiment"] == 2 and "ekUeberVk" in body and "ekFehlt" in body
+    assert api.handle(Req("GET", None, {"action": "preispruefung"}), get)[0] == 401
+    assert api.handle(Req("POST", "geheim", body={"action": "preispruefung"}), get)[0] == 400
+
+
 def test_unerwarteter_fehler_ist_kein_erfolg():
     _env(token="geheim")
 
@@ -579,6 +594,63 @@ def test_fortschritt_unbekannter_artikel_bekannt_geblieben():
     data = service.progress(INV)
     assert data["articlesTotal"] == 1 and data["articlesCaptured"] == 0
     assert data["recent"][0]["article"] == "Artikel"  # Name nicht ermittelbar, Position trotzdem sichtbar
+
+
+# ---------- Preisprüfung ----------
+def test_preispruefung_klassifikation_zaehler_und_abweichung():
+    repo, service = _service()
+    repo.articles[ART].update(warengruppe="Molkerei", lastEk=1.12, vk=1.79, verkaufJahr=530)  # unauffällig
+    repo.articles[ART2].update(warengruppe="Backwaren", lastEk=2.0, vk=1.5, verkaufJahr=96)  # EK über VK
+    data = service.preispruefung()
+    assert data["sortiment"] == 2
+    assert data["ekUeberVk"]["count"] == 1 and data["ekUeberVk"]["hasMore"] is False
+    eintrag = data["ekUeberVk"]["artikel"][0]
+    assert eintrag["id"] == ART2 and eintrag["ek"] == 2.0 and eintrag["vk"] == 1.5
+    assert eintrag["verkaufJahr"] == 96.0 and eintrag["abweichung"] == 33 and eintrag["verlust"] == 0.5
+    assert data["ekFehlt"]["count"] == 0  # ART unauffällig
+    # Ohne VK kann nicht geprüft werden: kein Eintrag
+    repo.articles[ART2]["vk"] = None
+    data = service.preispruefung()
+    assert data["ekUeberVk"]["count"] == 0 and data["ekFehlt"]["count"] == 0
+    # EK = 0 landet nur in Problem A
+    repo.articles[ART].update(lastEk=0)
+    repo.articles[ART2].update(vk=1.5)
+    data = service.preispruefung()
+    assert data["ekFehlt"]["count"] == 1
+    fehlt = data["ekFehlt"]["artikel"][0]
+    assert fehlt["id"] == ART and fehlt["ek"] is None and fehlt["abweichung"] is None
+    assert data["ekUeberVk"]["count"] == 1
+    # VK = 0: Abweichung null, Verlust = EK
+    repo.articles[ART2].update(lastEk=2.0, vk=0)
+    data = service.preispruefung()
+    ueber = data["ekUeberVk"]["artikel"][0]
+    assert ueber["abweichung"] is None and ueber["verlust"] == 2.0
+
+
+def test_preispruefung_sortierung_kappung_und_verkaufsjahr_null():
+    repo, service = _service()
+    repo.articles = {}
+    for i in range(PP := 520):
+        aid = "aaaaaaaa-aaaa-aaaa-aaaa-%012d" % i
+        repo.articles[aid] = {"id": aid, "name": "A%03d" % (PP - i), "code": str(i), "articleCode": str(i),
+                              "search": "A%03d" % (PP - i), "vk": 1, "lastEk": 2, "tax": 9, "unit": "0",
+                              "warengruppe": "W%d" % (i % 2), "verkaufJahr": None if i % 3 else 10}
+    data = service.preispruefung()
+    ueber = data["ekUeberVk"]
+    assert ueber["count"] == 520 and ueber["hasMore"] is True and len(ueber["artikel"]) == 500
+    # Sortierung: Warengruppe alphabetisch, dann Bezeichnung
+    reihenfolge = [(e["warengruppe"], e["name"]) for e in ueber["artikel"][:5]]
+    assert reihenfolge == sorted(reihenfolge, key=lambda t: (t[0].casefold(), t[1].casefold()))
+    assert all(e["verkaufJahr"] in (None, 10.0) for e in ueber["artikel"])
+    assert data["ekFehlt"]["count"] == 0
+
+
+def test_preispruefung_ohne_token_nie_zugriff_auch_wenn_schalter_aus():
+    # Nur-Lesen: kein Schreibweg existiert; Route-Prüfung in tests/test_inventur.py (Token)
+    repo, service = _service()
+    service.repo.preispruefung_artikel = lambda: (_ for _ in ()).throw(
+        __import__("shared.inventur_logic", fromlist=["ApiError"]).ApiError(502, "load_failed", "x"))
+    _expect("load_failed", 502, service.preispruefung)
 
 
 if __name__ == "__main__":

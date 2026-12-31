@@ -36,6 +36,7 @@ function makeBackend() {
     abortNext: false,
     applyThenAbort: false,
     progressFail: false,
+    ppFail: false,
     counter: 0,
   };
   const posKey = (inv, art) => inv + '|' + art;
@@ -65,6 +66,21 @@ function makeBackend() {
         case 'article': {
           const a = s.articles.find(x => x.code === params.get('barcode'));
           return a ? [200, { article: a }] : [404, { error: 'article_not_found', message: 'Artikel nicht gefunden – bitte erneut scannen oder Barcode prüfen.' }];
+        }
+        case 'preispruefung': {
+          if (s.ppFail) return [502, { error: 'load_failed', message: 'Die Daten konnten nicht geladen werden.' }];
+          if (s.preispruefung) return [200, s.preispruefung()];
+          const money = n => Math.round(n * 100) / 100;
+          const ueber = s.articles.filter(a => a.lastEk > 0 && a.vk != null && a.lastEk > a.vk)
+            .map(a => ({ id: a.id, name: a.name, warengruppe: a.warengruppe || '', ek: money(a.lastEk), vk: money(a.vk),
+                         verkaufJahr: a.verkaufJahr ?? null, abweichung: Math.round((a.lastEk - a.vk) / a.vk * 100),
+                         verlust: money(a.lastEk - a.vk) }));
+          const fehlt = s.articles.filter(a => !a.lastEk)
+            .map(a => ({ id: a.id, name: a.name, warengruppe: a.warengruppe || '', ek: null, vk: a.vk == null ? null : money(a.vk),
+                         verkaufJahr: a.verkaufJahr ?? null, abweichung: null, verlust: null }));
+          return [200, { sortiment: s.articles.length,
+            ekUeberVk: { count: ueber.length, hasMore: false, artikel: ueber },
+            ekFehlt: { count: fehlt.length, hasMore: false, artikel: fehlt } }];
         }
         case 'position': {
           const inv = params.get('inventory'), art = params.get('article');
@@ -879,6 +895,73 @@ test('Browser-Zurück (Android) kehrt aus dem Fortschritt zur Erfassung zurück'
   await expect(page.locator('#capture-screen')).toBeVisible();
   await expect(page.locator('#progress-screen')).toBeHidden();
   await expect(page.locator('#inventory')).toBeVisible();
+});
+
+// ---------- Preisprüfung ----------
+async function goPreispruefung(page) {
+  await page.locator('#menu-open').click();
+  await page.locator('#go-pp').click();
+  await expect(page.locator('#pp-screen')).toBeVisible();
+}
+
+test('Preisprüfung zeigt Zähler, Badges und auffällige Artikel', async ({ page }) => {
+  const backend = await setup(page);
+  await goPreispruefung(page);
+  await expect(page.locator('#pp-note')).toContainText('Stand vom');
+  await expect(page.locator('#pp-fehlt-count')).toHaveText('1');
+  await expect(page.locator('#pp-ueber-count')).toHaveText('0');
+  await expect(page.locator('#pp-badge-fehlt')).toContainText('1 · EK fehlt');
+  await expect(page.locator('#pp-badge-ueber')).toBeHidden();
+  const rows = page.locator('#pp-liste .pp-zeile');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Bauernbrot');
+  await expect(rows.first()).toContainText('EK = 0 € / fehlt');
+  await expect(rows.first()).toContainText('Verk./Jahr');
+  // EK über VK: eigener Fall über den Mock überschrieben
+  backend.preispruefung = () => ({ sortiment: 63,
+    ekUeberVk: { count: 1, hasMore: false, artikel: [
+      { id: ODD, name: 'Pastrami geschnitten 100 g', warengruppe: 'Fleisch und Wurstwaren',
+        ek: 8.9, vk: 7.99, verkaufJahr: 212, abweichung: 11, verlust: 0.91 }] },
+    ekFehlt: { count: 1, hasMore: false, artikel: [
+      { id: BREAD, name: 'Bauernbrot · 4500', warengruppe: 'Backwaren',
+        ek: null, vk: 4.5, verkaufJahr: null, abweichung: null, verlust: null }] } });
+  await page.locator('#pp-back').click();
+  await goPreispruefung(page);
+  await expect(page.locator('#pp-ueber-count')).toHaveText('1');
+  await expect(page.locator('#pp-badge-ueber')).toContainText('1 · EK über VK');
+  await expect(page.locator('#pp-liste .pp-zeile').first()).toContainText('Pastrami');
+  await expect(page.locator('#pp-liste .pp-zeile').first()).toContainText('+11 %');
+  await expect(page.locator('#pp-liste .pp-zeile').first()).toContainText('Verlust 0,91');
+  await expect(page.locator('#pp-liste .pp-zeile').nth(1)).toContainText('EK = 0 € / fehlt');
+});
+
+test('Preisprüfung ohne Auffälligkeiten zeigt Hinweis', async ({ page }) => {
+  const backend = await setup(page);
+  backend.preispruefung = () => ({ sortiment: 63,
+    ekUeberVk: { count: 0, hasMore: false, artikel: [] },
+    ekFehlt: { count: 0, hasMore: false, artikel: [] } });
+  await goPreispruefung(page);
+  await expect(page.locator('#pp-leer')).toBeVisible();
+  await expect(page.locator('#pp-liste .pp-zeile')).toHaveCount(0);
+});
+
+test('Preisprüfungsfehler zeigt Meldung und Zurück kehrt zur Erfassung', async ({ page }) => {
+  const backend = await setup(page);
+  backend.ppFail = true;
+  await goPreispruefung(page);
+  await expect(page.locator('#pp-note')).toContainText('nicht geladen');
+  backend.ppFail = false;
+  await page.locator('#pp-back').click();
+  await expect(page.locator('#capture-screen')).toBeVisible();
+  await expect(page.locator('#pp-screen')).toBeHidden();
+  await expect(page.locator('#inventory')).toBeVisible();
+});
+
+test('Preisprüfung ohne Inventurwahl ist über die Kopfzeile erreichbar', async ({ page }) => {
+  const backend = await setup(page);
+  await page.locator('#pp-open').click();
+  await expect(page.locator('#pp-screen')).toBeVisible();
+  await expect(page.locator('#pp-note')).toContainText('Stand vom');
 });
 
 test('Browser-Zurück (Android) schließt den Scanner-Dialog', async ({ page }) => {

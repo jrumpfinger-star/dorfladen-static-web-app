@@ -1,6 +1,6 @@
 """Inventur-API (/api/inventur) für die Web-App unter /inventur.
 
-Lesen: ``GET ?action=inventories|inventory|articles|article|position``
+Lesen: ``GET ?action=inventories|inventory|articles|article|position|progress|preispruefung``
 Schreiben: ``POST {"action": "savePosition"|"saveInventory", ...}``
 
 Jeder Aufruf – auch lesend – verlangt ein gültiges Kiosk-/CMS-Token
@@ -58,6 +58,8 @@ def handle(req, get_service):
                 return 200, service.position(req.params.get("inventory", ""), req.params.get("article", ""))
             if action == "progress":
                 return 200, service.progress(req.params.get("inventory", ""))
+            if action == "preispruefung":
+                return 200, service.preispruefung()
             return 400, {"error": "unknown_action", "message": "Unbekannte Anfrage."}
         try:
             data = req.get_json()
