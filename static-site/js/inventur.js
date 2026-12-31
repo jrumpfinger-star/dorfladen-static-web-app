@@ -19,7 +19,7 @@
     inventories: [], inventoryId: null, article: null, position: null,
     loaded: false, loadError: '', busy: false, inflight: null, pendingCommit: false,
     unclear: null, dirty: false, section: 'capture', started: false,
-    progress: null, progressSeq: 0, canExit: false,
+    progress: null, progressSeq: 0, ppSeq: 0, canExit: false,
   };
   let matches = [], after = null, hasMore = false, activeResult = -1;
   let searchSeq = 0, searchAbort = null, searchTimer = null, positionSeq = 0;
@@ -725,13 +725,17 @@
   function applySection() {
     const capture = state.section === 'capture';
     const progress = state.section === 'progress';
+    const pp = state.section === 'pp';
     $('capture-screen').hidden = !capture;
     $('context').hidden = !capture;
-    $('settings-screen').hidden = capture || progress;
+    $('settings-screen').hidden = capture || progress || pp;
     $('progress-screen').hidden = !progress;
+    $('pp-screen').hidden = !pp;
     $('progress-open').hidden = !capture || !inventory();
     $('progress-back').hidden = !progress;
-    $('exit-inventur').hidden = progress || !state.started || !state.canExit;
+    $('pp-open').hidden = !capture || !state.started;
+    $('pp-back').hidden = !pp;
+    $('exit-inventur').hidden = progress || pp || !state.started || !state.canExit;
   }
   function go(next) {
     closeDialog('menu');
@@ -746,6 +750,10 @@
       history.pushState({inventur: 'progress'}, '');
       $('heading-note').textContent = 'Fortschritt · ' + ((inventory() || {}).name || '');
       loadProgress();
+    } else if (next === 'pp') {
+      history.pushState({inventur: 'pp'}, '');
+      $('heading-note').textContent = 'Preisprüfung';
+      loadPreispruefung();
     } else {
       showCapture();
       leaveProgressHistory();
@@ -759,7 +767,8 @@
     $('inventory').focus();
   }
   function leaveProgressHistory() {
-    if (history.state && history.state.inventur === 'progress') history.back();
+    const section = history.state && history.state.inventur;
+    if (section === 'progress' || section === 'pp') history.back();
   }
   window.addEventListener('popstate', e => {
     if (expectDialogPop) { expectDialogPop = false; return; }
@@ -770,22 +779,30 @@
       const dlg = $(id);
       if (dlg.open) closeDialog(id);
     }
-    if (e.state && e.state.inventur === 'progress') {
-      if (state.section !== 'progress') {
-        state.section = 'progress';
+    const section = e.state && e.state.inventur;
+    if (section === 'progress' || section === 'pp') {
+      if (state.section !== section) {
+        state.section = section;
         applySection();
-        $('heading-note').textContent = 'Fortschritt · ' + ((inventory() || {}).name || '');
-        loadProgress();
+        if (section === 'progress') {
+          $('heading-note').textContent = 'Fortschritt · ' + ((inventory() || {}).name || '');
+          loadProgress();
+        } else {
+          $('heading-note').textContent = 'Preisprüfung';
+          loadPreispruefung();
+        }
       }
       return;
     }
-    if (state.section === 'progress') {
+    if (state.section !== 'capture') {
       state.section = 'capture';
       applySection();
       showCapture();
     }
   });
   $('go-capture').onclick = () => go('capture');
+  $('go-progress').onclick = () => go('progress');
+  $('go-pp').onclick = () => go('pp');
   $('go-settings').onclick = () => go('settings');
 
   // ---------- Fortschritt ----------
@@ -863,6 +880,82 @@
   }
   $('progress-open').onclick = () => go('progress');
   $('progress-back').onclick = () => {
+    state.section = 'capture';
+    applySection();
+    showCapture();
+    leaveProgressHistory();
+  };
+
+  // ---------- Preisprüfung ----------
+  function renderPreispruefung(data) {
+    const fehlt = data.ekFehlt, ueber = data.ekUeberVk;
+    $('pp-fehlt-count').textContent = String(fehlt.count);
+    $('pp-ueber-count').textContent = String(ueber.count);
+    setBadge('pp-badge-fehlt', fehlt.count, 'EK fehlt', fehlt.hasMore);
+    setBadge('pp-badge-ueber', ueber.count, 'EK über VK', ueber.hasMore);
+    const liste = $('pp-liste');
+    liste.replaceChildren();
+    for (const problem of [['ekUeberVk', ueber, 'ek-ueber-vk'], ['ekFehlt', fehlt, 'ek-fehlt']]) {
+      const [, gruppe, marke] = problem;
+      for (const artikel of gruppe.artikel) renderPpZeile(liste, artikel, marke);
+    }
+    $('pp-leer').hidden = Boolean(ueber.count || fehlt.count);
+    $('pp-tiles').hidden = false;
+    $('pp-panel').hidden = false;
+  }
+  function setBadge(id, count, text, hasMore) {
+    const badge = $(id);
+    badge.hidden = !count && !hasMore;
+    badge.textContent = count + ' · ' + text + (hasMore ? ' (mehr)' : '');
+  }
+  function renderPpZeile(liste, artikel, marke) {
+    const row = document.createElement('div'); row.className = 'pp-zeile';
+    const name = document.createElement('strong'); name.textContent = artikel.name;
+    const werte = document.createElement('div'); werte.className = 'pp-werte';
+    werte.append(
+      ppWert('EK', artikel.ek === null || artikel.ek === undefined ? '—' : money(artikel.ek)),
+      ppWert('VK', artikel.vk === null || artikel.vk === undefined ? '—' : money(artikel.vk)),
+      ppWert('Verk./Jahr', artikel.verkaufJahr === null || artikel.verkaufJahr === undefined
+        ? '—' : Math.round(artikel.verkaufJahr).toLocaleString('de-DE')),
+      ppWert('Abw.', artikel.abweichung === null || artikel.abweichung === undefined
+        ? '—' : (artikel.abweichung > 0 ? '+' : '') + artikel.abweichung + ' %',
+        artikel.abweichung === null || artikel.abweichung === undefined ? '' : 'rot'));
+    const gruppe = document.createElement('small');
+    gruppe.textContent = artikel.warengruppe || '';
+    const badge = document.createElement('span');
+    badge.className = 'pp-marke ' + marke;
+    badge.textContent = marke === 'ek-ueber-vk'
+      ? 'EK über VK · Verlust ' + money(artikel.verlust) : 'EK = 0 € / fehlt';
+    row.append(name, werte, gruppe, badge);
+    liste.append(row);
+  }
+  function ppWert(label, value, extra) {
+    const wrap = document.createElement('span');
+    if (extra) wrap.className = extra;
+    const small = document.createElement('small'); small.textContent = label;
+    const b = document.createElement('b'); b.textContent = value;
+    wrap.append(small, b);
+    return wrap;
+  }
+  async function loadPreispruefung() {
+    const seq = ++state.ppSeq;
+    $('pp-note').textContent = 'Preisprüfung wird geladen …';
+    $('pp-note').className = 'progress-note';
+    $('pp-layout').hidden = true;
+    try {
+      const data = await api('GET', {action: 'preispruefung'});
+      if (seq !== state.ppSeq || state.section !== 'pp') return;
+      $('pp-note').textContent = 'Stand vom ' + new Date().toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr · zum Aktualisieren erneut öffnen';
+      $('pp-layout').hidden = false;
+      renderPreispruefung(data);
+    } catch (e) {
+      if (seq !== state.ppSeq || ignorable(e) || state.section !== 'pp') return;
+      $('pp-note').textContent = failureText(e) + ' Bitte zurückgehen und erneut öffnen.';
+      $('pp-note').className = 'progress-note error';
+    }
+  }
+  $('pp-open').onclick = () => go('pp');
+  $('pp-back').onclick = () => {
     state.section = 'capture';
     applySection();
     showCapture();

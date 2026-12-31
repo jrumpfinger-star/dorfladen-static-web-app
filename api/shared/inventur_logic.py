@@ -23,6 +23,7 @@ KEY_MAX = 850
 NAME_MAX = 850
 YEAR_MAX = 4000
 PAGE_SIZE = 50
+PP_LIMIT = 500
 
 STATUS_BY_VALUE = {769580000: "geplant", 769580001: "aktiv", 769580002: "abgeschlossen"}
 VALUE_BY_STATUS = {v: k for k, v in STATUS_BY_VALUE.items()}
@@ -52,6 +53,28 @@ def _position_value(article, ek, quantity):
     """Warenwert einer Position. EK bei Gewichtseinheit 3 (Gramm) gilt je kg."""
     value = float(ek) * float(quantity)
     return value / 1000.0 if (article or {}).get("unit") == "3" else value
+
+
+def _preispruefung_eintrag(article):
+    """Auffälliger Artikel oder None. _problem: "ekUeberVk" | "ekFehlt"."""
+    ek, vk = article.get("ek"), article.get("vk")
+    verkauf = article.get("verkaufJahr")
+    name = article.get("name") or ""
+    warengruppe = (article.get("warengruppe") or "").strip()
+    verkauf_jahr = None if verkauf is None else float(verkauf)
+    if ek is None or float(ek) == 0:
+        return {"id": article["id"], "name": name, "warengruppe": warengruppe,
+                "ek": None, "vk": None if vk is None else float(vk),
+                "verkaufJahr": verkauf_jahr, "abweichung": None, "verlust": None,
+                "_problem": "ekFehlt"}
+    if vk is None or float(ek) <= float(vk):
+        return None
+    ek, vk = float(ek), float(vk)
+    abweichung = None if vk == 0 else int(round((ek - vk) / vk * 100))
+    return {"id": article["id"], "name": name, "warengruppe": warengruppe,
+            "ek": _round2(ek), "vk": _round2(vk), "verkaufJahr": verkauf_jahr,
+            "abweichung": abweichung, "verlust": _round2(ek - vk),
+            "_problem": "ekUeberVk"}
 
 
 def _sold_in_period(article, start, end):
@@ -249,6 +272,26 @@ class InventurService:
             "groups": group_list,
             "recent": recent,
         }
+
+    def preispruefung(self):
+        """EK-Datenprüfung: Artikel mit EK = 0/fehlt und EK über VK (nur lesen)."""
+        artikel = self.repo.preispruefung_artikel()
+        sortiment = len(artikel)
+        gruppen = {"ekUeberVk": [], "ekFehlt": []}
+        for article in artikel:
+            eintrag = _preispruefung_eintrag(article)
+            if eintrag:
+                gruppen[eintrag.pop("_problem")].append(eintrag)
+        result = {"sortiment": sortiment}
+        for problem in ("ekUeberVk", "ekFehlt"):
+            liste = gruppen[problem]
+            liste.sort(key=lambda e: (e["warengruppe"].casefold(), e["name"].casefold()))
+            result[problem] = {
+                "count": len(liste),
+                "hasMore": len(liste) > PP_LIMIT,
+                "artikel": liste[:PP_LIMIT],
+            }
+        return result
 
     # ---------- Schreiben: Positionen ----------
     def save_position(self, data):

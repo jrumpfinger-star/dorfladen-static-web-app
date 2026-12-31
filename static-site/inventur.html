@@ -14,9 +14,11 @@
   <header class="header">
     <button class="icon-button" id="exit-inventur" aria-label="Zurück zur vorherigen Seite" hidden><i data-lucide="arrow-left" aria-hidden="true"></i></button>
     <button class="icon-button" id="progress-back" aria-label="Zurück zur Erfassung" hidden><i data-lucide="arrow-left" aria-hidden="true"></i></button>
+    <button class="icon-button" id="pp-back" aria-label="Zurück zur vorherigen Ansicht" hidden><i data-lucide="arrow-left" aria-hidden="true"></i></button>
     <button class="icon-button" id="menu-open" aria-label="Menü öffnen" hidden><i data-lucide="menu" aria-hidden="true"></i><span class="wort">Menü</span></button>
     <div class="heading"><h1>Inventur</h1><small id="heading-note">Dorfladen</small></div>
     <button class="icon-button" id="progress-open" aria-label="Fortschritt anzeigen" hidden><i data-lucide="chart-column" aria-hidden="true"></i><span class="wort">Fortschritt</span></button>
+    <button class="icon-button" id="pp-open" aria-label="Preisprüfung anzeigen" hidden><i data-lucide="badge-euro" aria-hidden="true"></i><span class="wort">Preise</span></button>
   </header>
 
   <main class="login" id="login-screen" aria-label="Anmeldung" hidden>
@@ -103,6 +105,23 @@
     </section>
   </main>
 
+  <main class="pp" id="pp-screen" aria-label="Preisprüfung" hidden>
+    <p class="progress-note" id="pp-note" role="status"></p>
+    <div class="pp-layout" id="pp-layout" hidden>
+      <div class="pp-links">
+        <section class="tiles" aria-label="Auffällige Artikel" id="pp-tiles">
+          <div class="tile rot"><small>EK = 0 € / fehlt</small><strong id="pp-fehlt-count">—</strong><span class="hint">Artikel ohne gepflegten EK</span></div>
+          <div class="tile rot"><small>EK größer als VK</small><strong id="pp-ueber-count">—</strong><span class="hint">Verlust je Verkauf</span></div>
+        </section>
+      </div>
+      <section class="panel" aria-label="Artikel mit Preisproblemen" id="pp-panel">
+        <h2>Sortiert nach Problem <span class="pp-badge rot" id="pp-badge-ueber" hidden></span><span class="pp-badge gelb" id="pp-badge-fehlt" hidden></span></h2>
+        <div class="pp-liste" id="pp-liste"></div>
+        <p class="leer" id="pp-leer" hidden>Keine auffälligen EK-Daten im aktiven Sortiment.</p>
+      </section>
+    </div>
+  </main>
+
   <main class="settings" id="settings-screen" aria-label="Settings" hidden>    <div class="settings-top"><h2>Inventuren · Settings</h2><button id="new-inventory" class="primary">Neu</button></div>
     <div class="settings-grid">
       <div class="inventory-list" id="inventory-list" aria-label="Inventurenliste"></div>
@@ -124,7 +143,7 @@
 
 <dialog class="menu" id="menu" aria-labelledby="menu-title">
   <div class="dialog-head"><h2 id="menu-title">Bereich wählen</h2><button id="menu-close" aria-label="Menü schließen">Schließen</button></div>
-  <button id="go-capture">Erfassung</button><button id="go-settings">Settings</button>
+  <button id="go-capture">Erfassung</button><button id="go-progress">Fortschritt</button><button id="go-pp">Preisprüfung</button><button id="go-settings">Settings</button>
   <p>Hinweis: Dieselbe Position nicht gleichzeitig in der Inventur-PowerApps und hier bearbeiten. Die Web-Seite erkennt Änderungen anderer Web-Nutzer, nicht aber spätere Änderungen aus der PowerApps.</p>
 </dialog>
 
