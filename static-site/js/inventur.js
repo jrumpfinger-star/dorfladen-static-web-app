@@ -816,6 +816,7 @@
     $('pg-share').textContent = total ? share + ' %' : '—';
     $('pg-share-hint').textContent = total ? captured + ' von ' + total + ' Artikeln' : 'Keine Artikel im Sortiment';
     $('pg-value').textContent = money(data.valueEk);
+    $('pg-value-comparison').textContent = money(data.valueEkComparison);
     $('pg-legend-done').textContent = captured + ' Artikel erfasst';
     $('pg-legend-open').textContent = Math.max(total - captured, 0) + ' Artikel offen';
     $('progress-ring').setAttribute('aria-label', 'Ring: ' + share + ' Prozent der Artikel erfasst');
@@ -831,11 +832,16 @@
       const row = document.createElement('div'); row.className = 'group';
       const name = document.createElement('strong'); name.textContent = group.name;
       const qty = document.createElement('span'); qty.className = 'qty';
-      qty.textContent = group.articlesCaptured + ' / ' + group.articlesTotal + ' Artikel · ' + money(group.valueEk);
+      qty.textContent = group.articlesCaptured + ' / ' + group.articlesTotal + ' Artikel';
+      const values = document.createElement('div'); values.className = 'values';
+      const storedValue = document.createElement('span'); storedValue.textContent = 'Gespeicherter EK: ' + money(group.valueEk);
+      const comparisonValue = document.createElement('span');
+      comparisonValue.textContent = 'Power-BI-Vergleich: ' + money(group.valueEkComparison);
+      values.append(storedValue, comparisonValue);
       const bar = document.createElement('div'); bar.className = 'bar';
       const fill = document.createElement('span');
       fill.style.width = (group.articlesTotal ? Math.min(100, Math.round(group.articlesCaptured * 100 / group.articlesTotal)) : 0) + '%';
-      bar.append(fill); row.append(name, qty, bar); list.append(row);
+      bar.append(fill); row.append(name, qty, values, bar); list.append(row);
     }
     const recent = $('recent-list');
     recent.replaceChildren();
@@ -852,7 +858,10 @@
       const time = document.createElement('time');
       time.textContent = item.at ? item.at.slice(11, 16) : '';
       const value = document.createElement('small');
-      value.textContent = item.value === null || item.value === undefined ? 'ohne EK' : money(item.value);
+      const storedValue = item.value === null || item.value === undefined ? 'ohne EK' : money(item.value);
+      const comparisonValue = item.comparisonValue === null || item.comparisonValue === undefined ?
+        'ohne EK' : money(item.comparisonValue);
+      value.textContent = 'Gespeicherter EK: ' + storedValue + ' · Power-BI-Vergleich: ' + comparisonValue;
       row.append(name, qty, time, value); recent.append(row);
     }
     for (const id of ['progress-tiles', 'progress-gauge', 'progress-groups', 'progress-recent']) $(id).hidden = false;

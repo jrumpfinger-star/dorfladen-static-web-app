@@ -107,6 +107,9 @@ html[data-theme="dark"] .tile.wide{color:#132a1e}
 .tile small{display:block;font-size:13px;color:var(--secondary)}
 .tile strong{font-size:26px;font-weight:600;overflow-wrap:anywhere}
 .tile .hint{font-size:12px;color:var(--secondary)}
+.value-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.value-pair>div{min-width:0}
+.value-pair>div>span{display:block;font-size:13px;font-weight:600}
 .gauge,.groups,.recent{border:1px solid var(--line);border-radius:var(--r-l);background:var(--karte);box-shadow:0 2px 10px rgba(19,42,30,.08)}
 .gauge{padding:12px;display:flex;gap:14px;align-items:center;flex:none}
 .gauge svg{flex:none}
@@ -117,7 +120,8 @@ html[data-theme="dark"] .tile.wide{color:#132a1e}
 .groups{padding:12px;display:flex;flex-direction:column;gap:10px;flex:none}
 .groups .empty{color:var(--secondary);font-size:14px}
 .group{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:baseline}
-.group .qty{font-size:14px;color:var(--secondary);white-space:nowrap}
+.group .qty{font-size:14px;color:var(--secondary);white-space:normal;text-align:right}
+.group .values{grid-column:1/-1;display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px;font-variant-numeric:tabular-nums}
 .bar{grid-column:1/-1;height:10px;border-radius:6px;background:var(--gr-t);border:1px solid var(--field-line);overflow:hidden}
 .bar span{display:block;height:100%;background:var(--gr)}
 .recent{min-height:120px;display:flex;flex-direction:column;flex:none}

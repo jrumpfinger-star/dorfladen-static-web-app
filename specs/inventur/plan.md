@@ -66,6 +66,23 @@ Bereinigung bestehender Duplikate.
 | Suche, Scan, Mengeneingabe, Speichern, Navigation | bestehende Abläufe | unverändert |
 | Menü-Schließen | feste 48-px-Breite trotz Text | beschriftungsgerechte Breite, gleiche Aktion und Fokusrückkehr |
 
+## Vergleich der Inventurbewertung
+
+- Der lesende Fortschrittsabruf liefert weiterhin den Warenwert aus dem
+  gespeicherten Positions-EK und zusätzlich einen Vergleichswert nach der
+  bestehenden Power-BI-Regel (EK über VK → VK netto × 0,67).
+- Die Preisbasis des Vergleichs wird aus dem bestehenden Artikelstamm gelesen;
+  die VAT-Kennzeichnung wird unverändert zur Power-BI-Bedingung `"4"`
+  ausgewertet. Fehlender EK, VK oder Artikel bleibt ohne erfundene Ersatzbasis.
+- Beide Summen werden mit derselben Positionsmenge und derselben
+  Gramm-/Kilogramm-Logik aggregiert: gesamt, je Warengruppe und je Position.
+- `inventur.html` und `inventur.js` zeigen beide Werte mit eindeutigen
+  Bezeichnungen. Bestehende Zähler, Navigation und gespeicherter EK bleiben
+  erhalten; es gibt keine zusätzlichen Schreibzugriffe.
+- `test_inventur.py` prüft Preisregel und Aggregationen; `inventur.spec.js`
+  prüft verständliche Ausgabe und vorhandene Werte. UI-Prüfung umfasst die
+  vier bestehenden Zielansichten sowie Hell-/Dunkelmodus, ohne Überlauf.
+
 ## Restrisiken
 
 Siehe „Abnahmepunkte“ in der Spezifikation (If-Match-Erzwingung,

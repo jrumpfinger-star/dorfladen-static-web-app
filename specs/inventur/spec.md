@@ -494,6 +494,41 @@ Tokenpflicht wie jeder andere Aufruf. Nur Lesen, kein Schreibweg.
   `(Menge g / 1000) × EK (je kg)` in Gesamt, Warengruppe und zuletzt
   erfasst; Stück-Artikel bleiben `Menge × EK`.
 
+### F12: Vergleichswerte in der Inventurauswertung
+
+**Eingaben:** Fortschrittsansicht der gewählten Inventur; ausschließlich
+lesender Fortschrittsabruf.
+**Verhalten:**
+
+- Die Auswertung zeigt nebeneinander (auf schmalen Ansichten untereinander)
+  den Warenwert mit dem unverändert gespeicherten Positions-EK und einen
+  Vergleichswert nach der vorhandenen Excel-/Power-BI-Regel.
+- Für den Vergleichswert gilt je Position: Wenn VK und gespeicherter EK
+  vorhanden sind und VK < EK, wird statt des EK `VK / 1,19 × 0,67` bei
+  MwSt.-Kennzeichen `"4"`, sonst `VK / 1,07 × 0,67` angesetzt. Andernfalls
+  bleibt der gespeicherte EK maßgeblich. Eine unbekannte Artikelzuordnung
+  oder fehlende Preisbasis verändert den gespeicherten EK nicht.
+- Beide Varianten verwenden dieselbe Menge, Mengeneinheit,
+  Gramm-zu-Kilogramm-Umrechnung, Positionsmenge und Warengruppenzuordnung.
+  Sie erscheinen als getrennte Gesamtsummen, je Warengruppe und je Position
+  in „Zuletzt erfasst“. Die bisherigen Zähler und der gespeicherte EK bleiben
+  unverändert.
+- Positionen ohne Menge oder gespeicherten EK tragen wie bisher 0 € zu den
+  Summen bei; ein fehlender Positionswert bleibt in der Liste als solcher
+  erkennbar. Es werden keine Preise oder Inventurpositionen geschrieben.
+
+**Testfälle:**
+
+- **TC-F12-01:** EK unter/gleich VK → beide Varianten verwenden gespeicherten
+  EK; EK über VK → zweite Variante wendet je MwSt.-Kennzeichen den passenden
+  Divisor an; Summen enthalten beide Werte.
+- **TC-F12-02:** Varianten stimmen in Gesamt, Warengruppen und zuletzt
+  erfassten Positionen mit Gramm- und Stückartikeln überein; fehlende oder
+  unbekannte Preis-/Artikelbasis erzeugt keinen Ersatzpreis.
+- **TC-F12-03:** Fortschrittsansicht kennzeichnet beide Varianten klar und
+  zeigt Gesamt-, Gruppen- und Positionsvergleich auf allen vier Zielansichten,
+  ohne horizontales Überlaufen; vorhandene Zähler und Navigation bleiben.
+
 ## Datenverträge aus dem lokalen Export
 
 ### Inventuren
