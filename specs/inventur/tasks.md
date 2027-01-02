@@ -18,3 +18,5 @@ Fertig = die zugeordneten Testfälle laufen grün.
 | T12 | Rollierende inklusive Sechsmonatsgrenze und aktive Artikel-/Gruppenzähler; alle Bestandswerte erhalten | TC-F11-04/05 | fertig, 34 Backendtests bestanden |
 | T13 | Statistikbasis in der UI erklären; gemischte und leere Aktivsortimente auf vier Ansichten prüfen | TC-F11-05/06 | fertig, 36 Menü-/Fortschrittstests auf vier Ansichten bestanden |
 | T14 | Menü-Schließen ohne Textüberlauf rechts ausrichten; Fokus und Navigation erhalten | TC-F10-04 | 20 gezielte Playwright-Tests bestanden |
+| T15 | Gespeicherten EK und Power-BI-Vergleichswert je Position und Gruppe aggregieren | TC-F12-01/02 | 41 Backendtests bestanden |
+| T16 | Beide Bewertungsvarianten klar und ohne Überlauf in der Fortschrittsansicht zeigen | TC-F12-03 | 8 UI-Tests auf vier Ansichten bestanden |

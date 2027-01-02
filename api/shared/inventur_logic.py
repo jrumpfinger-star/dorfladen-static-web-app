@@ -55,6 +55,17 @@ def _position_value(article, ek, quantity):
     return value / 1000.0 if (article or {}).get("unit") == "3" else value
 
 
+def _comparison_ek(article, ek):
+    """Power-BI-Vergleichs-EK: bei EK über VK einen VK-basierten EK ansetzen."""
+    if ek is None or not article or article.get("vk") is None:
+        return ek
+    vk = float(article["vk"])
+    if vk >= float(ek):
+        return ek
+    divisor = 1.19 if str(article.get("tax")) == "4" else 1.07
+    return vk / divisor * 0.67
+
+
 def _preispruefung_eintrag(article):
     """Auffälliger Artikel oder None. _problem: "ekUeberVk" | "ekFehlt"."""
     ek, vk = article.get("ek"), article.get("vk")
@@ -222,7 +233,12 @@ class InventurService:
         today = datetime.now(timezone.utc).date()
         cutoff = _half_year_cutoff(today)
 
-        groups = {}  # Warengruppe -> {"total": Artikel gesamt, "captured": erfasst, "value": €}
+        groups = {}
+
+        def group_data(name):
+            return groups.setdefault(name, {"total": 0, "captured": 0,
+                                            "value": 0.0, "comparison_value": 0.0})
+
         by_lower = {}
         active_articles = set()
         for article in articles:
@@ -231,11 +247,11 @@ class InventurService:
             if not _sold_in_period(article, cutoff, today):
                 continue
             active_articles.add(article_id)
-            group = groups.setdefault(article["warengruppe"] or "Ohne Warengruppe",
-                                      {"total": 0, "captured": 0, "value": 0.0})
+            group = group_data(article["warengruppe"] or "Ohne Warengruppe")
             group["total"] += 1
 
         value_total = 0.0
+        comparison_value_total = 0.0
         recent = []
         seen_articles = set()
         for pos in positions:
@@ -244,11 +260,16 @@ class InventurService:
             if pos.get("quantity") is not None and article_id in active_articles:
                 seen_articles.add(article_id)
             name = (article["warengruppe"] if article else "") or "Ohne Warengruppe"
-            group = groups.setdefault(name, {"total": 0, "captured": 0, "value": 0.0})
+            group = group_data(name)
+            comparison_ek = _comparison_ek(article, pos.get("ek"))
             if pos.get("ek") is not None and pos.get("quantity") is not None:
                 value = _position_value(article, pos["ek"], pos["quantity"])
                 value_total += value
                 group["value"] += value
+            if comparison_ek is not None and pos.get("quantity") is not None:
+                comparison_value = _position_value(article, comparison_ek, pos["quantity"])
+                comparison_value_total += comparison_value
+                group["comparison_value"] += comparison_value
             if len(recent) < 12:
                 recent.append({
                     "article": article["name"] if article else (pos.get("articleNumber") or "Artikel"),
@@ -257,6 +278,9 @@ class InventurService:
                     "value": (None if pos.get("ek") is None else
                               _round2(_position_value(article, pos["ek"], pos["quantity"])))
                              if pos.get("quantity") is not None else None,
+                    "comparisonValue": (None if comparison_ek is None else
+                                         _round2(_position_value(article, comparison_ek, pos["quantity"])))
+                                        if pos.get("quantity") is not None else None,
                     "at": pos.get("at"),
                 })
 
@@ -266,7 +290,8 @@ class InventurService:
 
         group_list = sorted(
             ({"name": name, "articlesTotal": data["total"], "articlesCaptured": data["captured"],
-              "valueEk": _round2(data["value"])} for name, data in groups.items()),
+              "valueEk": _round2(data["value"]),
+              "valueEkComparison": _round2(data["comparison_value"])} for name, data in groups.items()),
             key=lambda g: (-g["valueEk"], g["name"]))
         return {
             "inventory": _public_inventory(inv),
@@ -274,6 +299,7 @@ class InventurService:
             "articlesCaptured": len(seen_articles),
             "positions": len(positions),
             "valueEk": _round2(value_total),
+            "valueEkComparison": _round2(comparison_value_total),
             "groups": group_list,
             "recent": recent,
         }

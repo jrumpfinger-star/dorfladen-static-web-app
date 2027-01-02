@@ -144,7 +144,8 @@ class FakeRepo:
 
     def progress_articles(self):
         return [{"id": a["id"], "name": a["name"], "warengruppe": a.get("warengruppe") or "",
-                 "unit": a["unit"], "lastSale": a.get("lastSale", datetime.now(timezone.utc).isoformat())}
+                 "unit": a["unit"], "vk": a.get("vk"), "tax": a.get("tax"),
+                 "lastSale": a.get("lastSale", datetime.now(timezone.utc).isoformat())}
                 for a in self.articles.values()]
 
     def preispruefung_artikel(self):
@@ -491,9 +492,11 @@ def test_fortschritt_verkaufszeitraum_grenzen_und_altbestand():
         assert data["articlesTotal"] == 1 + active, sale
         assert data["articlesCaptured"] == 1 + active, sale
         assert data["positions"] == 2 and data["valueEk"] == 16.0, sale  # 10*1,5 + 500g*2,0 je kg
+        assert data["valueEkComparison"] == 16.0, sale
         groups = {g["name"]: g for g in data["groups"]}
         assert groups["Molkerei"] == {
-            "name": "Molkerei", "articlesTotal": active, "articlesCaptured": active, "valueEk": 15.0,
+            "name": "Molkerei", "articlesTotal": active, "articlesCaptured": active,
+            "valueEk": 15.0, "valueEkComparison": 15.0,
         }, sale
         assert data["recent"][0]["article"] == "Milch" and data["recent"][0]["unit"] == "0", sale
         assert repo.writes == []
@@ -520,8 +523,10 @@ def test_fortschritt_ohne_aktive_artikel_behaelt_warenwert_und_protokolliert_ung
     assert ART in str(warning.call_args)
     assert data["articlesTotal"] == 0 and data["articlesCaptured"] == 0
     assert data["positions"] == 1 and data["valueEk"] == 15.0
+    assert data["valueEkComparison"] == 15.0
     assert data["groups"] == [{
-        "name": "Molkerei", "articlesTotal": 0, "articlesCaptured": 0, "valueEk": 15.0,
+        "name": "Molkerei", "articlesTotal": 0, "articlesCaptured": 0,
+        "valueEk": 15.0, "valueEkComparison": 15.0,
     }]
     assert data["recent"][0]["article"] == "Milch"
 
@@ -532,10 +537,14 @@ def test_fortschritt_dataverse_liest_verkaufsdatum_ohne_altartikel_auszublenden(
     with patch.object(repo, "_get_all", return_value=[{
         "cr5d4_tableid": ART, "cr5d4_artikelbezeichnung": "Milch",
         "cr5d4_artikelletzterverkauf": "2026-06-30T00:00:00Z",
+        "cr5d4_vk_dorf": 1.79, "cr5d4_mwstkz": "4",
     }]) as read:
         articles = repo.progress_articles()
     assert articles[0]["lastSale"] == "2026-06-30T00:00:00Z"
+    assert articles[0]["vk"] == 1.79 and articles[0]["tax"] == "4"
     assert "cr5d4_artikelletzterverkauf" in read.call_args.args[1]["$select"]
+    assert "cr5d4_vk_dorf" in read.call_args.args[1]["$select"]
+    assert "cr5d4_mwstkz" in read.call_args.args[1]["$select"]
     assert read.call_args.args[1]["$filter"] == "statecode eq 0"
 
 
@@ -550,11 +559,45 @@ def test_fortschritt_zaehler_und_warenwert():
     data = service.progress(INV)
     assert data["articlesTotal"] == 2 and data["articlesCaptured"] == 2 and data["positions"] == 2
     assert data["valueEk"] == 16.6  # 10*1,5 + 800 g * 2,0 je kg = 15,0 + 1,6
+    assert data["valueEkComparison"] == 16.6
     groups = {g["name"]: g for g in data["groups"]}
     assert groups["Molkerei"]["articlesCaptured"] == 1 and groups["Molkerei"]["valueEk"] == 15.0
+    assert groups["Molkerei"]["valueEkComparison"] == 15.0
     assert groups["Backwaren"]["valueEk"] == 1.6
+    assert groups["Backwaren"]["valueEkComparison"] == 1.6
     assert data["recent"][0]["article"] == "Milch" and data["recent"][0]["value"] == 15.0
     assert data["recent"][1]["article"] == "Brot" and data["recent"][1]["value"] == 1.6
+    assert data["recent"][1]["comparisonValue"] == 1.6
+
+
+def test_fortschritt_powerbi_vergleich_nutzt_vk_steuerkennzeichen_und_grammeinheit():
+    repo, service = _service()
+    repo.articles[ART].update(warengruppe="Molkerei", vk=1.79, tax="4")
+    repo.articles[ART2].update(warengruppe="Backwaren", vk=4.5, tax="9")
+    repo._add("Ladeninventur-0900", INV, ART, 10, 3.0, "0")
+    repo._add("Ladeninventur-4500", INV, ART2, 800, 5.0, "3")
+
+    data = service.progress(INV)
+    groups = {g["name"]: g for g in data["groups"]}
+    assert data["valueEk"] == 34.0
+    assert data["valueEkComparison"] == 12.33
+    assert groups["Molkerei"]["valueEk"] == 30.0
+    assert groups["Molkerei"]["valueEkComparison"] == 10.08
+    assert groups["Backwaren"]["valueEk"] == 4.0
+    assert groups["Backwaren"]["valueEkComparison"] == 2.25
+    recent = {item["article"]: item for item in data["recent"]}
+    assert recent["Milch"]["value"] == 30.0 and recent["Milch"]["comparisonValue"] == 10.08
+    assert recent["Brot"]["value"] == 4.0 and recent["Brot"]["comparisonValue"] == 2.25
+
+
+def test_fortschritt_vergleich_ohne_preisbasis_verwendet_gespeicherten_ek():
+    repo, service = _service()
+    repo.articles[ART]["vk"] = None
+    repo._add("Ladeninventur-0900", INV, ART, 10, 1.5, "0")
+    data = service.progress(INV)
+    assert data["valueEk"] == data["valueEkComparison"] == 15.0
+    assert data["groups"][0]["valueEkComparison"] == 15.0
+    assert data["recent"][0]["comparisonValue"] == 15.0
 
 
 def test_fortschritt_gruppiert_ueber_gesamtes_sortiment():
@@ -573,8 +616,9 @@ def test_fortschritt_ohne_ek_zaehlt_null():
     repo.articles[ART]["warengruppe"] = "Molkerei"
     repo._add("Ladeninventur-0900", INV, ART, 10, None, "0")
     data = service.progress(INV)
-    assert data["valueEk"] == 0.0 and data["groups"][0]["valueEk"] == 0.0
-    assert data["recent"][0]["value"] is None
+    assert data["valueEk"] == 0.0 and data["valueEkComparison"] == 0.0
+    assert data["groups"][0]["valueEk"] == data["groups"][0]["valueEkComparison"] == 0.0
+    assert data["recent"][0]["value"] is None and data["recent"][0]["comparisonValue"] is None
 
 
 def test_fortschritt_ohne_positionen_und_leere_menge():
@@ -596,6 +640,8 @@ def test_fortschritt_unbekannter_artikel_bekannt_geblieben():
     data = service.progress(INV)
     assert data["articlesTotal"] == 1 and data["articlesCaptured"] == 0
     assert data["recent"][0]["article"] == "Artikel"  # Name nicht ermittelbar, Position trotzdem sichtbar
+    assert data["recent"][0]["value"] == data["recent"][0]["comparisonValue"] == 8.0
+    assert data["valueEk"] == data["valueEkComparison"] == 8.0
 
 
 # ---------- Preisprüfung ----------

@@ -27,7 +27,8 @@ DET_SELECT = ("cr5d4_inventurdetailsid,cr5d4_newcolumn,cr5d4_menge,cr5d4_ekpreis
 PROG_POS_SELECT = ("cr5d4_inventurdetailsid,cr5d4_menge,cr5d4_ekpreis,cr5d4_mengenerfassung,"
                    "cr5d4_artikelnummer,_cr5d4_artikelstamm_value,modifiedon")
 PROG_ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,"
-                   "cr5d4_warengruppebez,cr5d4_mengenerfassung,cr5d4_artikelletzterverkauf")
+                   "cr5d4_warengruppebez,cr5d4_mengenerfassung,cr5d4_artikelletzterverkauf,"
+                   "cr5d4_vk_dorf,cr5d4_mwstkz")
 PP_ART_SELECT = ("cr5d4_tableid,cr5d4_bezeichnungtotal,cr5d4_artikelbezeichnung,"
                  "cr5d4_warengruppebez,cr5d4_letzterek,cr5d4_vk_dorf,cr5d4_anzahlletztesjahr,"
                  "cr5d4_mengenerfassung,cr5d4_artikelstrichcode,cr5d4_artikelletzterverkauf")
@@ -168,7 +169,8 @@ class DataverseRepo:
                  "name": r.get("cr5d4_bezeichnungtotal") or r.get("cr5d4_artikelbezeichnung") or "",
                  "warengruppe": (r.get("cr5d4_warengruppebez") or "").strip(),
                  "unit": r.get("cr5d4_mengenerfassung"),
-                 "lastSale": r.get("cr5d4_artikelletzterverkauf")} for r in rows]
+                 "lastSale": r.get("cr5d4_artikelletzterverkauf"),
+                 "vk": r.get("cr5d4_vk_dorf"), "tax": r.get("cr5d4_mwstkz")} for r in rows]
 
     def preispruefung_artikel(self):
         rows = self._get_all(ARTICLES, {"$select": PP_ART_SELECT, "$filter": "statecode eq 0"}, limit=20000)

@@ -107,13 +107,20 @@ function makeBackend() {
             articlesCaptured: captured.size,
             positions: posEntries.length,
             valueEk: money(posEntries.reduce((sum, [, p]) => sum + valueOf(p), 0)),
+            valueEkComparison: money(posEntries.reduce((sum, [, p]) => sum + valueOf(p), 0)),
             groups: [
-              { name: 'Molkerei', articlesTotal: 1, articlesCaptured: captured.has(MILK) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === MILK ? valueOf(p) : 0), 0)) },
-              { name: 'Backwaren', articlesTotal: 1, articlesCaptured: captured.has(BREAD) ? 1 : 0, valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === BREAD ? valueOf(p) : 0), 0)) },
+              { name: 'Molkerei', articlesTotal: 1, articlesCaptured: captured.has(MILK) ? 1 : 0,
+                valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === MILK ? valueOf(p) : 0), 0)),
+                valueEkComparison: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === MILK ? valueOf(p) : 0), 0)) },
+              { name: 'Backwaren', articlesTotal: 1, articlesCaptured: captured.has(BREAD) ? 1 : 0,
+                valueEk: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === BREAD ? valueOf(p) : 0), 0)),
+                valueEkComparison: money(posEntries.reduce((sum, [, p]) => sum + (p.articleId === BREAD ? valueOf(p) : 0), 0)) },
             ],
             recent: posEntries.slice(-3).reverse().map(([, p]) => {
               const a = s.articles.find(x => x.id === p.articleId) || { name: 'Artikel', unit: '0' };
-              return { article: a.name, quantity: p.quantity, unit: a.unit, value: p.ek === null ? null : money(valueOf(p)), at: '2026-11-20T16:19:00Z' };
+              return { article: a.name, quantity: p.quantity, unit: a.unit,
+                value: p.ek === null ? null : money(valueOf(p)),
+                comparisonValue: p.ek === null ? null : money(valueOf(p)), at: '2026-11-20T16:19:00Z' };
             }),
           }];
         }
@@ -806,11 +813,44 @@ test('Fortschritt zeigt Zähler, Warenwert und Warengruppen', async ({ page }) =
   await expect(page.locator('#pg-legend-done')).toContainText('2 Artikel erfasst');
   await expect(page.locator('#pg-legend-open')).toContainText('61 Artikel offen');
   await expect(page.locator('#progress-ring-arc')).toHaveAttribute('stroke-dasharray', /^3 /);
+  await expect(page.locator('#pg-value-comparison')).toContainText('14,34');
   await expect(page.locator('#group-list .group').first()).toContainText('Molkerei');
   await expect(page.locator('#group-list .group').nth(1)).toContainText('Backwaren');
+  await expect(page.locator('#group-list .group').first()).toContainText('Power-BI-Vergleich');
   await expect(page.locator('#recent-list .row').first()).toContainText('Bauernbrot');
   await expect(page.locator('#recent-list .row').first()).toContainText('0,90');
+  await expect(page.locator('#recent-list .row').first()).toContainText('Gespeicherter EK');
+  await expect(page.locator('#recent-list .row').first()).toContainText('Power-BI-Vergleich');
   await expect(page.locator('#recent-list .row').nth(1)).toContainText('Bio-Vollmilch');
+});
+
+test('Fortschritt vergleicht gespeicherten EK und Power-BI-Bewertung', async ({ page }) => {
+  const backend = await setup(page);
+  backend.progress = () => ({
+    inventory: backend.inventories[0],
+    articlesTotal: 1, articlesCaptured: 1, positions: 1,
+    valueEk: 934.8, valueEkComparison: 34.4,
+    groups: [{
+      name: 'Säfte, Getränke alkoholfrei', articlesTotal: 1, articlesCaptured: 1,
+      valueEk: 934.8, valueEkComparison: 34.4,
+    }],
+    recent: [{
+      article: 'Red Bull', quantity: 41, unit: '0',
+      value: 934.8, comparisonValue: 34.4, at: '2026-12-31T16:00:00Z',
+    }],
+  });
+  await goProgress(page);
+  await expect(page.locator('#pg-value')).toContainText('934,80');
+  await expect(page.locator('#pg-value-comparison')).toContainText('34,40');
+  const groupRow = page.locator('#group-list .group').first();
+  await expect(groupRow).toContainText('Gespeicherter EK: 934,80');
+  await expect(groupRow).toContainText('Power-BI-Vergleich: 34,40');
+  const recentRow = page.locator('#recent-list .row').first();
+  await expect(recentRow).toContainText('Gespeicherter EK: 934,80');
+  await expect(recentRow).toContainText('Power-BI-Vergleich: 34,40');
+  const noHorizontalOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  expect(noHorizontalOverflow).toBe(true);
 });
 
 for (const active of [0, 1]) {
